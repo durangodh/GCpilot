@@ -487,8 +487,9 @@ final class OverlayView extends View {
     String ver = u.optString("version"), br = u.optString("branch"), cm = u.optString("commit");
     // -1 (or missing): openpilot's deviceState not seen yet (still starting)
     int fs = u.optInt("free_space", -1), mem = u.optInt("mem", -1);
-    String info = String.format(Locale.US, "openpilot %s  %s %s   ·   저장공간 %s 남음   ·   메모리 %s",
-        ver.isEmpty() ? "-" : ver, br, cm, fs < 0 ? "-" : fs + "%", mem < 0 ? "-" : mem + "%");
+    // the installed branch first (GC pilot's), comma's openpilot version after it in brackets
+    String info = String.format(Locale.US, "%s %s (openpilot %s)   ·   저장공간 %s 남음   ·   메모리 %s",
+        br.isEmpty() ? "-" : br, cm, ver.isEmpty() ? "-" : ver, fs < 0 ? "-" : fs + "%", mem < 0 ? "-" : mem + "%");
     text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30); text.setColor(GREY);
     c.drawText(info, x0, H - 90, text);
     c.drawText("탭: 카메라 미리보기   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
