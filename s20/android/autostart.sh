@@ -11,7 +11,7 @@
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh uninstall" back to a normal phone
 #
 # At boot (Magisk /data/adb/service.d) "start" runs openpilot in the chroot (s20/launch_s20.sh, restarted if it dies),
-# the s20 openpilot app (the home screen) and, like comma devices, the camera bridge and full GPU/CPU speed only while
+# the GC pilot app (the home screen) and, like comma devices, the camera bridge and full GPU/CPU speed only while
 # driving (powerloop); offroad the camera is off and the phone saves power.
 # Logs: /data/s20pilot/share/log/{autostart,s20cam,openpilot}.log
 
@@ -698,7 +698,7 @@ bootanim_sync() {
     rm -rf $MOD; mkdir -p $MOD/system/product/media
     cp -f $ANIM $MOD/system/product/media/bootanimation.zip && chmod 644 $MOD/system/product/media/bootanimation.zip
   fi
-  printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=2\nversionCode=2\nauthor=s20pilot\ndescription=GC pilot boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
+  printf 'id=s20bootanim\nname=GC pilot boot logo\nversion=2\nversionCode=2\nauthor=s20pilot\ndescription=GC pilot boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
   rm -f $MOD/disable
   for t in $(find $MOD/system -name bootanimation.zip 2>/dev/null); do
     cmp -s $ANIM $t || { cp -f $ANIM $t && chmod 644 $t && say "boot logo updated: $t (from the next boot)"; }
@@ -729,7 +729,7 @@ install() {
   ANIM=$S20/ui/bootanim/bootanimation.zip
   if [ -f $ANIM ]; then
     rm -rf $MOD; mkdir -p $MOD
-    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=comma boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
+    printf 'id=s20bootanim\nname=GC pilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=GC pilot boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
     n=0
     for d in /product/media /system/product/media /system/media; do
       if [ -f $d/bootanimation.zip ]; then

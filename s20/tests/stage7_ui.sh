@@ -10,7 +10,7 @@ python -m s20.camerad.s20camerad > $L/s20camerad.log 2>&1 & P1=$!
 python -m openpilot.selfdrive.modeld.modeld --demo > $L/modeld.log 2>&1 & P2=$!
 python -m s20.ui.s20uid > $L/s20uid.log 2>&1 & P3=$!
 trap 'kill $P1 $P2 $P3 2>/dev/null; echo stopped' EXIT INT TERM
-echo "running s20camerad, modeld, s20uid; open the 's20 openpilot' app on the phone. Ctrl+C to stop."
+echo "running s20camerad, modeld, s20uid; open the 'GC pilot' app on the phone. Ctrl+C to stop."
 while sleep 5; do
   printf "\rui.json age: %ss   " "$(python3 -c "import os,time;print(round(time.time()-os.path.getmtime('/s20share/ui.json'),1))" 2>/dev/null || echo '-')"
 done
