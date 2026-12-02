@@ -39,29 +39,37 @@
 [`s20/root/README.md`](s20/root/README.md) 를 순서대로 따라 합니다: 부트로더 잠금 해제 → LineageOS 리커버리 →
 LineageOS 23.2 (r8q) 설치 → Magisk 루팅. `adb shell su -c id` 가 `uid=0` 이면 통과.
 
-### 2. 우분투 chroot
-PC 에서 우분투 24.04 arm64 base 파일을 받아 폰에 넣고 설치 스크립트를 실행합니다
-([받는 곳](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/)).
+### 2~4. 설치 스크립트 (PC 에서 한 줄, 30~90분)
+1번을 마친 폰을 PC 에 USB 로 연결하고 (USB 디버깅 허용), PC 에서:
 ```
+curl -fsSLO https://raw.githubusercontent.com/durangodh/GCpilot/s20_dev/install_gcpilot.sh
+bash install_gcpilot.sh
+```
+[`install_gcpilot.sh`](install_gcpilot.sh) 가 차례로 합니다:
+폰 확인 (SM-G781N/B, 루트, GPU) → 우분투 24.04 받기·체크섬 확인·설치 → git·python·clang·tmux·GPU 컴파일러 →
+GC pilot (`s20_dev`) 받기 → 빌드 (폰에서 백그라운드로, 진행 단계 표시) → 자동 실행·화면 앱·부팅 로고 설치 → 재부팅.
+- 필요: bash, adb (platform-tools), curl. 윈도우는 Git Bash 또는 WSL 에서.
+- 중간에 끊겨도 다시 실행하면 된 단계는 건너뛰고 이어서 합니다 (빌드는 USB 가 빠져도 폰에서 계속됨).
+- 부팅 애니메이션은 두 번째 부팅부터 GC pilot 로고로 나옵니다.
+
+<details><summary>스크립트 없이 손으로 하기</summary>
+
+```
+# 우분투 (https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ 의 arm64 base)
 adb push ubuntu-base-24.04.*-base-arm64.tar.gz /data/local/tmp/ubuntu-base.tar.gz
 adb push s20/chroot /data/local/tmp/s20chroot
 adb shell su -c "sh /data/local/tmp/s20chroot/setup_chroot.sh"
-```
-
-### 3. GC pilot 받기 + 빌드 (30~90분)
-```
-adb shell su -c "sh /data/local/tmp/s20chroot/enter_chroot.sh"
-# 이제 우분투 안:
+# 우분투 안에서: 받기 + 빌드
+adb shell su -c "sh /data/s20pilot/enter_chroot.sh"
+apt update && apt install -y git git-lfs python3 python3-pip sudo usbutils clang tmux curl
+pip3 install --break-system-packages tinymesa==25.2.7.2
 cd /root && git clone -b s20_dev https://github.com/durangodh/GCpilot openpilot
 cd /root/openpilot && bash s20/build.sh
-```
-
-### 4. 자동 실행 설치 → 재부팅
-```
+# 자동 실행 설치 → 재부팅
 adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh install"
 adb reboot
 ```
-부팅 애니메이션은 두 번째 부팅부터 GC pilot 로고로 나옵니다.
+</details>
 
 ### 5. 확인
 - 판다 없이 화면 시험: 설정 → S20 → 실행 모드 **demo** (판다 없이 모델만 돌려 주행 화면 확인)
