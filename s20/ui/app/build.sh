@@ -13,7 +13,8 @@ for f in spinner_comma.png spinner_track.png; do
 done
 cp hud/*.png logo/*.png build/assets/
 cp sounds/*.wav build/assets/  # voice prompts (record button: start_record / stop_record, from the g_blinker branch)  # g_blinker driving screen pictures (speed_bg, speed_bump, turn / lane-change arrows)
-"$BT/aapt2" link -o build/base.apk --manifest AndroidManifest.xml -I "$ANDROID_JAR" --min-sdk-version 30 --target-sdk-version 30 -A build/assets
+"$BT/aapt2" compile --dir res -o build/res.zip  # the launcher icon (GC pilot, made by s20/ui/bootanim/make_bootanim.js)
+"$BT/aapt2" link -o build/base.apk --manifest AndroidManifest.xml -I "$ANDROID_JAR" --min-sdk-version 30 --target-sdk-version 30 -A build/assets build/res.zip
 javac --release 17 -cp "$ANDROID_JAR" -d build/classes $(find src -name '*.java')
 "$BT/d8" --min-api 30 --lib "$ANDROID_JAR" --output build $(find build/classes -name '*.class')
 (cd build && cp base.apk unsigned.apk && zip -q unsigned.apk classes.dex)

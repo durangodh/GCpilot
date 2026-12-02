@@ -12,7 +12,7 @@
       <category android:name="android.intent.category.HOME"/>
     </intent>
   </queries>
-  <application android:label="s20 openpilot" android:hardwareAccelerated="true">
+  <application android:label="GC pilot" android:icon="@mipmap/ic_launcher" android:hardwareAccelerated="true">
     <!-- also a HOME app: set as the default home screen it comes up after boot like the comma 3 (s20/android/autostart.sh) -->
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape"
         android:launchMode="singleTask" android:stateNotNeeded="true" android:resumeWhilePausing="true"

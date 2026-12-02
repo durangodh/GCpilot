@@ -28,6 +28,12 @@ const HERE = __dirname, SIZE = 720, FPS = 15, FRAMES = 30;  // 2 s per pulse
   const m = await b.newPage({ viewport: { width: 360, height: 360 }, deviceScaleFactor: 1 });
   await m.setContent(`<body style="margin:0;background:transparent">${mark}</body>`);
   await m.screenshot({ path: path.join(HERE, '../app/logo/gcmark.png'), omitBackground: true });
+  // the app's launcher icon (app list, settings): the logo on a dark rounded square, as the E design
+  fs.mkdirSync(path.join(HERE, '../app/res/mipmap-xxxhdpi'), { recursive: true });
+  const ic = await b.newPage({ viewport: { width: 192, height: 192 }, deviceScaleFactor: 1 });
+  const logo = svg.replace('GLOW', '0.9').replace('viewBox="35 52 330 330"', 'viewBox="40 60 320 320"').replace('width="320" height="320"', 'width="150" height="150"');
+  await ic.setContent(`<body style="margin:0;background:transparent"><div style="width:192px;height:192px;border-radius:42px;background:#05070A;display:flex;align-items:center;justify-content:center">${logo}</div></body>`);
+  await ic.screenshot({ path: path.join(HERE, '../app/res/mipmap-xxxhdpi/ic_launcher.png'), omitBackground: true });
   await b.close();
   execFileSync('python3', ['-c', `
 import os, sys, zipfile
