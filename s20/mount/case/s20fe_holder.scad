@@ -175,7 +175,7 @@ module fan_wedge() {
 }
 module fan_wedge_cuts() {
   // the air hole along the fan's axis, through the wedge to the plate
-  fan_axis(0, fan / 2, 0.01, 40, fan_hole);
+  fan_axis(0, fan / 2, -1, 40, fan_hole);   // from 1 mm outside the face (no skin left on it)
   for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
     fan_axis(x, s, 0.01 - 1, 40, m3);                     // M3 through
     fan_axis(x, s, fan_seat, 40, 6.2);                    // the head's pocket from the inside, fan_seat under the fan
