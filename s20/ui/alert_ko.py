@@ -99,6 +99,8 @@ KO = {
   "Out of Storage": "저장 공간 부족",
   "Parking Brake Engaged": "주차 브레이크 걸림",
   "Pay Attention": "전방 주시하세요",
+  "PAY ATTENTION": "전방 주시하세요",
+  "Sleep Detected": "졸음 감지",
   "Pedal Pressed": "페달 밟음",
   "Planner Solution Error": "주행 계획 오류",
   "Posenet Speed Invalid": "속도 추정 오류",
