@@ -15,6 +15,7 @@
 // The EON piece's foot pocket and the split into two halves are done by build.py (needs the piece's STL).
 part = "body";
 eon_piece = "eon_piece.stl";
+include <gc_logo.scad>   // the GC pilot logo's strokes (make_gc_logo.py)
 
 /* phone: Galaxy S20 FE */
 ph_l = 159.8; ph_w = 74.5; ph_t = 8.4;
@@ -180,8 +181,20 @@ module fan_wedge_cuts() {
     fan_axis(x, s, fan_seat, 40, 6.2);                    // the head's pocket from the inside, fan_seat under the fan
   }
 }
+/* the GC pilot logo, raised on the back plate's outside under the camera opening (camera-end piece), read from the
+   windshield side: its top towards the top edge (+x), its right towards the camera end (+y); clear of the lenses' view */
+logo_c = [-14, 53.5]; logo_k = 0.13; logo_h = 0.8;
+module gc_logo_2d() {
+  gc_logo_strokes();
+  translate([190.8, -372]) text("PILOT", size = 28, font = "DejaVu Sans:style=Bold", halign = "center", spacing = 1.25);
+}
+module case_logo() {
+  multmatrix([[0, 1, 0, logo_c[0]], [1, 0, 0, logo_c[1]], [0, 0, -1, 0.3], [0, 0, 0, 1]])
+    linear_extrude(height = logo_h + 0.3) scale(logo_k) translate([-190.8, 244.5]) gc_logo_2d();
+}
 module add() {
   fan_wedge();
+  case_logo();
   // post under the EON piece, on the top wall and its ledge, then its tongue and fin
   translate([hx - ledge, mount_y - 14.25, post_face]) cube([post_top - (hx - ledge), 28.5, o_neck]);
   old2new() tongue_old();
@@ -197,6 +210,7 @@ if (part == "shell") difference() { body_solid(); body_cuts(); }
 if (part == "add") add();
 if (part == "cuts") cuts();
 if (part == "eon") old2new() eon_placed_old();
+if (part == "logo") case_logo();   // only for pictures (it is in "add")
 if (part == "phone") translate([-ph_w / 2, -ph_l / 2, zb]) cube([ph_w, ph_l, ph_t]);
 if (part == "island") translate([ph_w / 2 - cam_from_top - cam_h, ph_l / 2 - cam_from_end - cam_len, zb - cam_bump]) cube([cam_h, cam_len, cam_bump]);
 if (part == "fanbody")   // outside, tilted on its wedge
