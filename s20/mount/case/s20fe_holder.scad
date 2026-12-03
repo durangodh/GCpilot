@@ -34,6 +34,15 @@ ledge = 5.5;       // ledges under the phone's back along both long edges and bo
 r_out = 2.0;       // outer edges rounded
 /* fan: 60 mm, its screws 50 mm apart; the hole and the fan clear the camera's view and the EON piece */
 fan = 60; fan_t = 15; fan_hole = 57; fan_screw = 50; fan_y = -13;
+/* the fan sits tilted on a wedge on the back plate: its edge towards the camera end (+y) lifted, so its air leans along
+   y (blowing into the case: towards the camera end; blowing out: towards the USB end). The wedge is fan_w0 thick at the
+   USB-side edge; each screw from the inside of the case: its head in a pocket in the plate + wedge (installed before the
+   phone), fan_seat of wedge left under the fan, through the fan's near flange, the nut in the fan's corner */
+fan_tilt = 10; fan_w0 = 2; fan_seat = 2;
+fan_d = [0, cos(fan_tilt), -sin(fan_tilt)];      // along the fan's face, USB end -> camera end
+fan_n = [0, -sin(fan_tilt), -cos(fan_tilt)];     // the fan's face normal, outwards
+fan_o = [0, fan_y - fan / 2, -fan_w0];           // the fan face's USB-side edge middle
+function fan_pt(x, s, w) = fan_o + [x, 0, 0] + s * fan_d + w * fan_n;   // fan frame -> case
 /* side buttons on the top edge: from the camera end */
 btn_from_end = [18, 94];
 cover_cam = 20; cover_usb = 80;   // the top edge is covered this far from the case's camera end and USB end, open between (side buttons)
@@ -124,9 +133,8 @@ module body_cuts() {
   translate([-usb_w / 2, -oy_out - 1, (zb + zf) / 2 - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
   // the box's inside: 60 x 26 x 24 from the phone's back down (through the back plate and the end ledge)
   translate([-box_in[0] / 2, -hy, box_z0]) cube([box_in[0], box_in[1], zb - box_z0 + eps]);
-  // fan: air hole and 4 screw holes (the fan's own self-tapping screws, from the outside)
+  // fan: the air hole through the back plate (the wedge's own holes are in cuts())
   translate([0, fan_y, -1]) cylinder(d = fan_hole, h = floor_t + 2, $fn = 96);
-  for (dx = [-1, 1], dy = [-1, 1]) translate([dx * fan_screw / 2, fan_y + dy * fan_screw / 2, -1]) cylinder(d = m3, h = floor_t + 2);
   // camera: what the lenses see, from the island down through the space and the back plate (and the walls'
   // lower part where the cone reaches them). Ultra-wide (first lens from the end): the openpilot wide frame, 47 deg
   // up/down and 60 deg along, + 1 mm. Main (second lens): the road frame, 13 deg up/down and 20 deg along, + 30 %.
@@ -151,13 +159,36 @@ module cone(ly, kx, ky) {
     translate([lens_x - kx * d - 1, ly - ky * d - 1, -1]) cube([2 * (kx * d + 1), 2 * (ky * d + 1), eps]);
   }
 }
+// along the fan's axis from the fan frame point (x, s) on its face: h long into the case (w = 0 is the face)
+module fan_axis(x, s, w0, h, d) {
+  p = fan_pt(x, s, -w0);
+  multmatrix([[1, 0, 0, p[0]], [0, fan_d[1], -fan_n[1], p[1]], [0, fan_d[2], -fan_n[2], p[2]], [0, 0, 0, 1]])
+    cylinder(d = d, h = h, $fn = 32);
+}
+module fan_wedge() {
+  hull() for (x = [-fan / 2, fan / 2], s = [0, fan]) {
+    p = fan_pt(x, s, 0);
+    translate(p) cube([eps, eps, eps], center = true);
+    translate([p[0], fan_y - fan / 2 + s, 0.5]) cube([eps, eps, eps], center = true);   // into the back plate
+  }
+}
+module fan_wedge_cuts() {
+  // the air hole along the fan's axis, through the wedge to the plate
+  fan_axis(0, fan / 2, 0.01, 40, fan_hole);
+  for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
+    fan_axis(x, s, 0.01 - 1, 40, m3);                     // M3 through
+    fan_axis(x, s, fan_seat, 40, 6.2);                    // the head's pocket from the inside, fan_seat under the fan
+  }
+}
 module add() {
+  fan_wedge();
   // post under the EON piece, on the top wall and its ledge, then its tongue and fin
   translate([hx - ledge, mount_y - 14.25, post_face]) cube([post_top - (hx - ledge), 28.5, o_neck]);
   old2new() tongue_old();
 }
 module cuts() {
   old2new() pilots_old();
+  fan_wedge_cuts();
 }
 module body() difference() { union() { difference() { body_solid(); body_cuts(); } add(); } cuts(); }
 
@@ -168,4 +199,6 @@ if (part == "cuts") cuts();
 if (part == "eon") old2new() eon_placed_old();
 if (part == "phone") translate([-ph_w / 2, -ph_l / 2, zb]) cube([ph_w, ph_l, ph_t]);
 if (part == "island") translate([ph_w / 2 - cam_from_top - cam_h, ph_l / 2 - cam_from_end - cam_len, zb - cam_bump]) cube([cam_h, cam_len, cam_bump]);
-if (part == "fanbody") translate([-fan / 2, fan_y - fan / 2, -fan_t]) cube([fan, fan, fan_t]);   // outside
+if (part == "fanbody")   // outside, tilted on its wedge
+  multmatrix([[1, 0, 0, fan_o[0]], [0, fan_d[1], fan_n[1], fan_o[1]], [0, fan_d[2], fan_n[2], fan_o[2]], [0, 0, 0, 1]])
+    translate([-fan / 2, 0, 0]) cube([fan, fan, fan_t]);

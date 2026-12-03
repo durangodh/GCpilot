@@ -13,3 +13,4 @@ body = trimesh.boolean.difference([shell, pocket], engine='manifold')
 body = trimesh.boolean.union([body, add], engine='manifold')
 body = trimesh.boolean.difference([body, pil], engine='manifold')
 body = sorted(body.split(only_watertight=False), key=lambda q: -abs(q.volume))[0]
+body.export('body.stl')
