@@ -10,7 +10,7 @@
 // the tongue; its magnet face looks up and leans 21.5 deg towards the windshield.
 //
 // Frame: x up (top edge), y along the phone (the camera end at +y, on the driver's left), z towards the driver
-// (back plate's outside at z = 0, the screen at z 16.9).
+// (back plate's outside at z = 0, the screen at z 21.1).
 // Parts: openscad -D 'part="body"' (whole, for checks) | "add" | "cuts" | "eon" (the EON piece where it sits).
 // The EON piece's foot pocket and the split into two halves are done by build.py (needs the piece's STL).
 part = "body";
@@ -19,7 +19,7 @@ include <gc_logo.scad>   // the GC pilot logo's strokes (make_gc_logo.py)
 
 /* phone: Galaxy S20 FE */
 ph_l = 159.8; ph_w = 74.5; ph_t = 8.4;
-c_side = 0.6; c_end = 0.8; c_t = 0.4;     // play per side (resin shrinks 0.5..1 %: not tight)
+c_side = 0.3; c_end = 0.4; c_t = 0.2;     // play per side (first print 0.6 / 0.8 / 0.4 was loose)
 /* camera island on the back: from the camera end and from the top edge, size, height */
 cam_from_end = 8; cam_from_top = 8; cam_len = 40; cam_h = 20; cam_bump = 1.7; cam_margin = 2;
 lens_from_end = [14, 28, 42];             // the three lenses' centres along the island
@@ -28,8 +28,8 @@ lens_from_end = [14, 28, 42];             // the three lenses' centres along the
 wall = 2.5;        // side and end walls
 floor_t = 2.5;     // back plate
 gap = 10.0;        // space between the back plate and the phone's back (thermal pad + heatsink)
-lip = 1.5;         // lips over the screen's long edges
-end_lip = 3.0;     // lips over the screen's ends (the covers): over the bezel only, clear of the front camera
+lip = 1.2;         // lips over the screen's long edges (0.9 mm over the phone)
+end_lip = 2.6;     // lips over the screen's ends (the covers, 2.2 mm over the phone): over the bezel only, clear of the front camera
 lip_t = 2.0;
 ledge = 5.5;       // ledges under the phone's back along both long edges and both ends (solid: the joints' bolts run in them)
 r_out = 2.0;       // outer edges rounded
@@ -37,8 +37,9 @@ r_out = 2.0;       // outer edges rounded
 fan = 60; fan_t = 15; fan_hole = 57; fan_screw = 50; fan_y = -13;
 /* the fan sits tilted on a wedge on the back plate: its edge towards the camera end (+y) lifted, so its air leans along
    y (blowing into the case: towards the camera end; blowing out: towards the USB end). The wedge is fan_w0 thick at the
-   USB-side edge; each screw from the inside of the case: its head in a pocket in the plate + wedge (installed before the
-   phone), fan_seat of wedge left under the fan, through the fan's near flange, the nut in the fan's corner */
+   USB-side edge; each M3 nut in a hex pocket in the plate + wedge from the inside of the case (put in before the
+   phone; it cannot turn), fan_seat of wedge left under the fan; the bolt from the fan's side: its head in the fan's
+   corner, through the fan's near flange and the wedge into the nut (2.5 mm hex key through the fan's far hole) */
 fan_tilt = 10; fan_w0 = 2; fan_seat = 2;
 fan_d = [0, cos(fan_tilt), -sin(fan_tilt)];      // along the fan's face, USB end -> camera end
 fan_n = [0, -sin(fan_tilt), -cos(fan_tilt)];     // the fan's face normal, outwards
@@ -51,7 +52,7 @@ cover_cam = 20; cover_usb = 80;   // the top edge is covered this far from the c
 usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
 joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12; bolt_chan = 17;   // head channel: bolt + head (3) + 2 mm
-m3 = 3.4; m3_nut = 6.4;
+m3 = 3.4; m3_nut = 5.7;   // nut pockets: M3 nut 5.5 across flats + 0.2 (a wider one lets the nut turn)
 /* box on the back at the USB end, one piece with the back plate: inside 26 (along) x 60 (across), 24 deep from the
    phone's back, open to the space behind the phone, closed outside (2.5 mm walls and bottom) */
 box_in = [60, 26, 24]; box_wall = 2.5; box_r = 3;
@@ -144,16 +145,15 @@ module body_cuts() {
   // and the whole island (40 x 20 mm) + 2 mm around it, straight through the back plate
   translate([ph_w / 2 - cam_from_top - cam_h - cam_margin, ph_l / 2 - cam_from_end - cam_len - cam_margin, -1])
     cube([cam_h + 2 * cam_margin, cam_len + 2 * cam_margin, lens_z + 1]);
-  // joints (the middle piece as first printed, 2026-12-03: at y = +27.5 its round 6.2 mm pocket, at y = -27.5 its hex
-  // slot, both open to the back, now hold the nuts; in the round pocket the nut goes in flats sideways and cannot turn).
-  // The end pieces have a bolt channel as long as bolt + head + 2 mm, open to the back: the bolt is laid in it and
+  // joints: the nuts in hex slots in the middle piece, open to the back, flats against the slot's sides (they cannot
+  // turn). The end pieces have a bolt channel as long as bolt + head + 2 mm, open to the back: the bolt is laid in it and
   // slid towards the joint into its hole, the head ending in the channel; tightened with a 2.5 mm hex key.
   bx = hx - ledge / 2 + wall / 2;   // middle of the wall + ledge
   for (sx = [-1, 1]) translate([sx * bx, 0, 0]) {
     for (j = joints_y) translate([0, j - bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
-    // y = +27.5: nut in the middle piece's round pocket (j-10 .. j-6), bolt head 3 mm into the camera-end piece
+    // y = +27.5: nut in the middle piece's hex slot (j-10 .. j-6), bolt head 3 mm into the camera-end piece
     j1 = joints_y[1];
-    hull() for (z = [bolt_z, -1]) translate([0, j1 - bolt_l / 2 - 4, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = 4);
+    hull() for (z = [bolt_z, -1]) translate([0, j1 - bolt_l / 2 - 4, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
     hull() for (z = [bolt_z, -1]) translate([0, j1 + 3, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
     // y = -27.5: nut in the middle piece's hex slot (j+3.2 .. j+6), bolt head 6 mm into the USB-end piece
     j0 = joints_y[0];
@@ -169,10 +169,10 @@ module cone(ly, kx, ky) {
   }
 }
 // along the fan's axis from the fan frame point (x, s) on its face: h long into the case (w = 0 is the face)
-module fan_axis(x, s, w0, h, d) {
+module fan_axis(x, s, w0, h, d, fn = 32) {
   p = fan_pt(x, s, -w0);
   multmatrix([[1, 0, 0, p[0]], [0, fan_d[1], -fan_n[1], p[1]], [0, fan_d[2], -fan_n[2], p[2]], [0, 0, 0, 1]])
-    cylinder(d = d, h = h, $fn = 32);
+    cylinder(d = d, h = h, $fn = fn);
 }
 module fan_wedge() {
   hull() for (x = [-fan / 2, fan / 2], s = [0, fan]) {
@@ -186,7 +186,7 @@ module fan_wedge_cuts() {
   fan_axis(0, fan / 2, -1, 40, fan_hole);   // from 1 mm outside the face (no skin left on it)
   for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
     fan_axis(x, s, 0.01 - 1, 40, m3);                     // M3 through
-    fan_axis(x, s, fan_seat, 40, 6.2);                    // the head's pocket from the inside, fan_seat under the fan
+    fan_axis(x, s, fan_seat, 40, m3_nut / cos(30), 6);    // the nut's hex pocket from the inside, fan_seat under the fan
   }
 }
 /* the GC pilot logo, raised on the back plate's outside under the camera opening (camera-end piece), read from the
