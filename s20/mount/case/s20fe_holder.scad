@@ -6,8 +6,9 @@
 // Three pieces (each fits a 120 x 67 x 76 mm resin printer standing on its joint face): the two ends slide onto the
 // phone's ends, the middle one (EON post) between them; each joint is held by two M3 x 12 bolts along the top and
 // bottom walls, their heads and nuts in pockets open to the back (they come out again: the phone can be taken out). The EON mount's device piece sits on the top edge: a post under it,
-// the tongue in its channel and the fin in its thin slot (from s20fe_mount.scad), its two M3 screws through it into
-// the tongue; its magnet face looks up and leans 21.5 deg towards the windshield.
+// the tongue in its channel and the fin in its thin slot (from s20fe_mount.scad), its two M3 x 20 bolts through it, the
+// tongue and the post into nuts in the post's driver-side face; its magnet face looks up and leans 21.5 deg towards
+// the windshield. build.py fills the rest of the neck up to the piece (0.2 mm clear, the piece's way on kept open).
 //
 // Frame: x up (top edge), y along the phone (the camera end at +y, on the driver's left), z towards the driver
 // (back plate's outside at z = 0, the screen at z 21.1).
@@ -60,7 +61,7 @@ box_in = [60, 26, 24]; box_wall = 2.5; box_r = 3;
 /* EON mount piece (measured, as in s20fe_mount.scad) */
 eon_tilt = 21.47; eon_hole_dx = 13.5; eon_hole_a = 10.455; eon_chan_a = [7.2, 15.35]; eon_chan_b = 19.8;
 eon_tips_b = 25.6; eon_groove = [13.85, 18.3]; eon_slot_a = [17.25, 19.75]; eon_slot_b = 18.2; eon_slot_w = 27.5;
-play = 0.25; tongue_w = 18.6; m3_pilot = 2.6;
+play = 0.25; tongue_w = 18.6;
 o_in_w = 75.3; o_neck = 6.4; o_yout = 11.0; o_mount_x = 80.2; o_zpad = o_in_w + o_neck;
 
 $fn = 48; eps = 0.01;
@@ -106,7 +107,6 @@ module tongue_old() {
   fy0 = eon_y(eon_slot_a[1] - play);
   rcube([o_mount_x - eon_slot_w / 2, fy0, o_zpad - 2], [eon_slot_w, eon_y(eon_slot_a[0] + play) - fy0, eon_z(eon_slot_b + 0.3) - o_zpad + 2], 0.5);
 }
-module pilots_old() for (dx = [-1, 1]) translate([o_mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), o_in_w + 1.2]) cylinder(d = m3_pilot, h = 40, $fn = 24);
 module eon_placed_old() {
   b = [0, cos(eon_tilt), sin(eon_tilt)]; a = [0, -sin(eon_tilt), cos(eon_tilt)];
   multmatrix([[-1, 0, 0, o_mount_x + 19.225], [0, -a[1], -a[2], eon_y(0)], [0, -b[1], -b[2], eon_z(0)], [0, 0, 0, 1]]) import(eon_piece);
@@ -191,10 +191,11 @@ module fan_wedge_cuts() {
   }
 }
 /* M3 x 12 socket head bolts and M3 nuts (5.5 across flats, 2.4 thick) where they sit when tightened */
-module m3_bolt() {   // head underside at the origin, shaft along -z
+module m3_bolt_l(l) {   // head underside at the origin, shaft along -z
   difference() { cylinder(d = 5.5, h = 3, $fn = 32); translate([0, 0, 1]) cylinder(d = 2.5 / cos(30), h = 3, $fn = 6); }
-  translate([0, 0, -bolt_l]) cylinder(d = 3, h = bolt_l, $fn = 24);
+  translate([0, 0, -l]) cylinder(d = 3, h = l, $fn = 24);
 }
+module m3_bolt() m3_bolt_l(bolt_l);
 module m3_nut(a = 30) {    // its face at the origin, along +z; a = 30: flats facing +-x
   difference() { rotate([0, 0, a]) cylinder(d = 5.5 / cos(30), h = 2.4, $fn = 6); translate([0, 0, -1]) cylinder(d = 3, h = 5, $fn = 24); }
 }
@@ -209,6 +210,11 @@ module hardware() {
     // USB-end joint: the mirror
     if (hw != "nuts") color("Silver") translate([0, j0 - bolt_l / 2, 0]) rotate([90, 0, 0]) m3_bolt();
     if (hw != "bolts") color("Gold") translate([0, j0 + 3, 0]) rotate([-90, 0, 0]) m3_nut();
+  }
+  // EON piece: the bolt from the windshield side (head on the piece's seat at z -5.7, 20 long), the nut on the pocket's bottom
+  for (dy = [-1, 1]) translate([eon_screw_x, mount_y + dy * eon_hole_dx / 2, 0]) {
+    if (hw != "nuts") color("Silver") translate([0, 0, -5.7]) mirror([0, 0, 1]) m3_bolt_l(20);   // head on the piece's screw seat
+    if (hw != "bolts") color("Gold") translate([0, 0, zb - 2.8]) m3_nut();
   }
   // fan: the bolt from the fan's side (head on the fan's near flange, 3 mm thick), the nut in its pocket under the wedge
   for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
@@ -236,8 +242,15 @@ module add() {
   translate([hx - ledge, mount_y - 14.25, post_face]) cube([post_top - (hx - ledge), 28.5, o_neck]);
   old2new() tongue_old();
 }
+// the EON piece's two M3 screws (from the windshield side, through the piece into the tongue and the post): M3 x 20,
+// a through hole and the nut in a hex pocket in the post's driver-side face (flats facing +-x; it cannot turn)
+eon_screw_x = eon_y(eon_hole_a) + ox;
+module eon_screw_cuts() for (dy = [-1, 1]) translate([eon_screw_x, mount_y + dy * eon_hole_dx / 2, 0]) {
+  translate([0, 0, -30]) cylinder(d = m3, h = zb + 31, $fn = 24);
+  translate([0, 0, zb - 2.8]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 3.8, $fn = 6);
+}
 module cuts() {
-  old2new() pilots_old();
+  eon_screw_cuts();
   fan_wedge_cuts();
 }
 module body() difference() { union() { difference() { body_solid(); body_cuts(); } add(); } cuts(); }
