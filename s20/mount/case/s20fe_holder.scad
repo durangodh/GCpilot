@@ -50,7 +50,7 @@ cover_cam = 20; cover_usb = 80;   // the top edge is covered this far from the c
 /* USB-C / speaker / mic opening in the USB end wall, vents for the fan's air */
 usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
-joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12;
+joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12; bolt_chan = 17;   // head channel: bolt + head (3) + 2 mm
 m3 = 3.4; m3_nut = 6.4;
 /* box on the back at the USB end, one piece with the back plate: inside 26 (along) x 60 (across), 24 deep from the
    phone's back, open to the space behind the phone, closed outside (2.5 mm walls and bottom) */
@@ -144,13 +144,14 @@ module body_cuts() {
   // and the whole island (40 x 20 mm) + 2 mm around it, straight through the back plate
   translate([ph_w / 2 - cam_from_top - cam_h - cam_margin, ph_l / 2 - cam_from_end - cam_len - cam_margin, -1])
     cube([cam_h + 2 * cam_margin, cam_len + 2 * cam_margin, lens_z + 1]);
-  // joints: bolt hole along y, the head's pocket on one side and the nut's slot on the other, both open to the back
+  // joints: bolt hole along y, the nut's slot in the middle piece and the head's channel in the end piece, both open
+  // to the back. The channel is as long as the bolt + head: the bolt is laid in it from the back and slid towards
+  // the joint into its hole (the head ends in the channel), the nut held in its slot, tightened with a 2.5 mm hex key
   bx = hx - ledge / 2 + wall / 2;   // middle of the wall + ledge
-  for (j = joints_y, sx = [-1, 1]) {
-    translate([sx * bx, j - bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
-    translate([sx * bx, j - bolt_l / 2 - 4, bolt_z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = 4);              // head
-    hull() for (z = [bolt_z, -1]) translate([sx * bx, j - bolt_l / 2 - 4, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = 4);
-    hull() for (z = [bolt_z, -1]) translate([sx * bx, j + bolt_l / 2 - 3, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);  // nut
+  for (j = joints_y, sx = [-1, 1]) translate([sx * bx, j, 0]) mirror([0, j < 0 ? 1 : 0, 0]) {   // +y: towards the end piece
+    translate([0, -bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
+    hull() for (z = [bolt_z, -1]) translate([0, bolt_l / 2, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);   // head + bolt
+    hull() for (z = [bolt_z, -1]) translate([0, -bolt_l / 2 + 0.2, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);  // nut
   }
 }
 module cone(ly, kx, ky) {
