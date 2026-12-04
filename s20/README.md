@@ -87,6 +87,9 @@
 - `opendbc_repo` (서브모듈): `patches/opendbc_s20.patch`
   - 제네시스 DH `minSteerSpeed` 60 km/h → 0 (스마트 MDPS 장착)
   - 일반 CAN 현대: SCC12(0x421) 가 버스 2 에만 보이면 `CAMERA_SCC` (SCC 배선 개조) — 크루즈 상태·버튼을 버스 2 로
+    - 차종 인식 때는 하네스 릴레이가 열려 버스 0·2 가 한 선이라 레이더가 양쪽에 다 보임 → 이것만으로는 항상 실패 (2026-12-05 실차).
+      주행 중(릴레이 닫힘) card 가 SCC12 버스를 학습해 `S20SccBus2` 에 저장 → 다음 차종 인식에서 버스 0 의 레이더 프레임을 빼고 봄
+      (`s20/controls/scc_bus.py`). 학습값이 인식 결과와 다르면 인게이지 중이 아닐 때 한 번 다시 시작 (OnroadCycleRequested)
   - 판다 안전코드 `hyundai_legacy_init`: `CAMERA_SCC` 파라미터를 따름 (원래 강제로 끔) → 개조된 구형차도 인게이지 가능.
     테스트 `TestHyundaiLegacySafetyCameraSCC` 추가 (원래 코드는 5 개 실패, 수정 후 통과). 판다 펌웨어는 빌드 후 자동으로 다시 씀
   - `S20_BUS1_MCAN=1` (launch_s20.sh 기본): 버스 1 을 레이더로 해석하지 않음 (M-CAN)

@@ -22,6 +22,7 @@ from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from s20.controls.mad import MadLong, mad_enabled, set_safety_flag  # s20: g_blinker MAD buttons
 from s20.hud.mcan_hud import McanHudSender, mcan_hud_enabled, set_mcan_safety_flag  # s20: stock HUD TBT (M-CAN)
+from s20.controls import scc_bus  # s20: radar (SCC) on bus 2, learned onroad
 
 REPLAY = "REPLAY" in os.environ
 
@@ -100,7 +101,9 @@ class Car:
         with car.CarParams.from_bytes(cached_params_raw) as _cached_params:
           cached_params = _cached_params
 
-      self.CI = get_car(*self.can_callbacks, obd_callback(self.params), alpha_long_allowed, is_release, cached_params)
+      # s20: the relay is open while fingerprinting (bus 0 and 2 joined): the radar learned on bus 2 is shown there only
+      can_recv = scc_bus.fingerprint_can_recv(self.can_callbacks[0], self.params.get_bool(scc_bus.PARAM))
+      self.CI = get_car(can_recv, self.can_callbacks[1], obd_callback(self.params), alpha_long_allowed, is_release, cached_params)
       self.RI = interfaces[self.CI.CP.carFingerprint].RadarInterface(self.CI.CP)
       self.CP = self.CI.CP
 
@@ -140,6 +143,9 @@ class Car:
             self.CI.CC.secoc_key = saved_secoc_key
         else:
           cloudlog.warning("Saved SecOC key is invalid")
+
+    # s20: where the radar (SCC) really is, seen onroad with the relay closed (s20/controls/scc_bus.py)
+    self.scc_bus = scc_bus.SccBusLearner() if scc_bus.applies(self.CP) else None
 
     # s20: g_blinker MAD buttons (MadModeEnabled): the panda allows steering by cruise MAIN, longitudinal by SET/RES
     self.mad = mad_enabled(self.CP)
@@ -214,6 +220,9 @@ class Car:
 
     self.sm.update(0)
 
+    if self.scc_bus is not None:
+      self._scc_bus_update(can_list)
+
     can_rcv_valid = len(can_strs) > 0
 
     # Check for CAN timeout
@@ -238,6 +247,19 @@ class Car:
       CS.vCruiseCluster = float(self.v_cruise_helper.v_cruise_cluster_kph)
 
     return CS, RD
+
+  def _scc_bus_update(self, can_list) -> None:
+    """s20: store where the radar is; when it is not where this fingerprint put it, fingerprint again (onroad cycle)"""
+    ps = self.sm['pandaStates']
+    relay_closed = self.sm.seen['pandaStates'] and len(ps) > 0 and str(ps[0].safetyModel) not in scc_bus.RELAY_OPEN_SAFETY
+    bus2 = self.scc_bus.update(can_list, relay_closed)
+    if bus2 is None:
+      return
+    self.params.put_bool(scc_bus.PARAM, bus2)
+    if bus2 != bool(self.CP.flags & scc_bus.CAMERA_SCC):
+      cloudlog.warning(f"s20: radar (SCC) found on bus {2 if bus2 else 0}, fingerprinting again")
+      if not self.sm['carControl'].enabled:
+        self.params.put_bool("OnroadCycleRequested", True)
 
   def state_publish(self, CS: car.CarState, RD: structs.RadarDataT | None):
     """carState and carParams publish loop"""
