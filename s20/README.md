@@ -112,7 +112,7 @@
   **1 = M-CAN 탭: 100 kbps 고정, 항상 듣기만** (ACK·송신·에러 프레임 없음, 안전 모드와 무관, 호스트가 속도를 못 바꿈).
   원래 펌웨어는 버스 1 이 500 kbps 이고 인게이지 준비 때 "살아나" 100 kbps M-CAN 에 에러 프레임을 낼 수 있음 → S20 펌웨어가
   올라가기 전에는 버스 1 을 연결하지 말 것. 빌드 확인: `scons board/obj/panda_h7.bin.signed` (opendbc 패치 포함, -Werror 통과).
-  pandad 가 서명이 다르면 자동으로 다시 씀. `tests/panda_check.sh` 가 버스 1 속도(100)를 확인. M-CAN 은 저속 고장허용 CAN 이라
+  pandad 가 서명이 다르면 자동으로 다시 씀: S20 에서는 USB 로 (`flash_panda_usb`: 판다 bootstub 으로 재부팅해 앱을 씀, DFU 로만 보이면 bootstub 부터; 콤마 장치의 내장 판다용 GPIO 복구는 외장 판다에 안 통해서 2026-12-05 고침). `tests/panda_check.sh` 가 버스 1 속도(100)를 확인. M-CAN 은 저속 고장허용 CAN 이라
   g_blinker 처럼 변환기(CANBridge-LS)를 거쳐 연결. 판다 쪽 MISRA 검사는 여기서 못 돌림 (cppcheck 모듈 없음)
 - **g_blinker 차로변경 · NOO · 블루투스 리모컨 · ESP32 깜빡이** (`s20/glb`, 설정 → 차로): g_blinker 의 DesireHelper, NOO
   (NavigationLaneChangeController), NavigationRouteData, lane_count, hud_remote, bt_remote, bcan_blinker 를 그대로 복사

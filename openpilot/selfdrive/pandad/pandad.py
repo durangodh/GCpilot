@@ -49,6 +49,23 @@ def flash_panda() -> None:
   cloudlog.warning("done flashing panda")
 
 
+def flash_panda_usb() -> None:
+  """s20: the red panda is an external USB device, not the board's internal one: the GPIO reset into DFU
+  (recover_internal_panda) does nothing here. Flash the app over USB through the panda's bootstub (Panda.flash resets
+  into it), or, when the panda only shows up in DFU (no bootstub), write the bootstub first."""
+  cloudlog.warning("flashing panda (USB)")
+  print("pandad: flashing the panda firmware over USB", flush=True)
+  if not Panda.list() and PandaDFU.list():
+    with PandaDFU(None) as dfu:
+      dfu.recover()
+    assert Panda.wait_for_panda(None, timeout=10), "panda didn't boot into bootstub after DFU recover"
+  with Panda(cli=False) as p:
+    p.flash()
+  assert Panda.wait_for_panda(None, timeout=10), "panda didn't come back after flashing"
+  cloudlog.warning("done flashing panda (USB)")
+  print("pandad: panda firmware flashed", flush=True)
+
+
 def main() -> None:
   # signal pandad to close the relay and exit
   def signal_handler(signum, frame):
@@ -99,7 +116,7 @@ def main() -> None:
 
       HARDWARE.reset_internal_panda()
       if not panda_ready():
-        flash_panda()
+        flash_panda_usb() if S20 else flash_panda()
         assert panda_ready(), "panda not ready after flashing"
 
       # run real pandad
