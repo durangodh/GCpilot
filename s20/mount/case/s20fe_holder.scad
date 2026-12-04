@@ -144,14 +144,21 @@ module body_cuts() {
   // and the whole island (40 x 20 mm) + 2 mm around it, straight through the back plate
   translate([ph_w / 2 - cam_from_top - cam_h - cam_margin, ph_l / 2 - cam_from_end - cam_len - cam_margin, -1])
     cube([cam_h + 2 * cam_margin, cam_len + 2 * cam_margin, lens_z + 1]);
-  // joints: bolt hole along y, the nut's slot in the middle piece and the head's channel in the end piece, both open
-  // to the back. The channel is as long as the bolt + head: the bolt is laid in it from the back and slid towards
-  // the joint into its hole (the head ends in the channel), the nut held in its slot, tightened with a 2.5 mm hex key
+  // joints (the middle piece as first printed, 2026-12-03: at y = +27.5 its round 6.2 mm pocket, at y = -27.5 its hex
+  // slot, both open to the back, now hold the nuts; in the round pocket the nut goes in flats sideways and cannot turn).
+  // The end pieces have a bolt channel as long as bolt + head + 2 mm, open to the back: the bolt is laid in it and
+  // slid towards the joint into its hole, the head ending in the channel; tightened with a 2.5 mm hex key.
   bx = hx - ledge / 2 + wall / 2;   // middle of the wall + ledge
-  for (j = joints_y, sx = [-1, 1]) translate([sx * bx, j, 0]) mirror([0, j < 0 ? 1 : 0, 0]) {   // +y: towards the end piece
-    translate([0, -bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
-    hull() for (z = [bolt_z, -1]) translate([0, bolt_l / 2, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);   // head + bolt
-    hull() for (z = [bolt_z, -1]) translate([0, -bolt_l / 2 + 0.2, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);  // nut
+  for (sx = [-1, 1]) translate([sx * bx, 0, 0]) {
+    for (j = joints_y) translate([0, j - bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
+    // y = +27.5: nut in the middle piece's round pocket (j-10 .. j-6), bolt head 3 mm into the camera-end piece
+    j1 = joints_y[1];
+    hull() for (z = [bolt_z, -1]) translate([0, j1 - bolt_l / 2 - 4, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = 4);
+    hull() for (z = [bolt_z, -1]) translate([0, j1 + 3, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
+    // y = -27.5: nut in the middle piece's hex slot (j+3.2 .. j+6), bolt head 6 mm into the USB-end piece
+    j0 = joints_y[0];
+    hull() for (z = [bolt_z, -1]) translate([0, j0 + bolt_l / 2 - 3, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);
+    hull() for (z = [bolt_z, -1]) translate([0, j0 - bolt_l / 2 - bolt_chan, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
   }
 }
 module cone(ly, kx, ky) {
