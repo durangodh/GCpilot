@@ -218,7 +218,23 @@ def hal_mode() -> bool:
     return False
 
 
+def realtime() -> None:
+  """comma's camerad runs on its own core at real time priority: here core 5 (big cluster; card / controlsd /
+  selfdrived are on 4, plannerd / radard on 6, modeld on 7), SCHED_FIFO 53. Without it, once a panda is in (the
+  controls running at real time on 4), the road / wide frames were stamped up to 25 ms apart now and then and modeld
+  dropped them ('Driving Model Lagging', 1-2.5 %). The garbage collector stays on (comma's config_realtime_process
+  turns it off)."""
+  from openpilot.common.realtime import set_core_affinity, _rt_platform
+  if _rt_platform():
+    try:
+      os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(53))
+    except OSError as e:
+      print(f"s20camerad: SCHED_FIFO refused ({e})", file=sys.stderr)
+  set_core_affinity([5])
+
+
 def main():
+  realtime()
   if hal_mode():
     return main_hal()
   cams = []

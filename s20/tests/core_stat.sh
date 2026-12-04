@@ -3,9 +3,9 @@
 # big 4-6, prime 7) and its Android cpuset. Run while openpilot drives (demo or onroad; demo runs only some).
 #   bash /root/openpilot/s20/tests/core_stat.sh
 printf "%-13s %-7s %-6s %-11s %s\n" process pid cores scheduling cpuset
-for p in modeld controlsd card selfdrived plannerd radard pandad paramsd locationd calibrationd torqued lagd loggerd; do
+for p in modeld s20camerad controlsd card selfdrived plannerd radard pandad paramsd locationd calibrationd torqued lagd loggerd; do
   # openpilot's own processes only (a plain match also found Android's sdcard for "card")
-  pid=$(pgrep -f "selfdrive[./].*$p|system[./].*$p|^\./$p|^$p\$" | head -n 1)
+  pid=$(pgrep -f "selfdrive[./].*$p|system[./].*$p|s20[./].*$p|^\./$p|^$p\$" | head -n 1)
   [ -z "$pid" ] && pid=$(pgrep -x "$p" | head -n 1)
   [ -z "$pid" ] && { printf "%-13s %s\n" "$p" "-"; continue; }
   cores=$(taskset -pc "$pid" 2>/dev/null | sed 's/.*: //')
