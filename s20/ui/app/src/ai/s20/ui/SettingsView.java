@@ -176,7 +176,7 @@ final class SettingsView extends FrameLayout {
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
       // reboot / power off just happen; mode changes and restarts take a while, so say so
       if (action.equals("update")) toast("업데이트 확인 중...");
-      else if (action.startsWith("bt_")) toast(what + " 요청함");
+      else if (action.startsWith("bt_") || action.equals("wifi_settings")) toast(what + " 요청함");
       else if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
       if (action.startsWith("mode_") || action.startsWith("cam_") || action.equals("restart") || action.equals("rebuild")) { setVisibility(GONE); onClose.run(); }
@@ -688,6 +688,8 @@ final class SettingsView extends FrameLayout {
   }
 
   private void network() {
+    LinearLayout list = new LinearLayout(getContext());
+    list.setOrientation(LinearLayout.VERTICAL);
     textRow("와이파이", () -> {
       JSONObject n = readJson(new File(SHARE, "net.json"));
       if (!n.optBoolean("wifi")) return "꺼짐";
@@ -714,12 +716,16 @@ final class SettingsView extends FrameLayout {
     off.setOnClickListener(v -> confirm("와이파이 끄기", "와이파이를 끌까요? 핫스팟과 SSH 접속에 영향이 있을 수 있습니다.", "끄기", () -> root("와이파이 끄기", "wifi_off")));
     actions(w, on, off);
 
-    LinearLayout sc = row("와이파이 목록", "찾기를 누르면 몇 초 뒤 주변 와이파이가 나옵니다. 연결을 누르고 비밀번호를 넣으세요.");
-    Button find = button("찾기", BTN);
-    find.setOnClickListener(v -> root("와이파이 찾기", "wifi_scan"));
-    actions(sc, find);
-    LinearLayout list = new LinearLayout(getContext());
-    list.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout sc = row("와이파이 목록", "찾기를 누르면 몇 초 뒤(최대 15초) 주변 와이파이가 나옵니다. 연결을 누르고 비밀번호를 넣으세요. "
+        + "안 되면 '안드로이드 설정'에서 새 와이파이를 연결하세요 (뒤로 가기로 돌아옴).");
+    Button find = button("찾기", BTN), android = button("안드로이드 설정", BTN);
+    find.setOnClickListener(v -> {
+      list.removeAllViews();
+      list.addView(text(getContext(), "  찾는 중...", 15, GREY, false));
+      root("와이파이 찾기", "wifi_scan");
+    });
+    android.setOnClickListener(v -> root("와이파이 설정", "wifi_settings"));
+    actions(sc, find, android);
     content.addView(list);
     TextView result = text(getContext(), "", 15, GREY, false);
     content.addView(result);
@@ -757,7 +763,12 @@ final class SettingsView extends FrameLayout {
       try { freq = Integer.parseInt(t[1]); } catch (Exception ignored) {}
       if (!best.containsKey(name) || best.get(name)[0] < rssi) { best.put(name, new int[]{rssi, freq}); secOf.put(name, sec); }
     }
-    if (best.isEmpty()) { list.addView(text(getContext(), "  (찾은 와이파이 없음 — 찾기를 누르세요)", 15, GREY, false)); return; }
+    if (best.isEmpty()) {
+      String why = "";
+      for (String line : scan.split("\n")) if (line.startsWith("# ")) why = line.substring(2).trim();
+      list.addView(text(getContext(), "  (" + (why.isEmpty() ? "찾은 와이파이 없음 — 찾기를 누르세요" : why) + ")", 15, GREY, false));
+      return;
+    }
     java.util.List<Map.Entry<String, int[]>> nets = new ArrayList<>(best.entrySet());
     nets.sort((a, b) -> b.getValue()[0] - a.getValue()[0]);
     for (Map.Entry<String, int[]> e : nets) {

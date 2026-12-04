@@ -327,8 +327,25 @@ cmdloop() {
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
         wifi_off) cmd wifi set-wifi-enabled disabled ;;
         wifi_scan)
-          cmd wifi start-scan > /dev/null 2>&1; sleep 4
-          cmd wifi list-scan-results > $SHARE/wifi_scan.tmp 2>&1; chmod 644 $SHARE/wifi_scan.tmp; mv -f $SHARE/wifi_scan.tmp $SHARE/wifi_scan.txt ;;
+          # Wi-Fi on first; scan up to 4 times (a scan can take longer than one wait, or be throttled); nothing found:
+          # a "# " line with the likely reason for the screen (Wi-Fi off, location off, the hotspot on)
+          cmd wifi status 2>/dev/null | grep -q "Wifi is enabled" || { cmd wifi set-wifi-enabled enabled; sleep 3; }
+          n=0
+          while [ $n -lt 4 ]; do
+            cmd wifi start-scan > /dev/null 2>&1; sleep 3
+            cmd wifi list-scan-results > $SHARE/wifi_scan.tmp 2>&1
+            grep -qE '([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}' $SHARE/wifi_scan.tmp && break
+            n=$((n + 1))
+          done
+          if ! grep -qE '([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}' $SHARE/wifi_scan.tmp; then
+            why="Wi-Fi $(cmd wifi status 2>/dev/null | grep -q 'Wifi is enabled' && echo 켜짐 || echo 꺼짐)"
+            why="$why, 위치 $(cmd location is-location-enabled 2>/dev/null | grep -q true && echo 켜짐 || echo 꺼짐)"
+            ip -4 -o addr 2>/dev/null | grep -qE ' (swlan0|ap0|wlan1) ' && why="$why, 핫스팟 켜짐 (끄고 다시)"
+            echo "# 찾은 와이파이 없음: $why" >> $SHARE/wifi_scan.tmp
+            say "wifi scan: nothing found ($why)" >> $LOG/autostart.log
+          fi
+          chmod 644 $SHARE/wifi_scan.tmp; mv -f $SHARE/wifi_scan.tmp $SHARE/wifi_scan.txt ;;
+        wifi_settings) am start -a android.settings.WIFI_SETTINGS >/dev/null 2>&1 ;;
         wifi_connect)
           # 3 lines from the app: SSID, password, security (open/wpa2/wpa3). The password is not logged and the file goes
           f2=$RUN_CMD/wifi_connect.txt
