@@ -52,7 +52,8 @@ cover_cam = 20; cover_usb = 80;   // the top edge is covered this far from the c
 usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
 joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12; bolt_chan = 17;   // head channel: bolt + head (3) + 2 mm
-m3 = 3.4; m3_nut = 5.7;   // nut pockets: M3 nut 5.5 across flats + 0.2 (a wider one lets the nut turn)
+m3 = 3.4; m3_nut = 5.7;   // fan nut pockets: M3 nut 5.5 across flats + 0.2 (a wider one lets the nut turn)
+joint_nut = 6.4;           // the joints' hex slots in the middle piece, across flats (as first printed)
 /* box on the back at the USB end, one piece with the back plate: inside 26 (along) x 60 (across), 24 deep from the
    phone's back, open to the space behind the phone, closed outside (2.5 mm walls and bottom) */
 box_in = [60, 26, 24]; box_wall = 2.5; box_r = 3;
@@ -153,11 +154,11 @@ module body_cuts() {
     for (j = joints_y) translate([0, j - bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
     // y = +27.5: nut in the middle piece's hex slot (j-10 .. j-6), bolt head 3 mm into the camera-end piece
     j1 = joints_y[1];
-    hull() for (z = [bolt_z, -1]) translate([0, j1 - bolt_l / 2 - 4, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
+    hull() for (z = [bolt_z, -1]) translate([0, j1 - bolt_l / 2 - 4, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = joint_nut / cos(30), h = 4, $fn = 6);
     hull() for (z = [bolt_z, -1]) translate([0, j1 + 3, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
     // y = -27.5: nut in the middle piece's hex slot (j+3.2 .. j+6), bolt head 6 mm into the USB-end piece
     j0 = joints_y[0];
-    hull() for (z = [bolt_z, -1]) translate([0, j0 + bolt_l / 2 - 3, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);
+    hull() for (z = [bolt_z, -1]) translate([0, j0 + bolt_l / 2 - 3, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = joint_nut / cos(30), h = 2.8, $fn = 6);
     hull() for (z = [bolt_z, -1]) translate([0, j0 - bolt_l / 2 - bolt_chan, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
   }
 }
