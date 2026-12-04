@@ -67,7 +67,7 @@ index 16abe2e2..dbeb8877 100644
  
      return can_sends
 diff --git a/opendbc/car/hyundai/carstate.py b/opendbc/car/hyundai/carstate.py
-index 05fca0bf..4b1c4f24 100644
+index 05fca0bf..aaa7f697 100644
 --- a/opendbc/car/hyundai/carstate.py
 +++ b/opendbc/car/hyundai/carstate.py
 @@ -56,6 +56,7 @@ class CarState(CarStateBase):
@@ -98,7 +98,7 @@ index 05fca0bf..4b1c4f24 100644
        ret.cruiseState.enabled = cp.vl["TCS13"]["ACC_REQ"] == 1
        ret.cruiseState.standstill = False
        ret.cruiseState.nonAdaptive = False
-@@ -178,6 +185,14 @@ class CarState(CarStateBase):
+@@ -178,6 +185,18 @@ class CarState(CarStateBase):
      # save the entire LKAS11 and CLU11
      self.lkas11 = copy.copy(cp_cam.vl["LKAS11"])
      self.clu11 = copy.copy(cp.vl["CLU11"])
@@ -106,10 +106,14 @@ index 05fca0bf..4b1c4f24 100644
 +    # s20: SCC harness (radar on bus 2) + openpilot longitudinal, carrot style: openpilot's SCC11/12/14 are built from
 +    # the radar's own messages (its AEB fields kept), so keep them. None until the radar has sent one
 +    if self.CP.openpilotLongitudinalControl and self.CP.flags & HyundaiFlags.LEGACY and self.CP.flags & HyundaiFlags.CAMERA_SCC:
-+      def seen(name):
++      def seen(name, optional=False):
++        if optional and name not in cp_cruise.vl:
++          # not every radar sends it (the Genesis DH has no SCC14): subscribed as never required, so its absence is no
++          # CAN error (a plain vl[name] would make it required and the bus 2 parser invalid)
++          cp_cruise._add_message(name, float("nan"))
 +        vl = cp_cruise.vl[name]  # subscribes the message
 +        return copy.copy(vl) if any(cp_cruise.ts_nanos[name].values()) else None
-+      self.scc11, self.scc12, self.scc14 = seen("SCC11"), seen("SCC12"), seen("SCC14")
++      self.scc11, self.scc12, self.scc14 = seen("SCC11"), seen("SCC12"), seen("SCC14", optional=True)
      self.steer_state = cp.vl["MDPS12"]["CF_Mdps_ToiActive"]  # 0 NOT ACTIVE, 1 ACTIVE
      prev_cruise_buttons = self.cruise_buttons[-1]
      prev_main_buttons = self.main_buttons[-1]
