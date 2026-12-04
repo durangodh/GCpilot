@@ -12,7 +12,7 @@ grep -q "camera in use" /s20share/halprobe.txt && { cat /s20share/halprobe.txt; 
 sleep 4
 echo "--- bridge start"; cat /s20share/halprobe.txt
 echo "--- this side (15 s)"
-python3 /root/openpilot/s20/tests/halcam_test.py $cam 15
+python3 /root/openpilot/s20/tests/halcam_probe.py $cam 15
 sleep 8
 echo "--- bridge log"
 tail -n 25 /s20share/halprobe.txt
