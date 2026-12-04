@@ -357,7 +357,7 @@ def run():
       # what controlsd applies (s20/ui/tune_view.py), like g_blinker's top right
       "lt": [round(tune["laf"], 2), round(tune["friction"], 3)] if tune["laf"] > 0 else None,
       "sr": [round(tune["sr_base"], 2), round(max(tune["sr_live"], 0.0), 2)] if tune["sr_base"] > 0 else None,
-      "scc_bus": (2 if flags & 8 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
+      "scc_bus": (2 if flags & 2 ** 15 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
       "long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
       "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [], "tpms": tpms,
     }
