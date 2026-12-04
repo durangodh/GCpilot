@@ -352,6 +352,11 @@ void pandad_run(Panda *panda) {
 
   // Main loop: receive CAN first, then process lower priority panda and peripheral state.
   while (!do_exit) {
+    // s20: a USB panda can be unplugged: exit, pandad.py waits for it and starts pandad again
+    if (!panda->connected()) {
+      LOGE("panda disconnected, exiting");
+      break;
+    }
     can_recv(panda, &pm);
 
     // Process peripheral state at 20 Hz
