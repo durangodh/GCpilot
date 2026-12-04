@@ -769,6 +769,12 @@ update() {
   echo $$ > $RUN/update.pid
   say "update: checking"
   update_result "확인 중..."
+  # the phone runs without a battery: power lost while git was writing leaves "index file corrupt", and then every
+  # git command fails. The index is only git's cache of the checkout: rebuilt from HEAD (the files stay as they are)
+  if sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git status --porcelain > /dev/null" 2>&1 | grep -q "index file"; then
+    say "update: git index corrupt (power lost while writing?), rebuilding it from HEAD" >> $LOG/autostart.log
+    sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && rm -f .git/index .git/index.lock && git reset -q" >> $LOG/autostart.log 2>&1
+  fi
   out=$(sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 90 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q origin && echo CUR \$(git rev-parse --short HEAD) && echo NEW \$(git rev-parse --short @{u})" 2>&1)
   cur=$(echo "$out" | sed -n 's/^CUR //p'); new=$(echo "$out" | sed -n 's/^NEW //p')
   if [ -z "$cur" ] || [ -z "$new" ]; then
