@@ -99,7 +99,14 @@ p = Params()
 if p.get('DongleId') is None:
   p.put('DongleId', 'UnregisteredDevice')
 if p.get('IsMetric') is None:  # km/h unless changed in the settings
-  p.put_bool('IsMetric', True)"
+  p.put_bool('IsMetric', True)
+# comma's first-boot setup screens (terms, training) store these; the S20 has no such screens, and hardwared does not
+# go onroad without them (home stuck on 'driving soon' with ignition on)
+from openpilot.common.version import terms_version, training_version
+if p.get('HasAcceptedTerms') != terms_version:
+  p.put('HasAcceptedTerms', terms_version)
+if p.get('CompletedTrainingVersion') != training_version:
+  p.put('CompletedTrainingVersion', training_version)"
     # main() directly: the __main__ path opens an error window on a display the S20 does not have
     exec python -c "from openpilot.system.manager.manager import main; main()"
     ;;
