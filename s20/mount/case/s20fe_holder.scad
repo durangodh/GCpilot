@@ -190,6 +190,34 @@ module fan_wedge_cuts() {
     fan_axis(x, s, fan_seat, 40, m3_nut / cos(30), 6);    // the nut's hex pocket from the inside, fan_seat under the fan
   }
 }
+/* M3 x 12 socket head bolts and M3 nuts (5.5 across flats, 2.4 thick) where they sit when tightened */
+module m3_bolt() {   // head underside at the origin, shaft along -z
+  difference() { cylinder(d = 5.5, h = 3, $fn = 32); translate([0, 0, 1]) cylinder(d = 2.5 / cos(30), h = 3, $fn = 6); }
+  translate([0, 0, -bolt_l]) cylinder(d = 3, h = bolt_l, $fn = 24);
+}
+module m3_nut(a = 30) {    // its face at the origin, along +z; a = 30: flats facing +-x
+  difference() { rotate([0, 0, a]) cylinder(d = 5.5 / cos(30), h = 2.4, $fn = 6); translate([0, 0, -1]) cylinder(d = 3, h = 5, $fn = 24); }
+}
+hw = "all";   // hardware(): "all" | "bolts" | "nuts"
+module hardware() {
+  bx = hx - ledge / 2 + wall / 2;
+  j0 = joints_y[0]; j1 = joints_y[1];
+  for (sx = [-1, 1]) translate([sx * bx, 0, bolt_z]) {
+    // camera-end joint: head 6 mm into the camera-end piece, nut against the slot's far wall (j1 - 3)
+    if (hw != "nuts") color("Silver") translate([0, j1 + bolt_l / 2, 0]) rotate([-90, 0, 0]) m3_bolt();
+    if (hw != "bolts") color("Gold") translate([0, j1 - 3, 0]) rotate([90, 0, 0]) m3_nut();
+    // USB-end joint: the mirror
+    if (hw != "nuts") color("Silver") translate([0, j0 - bolt_l / 2, 0]) rotate([90, 0, 0]) m3_bolt();
+    if (hw != "bolts") color("Gold") translate([0, j0 + 3, 0]) rotate([-90, 0, 0]) m3_nut();
+  }
+  // fan: the bolt from the fan's side (head on the fan's near flange, 3 mm thick), the nut in its pocket under the wedge
+  for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
+    p_head = fan_pt(x, s, 3); p_nut = fan_pt(x, s, -fan_seat);
+    m = [[1, 0, 0, 0], [0, fan_d[1], fan_n[1], 0], [0, fan_d[2], fan_n[2], 0], [0, 0, 0, 1]];   // z -> outwards
+    if (hw != "nuts") color("Silver") translate(p_head) multmatrix(m) m3_bolt();
+    if (hw != "bolts") color("Gold") translate(p_nut) multmatrix(m) mirror([0, 0, 1]) m3_nut(0);   // as its pocket's hex
+  }
+}
 /* the GC pilot logo, raised on the back plate's outside under the camera opening (camera-end piece), read from the
    windshield side: its top towards the top edge (+x), its right towards the camera end (+y); clear of the lenses' view */
 logo_c = [-14, 53.5]; logo_k = 0.13; logo_h = 0.8;
@@ -220,6 +248,7 @@ if (part == "add") add();
 if (part == "cuts") cuts();
 if (part == "eon") old2new() eon_placed_old();
 if (part == "logo") case_logo();   // only for pictures (it is in "add")
+if (part == "hardware") hardware();   // the M3 bolts and nuts where they sit, tightened (only for pictures and checks)
 if (part == "phone") translate([-ph_w / 2, -ph_l / 2, zb]) cube([ph_w, ph_l, ph_t]);
 if (part == "island") translate([ph_w / 2 - cam_from_top - cam_h, ph_l / 2 - cam_from_end - cam_len, zb - cam_bump]) cube([cam_h, cam_len, cam_bump]);
 if (part == "fanbody")   // outside, tilted on its wedge
