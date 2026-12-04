@@ -3,7 +3,7 @@
 Prints the frame rate, the gaps between sensor timestamps, the buffer layout, and how long one CPU copy of a frame
 takes (what s20camerad would do into VisionIPC), and saves one frame as two pictures: read as NV12 and as NV21 (the
 one with right colours tells the layout).
-  python3 s20/tests/halcam_test.py [cam=0] [seconds=15]"""
+  python3 s20/tests/halcam_probe.py [cam=0] [seconds=15]"""
 import os, sys, time
 import numpy as np
 
