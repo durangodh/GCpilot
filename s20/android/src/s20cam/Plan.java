@@ -29,9 +29,18 @@ final class Plan {
   }
 
   static Plan make(String id, CameraCharacteristics c, int outW, int outH, float wantFocal) {
+    return make(id, c, outW, outH, wantFocal, 1f, outW / 2f, outH / 2f);
+  }
+
+  /**
+   * fxScale: the HAL's real focal length over the calibration's (a HAL whose output is narrower or wider than
+   * android.lens.intrinsicCalibration says; 1 when it matches). (tcx, tcy): where the optical center goes in the frame
+   * (the middle for comma's road camera; the comma 3 wide camera's own optical center is off the middle).
+   */
+  static Plan make(String id, CameraCharacteristics c, int outW, int outH, float wantFocal, float fxScale, float tcx, float tcy) {
     Rect act = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
     float[] in = intrinsics(c);
-    float fx = in[0], cx = in[1], cy = in[2];
+    float fx = in[0] * fxScale, cx = in[1], cy = in[2];
     StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
     Size[] sizes = map.getOutputSizes(ImageFormat.YUV_420_888);
 
@@ -63,11 +72,12 @@ final class Plan {
     int capW = best.getWidth(), capH = best.getHeight();
     // the part of the capture in the frame: all of it, or the frame's size around the optical center (even offsets)
     int cutW = Math.min(capW, outW) & ~1, cutH = Math.min(capH, outH) & ~1;
-    int cutX = Math.max(0, Math.min(capW - cutW, Math.round(ocx - outW / 2f))) & ~1;
-    int cutY = Math.max(0, Math.min(capH - cutH, Math.round(ocy - outH / 2f))) & ~1;
+    int cutX = Math.max(0, Math.min(capW - cutW, Math.round(ocx - tcx))) & ~1;
+    int cutY = Math.max(0, Math.min(capH - cutH, Math.round(ocy - tcy))) & ~1;
     float ocxCut = ocx - cutX, ocyCut = ocy - cutY;
-    int offX = Math.max(0, Math.min(outW - cutW, Math.round(outW / 2f - ocxCut)));
-    int offY = Math.max(0, Math.min(outH - cutH, Math.round(outH / 2f - ocyCut)));
+    // even, like the cut: the chroma's U,V pairs and rows stay whole
+    int offX = Math.max(0, Math.min(outW - cutW, Math.round(tcx - ocxCut))) & ~1;
+    int offY = Math.max(0, Math.min(outH - cutH, Math.round(tcy - ocyCut))) & ~1;
     return new Plan(id, capW, capH, crop, outW, outH, offX, offY, focal, cutX, cutY, cutW, cutH);
   }
 

@@ -148,6 +148,8 @@
 - **좌우 오프셋** (설정 → 차로 → 차로 안 위치, `LatOffsetCm` -15~15 cm, + 왼쪽, 기본 0): 드래곤파일럿 dp_lat_offset_cm 과 같은
   곡률 보정 2×오프셋/900 (30 m 앞에서 그 거리만큼) 을 modeld 의 모델 곡률에 더함 (`s20/controls/lat_offset.py`). 폰이 가운데가
   아니게 달려 차가 치우칠 때. 드래곤파일럿은 평활화·정차 유지 뒤에 더해 정차 중 쌓이는데, 여기선 그 전에 더함
+- **카메라 좌우 위치** (`openpilot/selfdrive/modeld/modeld.py` 의 모델 입력 변환): `get_warp_matrix` 대신
+  `s20/controls/camera_offset.py warp_matrix` (camera.conf `camera_offset_cm`, 0 이면 콤마와 같음). 바뀌면 다음 프레임부터 반영
 - **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,
   레이더 SCC11 메인, SET/RES/취소, s20Mad, 버스 1 HUD 프레임), `test_mad_selfdrived.py` (selfdrived 인게이지 규칙),
   `test_mad_controlsd.py` (longActive 는 SET/RES 뒤에만). msgq 빌드가 있어야 돌고, 없으면 건너뜀. PC 에서:
@@ -242,6 +244,26 @@ CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (
 검증 코드로 확인). 2026-12-01 폰 (데모): 모델 25.1 ms / 손실 0 %, 일반·광각 0.5 ms 차이 (짝 못 찾음 0), 전체 CPU 사용 245 →
 176 % (카메라 드라이버 74 → 49 %, 브리지 58 → 4 %, cameraserver 13 → 0 %), CPU 72 °C (충전 중). 시험: `s20halprobe main|wide`.
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
+
+**영상을 콤마 3 에 가깝게 (2026-12-05)**: 모델은 콤마 3 의 영상으로 배웠으므로 S20 영상을 그쪽에 맞춤. 설정은 모두
+`/s20share/camera.conf` (안드로이드 `/data/s20pilot/share/camera.conf`, `키=값` 한 줄씩, 없으면 기본값; 카메라·openpilot 다시 시작 때 읽음,
+`camera_offset_cm` 은 주행 중 2 초마다):
+- 샤프닝 끔 (ISP edge mode OFF): 콤마 영상은 샤프닝이 없음, S20 은 차선 가장자리에 테두리가 생김
+- 밤 (`hal/NightAe.java`): 노출시간 × ISO 로 밤 정도 0~1 (노출 보정은 빼고 계산), 밤이면 노출 -1 EV (짧은 노출, 덜 번짐; 콤마의
+  밤 영상도 어두움), ISP 노이즈 제거 끔 (흐린 차선이 뭉개짐). 2 초에 한 번만 바뀜. 프레임 메시지에 노출·ISO·밤 정도를 실어 보내고
+  카메라 상태 메시지의 integLines(노출 us)·gain(ISO/100)·exposureValPercent(밤 0~100) 에 기록. `isp=0` 이면 끔
+- 밝기·색 (`camerad/s20image.py`): s20camerad 가 어차피 하는 복사 안에서 표 두 개로 — 밝기 곡선 `ygamma_day=1.2` `ygamma_night=1.1`
+  (1 보다 크면 중간 밝기를 어둡게, 검정·흰색은 그대로), 색을 회색 쪽으로 `chroma_day=0.8` `chroma_night=0.7` (콤마 영상은 색이 옅음).
+  밤 정도로 사이 값. 한 표가 두 바이트씩 처리하고 색 표가 NV21→NV12 도 같이 함 (PC 측정 프레임당 +2 ms). `image=0` 이면 끔
+- 광각 (`HalAuto.java`): openpilot 설정의 567 px·가운데가 아니라 **실제 콤마 3 광각처럼** 608 px, 광학 중심 (974, 599) 으로 만듦
+  (모델은 콤마 광각 영상을 있는 그대로 배움: 일반 카메라 대비 측정하면 중앙 23° 안에서 608 px, 중심이 +10 / -5 px). `widef`, `widec`
+- 일반 카메라 초점거리 보정 `roadfx` (기본 1): 드라이버가 알려주는 렌즈값과 실제 화각이 다를 때. 보정 후 주행해서
+  `s20/tests/params_stat.sh` 의 yaw 비가 1.0 에서 8 % 넘게 벗어나면 넣을 값을 알려줌
+- 카메라 좌우 위치 `camera_offset_cm` (+ 왼쪽, 기본 0, ±30): 차 가운데 선에서 카메라(폰 카메라 렌즈)까지. modeld 가 모델 입력을
+  카메라가 가운데 있는 것처럼 바꿔 그림 (`s20/controls/camera_offset.py`: 노면에 대한 평면 변환, 먼 곳은 그대로, 가까운 노면은 그만큼
+  옮김; 일반·광각 둘 다). `LatOffsetCm` (곡률 보정) 과 같은 문제라 둘 중 하나만
+- 노출 결과 확인: `/s20share/s20camerad.txt` 의 `road exposure ... ISO ... night ...`, s20cam.log 의 `hal: camera N: night ...`,
+  두 카메라 렌즈 위치(`lens pose`)도 로그에 남김 (두 카메라 각도 차 확인용)
 
 ### 코어 지정 (콤마처럼)
 S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 저전력, 4-6 고성능, 7 최고성능): `S20` 이면 콤마처럼 코어와

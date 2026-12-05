@@ -4,7 +4,7 @@ unix socket, mapped here without a copy. One 64-byte message per frame (the buff
 import fcntl, mmap, select, socket, struct, time
 from dataclasses import dataclass
 
-MSG = struct.Struct("<4i6i2q2i")  # magic type idx has_fd w h stride scanlines format size frame ts uv_off reserved
+MSG = struct.Struct("<4i6i2q2i")  # magic type idx has_fd(+ISO) w h stride scanlines format size frame ts uv_off exposure
 MAGIC_FRAME, MAGIC_RELEASE = 0x46303253, 0x52303253
 # linux/dma-buf.h: DMA_BUF_IOCTL_SYNC = _IOW('b', 0, struct dma_buf_sync { __u64 flags; })
 DMA_BUF_IOCTL_SYNC = 0x40086200
@@ -43,6 +43,9 @@ class Frame:
   sensor_ts: int
   uv_offset: int
   data: memoryview  # the whole buffer, mapped (valid until release)
+  exposure_ns: int = 0  # the camera's latest exposure (0: not known, an older bridge)
+  iso: int = 0
+  night: float = 0.0    # 0 day .. 1 night (HalCam NightAe)
 
 
 class HalCamClient:
@@ -97,7 +100,10 @@ class HalCamClient:
       self.maps[idx] = mmap.mmap(fds[0], size, mmap.MAP_SHARED, mmap.PROT_READ)
     if idx not in self.maps:
       raise ValueError(f"frame in buffer {idx} without its fd")
-    return Frame(idx, w, h, stride, scan, fmt, size, fn, ts, uv_off, memoryview(self.maps[idx]))
+    # exposure: has_fd bits 8-30 the ISO, reserved bits 0-19 exposure (us), 20-29 night (0..1000)
+    exp_us, night = _ & 0xfffff, (_ >> 20) & 0x3ff
+    return Frame(idx, w, h, stride, scan, fmt, size, fn, ts, uv_off, memoryview(self.maps[idx]),
+                 exp_us * 1000, (has_fd >> 8) & 0x7fffff, min(night, 1000) / 1000.0)
 
   def poll(self, timeout: float) -> bool:
     """is a message waiting (or coming within timeout s)?"""

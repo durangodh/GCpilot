@@ -53,7 +53,9 @@ import s20cam.Log;
  * Socket (abstract unix "@sock", little endian), to the client, 64 bytes per frame:
  *   0 'S20F'  4 type (1 frame)  8 buffer index  12 fd attached (1: first time for this buffer)  16 width  20 height
  *  24 stride  28 scanlines (rows before the chroma)  32 gralloc format  36 buffer size  40 int64 frame number
- *  48 int64 sensor timestamp (ns, CLOCK_BOOTTIME)  56 int32 uv offset  60 reserved
+ *  48 int64 sensor timestamp (ns, CLOCK_BOOTTIME)  56 int32 uv offset
+ *  60 exposure: bits 0-19 exposure time (us), 20-29 night (0 day .. 1000, NightAe); 0 when not known yet
+ *  (the word at 12 also carries the sensitivity: bits 8-30 ISO, bit 0 the fd flag)
  * back from the client, 8 bytes: 'S20R', buffer index (done with it).
  */
 public final class HalCam {
@@ -99,6 +101,11 @@ public final class HalCam {
   private long lastTs, sumGapNs, nGap, nShutters;
   private boolean firstResult = true;
   private boolean cropLogged;
+  // the latest result's exposure, and day/night (edge enhancement off, night: lower exposure, no noise reduction)
+  private volatile long exposureNs;
+  private volatile int iso;
+  private NightAe night;
+  private boolean tune = true;
 
   public HalCam(Map<String, String> o) {
     cam = o.getOrDefault("cam", "0");
@@ -115,6 +122,12 @@ public final class HalCam {
 
   /** a camera for s20cam.HalAuto: captured at w x h, placed in the frame as g says; requests come from submitNext */
   public HalCam(String cam, int w, int h, Geometry g) {
+    this(cam, w, h, g, true);
+  }
+
+  /** tune: the ISP set for openpilot (edge enhancement off, night exposure and noise reduction, NightAe) */
+  public HalCam(String cam, int w, int h, Geometry g, boolean tune) {
+    this.tune = tune;
     this.cam = cam;
     width = w;
     height = h;
@@ -183,6 +196,23 @@ public final class HalCam {
       Log.i(String.format("hal: camera %s: focus fixed at %.2f", cam, d));
     }
     synchronized (this) { settings = m.toBytes(); settingsDirty = true; }
+  }
+
+  /** a result's exposure: day/night settings follow it (NightAe) */
+  private void exposure(long expNs, int sens) {
+    exposureNs = expNs;
+    iso = sens;
+    if (night == null || !night.update(expNs, sens)) return;
+    synchronized (this) {
+      if (settings == null) return;
+      Metadata m = Metadata.parse(settings);
+      m.setInt32(Metadata.CONTROL_AE_EXPOSURE_COMPENSATION, night.compensation())
+       .setByte(Metadata.NOISE_REDUCTION_MODE, night.noiseReductionOff() ? 0 : 1);
+      settings = m.toBytes();
+      settingsDirty = true;
+    }
+    Log.i(String.format("hal: camera %s: night %.2f (exposure %.1f ms, ISO %d): compensation %+.2f EV, noise reduction %s",
+                        cam, night.night(), expNs / 1e6, sens, night.compensationEv(), night.noiseReductionOff() ? "off" : "on"));
   }
 
   public void close() {
@@ -274,6 +304,17 @@ public final class HalCam {
       m.setInt32(Metadata.SCALER_CROP_REGION, geo.cropX, geo.cropY, geo.cropW, geo.cropH);
       Log.i("hal: sensor crop " + geo.cropX + "," + geo.cropY + " " + geo.cropW + "x" + geo.cropH);
     }
+    if (tune) {
+      // comma's frames are not sharpened: the S20 ISP's edge enhancement draws halos along lane lines and edges
+      m.setByte(Metadata.EDGE_MODE, 0)               // OFF
+       .setByte(Metadata.NOISE_REDUCTION_MODE, 1);   // FAST (off at night, NightAe)
+      Metadata.Entry cr = ch.get(Metadata.CONTROL_AE_COMPENSATION_RANGE), cs = ch.get(Metadata.CONTROL_AE_COMPENSATION_STEP);
+      double step = cs != null && cs.count >= 1 && cs.int32(1) != 0 ? cs.int32(0) / (double) cs.int32(1) : 0;
+      int lo = cr != null && cr.count >= 2 ? cr.int32(0) : 0, hi = cr != null && cr.count >= 2 ? cr.int32(1) : 0;
+      night = new NightAe(lo, hi, step);
+      m.setInt32(Metadata.CONTROL_AE_EXPOSURE_COMPENSATION, 0);
+      Log.i(String.format("hal: camera %s: edge enhancement off, exposure compensation %d..%d steps of %.3f EV", cam, lo, hi, step));
+    }
     settings = m.toBytes();
 
     Thread server = new Thread(this::serve, "hal-sock-" + cam);
@@ -342,8 +383,8 @@ public final class HalCam {
         ByteBuffer m = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
         Gralloc.Buf g = bufs[b];
         boolean withFd = !sentToClient[b];
-        m.putInt(MAGIC_FRAME).putInt(1).putInt(b).putInt(withFd ? 1 : 0).putInt(g.width).putInt(g.height).putInt(g.stride)
-         .putInt(g.scanlines).putInt(g.format).putInt(g.size).putLong(fn).putLong(ts).putInt(g.stride * g.scanlines).putInt(0);
+        m.putInt(MAGIC_FRAME).putInt(1).putInt(b).putInt((withFd ? 1 : 0) | (Math.max(0, Math.min(iso, 0x7fffff)) << 8)).putInt(g.width).putInt(g.height).putInt(g.stride)
+         .putInt(g.scanlines).putInt(g.format).putInt(g.size).putLong(fn).putLong(ts).putInt(g.stride * g.scanlines).putInt(exposureWord());
         if (withFd) c.setFileDescriptorsForSend(new FileDescriptor[]{g.fds[0].getFileDescriptor()});
         out.write(m.array());
         out.flush();
@@ -357,6 +398,13 @@ public final class HalCam {
       }
     }
     if (!sent) release(b);
+  }
+
+  /** the frame message's exposure word: exposure time in us (bits 0-19) and night 0..1000 (bits 20-29) */
+  private int exposureWord() {
+    long us = Math.max(0, Math.min(exposureNs / 1000, 0xfffff));
+    int n = night != null ? (int) Math.round(night.night() * 1000) : 0;
+    return (int) us | (Math.min(n, 1000) << 20);
   }
 
   private synchronized void release(int b) {
@@ -474,14 +522,20 @@ public final class HalCam {
           Log.i("hal: first result: frame " + r.frameNumber + ", " + (r.outputBuffers != null ? r.outputBuffers.length : 0) + " buffers, metadata "
                 + (r.result != null && r.result.metadata != null ? r.result.metadata.length : 0) + " bytes (+" + r.fmqResultSize + " in the queue), partial " + r.partialResult);
         }
-        if (!cropLogged && r.result != null && r.result.metadata != null && r.result.metadata.length > 0) {
+        if (r.result != null && r.result.metadata != null && r.result.metadata.length > 0) {
           try {
-            Metadata.Entry e = Metadata.parse(r.result.metadata).get(Metadata.SCALER_CROP_REGION);
-            if (e != null && e.count >= 4) {
+            Metadata rm = Metadata.parse(r.result.metadata);
+            Metadata.Entry e = rm.get(Metadata.SCALER_CROP_REGION);
+            if (!cropLogged && e != null && e.count >= 4) {
               cropLogged = true;
               Log.i("hal: camera " + cam + " applies sensor crop " + e.int32(0) + "," + e.int32(1) + " " + e.int32(2) + "x" + e.int32(3));
             }
-          } catch (Exception ex) { cropLogged = true; Log.w("hal: result metadata: " + ex); }
+            Metadata.Entry et = rm.get(Metadata.SENSOR_EXPOSURE_TIME), es = rm.get(Metadata.SENSOR_SENSITIVITY);
+            if (et != null && es != null && et.count >= 1 && es.count >= 1) exposure(et.int64(0), es.int32(0));
+          } catch (Exception ex) {
+            if (!cropLogged) Log.w("hal: result metadata: " + ex);
+            cropLogged = true;
+          }
         }
         closeHandle(r.inputBuffer != null ? r.inputBuffer.releaseFence : null);
         if (r.outputBuffers == null) continue;

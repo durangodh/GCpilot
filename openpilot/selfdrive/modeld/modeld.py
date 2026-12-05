@@ -38,7 +38,6 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import config_realtime_process, DT_MDL
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
-from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, should_stop, smooth_value, get_curvature_from_plan
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
@@ -359,6 +358,9 @@ def main(demo=False):
   DH = S20DesireHelper(DesireHelper)
   from s20.controls.lat_offset import LatOffset
   lat_offset = LatOffset()  # s20: LatOffsetCm (dragonpilot dp_lat_offset_cm)
+  from s20.controls.camera_offset import CameraOffset, warp_matrix
+  camera_offset = CameraOffset()  # s20: the camera's sideways position (camera.conf camera_offset_cm)
+  camera_offset_used = 0.0
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -399,14 +401,17 @@ def main(demo=False):
     frame_id = sm["narrowRoadCameraState"].frameId
     v_ego = max(sm["carState"].vEgo, 0.)
     lat_delay = sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
-    if sm.updated["extrinsicsCalibration"] and sm.seen['narrowRoadCameraState'] and sm.seen['deviceState']:
+    cam_off = camera_offset.get()
+    if ((sm.updated["extrinsicsCalibration"] or (cam_off != camera_offset_used and extrinsics_calibration_seen))
+        and sm.seen['narrowRoadCameraState'] and sm.seen['deviceState']):
+      camera_offset_used = cam_off
       device_from_calib_euler = np.array(sm["extrinsicsCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
       main_intrinsics = dc.wide_road.intrinsics if main_wide_camera else dc.narrow_road.intrinsics
-      model_transform_main = get_warp_matrix(device_from_calib_euler, main_intrinsics, False).astype(np.float32)
+      model_transform_main = warp_matrix(device_from_calib_euler, main_intrinsics, False, cam_off).astype(np.float32)
       has_wide_camera = use_extra_client or main_wide_camera
       extra_intrinsics = dc.wide_road.intrinsics if has_wide_camera else dc.narrow_road.intrinsics
-      model_transform_extra = get_warp_matrix(device_from_calib_euler, extra_intrinsics, True).astype(np.float32)
+      model_transform_extra = warp_matrix(device_from_calib_euler, extra_intrinsics, True, cam_off).astype(np.float32)
       extrinsics_calibration_seen = True
 
     traffic_convention = np.zeros(2)

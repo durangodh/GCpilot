@@ -13,6 +13,7 @@ Prints every change of valid with the values then, and a summary per reason. The
   bash /root/openpilot/s20/tests/params_stat.sh [seconds=120]
 """
 import math
+import os
 import statistics
 import sys
 import time
@@ -93,6 +94,20 @@ def main(secs: float) -> None:
   print("speed: camera " + med(ratios["camera speed"]) + ", locationd " + med(ratios["locationd speed"]) + "   (about 1.0)")
   print("turns: yaw rate gyro/camera " + med(ratios["yaw rate"]) + ", lateral accel/(v*yaw) " + med(ratios["lateral"])
         + "   (about +1.0)")
+  yaw = ratios["yaw rate"]
+  if len(yaw) >= 30 and abs(statistics.median(yaw) - 1.0) > 0.08:
+    # the camera sees turns r times too slow: its real focal length is 1/r of what the bridge assumed
+    cur = 1.0
+    try:
+      with open(os.path.join(os.getenv("S20_SHARE", "/s20share"), "camera.conf")) as f:
+        for line in f:
+          k, eq, v = line.split("#", 1)[0].partition("=")
+          if eq and k.strip() == "roadfx":
+            cur = float(v)
+    except (OSError, ValueError):
+      pass
+    print(f"camera focal length off: in /s20share/camera.conf set roadfx={cur / statistics.median(yaw):.3f} (now {cur:g}),"
+          " restart the camera, reset the calibration and drive again")
   if turn_roll:
     print(f"locationd roll in turns: median {statistics.median(turn_roll):+.1f}, max |{max(map(abs, turn_roll)):.1f}| deg")
   for k, xs in dt_ms.items():

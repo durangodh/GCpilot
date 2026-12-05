@@ -89,7 +89,11 @@ def closest_frame(ring, ts: int, wait: float = 0.03):
 
 class HalSource:
   """A camera straight from the HAL bridge (s20cam halauto): frames are dma-bufs mapped here, cut into the comma-like
-  frame and turned from NV21 into NV12 in one pass while copied into the VisionIPC layout (the only copy of a frame)."""
+  frame and turned from NV21 into NV12 in one pass while copied into the VisionIPC layout (the only copy of a frame).
+  The copy also brings the picture closer to a comma 3's (s20image.py: luma curve, paler colour, by day and night)."""
+  image = None             # s20image.ImageMatch, or a plain copy
+  exposure = (0, 0, 0.0)   # the last frame's exposure (ns), ISO, night
+
   def __init__(self, cam: str, msg: str, stream):
     from halcam import HalCamClient
     self.client = HalCamClient(cam, timeout=30)
@@ -108,6 +112,8 @@ class HalSource:
     self.y[:] = 16    # black around the picture (comma frames are filled; the S20 leaves a few pixels at the sides)
     self.uv[:] = 128
     self.pending = f
+    from s20image import ImageMatch, read_conf, default_conf_path
+    self.image = ImageMatch(read_conf(default_conf_path()), g.nv21)
 
   def next(self, wait: float | None = None):
     """the next frame; with wait (s), None when none came in that time"""
@@ -125,15 +131,24 @@ class HalSource:
     src = np.frombuffer(f.data, np.uint8)
     sy = src[:f.stride * f.height].reshape(f.height, f.stride)
     suv = src[f.uv_offset:f.uv_offset + f.stride * (f.height // 2)].reshape(f.height // 2, f.stride)
-    self.y[g.off_y:g.off_y + g.cut_h, g.off_x:g.off_x + g.cut_w] = sy[g.cut_y:g.cut_y + g.cut_h, g.cut_x:g.cut_x + g.cut_w]
+    self.exposure = (getattr(f, "exposure_ns", 0), getattr(f, "iso", 0), getattr(f, "night", 0.0))
+    ly, luv = self.image.tables(self.exposure[2]) if self.image is not None else (None, None)
+    cy = sy[g.cut_y:g.cut_y + g.cut_h, g.cut_x:g.cut_x + g.cut_w]
+    dy = self.y[g.off_y:g.off_y + g.cut_h, g.off_x:g.off_x + g.cut_w]
+    if ly is None:
+      dy[:] = cy
+    else:  # two pixels per lookup
+      np.copyto(dy.view(np.uint16), np.take(ly, cy.view(np.uint16), mode="clip"))
     cuv = suv[g.cut_y // 2:(g.cut_y + g.cut_h) // 2, g.cut_x:g.cut_x + g.cut_w]
     duv = self.uv[g.off_y // 2:(g.off_y + g.cut_h) // 2, g.off_x:g.off_x + g.cut_w]
-    if g.nv21:  # V,U pairs -> U,V: each pair as one 16-bit word, byte-swapped (4-5x faster than a reversed view)
+    if luv is not None:  # paler colour, and NV21 -> NV12 in the same lookup
+      np.copyto(duv.view(np.uint16), np.take(luv, cuv.view(np.uint16), mode="clip"))
+    elif g.nv21:  # V,U pairs -> U,V: each pair as one 16-bit word, byte-swapped (4-5x faster than a reversed view)
       np.copyto(duv.view(np.uint16), cuv.view(np.uint16).byteswap())
     else:
       duv[:] = cuv
     c.sync(f, False)
-    del src, sy, suv, cuv
+    del src, sy, suv, cuv, cy
     f.data.release()
     c.release(f)
     return boottime_ns()
@@ -168,7 +183,7 @@ def main_hal():
   road = HalSource("0", "narrowRoadCameraState", VisionStreamType.VISION_STREAM_NARROW_ROAD)
   wide = HalSource("2", "wideRoadCameraState", VisionStreamType.VISION_STREAM_WIDE_ROAD)
   print(f"s20camerad: HAL bridge: road {road.width}x{road.height} focal {road.focal:.1f} (cut {road.g.cut_w}x{road.g.cut_h}),"
-        f" wide {wide.width}x{wide.height} focal {wide.focal:.1f}, NV21 {road.g.nv21}/{wide.g.nv21}")
+        f" wide {wide.width}x{wide.height} focal {wide.focal:.1f}, NV21 {road.g.nv21}/{wide.g.nv21}, image match {road.image.conf}")
   pm = messaging.PubMaster([road.msg, wide.msg])
   vipc = VisionIpcServer("camerad")
   for c in (road, wide):
@@ -187,6 +202,11 @@ def main_hal():
     fd.timestampEof = sof + 1_000_000
     fd.processingTime = (boottime_ns() - received_ns) / 1e9
     fd.transform = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    exp_ns, iso, night = c.exposure
+    if exp_ns > 0:
+      fd.integLines = int(exp_ns // 1000)       # S20: the exposure time in us (comma: sensor lines)
+      fd.gain = iso / 100.0
+      fd.exposureValPercent = 100.0 * night     # S20: night 0 (day) .. 100 (night), what the picture is matched for
     pm.send(c.msg, dat)
     c.frame_id += 1
 
@@ -216,8 +236,10 @@ def main_hal():
       pair_dt += abs(w.sensor_ts - ts)
       pairs += 1
     if time.monotonic() - t_log > 10:
+      e = road.exposure
       line = (f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent (HAL bridge), road/wide"
-              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired (last wide picture again), copy {copy_ms / max(sent, 1):.1f} ms per pair")
+              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired (last wide picture again), copy {copy_ms / max(sent, 1):.1f} ms per pair"
+              f", road exposure {e[0] / 1e6:.1f} ms ISO {e[1]} night {e[2]:.2f}")
       print(line)
       try:
         with open(os.path.join(SHARE, "s20camerad.txt"), "w") as fh:

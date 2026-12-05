@@ -22,7 +22,10 @@ class TestHalCam(unittest.TestCase):
       c, _ = srv.accept()
       c.sendall(struct.pack("<4i6if2i", MAGIC_FRAME, 2, 1928, 1208, 0, 116, 1920, 1208, 4, 0, 2648.0, 1, 0) + bytes(64 - 52))
       for i, (fn, with_fd) in enumerate([(0, True), (1, False)]):
-        m = MSG.pack(MAGIC_FRAME, 1, 3, int(with_fd), w, h, stride, scan, 0x11, size, fn, 1000 + fn, stride * scan, 0)
+        # the second frame carries its exposure: ISO 640 with the fd flag, 12.5 ms and night 0.75
+        iso_word = int(with_fd) | ((640 << 8) if fn else 0)
+        exp_word = (12500 | (750 << 20)) if fn else 0
+        m = MSG.pack(MAGIC_FRAME, 1, 3, iso_word, w, h, stride, scan, 0x11, size, fn, 1000 + fn, stride * scan, exp_word)
         if with_fd:
           c.sendmsg([m], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("<i", fd))])
         else:
@@ -40,6 +43,7 @@ class TestHalCam(unittest.TestCase):
       self.assertAlmostEqual(g.focal, 2648.0)
       self.assertEqual((f.idx, f.width, f.height, f.stride, f.scanlines, f.frame_number, f.sensor_ts), (3, w, h, stride, scan, fn, 1000 + fn))
       self.assertEqual(f.uv_offset, stride * scan)
+      self.assertEqual((f.exposure_ns, f.iso, f.night), (12_500_000, 640, 0.75) if fn else (0, 0, 0.0))
       self.assertEqual(bytes(f.data[:16]), bytes([7]) * 16)
       cl.sync(f, True)  # not a dma-buf here: ignored
       cl.sync(f, False)
