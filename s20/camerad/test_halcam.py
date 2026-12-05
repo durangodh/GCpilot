@@ -51,5 +51,25 @@ class TestHalCam(unittest.TestCase):
     srv.close()
 
 
+
+class TestPoll(unittest.TestCase):
+  def test_poll(self):
+    import time
+    name = f"s20cam-hal-poll-{os.getpid()}"
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind("\0" + name)
+    srv.listen(1)
+    cl = HalCamClient(sock=name)
+    c, _ = srv.accept()
+    t0 = time.monotonic()
+    self.assertFalse(cl.poll(0.02))
+    self.assertGreaterEqual(time.monotonic() - t0, 0.015)
+    c.sendall(b"x")
+    self.assertTrue(cl.poll(0.5))
+    cl.close()
+    c.close()
+    srv.close()
+
+
 if __name__ == "__main__":
   unittest.main()

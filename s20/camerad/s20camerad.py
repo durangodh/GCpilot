@@ -109,10 +109,13 @@ class HalSource:
     self.uv[:] = 128
     self.pending = f
 
-  def next(self):
+  def next(self, wait: float | None = None):
+    """the next frame; with wait (s), None when none came in that time"""
     if self.pending is not None:
       f, self.pending = self.pending, None
       return f
+    if wait is not None and not self.client.poll(wait):
+      return None
     return self.client.recv()
 
   def fill(self, f) -> int:
@@ -134,6 +137,30 @@ class HalSource:
     f.data.release()
     c.release(f)
     return boottime_ns()
+
+
+WIDE_WAIT = 0.015  # s: how long a road frame waits for its wide frame before it goes with the last wide picture
+
+
+def wide_for(wide, ts: int, wait: float = WIDE_WAIT):
+  """The wide frame for the road frame taken at ts, or None (the last wide picture goes again). Requested together, so
+  normally the next one; older ones are skipped, a newer one waits for the next road frame. The two sensors are not
+  triggered together: a request now and then catches the wide sensor one frame later than the road one, and that
+  frame came 45-80 ms after its road frame. Waiting for it held the next road frame back until two went out ~16 ms
+  apart and modeld (which takes only the newest) dropped one (2026-12-05: all 19 drops in a minute, 'Driving Model
+  Lagging'). Now a road frame waits WIDE_WAIT at most; the late wide frame then goes with the next road frame."""
+  while True:
+    w = wide.next(wait)
+    if w is None:
+      return None
+    if w.sensor_ts < ts - 40_000_000:
+      w.data.release()
+      wide.client.release(w)
+      continue
+    if w.sensor_ts > ts + 40_000_000:
+      wide.pending = w
+      return None
+    return w
 
 
 def main_hal():
@@ -174,22 +201,13 @@ def main_hal():
     copy_ms += (time.monotonic() - t0) * 1000
     send(road, fid, ts, got)
     sent += 1
-    # its wide frame: requested together, so normally the next one; older ones are skipped, a newer one waits for the
-    # next road frame. The two sensors are not triggered together: a request now and then catches the wide sensor one
-    # frame later than the road one (pair 50 ms apart instead of ~17)
-    while True:
-      w = wide.next()
-      if w.sensor_ts < ts - 40_000_000:
-        w.data.release()
-        wide.client.release(w)
-        continue
-      if w.sensor_ts > ts + 40_000_000:
-        wide.pending = w
-        unpaired += 1
-        # modeld wants a wide frame with every road frame (else it drops the road frame): the last wide picture again
-        if last_wide_fid is not None:
-          send(wide, last_wide_fid, ts, boottime_ns())
-        break
+    w = wide_for(wide, ts)
+    if w is None:
+      unpaired += 1
+      # modeld wants a wide frame with every road frame (else it drops the road frame): the last wide picture again
+      if last_wide_fid is not None:
+        send(wide, last_wide_fid, ts, boottime_ns())
+    else:
       t0 = time.monotonic()
       wgot = wide.fill(w)
       copy_ms += (time.monotonic() - t0) * 1000
@@ -197,7 +215,6 @@ def main_hal():
       last_wide_fid = w.frame_number
       pair_dt += abs(w.sensor_ts - ts)
       pairs += 1
-      break
     if time.monotonic() - t_log > 10:
       line = (f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent (HAL bridge), road/wide"
               f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired (last wide picture again), copy {copy_ms / max(sent, 1):.1f} ms per pair")

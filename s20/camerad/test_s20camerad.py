@@ -149,5 +149,58 @@ class TestHalSource(unittest.TestCase):
     self.assertEqual(hs.uv[0, 0], 128)
 
 
+
+class TestWideFor(unittest.TestCase):
+  """the wide frame for a road frame: a late one does not hold the road frames back (modeld dropped frames)"""
+  def setUp(self):
+    try:
+      from s20camerad import HalSource, wide_for
+    except ImportError as e:
+      raise unittest.SkipTest(f"s20camerad imports: {e}") from e
+    from types import SimpleNamespace as NS
+    self.wide_for, self.NS = wide_for, NS
+    self.released = []
+    released = self.released
+
+    class Client:
+      def __init__(self, frames):
+        self.frames = list(frames)  # (arrives after s, sensor_ts)
+        self.waited = 0.0
+      def poll(self, wait):
+        if self.frames and self.frames[0][0] <= self.waited + wait:
+          return True
+        self.waited += wait
+        return False
+      def recv(self):
+        _, ts = self.frames.pop(0)
+        return NS(sensor_ts=ts, frame_number=ts, data=NS(release=lambda: None))
+      def release(self, f):
+        released.append(f.sensor_ts)
+
+    def source(frames):
+      s = HalSource.__new__(HalSource)
+      s.client, s.pending = Client(frames), None
+      return s
+    self.source = source
+
+  def test_pair(self):
+    w = self.wide_for(self.source([(0.003, 1_010_000_000)]), 1_000_000_000)
+    self.assertEqual(w.sensor_ts, 1_010_000_000)
+
+  def test_late_wide_does_not_wait(self):
+    s = self.source([(0.060, 1_033_000_000)])  # comes 60 ms later
+    self.assertIsNone(self.wide_for(s, 1_000_000_000))
+    self.assertLessEqual(s.client.waited, 0.016)
+    # it goes with the next road frame (50 ms later, 17 ms apart)
+    s.client.waited = 0.0
+    self.assertEqual(self.wide_for(s, 1_050_000_000, wait=0.1).sensor_ts, 1_033_000_000)
+
+  def test_older_skipped_newer_kept(self):
+    s = self.source([(0.0, 900_000_000), (0.0, 1_100_000_000)])
+    self.assertIsNone(self.wide_for(s, 1_000_000_000))
+    self.assertEqual(self.released, [900_000_000])
+    self.assertEqual(s.pending.sensor_ts, 1_100_000_000)
+
+
 if __name__ == "__main__":
   unittest.main()

@@ -1,7 +1,7 @@
 """Client for the direct camera HAL bridge (s20/android/src/s20cam/hal/HalCam.java): frames as dma-bufs on an abstract
 unix socket, mapped here without a copy. One 64-byte message per frame (the buffer's fd attached the first time), and
 8 bytes back when done with the buffer ("S20R", index). Little endian, layout in HalCam.java."""
-import fcntl, mmap, socket, struct, time
+import fcntl, mmap, select, socket, struct, time
 from dataclasses import dataclass
 
 MSG = struct.Struct("<4i6i2q2i")  # magic type idx has_fd w h stride scanlines format size frame ts uv_off reserved
@@ -98,6 +98,11 @@ class HalCamClient:
     if idx not in self.maps:
       raise ValueError(f"frame in buffer {idx} without its fd")
     return Frame(idx, w, h, stride, scan, fmt, size, fn, ts, uv_off, memoryview(self.maps[idx]))
+
+  def poll(self, timeout: float) -> bool:
+    """is a message waiting (or coming within timeout s)?"""
+    r, _, _ = select.select([self.s], [], [], timeout)
+    return bool(r)
 
   def sync(self, f: Frame, start: bool):
     """CPU cache coherence around reading a buffer the camera wrote (dma-buf sync: start before, end after)"""
