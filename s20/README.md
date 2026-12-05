@@ -139,6 +139,9 @@
   화면: 설정 → 차로 → "경로 조향 비율". 테스트 `s20/glb/tests/test_noo_speed_steer.py` (실제 경로선 파일).
   NOO 회전조향은 모델에 turnLeft/turnRight desire 로 들어감 (master 모델의 반응은 실차 확인 필요). 테스트:
   `s20/glb/tests/test_s20_integration.py` (실제 모듈: 리모컨 좌 → 깜빡이 먼저 → 1초 뒤 차로변경, 브레이크 취소, ESP32 쪽 메시지)
+- **시동 켜진 채 업데이트** (2026-12-05): 새 버전은 받아만 두고 (git fetch) 시동을 끄면 그때 적용·재시작 (콤마 업데이터처럼 주행 중엔
+  안 바꿈). 시동 켠 채 openpilot 을 멈추면 판다가 안전 모드를 벗어나 하네스 릴레이가 바뀌고 새 판다 펌웨어도 그때 써서, 차가 잠깐
+  경고음·계기판 경고를 냈음. 화면 결과: "업데이트 … 받음 — 시동을 끄면 적용합니다" → "시동 꺼짐: … 적용 중"
 - **업데이트 후 빌드 + tmux** (`s20/tmux_launch.sh`, `s20/launch_s20.sh`): 업데이트 버튼은 git pull 만 하므로, launch_s20.sh 가
   커밋이 바뀌었으면 시작 전에 `S20=1 scons -j4` (로그 `/s20share/log/build.log`, 이미 빌드한 커밋은 건너뜀 `/root/.s20_built`).
   빌드 중 화면: "업데이트 적용 중 (빌드 50%)" (scons 의 progress 줄, tmux 에도 "build N%"). 실패하면 멈춰서 화면에 "openpilot 빌드 실패" + 에러 줄 (다음 업데이트/다시 시작까지).

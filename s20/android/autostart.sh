@@ -858,6 +858,17 @@ update() {
   if [ "$cur" = "$new" ]; then
     update_result "업데이트 없음 — 최신 버전입니다 ($cur)"; return 0
   fi
+  # with the car on, the new version waits (downloaded, not checked out) until the car is off, like comma's updater
+  # (applied at the next reboot, offroad): stopping openpilot while the car is on lets the panda drop out of its
+  # safety mode and switch the harness relay, and a new panda firmware is flashed at the start: the car's own warning
+  # (chime, dash message) for a moment. The running openpilot's files stay as they are until then.
+  if [ "$(param IsOnroad)" = 1 ]; then
+    update_result "업데이트 $cur → $new 받음 — 시동을 끄면 적용합니다"
+    say "update: car on, applying $new when it is off" >> $LOG/autostart.log
+    while [ "$(param IsOnroad)" = 1 ]; do sleep 5; done
+    sleep 5  # openpilot going offroad
+    update_result "시동 꺼짐: 업데이트 $cur → $new 적용 중"
+  fi
   # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
   # made the pull run past its time limit and stop half way, 2026-11-30)
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git config lfs.fetchexclude 'openpilot/selfdrive/modeld/models/big_*' && timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
