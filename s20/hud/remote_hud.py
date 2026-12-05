@@ -319,6 +319,17 @@ def add_remote_blinker(pkt):
     pkt["blinker"] = blinker
 
 
+def battery_voltage(sm) -> float:
+  """the car's 12 V as the panda measures it (peripheralState, mV; the DH has none on CAN), -1 unknown (g_blinker)"""
+  try:
+    if not sm.alive["peripheralState"]:
+      return -1.0
+    mv = fin(sm["peripheralState"].voltage)
+  except Exception:  # noqa: BLE001
+    return -1.0
+  return round(mv / 1000.0, 1) if 5000.0 < mv < 20000.0 else -1.0
+
+
 def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   cs, ss, m, rs = sm["carState"], sm["selfdriveState"], sm["modelV2"], sm["radarState"]
   ds, lp, cc = sm["deviceState"], sm["longitudinalPlan"], sm["carControl"]
@@ -372,7 +383,7 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
                                 or f(cs, "steerFaultTemporary", default=False)),
     "stockFcw": bool(f(cs, "stockFcw", default=False)),
     "stockAeb": bool(f(cs, "stockAeb", default=False)), "aebSystemFault": False, "blindSpotSystemFault": False, "lowFuelWarning": False,
-    "batteryVoltage": -1, "parkingSensors": {"valid": False},
+    "batteryVoltage": battery_voltage(sm), "parkingSensors": {"valid": False},
     "outsideTemp": -1000, "distanceToEmpty": -1, "odometer": -1, "fuelLevel": -1, "rpm": -1,
     "tpms": {k: (tpms[i] if tpms else -1) for i, k in enumerate(("fl", "fr", "rl", "rr"))},
     "atcMode": 0, "nooMode": 0, "atcBlend": 0.0, "atcDirection": 0, "noo": {}, "pathOffset": 0.0,
@@ -555,13 +566,18 @@ def write_status(connected, ip):
     pass
 
 
-def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None):
-  """target: send to this address instead of broadcast (tests)"""
+def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
+  """target: send to this address instead of broadcast (tests); cluster: the car's cluster info (cluster_can)"""
   if sm is None:
+    try:  # the DH's cluster information from the car's CAN (doors, lamps, fuel, rpm, ...), g_blinker carstate fields
+      from s20.hud.cluster_can import ClusterCan
+      cluster = ClusterCan()
+    except Exception as e:  # noqa: BLE001
+      print(f"remote_hud: no cluster CAN ({e})", flush=True)
     from openpilot.cereal import messaging
     sm = messaging.SubMaster(["carState", "carControl", "controlsState", "selfdriveState", "deviceState", "modelV2",
                               "radarState", "longitudinalPlan", "extrinsicsCalibration", "lateralTorqueParameters",
-                              "vehicleParameters", "carParams", "s20Mad"], ignore_alive=True)
+                              "vehicleParameters", "carParams", "s20Mad", "peripheralState"], ignore_alive=True)
   sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
   sock.setblocking(False)
@@ -591,6 +607,14 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None):
       tp = read_json(TPMS_FILE)
       tpms = tp["psi"] if isinstance(tp, dict) and time.time() - fin(tp.get("t")) < 5 else None
       pkt = build_packet(sm, guide, read_json(CTRL_FILE), tpms, trip, nav.selected((guide or {}).get("source")))
+      if cluster is not None:
+        try:
+          from s20.hud.cluster_can import merge
+          cluster.poll()
+          merge(pkt, cluster.fields())
+        except Exception as e:  # noqa: BLE001  the cluster info is optional, the HUD keeps going without it
+          print(f"remote_hud: cluster CAN error ({e})", flush=True)
+          cluster = None
       add_remote_blinker(pkt)
       pkt.update(nav.telemetry((guide or {}).get("source")))
       data = json.dumps(pkt, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

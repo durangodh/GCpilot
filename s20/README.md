@@ -366,7 +366,7 @@ manager 의 clear_all 이 시작·온로드/오프로드 전환마다 키에 없
 ### S20 허드 연동 (g_blinker remote HUD, 설정 → 허드 → "S20 허드 연동", 기본 꺼짐)
 `s20/hud/remote_hud.py`: 이온이 S9 에 보내던 것과 같은 텔레메트리 v6 (UDP 7210 JSON 10 Hz, 앱이 "HUD1" 로 답하면 그
 주소로 유니캐스트, HUDNAV1 = 허드 앱의 내비 버튼 → S20NaviApp) 와 그림 서버 TCP 7211 (MAP1/TBT1/TBT2/TBT3/XRD1/LANE/SIG1).
-master 에 없는 값(문·창문·램프·연료·RPM·NOO·차로수 등)은 앱의 "모름" 값으로 보냄. TPMS 는 s20tpmsd, 카메라·구간·방지턱은
+계기판 정보는 `s20/hud/cluster_can.py` 가 can 소켓에서 직접 읽음 (g_blinker DH carstate 와 같은 메시지·신호, 버스 0 + 버스 2 SCC12): 문·트렁크·후드(CGW1/2), 창문·안전벨트(CGW4), 전조등·상향등·안개등·와이퍼(CGW1/2, GW_IPM_PE_1), 주차브레이크·브레이크등(TCS13), ABS·에어백·엔진·배터리·유압 경고(TCS15/ACU11/EMS14/EMS19), 연료·주행가능거리·저연료(CLU13), 적산거리(CLU12), 외기온(DATC11), RPM(EMS_366/EMS11), 변속단(LVR11), 오일·냉각수 온도(EMS19/EMS12), 주차센서(PAS11, 1초 유지), BSD 고장(LCA11), AEB 고장(SCC12), 배터리 전압(peripheralState). 안 오는 메시지는 앱의 "모름" 값 그대로. NOO·차로수 등은 "모름". TPMS 는 s20tpmsd, 카메라·구간·방지턱은
 내비 감속 로직 값. 지도·회전 그림: 연동이 켜져 있으면 s20navid 가 내비 모듈에 그림 스트림(map_main JPEG 760x720,
 EonClusterHudMapFps 기본 3, tbt/교차로/차로/신호 PNG)도 요청해 CNV2 바이너리·base64 를 /dev/shm/carrot_navi_* 로 저장
 (같은 그림은 건너뜀, 앱이 지우면 삭제, 내비 앱이 바뀌면 삭제) → remote_hud 가 그대로 전달. 연동이 꺼져 있으면 그림은 요청도
@@ -375,4 +375,4 @@ EonClusterHudMapFps 기본 3, tbt/교차로/차로/신호 PNG)도 요청해 CNV2
 분기 실사·티맵 그림·언어 / 밝기·주야간·테마 / 가드레일·원경 흐림·오르막 강도·기울기 반영·수평선 보정 / 회전·미러·주행화면 반전 /
 FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이름, apilot.json S20HUD). 네비모드 자동은 길안내 중
 켜지고 끝난 뒤 5초에 꺼짐(NaviLayout → /dev/shm/hud_navi_layout), navid 가 탐색 방송에 hud_wide_map·hud_map_scale_* 를
-실어 내비 모듈이 지도를 넓게 캡처. 아직: NOO, 차로 위치. tests: `s20/hud/test_remote_hud.py`, `s20/navi/test_navid.py`.
+실어 내비 모듈이 지도를 넓게 캡처. 아직: NOO, 차로 위치. tests: `s20/hud/test_remote_hud.py`, `s20/hud/test_cluster_can.py`, `s20/navi/test_navid.py`.
