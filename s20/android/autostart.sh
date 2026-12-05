@@ -627,7 +627,7 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
 }
 
 stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
-  for l in cmdloop netloop sshloop byeloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  for l in cmdloop netloop sshloop byeloop updloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
   pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
 }
 
@@ -662,6 +662,7 @@ start() {
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
   if ! alive byeloop; then setsid sh $SELF byeloop > /dev/null 2>&1 & echo $! > $RUN/byeloop.pid; fi  # buzz on reboot
+  if ! alive updloop; then setsid sh $SELF updloop > /dev/null 2>&1 & echo $! > $RUN/updloop.pid; fi  # updates
   if alive pilotloop || pgrep -f "autostart.sh pilotloop" > /dev/null; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
@@ -838,12 +839,18 @@ update_result() {
   say "update: $*"
 }
 
+# Like comma's updater (and nPilot's): the new version is downloaded beside the running one (git fetch, its lfs files
+# and submodule commits: s20/stage_update.sh; the checkout openpilot runs from is not touched), and applied (pull,
+# submodules, install, restart) only with the car off. Stopping openpilot while the car is on let the panda drop out
+# of its safety mode and switch the harness relay, and a new panda firmware was flashed at the start: the car's own
+# warning (chime, dash message) for a moment. "update auto" (updloop): quiet unless there is something new.
 update() {
+  auto=0; [ "$1" = auto ] && auto=1
   # one at a time (a second press while one runs is ignored); a stuck network gets 90 s, then the result says so
   if alive update; then say "update: already running"; return 0; fi
   echo $$ > $RUN/update.pid
-  say "update: checking"
-  update_result "확인 중..."
+  say "update: checking$([ $auto = 1 ] && echo ' (background)')"
+  [ $auto = 1 ] || update_result "확인 중..."
   # the phone runs without a battery: power lost while git was writing leaves "index file corrupt", and then every
   # git command fails. The index is only git's cache of the checkout: rebuilt from HEAD (the files stay as they are)
   if sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git status --porcelain > /dev/null" 2>&1 | grep -q "index file"; then
@@ -853,15 +860,17 @@ update() {
   out=$(sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 90 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q origin && echo CUR \$(git rev-parse --short HEAD) && echo NEW \$(git rev-parse --short @{u})" 2>&1)
   cur=$(echo "$out" | sed -n 's/^CUR //p'); new=$(echo "$out" | sed -n 's/^NEW //p')
   if [ -z "$cur" ] || [ -z "$new" ]; then
+    if [ $auto = 1 ]; then say "update: check failed: $(echo "$out" | grep -v WARN | tail -1)"; return 1; fi
     update_result "확인 실패 (인터넷 연결 확인): $(echo "$out" | grep -v WARN | tail -1)"; return 1
   fi
   if [ "$cur" = "$new" ]; then
+    if [ $auto = 1 ]; then say "update: up to date ($cur)"; return 0; fi
     update_result "업데이트 없음 — 최신 버전입니다 ($cur)"; return 0
   fi
-  # with the car on, the new version waits (downloaded, not checked out) until the car is off, like comma's updater
-  # (applied at the next reboot, offroad): stopping openpilot while the car is on lets the panda drop out of its
-  # safety mode and switch the harness relay, and a new panda firmware is flashed at the start: the car's own warning
-  # (chime, dash message) for a moment. The running openpilot's files stay as they are until then.
+  [ $auto = 1 ] || update_result "업데이트 $cur → $new 받는 중..."
+  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && bash s20/stage_update.sh \$(git rev-parse @{u})" >> $LOG/autostart.log 2>&1; then
+    update_result "업데이트 $cur → $new 받기 실패 (인터넷 확인 후 다시) — 기록: log/autostart.log"; return 1
+  fi
   if [ "$(param IsOnroad)" = 1 ]; then
     update_result "업데이트 $cur → $new 받음 — 시동을 끄면 적용합니다"
     say "update: car on, applying $new when it is off" >> $LOG/autostart.log
@@ -871,7 +880,8 @@ update() {
   fi
   # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
   # made the pull run past its time limit and stop half way, 2026-11-30)
-  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git config lfs.fetchexclude 'openpilot/selfdrive/modeld/models/big_*' && timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
+  # the staged commit: a local fast-forward, no network (its lfs files and submodule commits are already here)
+  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git config lfs.fetchexclude 'openpilot/selfdrive/modeld/models/big_*' && timeout 600 git merge -q --ff-only @{u}" >> $LOG/autostart.log 2>&1; then
     # an earlier pull that stopped half way (e.g. a file it could not fetch) leaves some files changed, and every later
     # pull then refuses ("local changes would be overwritten"). Nothing on the phone edits this checkout (the S20
     # patches live in the submodules, untouched by this): put the files back as they were committed and try once more
@@ -892,6 +902,19 @@ update() {
   say "update: done"
 }
 
+# new versions looked for in the background like comma's updater: 2 min after start, then every 30 min, while openpilot
+# is not engaged (nPilot runs its updater only then too); downloaded beside the running version and applied with the
+# car off (update). openpilot's DisableUpdates param turns it off; the settings button works either way.
+updloop() {
+  sleep 120
+  while true; do
+    if [ "$(param DisableUpdates)" != 1 ] && [ "$(param IsEngaged)" != 1 ] && ! alive update; then
+      setsid sh $SELF update auto >> $LOG/autostart.log 2>&1 &
+    fi
+    sleep 1800
+  done
+}
+
 uninstall() {
   stop
   stop_helpers
@@ -908,7 +931,8 @@ case "$1" in
   start) start ;;
   stop) stop ;;
   restart) stop; stop_helpers; sleep 2; start ;;
-  update) update ;;
+  update) update $2 ;;
+  updloop) updloop ;;
   status) status ;;
   mode)
     case "$2" in manager|demo) echo $2 > $MODE_FILE; say "mode $2"; stop; sleep 2; start ;;
