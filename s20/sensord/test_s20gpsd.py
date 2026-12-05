@@ -34,6 +34,18 @@ class TestS20Gpsd(unittest.TestCase):
     self.assertEqual(g.bearingAccuracyDeg, 180.0)
     self.assertTrue(math.isfinite(g.altitude))
 
+  def test_unknown_vertical_accuracy(self):
+    self.assertEqual(to_gps(dict(FIX, vacc=0.0), FIX["t"]).verticalAccuracy, 500.0)
+    self.assertAlmostEqual(to_gps(FIX, FIX["t"]).verticalAccuracy, 5.0)
+
+  def test_both_services(self):
+    from s20.sensord.s20gpsd import SERVICES, to_msg
+    self.assertEqual(set(SERVICES), {"gpsLocation", "gpsLocationExternal"})
+    for service in SERVICES:
+      m = to_msg(FIX, FIX["t"], service)
+      self.assertEqual(m.which(), service)
+      self.assertAlmostEqual(getattr(m, service).latitude, 37.5665)
+
 
 if __name__ == "__main__":
   unittest.main()

@@ -309,6 +309,8 @@ ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 �
 ### GPS (`s20gpsd`)
 화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
 (출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.
+2026-12-05: `gpsLocation` 으로도 보냄 (u-blox 가 없는 기기에서 openpilot 이 읽는 쪽, `common/gps.py`; 전에는 selfdrived 의
+GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가 높이 정확도를 안 주면 0 대신 500 m (콤마 qcomgpsd 처럼).
 확인: `bash /root/openpilot/s20/tests/gps_stat.sh`.
 
 ### 판다 첫 연결 점검 (`tests/panda_check.sh`, 읽기 전용)
