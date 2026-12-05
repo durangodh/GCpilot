@@ -700,7 +700,7 @@ final class OverlayView extends View {
     // 11. top info line: IP, SCC bus, (13.) the debug line in UI debug mode, LT / SR
     String st = debug ? String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state,
         u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc) : null;
-    topLine(c, hud, st);
+    topLine(c, hud, st, u.optInt("free_space", -1));
     if (onroad) recButton(c, W, H); else recBtn.setEmpty();
     // 15. clock and date
     ct(c, new SimpleDateFormat("HH:mm", Locale.KOREAN).format(new java.util.Date()), ex(190), 205, 100, Color.WHITE, true);
@@ -815,7 +815,7 @@ final class OverlayView extends View {
     if (section && avg > 0) ct(c, String.format(Locale.US, "평균 %.0f", avg), cx, 540, 34, avg > lim ? Color.rgb(255, 60, 60) : Color.WHITE, true);
   }
 
-  private void topLine(Canvas c, JSONObject hud, String debugLine) {
+  private void topLine(Canvas c, JSONObject hud, String debugLine, int freeSpace) {
     text.setTextSize(34 * S); text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.argb(200, 255, 255, 255));
     float x = ex(55), base = ey(70);
     String ip = net.optString("ip");
@@ -826,6 +826,12 @@ final class OverlayView extends View {
       rrect(c, x, ey(36), ey(36), ey(42), ey(8), Color.rgb(190, 0, 0), 0, 0);
       inBox(c, Integer.toString(bus), x, ey(36), ey(36), ey(42), 34, Color.WHITE);
       x += ey(36) + ex(20);
+    }
+    if (freeSpace >= 0) {  // storage left like nPilot's onroad box: orange under 20 %, red under 10 %
+      String fs = "저장 " + freeSpace + "%  ";
+      text.setColor(freeSpace < 10 ? Color.rgb(255, 90, 90) : freeSpace < 20 ? Color.rgb(255, 175, 3) : Color.argb(200, 255, 255, 255));
+      c.drawText(fs, x, base, text); x += text.measureText(fs);
+      text.setColor(Color.argb(200, 255, 255, 255));
     }
     JSONArray lt = hud.optJSONArray("lt"), sr = hud.optJSONArray("sr");
     StringBuilder r = new StringBuilder();
