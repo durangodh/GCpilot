@@ -4,10 +4,16 @@ one of these is out of range (selfdrive/locationd/paramsd.py):
   roll                            |deg| < 10 (8 to come back)   road tilt from the phone's IMU and the calibration
   roll std                        < 0.35 deg (not in the message: 'roll std?' when nothing else explains it)
   steer ratio                     within the car's range        stiffness  0.2 .. 5
-Prints every change of valid with the values then, and a summary per reason.
+Prints every change of valid with the values then, and a summary per reason. Then, from the moments the car moved
+(> 18 km/h), what locationd gets to tell road tilt from turning (centripetal acceleration):
+  speed      camera odometry and locationd's forward speed / car speed        (about 1.0)
+  yaw rate   phone gyro (device z, down) / camera odometry, in turns          (about +1.0; negative = axis flipped)
+  lateral    phone accelerometer y / (speed x yaw rate), in turns             (about +1.0)
+  time       sensor timestamp - log time, ms                                  (locationd drops readings > 100 ms off)
   bash /root/openpilot/s20/tests/params_stat.sh [seconds=120]
 """
 import math
+import statistics
 import sys
 import time
 from collections import Counter
@@ -34,7 +40,11 @@ def reasons(vp, roll_was_valid: bool) -> list[str]:
 
 
 def main(secs: float) -> None:
-  sm = messaging.SubMaster(["vehicleParameters", "carState", "extrinsicsCalibration"])
+  sm = messaging.SubMaster(["vehicleParameters", "carState", "extrinsicsCalibration", "deviceMotion", "cameraOdometry",
+                            "accelerometer", "gyroscope"])
+  ratios: dict[str, list[float]] = {k: [] for k in ("camera speed", "locationd speed", "yaw rate", "lateral")}
+  dt_ms: dict[str, list[float]] = {"accelerometer": [], "gyroscope": []}
+  turn_roll: list[float] = []
   print(f"listening {secs:.0f} s (nothing is sent)...")
   end, t0 = time.monotonic() + secs, time.monotonic()
   n = bad = 0
@@ -42,6 +52,21 @@ def main(secs: float) -> None:
   why: Counter = Counter()
   while time.monotonic() < end:
     sm.update(100)
+    for k in dt_ms:
+      if sm.updated[k] and sm[k].timestamp:
+        dt_ms[k].append((sm[k].timestamp - sm.logMonoTime[k]) / 1e6)
+    v = sm["carState"].vEgo
+    if sm.updated["cameraOdometry"] and v > 5:
+      co, dm = sm["cameraOdometry"], sm["deviceMotion"]
+      ratios["camera speed"].append(co.trans[0] / v)
+      ratios["locationd speed"].append(dm.velocityDevice.x / v)
+      yaw_cam = co.rot[2]
+      if abs(yaw_cam) > 0.08:  # turning
+        if sm.seen["gyroscope"] and sm["gyroscope"].which() == "gyroUncalibrated":
+          ratios["yaw rate"].append(sm["gyroscope"].gyroUncalibrated.v[2] / yaw_cam)
+        if sm.seen["accelerometer"] and sm["accelerometer"].which() == "acceleration":
+          ratios["lateral"].append(sm["accelerometer"].acceleration.v[1] / (v * yaw_cam))
+        turn_roll.append(math.degrees(dm.orientationNED.x))
     if not sm.updated["vehicleParameters"]:
       continue
     vp = sm["vehicleParameters"]
@@ -64,6 +89,15 @@ def main(secs: float) -> None:
     print("no vehicleParameters: openpilot is not driving")
     return
   print(f"vehicleParameters {n}, invalid {bad} ({100 * bad / n:.1f} %)" + (": " + ", ".join(f"{k} {v}" for k, v in why.most_common()) if why else ""))
+  med = lambda xs: f"{statistics.median(xs):+.2f} ({len(xs)})" if xs else "- (no data)"  # noqa: E731
+  print("speed: camera " + med(ratios["camera speed"]) + ", locationd " + med(ratios["locationd speed"]) + "   (about 1.0)")
+  print("turns: yaw rate gyro/camera " + med(ratios["yaw rate"]) + ", lateral accel/(v*yaw) " + med(ratios["lateral"])
+        + "   (about +1.0)")
+  if turn_roll:
+    print(f"locationd roll in turns: median {statistics.median(turn_roll):+.1f}, max |{max(map(abs, turn_roll)):.1f}| deg")
+  for k, xs in dt_ms.items():
+    if xs:
+      print(f"{k} time - log time: median {statistics.median(xs):+.0f} ms, max |{max(map(abs, xs)):.0f}| ms   (dropped > 100)")
 
 
 if __name__ == "__main__":
