@@ -715,7 +715,9 @@ final class OverlayView extends View {
     // CPU load; the GPU runs the driving model)
     boolean blink = blinkOn();
     double ct = u.optDouble("cpu_temp"), gt = u.optDouble("gpu_temp");
-    rrect(c, ex(60), ey(592), ex(130), ey(90), ey(15), ct > 80 && blink ? Color.argb(190, 201, 34, 49) : Color.argb(190, 0, 153, 0), 0, 0);
+    // CPU = the cores' average (nPilot); red blinking from 85 °C, orange from 70 °C (nPilot's colors)
+    rrect(c, ex(60), ey(592), ex(130), ey(90), ey(15), ct >= 85 && blink ? Color.argb(190, 201, 34, 49)
+        : ct >= 70 ? Color.argb(190, 230, 140, 0) : Color.argb(190, 0, 153, 0), 0, 0);
     inBox(c, "CPU", ex(60), ey(596), ex(130), ey(34), 25, Color.WHITE);
     inBox(c, String.format(Locale.US, "%.0f°C", ct), ex(60), ey(630), ex(130), ey(48), 40, Color.WHITE);
     rrect(c, ex(210), ey(592), ex(130), ey(90), ey(15), Color.argb(220, 0, 0, 0), 0, 0);

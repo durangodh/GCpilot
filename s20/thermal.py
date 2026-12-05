@@ -35,13 +35,24 @@ def _zones() -> list[tuple[str, float, float]]:
   return out
 
 
+CORE = re.compile(r"^cpu-\d+-\d+-usr$")  # one sensor per core on the Snapdragon 865 (cpu-0-* little, cpu-1-* big/prime)
+
+
+def is_cpu(typ: str, core_only: bool) -> bool:
+  """the CPU sensors: the per-core ones when the phone has them (as the screen shows, the average of the cores),
+  else any cpu / cpuss zone"""
+  return bool(CORE.match(typ)) if core_only else bool(re.match(r"^(cpu|cpuss)", typ))
+
+
 def s20_thermal_config() -> ThermalConfig:
   cpu, gpu, mem, seen = [], [], None, set()
-  for typ, scale, c in _zones():
+  zones = _zones()
+  core_only = any(CORE.match(t) for t, _, _ in zones)
+  for typ, scale, c in zones:
     if typ in seen or not (-20 < c < 150):  # duplicates (ThermalZone finds the first) and broken sensors
       continue
     seen.add(typ)
-    if re.match(r"^(cpu|cpuss)", typ):
+    if is_cpu(typ, core_only):
       cpu.append(ThermalZone(typ, scale))
     elif re.match(r"^gpu", typ):
       gpu.append(ThermalZone(typ, scale))
@@ -50,16 +61,25 @@ def s20_thermal_config() -> ThermalConfig:
   return ThermalConfig(cpu=cpu or None, gpu=gpu or None, memory=mem)
 
 
+def cpu_display(temps) -> float:
+  """the CPU temperature the screen shows: the average of the CPU sensors (as nPilot's screen), 0 when none"""
+  temps = [float(t) for t in temps]
+  return sum(temps) / len(temps) if temps else 0.
+
+
 def read_max() -> tuple[float, float]:
-  """(hottest CPU, hottest GPU) in degrees C, read directly (for the screen when hardwared is not running)"""
+  """(CPU as shown = average of the cores, hottest GPU) in degrees C, read directly (for the screen when hardwared
+  is not running)"""
   cpu, gpu, seen = [], [], set()
-  for t, _, c in _zones():
+  zones = _zones()
+  core_only = any(CORE.match(t) for t, _, _ in zones)
+  for t, _, c in zones:
     if t in seen or not (-20 < c < 150):  # same choice as s20_thermal_config
       continue
     seen.add(t)
-    if re.match(r"^(cpu|cpuss)", t): cpu.append(c)
+    if is_cpu(t, core_only): cpu.append(c)
     elif re.match(r"^gpu", t): gpu.append(c)
-  return max(cpu, default=0.), max(gpu, default=0.)
+  return cpu_display(cpu), max(gpu, default=0.)
 
 
 if __name__ == "__main__":

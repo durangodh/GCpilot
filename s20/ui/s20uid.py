@@ -13,7 +13,7 @@ from s20.ui.settings_bridge import SettingsBridge
 from s20.ui.tune_view import applied_tune
 from s20.ui.alert_sound import alert_sound
 from s20.ui.glb_alerts import words, navi_alert
-from s20.thermal import read_max
+from s20.thermal import cpu_display, read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.common.transformations.camera import view_frame_from_device_frame
@@ -330,7 +330,7 @@ def run():
            "alert_warning": bool(settings_vals.get("S20AlertWarning", 0)),
            "calib": str(calib.calStatus) if sm.seen["extrinsicsCalibration"] else "none",
            "model_ok": sm.seen["modelV2"] and sm.alive["modelV2"], "lanes": [], "edges": [], "path": [], "lead": None,
-           "cpu_temp": max(ds.cpuTempC) if len(ds.cpuTempC) else phone_temp[0],
+           "cpu_temp": cpu_display(ds.cpuTempC) if len(ds.cpuTempC) else phone_temp[0],  # average of the cores (nPilot)
            "gpu_temp": max(ds.gpuTempC) if len(ds.gpuTempC) else phone_temp[1],
            "max_temp": ds.maxTempC if sm.seen["deviceState"] else max(phone_temp),
            # home screen (offroad) like the comma 3: started comes from hardwared (ignition), demo mode has only the model
