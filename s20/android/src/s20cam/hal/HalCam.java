@@ -67,6 +67,8 @@ public final class HalCam {
   public static final class Geometry {
     public int outW, outH, cutX, cutY, cutW, cutH, offX, offY;
     public float focal;
+    // the sensor crop (digital zoom, active-array pixels) that gives that focal length; none when cropW is 0
+    public int cropX, cropY, cropW, cropH;
   }
 
   private final String cam, sockName;
@@ -96,6 +98,7 @@ public final class HalCam {
   private long nResults, nErrors, nSent, nDropped, t0 = SystemClock.elapsedRealtime();
   private long lastTs, sumGapNs, nGap, nShutters;
   private boolean firstResult = true;
+  private boolean cropLogged;
 
   public HalCam(Map<String, String> o) {
     cam = o.getOrDefault("cam", "0");
@@ -264,6 +267,13 @@ public final class HalCam {
      .setByte(Metadata.LENS_OPTICAL_STABILIZATION_MODE, 0)
      .setByte(Metadata.CONTROL_CAPTURE_INTENT, 3);           // VIDEO_RECORD
     if (hasFocus) m.setByte(Metadata.CONTROL_AF_MODE, 0).setFloat(Metadata.LENS_FOCUS_DISTANCE, focus);  // fixed focus
+    // the focal length Plan worked out needs its sensor crop: without it the HAL scales the whole sensor into the
+    // capture, the picture is wider than the focal length sent to the chroot says and the model misjudges speed and
+    // turning (camera speed 1.5x, yaw rate 0.6x: road tilt in turns, 'paramsd Temporary Error')
+    if (geo != null && geo.cropW > 0) {
+      m.setInt32(Metadata.SCALER_CROP_REGION, geo.cropX, geo.cropY, geo.cropW, geo.cropH);
+      Log.i("hal: sensor crop " + geo.cropX + "," + geo.cropY + " " + geo.cropW + "x" + geo.cropH);
+    }
     settings = m.toBytes();
 
     Thread server = new Thread(this::serve, "hal-sock-" + cam);
@@ -463,6 +473,15 @@ public final class HalCam {
           firstResult = false;
           Log.i("hal: first result: frame " + r.frameNumber + ", " + (r.outputBuffers != null ? r.outputBuffers.length : 0) + " buffers, metadata "
                 + (r.result != null && r.result.metadata != null ? r.result.metadata.length : 0) + " bytes (+" + r.fmqResultSize + " in the queue), partial " + r.partialResult);
+        }
+        if (!cropLogged && r.result != null && r.result.metadata != null && r.result.metadata.length > 0) {
+          try {
+            Metadata.Entry e = Metadata.parse(r.result.metadata).get(Metadata.SCALER_CROP_REGION);
+            if (e != null && e.count >= 4) {
+              cropLogged = true;
+              Log.i("hal: camera " + cam + " applies sensor crop " + e.int32(0) + "," + e.int32(1) + " " + e.int32(2) + "x" + e.int32(3));
+            }
+          } catch (Exception ex) { cropLogged = true; Log.w("hal: result metadata: " + ex); }
         }
         closeHandle(r.inputBuffer != null ? r.inputBuffer.releaseFence : null);
         if (r.outputBuffers == null) continue;

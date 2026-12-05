@@ -26,6 +26,12 @@ public class MetadataTest {
         || r.get(Metadata.LENS_FOCUS_DISTANCE).float32(0) != 1.55f || r.get(Metadata.SENSOR_FRAME_DURATION).int64(0) != 33333333L) {
       System.out.println("FAIL values did not read back"); fails++;
     }
+    // the sensor crop the HAL bridge sends (x, y, width, height in active-array pixels)
+    Metadata c = Metadata.parse(new Metadata().setInt32(Metadata.SCALER_CROP_REGION, 520, 380, 2992, 2244).toBytes());
+    Metadata.Entry ce = c.get(Metadata.SCALER_CROP_REGION);
+    if (ce == null || ce.count != 4 || ce.int32(0) != 520 || ce.int32(3) != 2244 || Metadata.SCALER_CROP_REGION != 0xd0000) {
+      System.out.println("FAIL crop region did not read back"); fails++;
+    }
     System.out.println(fails == 0 ? "OK camera metadata" : fails + " FAILED");
     if (fails > 0) System.exit(1);
   }

@@ -26,6 +26,7 @@ final class HalAuto {
     g.cutX = p.cutX; g.cutY = p.cutY; g.cutW = p.cutW; g.cutH = p.cutH;
     g.offX = p.offX; g.offY = p.offY;
     g.focal = p.focal;
+    g.cropX = p.crop.left; g.cropY = p.crop.top; g.cropW = p.crop.width(); g.cropH = p.crop.height();
     return g;
   }
 
