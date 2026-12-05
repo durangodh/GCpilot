@@ -168,7 +168,7 @@ class TestS20uid(unittest.TestCase):
     self.assertTrue(h["brake_lights"])  # read from `can` while onroad
     self.assertNotIn("autohold", h)
     self.assertIn("battery", d)
-    self.assertEqual(self.meta["defaults"]["S20ScreenOffMin"], 3)  # settings screen defaults
+    self.assertEqual(self.meta["defaults"]["S20StopDistance"], 60)  # settings screen defaults
 
   def test_onroad_extras_and_unresponsive_takeover(self):
     d = self.run_loop(OnroadSM, ticks=60)

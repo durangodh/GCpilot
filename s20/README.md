@@ -417,8 +417,6 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
   전원이 끊기면 마지막 1 분은 잃음. tests `s20/camerad/test_roadvideo.py`
 - **카메라 프레임 복사 줄임** (`msgq_s20.patch`: VisionIpcServer `get_buffer`/`send_buffer`): HAL 모드에서 프레임을 VisionIPC 버퍼에
   바로 잘라 넣고 복사 없이 보냄 (프레임마다 3.5 MB 복사 2 번 줄어듦). msgq 가 예전 빌드면 예전처럼 복사
-- **자동 업데이트: 데이터 요금 망이면 건너뜀** (`autostart.sh metered`): 기본 네트워크가 NOT_METERED 가 아니면 (모바일 데이터, 폰 핫스팟)
-  백그라운드 확인 안 함. 설정의 업데이트 버튼은 그대로
-- **화면** (`s20/ui/hud_extra.py`, `OverlayView`, `MainActivity`): 시스템 응답 없음 경고 (주행 중 selfdriveState 5 초 끊기면 빨간
+- **화면** (`s20/ui/hud_extra.py`, `OverlayView`, `SettingsView`): 시스템 응답 없음 경고 (주행 중 selfdriveState 5 초 끊기면 빨간
   전체 화면 → 10 초 뒤 재부팅 안내), 핸들 각도 + 목표 각도, 앞차 가까워질수록 빨갛게 (40 m 안, 접근 속도 따라), 두 번째 앞차,
-  폰 배터리·충전, 신호등 남은 시간 (내비 신호 정보), 튜닝 줄 (LT/TP/SR/AO/SAD/LAD), 브레이크등 표시 (TCS13 BrakeLight), 숫자 설정에 기본값·변경됨·**기본값으로**, 오프로드 화면 끄기 (`S20ScreenOffMin`, 기본 3 분, 0 안 끔; 터치하면 켜짐)
+  폰 배터리·충전, 신호등 남은 시간 (내비 신호 정보), 튜닝 줄 (LT/TP/SR/AO/SAD/LAD), 브레이크등 표시 (TCS13 BrakeLight), 숫자 설정에 기본값·변경됨·**기본값으로**

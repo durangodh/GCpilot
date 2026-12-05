@@ -113,15 +113,14 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertTrue(self.send({"op": "remote_clear"})["ok"])
     self.assertFalse(os.path.exists(os.path.join(self.b.extra_dir, "BtRemoteMapping")))
 
-  def test_new_long_and_screen_settings(self):  # params_extra's S20 long tuning / recording / screen keys
+  def test_new_long_and_recording_settings(self):  # params_extra's S20 long tuning / recording keys
     v = self.b.values()
-    self.assertEqual((v["S20GasSetSpeed"], v["S20StopDistance"], v["S20ComfortBrake"], v["S20RoadVideo"], v["S20ScreenOffMin"]),
-                     (0, 60, 250, 0, 3))
+    self.assertEqual((v["S20GasSetSpeed"], v["S20StopDistance"], v["S20ComfortBrake"], v["S20RoadVideo"]), (0, 60, 250, 0))
     self.assertTrue(self.send({"op": "put_extra", "key": "S20StopDistance", "value": 75})["ok"])
     self.assertFalse(self.send({"op": "put_extra", "key": "S20StopDistance", "value": 95})["ok"])
-    self.assertTrue(self.send({"op": "put_extra", "key": "S20ScreenOffMin", "value": 0})["ok"])
-    self.assertFalse(self.send({"op": "put_extra", "key": "S20ScreenOffMin", "value": 31})["ok"])
-    self.assertEqual((self.b.values()["S20StopDistance"], self.b.values()["S20ScreenOffMin"]), (75, 0))
+    self.assertTrue(self.send({"op": "put_extra", "key": "S20RoadVideo", "value": 1})["ok"])
+    self.assertFalse(self.send({"op": "put_extra", "key": "S20RoadVideo", "value": 2})["ok"])
+    self.assertEqual((self.b.values()["S20StopDistance"], self.b.values()["S20RoadVideo"]), (75, 1))
 
   def test_reset_to_defaults(self):  # the settings screen's "기본값으로": a row, or a whole section
     self.send({"op": "put_extra", "key": "SteerRatioRate", "value": 120})

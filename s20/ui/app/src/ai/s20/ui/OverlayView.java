@@ -179,7 +179,7 @@ final class OverlayView extends View {
           JSONObject cur = ui;
           alerts.update(cur, cur != null && System.currentTimeMillis() / 1000.0 - cur.optDouble("t") < 1.0);
         } catch (Exception ignored) {}
-        if (!screenOff) postInvalidate();
+        postInvalidate();
         try { Thread.sleep(50); } catch (InterruptedException e) { return; }
       }
     }, "s20ui-poll");
@@ -188,14 +188,6 @@ final class OverlayView extends View {
   }
 
   @Override public boolean onTouchEvent(MotionEvent e) { return gestures.onTouchEvent(e); }
-
-  // offroad screen off (MainActivity, S20ScreenOffMin): nothing drawn, camera and preview off
-  private volatile boolean screenOff;
-
-  void setScreenOff(boolean off) {
-    screenOff = off;
-    postInvalidate();
-  }
 
   JSONObject latest() { return ui; }
 
@@ -213,12 +205,6 @@ final class OverlayView extends View {
 
   @Override protected void onDraw(Canvas c) {
     int W = getWidth(), H = getHeight();
-    if (screenOff) {
-      preview = false;
-      showCamera.accept(false);
-      c.drawColor(Color.BLACK);
-      return;
-    }
     JSONObject u = ui;
     boolean fresh = u != null && System.currentTimeMillis() / 1000.0 - u.optDouble("t") < 3.0;
     boolean onroad = fresh && u.optBoolean("onroad", true);

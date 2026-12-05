@@ -45,7 +45,6 @@ GLB_DEFAULTS = {
   "S20StopDistance": (60, 40, 90),  # openpilot long: stop distance behind a stopped lead, 0.1 m (6.0 m)
   "S20ComfortBrake": (250, 200, 350),  # openpilot long: comfort braking, 0.01 m/s^2 (2.5)
   "S20RoadVideo": (0, 0, 1),        # record the road / wide camera video (hardware HEVC, ~300 MB/min)
-  "S20ScreenOffMin": (3, 0, 30),    # offroad: screen black after this many minutes untouched (0 never)
 }
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast

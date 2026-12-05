@@ -261,11 +261,9 @@ final class SettingsView extends FrameLayout {
             () -> root("전체 재빌드", "rebuild")));
     section("화면 밝기");
     brightness();
-    extraStepper("S20ScreenOffMin", "주행 안 할 때 화면 끄기", "시동이 꺼진 홈 화면에서 이 시간 동안 만지지 않으면 화면을 검게 끕니다 "
-            + "(AMOLED 라 픽셀이 꺼짐). 한 번 만지면 다시 켜지고, 그 터치로는 버튼이 눌리지 않습니다. 주행 중에는 끄지 않습니다.",
-        1, 0, 30, n -> n == 0 ? "안 끔" : n + " 분", null);
     section("녹화");
-    extraToggle("S20RoadVideo", "주행 영상 녹화", "도로·광각 카메라 영상을 하드웨어 인코더로 녹화합니다. 분당 약 300MB, 다음 시동부터 적용됩니다.");
+    extraToggle("S20RoadVideo", "주행 영상 녹화", "주행 중 도로 카메라 영상을 폰 하드웨어 인코더로 1분짜리 mp4 로 녹화합니다 (DCIM/GCpilot, 분당 약 60MB). "
+        + "30GB 가 넘거나 저장공간이 15% 아래면 오래된 것부터 지웁니다.");
     section("네트워크");
     network();
     section("소리");
