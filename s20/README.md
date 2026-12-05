@@ -109,7 +109,8 @@
     브레이크 전 가감속 중이었고 15초 안에 페달을 떼면, 레이더 앞차가 max(5 m, 0.8초)~60 m 면 설정속도로 재개 (30 미만도) /
     조향이 꺼져도 자동 재개는 유지 / 갭 짧게 = g_blinker 차간 1→2→3→4→1 (PrevCruiseGap, 기본 4, 차간시간 1.1/1.2/1.4/1.6초,
     40→100 km/h 에서 1.2배까지, 감속 중엔 유지·줄일 땐 초당 0.3초씩, 계기판 막대 1~4, `s20/controls/cruise_gap.py`, card 가 관리해
-    s20Mad.cruiseGap 으로 플래너·controlsd·화면에 보냄), 1.5초 누르면 = 티맵↔네이버 (차간 안 바뀜) /
+    s20Mad.cruiseGap 으로 플래너·controlsd·화면에 보냄), 1.5초 누르면 = 티맵↔네이버 (차간 안 바뀜). 주행 성향도 같이 바뀜: 1 공격적(FAST), 2·3 표준(NORM),
+    4 편안함(SAFE) — 차간은 갭이 정하고 성향은 가감속 반응(저크)과 화면 표시만 /
     후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 조향 인게이지 조건은 g_blinker 와 같음: 기어 D·안전벨트·문 닫힘·정차 중 브레이크
     해제 필요 없음 (master 의 wrongGear / seatbeltNotLatched / doorOpen / preEnableStandstill / brakeHold 를 MAD 에서 뺌), 후진·
     주차브레이크·ESC 끔·메인 끔·조향 고장은 그대로. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로

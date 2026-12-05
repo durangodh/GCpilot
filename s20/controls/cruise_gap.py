@@ -45,6 +45,12 @@ def save_gap(gap: int) -> None:
     pass
 
 
+def gap_personality(gap: int) -> int:
+  """the driving personality linked to a gap: 1 aggressive (FAST), 2-3 standard (NORM), 4 relaxed (SAFE)
+  (log.LongitudinalPersonality: aggressive 0, standard 1, relaxed 2)"""
+  return {1: 0, 2: 1, 3: 1, 4: 2}[clip_gap(gap)]
+
+
 def gap_target(gap: int, v_ego: float) -> float:
   tf = GAP_T_FOLLOW[clip_gap(gap) - 1]
   return max(T_FOLLOW_MIN, float(np.interp(v_ego * 3.6, RATIO_BP_KPH, (tf, tf, tf * SPEED_RATIO))))

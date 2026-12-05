@@ -87,6 +87,7 @@ class TestMadSelfdrived(unittest.TestCase):
       sd.sm.data['s20Mad'], sd.sm.alive['s20Mad'] = msg.s20Mad, True
       self.assertTrue(step())
       self.assertEqual(E.personalityChanged in sd.events.events, alert, gap)
+      self.assertEqual(sd.personality, {1: 0, 4: 2}[gap])  # linked: 1 aggressive, 4 relaxed
 
     self.assertFalse(step(kph=0, gear=G.reverse))    # reverse disengages
     self.assertFalse(step(kph=3, gear=G.drive))

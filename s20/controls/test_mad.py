@@ -224,6 +224,8 @@ class TestMadGap(unittest.TestCase):
     from s20.controls.cruise_gap import GapTFollow, gap_target, next_gap, clip_gap
     self.assertEqual([next_gap(g) for g in (1, 2, 3, 4, 0, 9)], [2, 3, 4, 1, 1, 1])
     self.assertEqual(clip_gap("x"), 4)
+    from s20.controls.cruise_gap import gap_personality
+    self.assertEqual([gap_personality(g) for g in (1, 2, 3, 4)], [0, 1, 1, 2])
     self.assertAlmostEqual(gap_target(1, 30 / 3.6), 1.1)
     self.assertAlmostEqual(gap_target(4, 100 / 3.6), 1.6 * 1.2)
     self.assertAlmostEqual(gap_target(3, 70 / 3.6), 1.4 * 1.1)

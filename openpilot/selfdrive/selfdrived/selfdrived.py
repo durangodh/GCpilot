@@ -275,6 +275,12 @@ class SelfdriveD:
         gap = self.sm['s20Mad'].cruiseGap if self.sm.alive['s20Mad'] else 0
         for e in self.mad_events.update(CS, self.CS_prev, self.enabled, gap):
           self.events.add(e)
+        if gap:  # the driving personality follows the gap: 1 aggressive, 2-3 standard, 4 relaxed
+          from s20.controls.cruise_gap import gap_personality
+          want = gap_personality(gap)
+          if self.personality != want:
+            self.personality = self._personality_param = want
+            self.params.put('LongitudinalPersonality', want)
 
       # Audible alert when stock cruise was already on at startup, since openpilot will cancel it
       if not self.startup_cruise_checked:
