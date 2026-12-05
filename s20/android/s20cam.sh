@@ -10,4 +10,9 @@ mkdir -p /data/s20pilot/share && chmod 777 /data/s20pilot/share
 chmod 755 /data/s20pilot; chmod 644 $JAR
 # the sensor service stops sending to idle (background) uids after a few seconds: mark the shell package active
 cmd sensorservice set-uid-state com.android.shell active 2>/dev/null || echo "[s20cam.sh] WARN sensorservice set-uid-state failed"
+# the IMU bridge as root (S20_IMU_ROOT=1, autostart imuloop): the sensor service counts only app uids as idle (and
+# slows or stops their sensors); the shell uid was seen slowed (accel 5 Hz, gyro 0 Hz). Root needs no camera permission.
+if [ "$1" = imu ] && [ "$S20_IMU_ROOT" = 1 ]; then
+  exec env CLASSPATH=$JAR app_process / s20cam.Main "$@"
+fi
 exec su 2000 -c "CLASSPATH=$JAR app_process / s20cam.Main $*"

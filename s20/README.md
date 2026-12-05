@@ -265,6 +265,15 @@ SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드�
 - 노출 결과 확인: `/s20share/s20camerad.txt` 의 `road exposure ... ISO ... night ...`, s20cam.log 의 `hal: camera N: night ...`,
   두 카메라 렌즈 위치(`lens pose`)도 로그에 남김 (두 카메라 각도 차 확인용)
 
+### IMU (센서 데이터 오류 대책)
+가속도·자이로는 안드로이드 쪽 `s20cam imu` (Java, `Sensors.java`) → `/s20share/imu.ring` → `s20sensord`. 안드로이드 센서 서비스가
+앱 uid 를 쉬는 중으로 보면 센서를 늦추거나 멈춤 (본 것: 셸 uid 에서 가속도 5 Hz / 자이로 0 Hz → '센서 데이터 오류').
+- 브리지가 다시 시작하면 링을 처음부터 따라감 (`ImuRing.read_new`)
+- `autostart.sh imuloop` 감시: 2 초마다 기록 수 확인, 느리면 셸 uid 활성 표시 → 그래도 느리면 재시작
+- 2026-12-05: **브리지를 root 로 먼저 실행** (앱 uid 가 아님). root 로 첫 2 초에 데이터가 거의 없으면 그 부팅 동안은 예전처럼
+  셸 uid (`/dev/s20imu_user`). 로그 `s20cam.log` 의 `imu: bridge started as root|shell`
+- `s20sensord` 는 콤마 sensord 처럼 2번 코어 실시간 우선순위 10 (큰 코어가 바쁠 때 센서 시각이 밀리지 않게)
+
 ### 코어 지정 (콤마처럼)
 S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 저전력, 4-6 고성능, 7 최고성능): `S20` 이면 콤마처럼 코어와
 실시간 우선순위를 줌 (`common/realtime.py`, pandad, loggerd; 실패해도 멈추지 않고 로그 한 줄). openpilot 은 top-app cpuset

@@ -130,20 +130,38 @@ ringdir() {
 
 # The IMU bridge (s20cam imu, accelerometer + gyroscope -> imu.ring at 100 Hz each) for the HAL camera mode, watched:
 # Android's sensor service slows or stops sensors for uids it counts as idle (seen: accel 5 Hz, gyro 0 Hz, openpilot's
-# 'sensor data error') even after s20cam.sh marked the shell uid active. Every 2 s the ring's record count is read;
-# fewer than 150 new records (about 400 expected) twice in a row: the uid is marked active again; still slow at the
-# next check, or the bridge gone: the bridge restarts.
+# 'sensor data error') even after s20cam.sh marked the shell uid active. So the bridge runs as root first (not an app
+# uid); if root gets no sensor data in its first seconds, the shell uid as before, until the next reboot
+# (/dev/s20imu_user, RAM). Every 2 s the ring's record count is read; fewer than 150 new records (about 400 expected)
+# twice in a row: the uid is marked active again; still slow at the next check, or the bridge gone: the bridge restarts.
 imu_count() { od -A n -t u8 -j 16 -N 8 $SHARE/imu.ring 2>/dev/null | tr -d ' '; }
+IMU_USER_FILE=/dev/s20imu_user
 imuloop() {
   trap 'pkill -f "s20cam.Main imu" 2>/dev/null; exit 0' TERM
   while true; do
-    sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+    user=$(cat $IMU_USER_FILE 2>/dev/null); [ "$user" = shell ] || user=root
+    if [ $user = root ]; then
+      S20_IMU_ROOT=1 sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+    else
+      sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+    fi
+    say "imu: bridge started as $user" >> $LOG/s20cam.log
     sleep 6  # the bridge starts and writes the ring anew
-    last=$(imu_count); slow=0
+    last=$(imu_count); slow=0; first=1
     while pgrep -f "s20cam.Main imu" > /dev/null; do
       sleep 2
       n=$(imu_count)
       case "$n$last" in *[!0-9]*|"") last=$n; continue ;; esac
+      if [ $first = 1 ]; then
+        first=0
+        if [ $user = root ] && [ $((n - last)) -lt 150 ]; then
+          say "imu: as root only $((n - last)) records in 2 s, the shell uid from now on (until reboot)" >> $LOG/s20cam.log
+          echo shell > $IMU_USER_FILE
+          pkill -f "s20cam.Main imu" 2>/dev/null
+          break
+        fi
+        echo $user > $IMU_USER_FILE
+      fi
       if [ $((n - last)) -lt 150 ]; then slow=$((slow + 1)); else slow=0; fi
       if [ $slow = 2 ]; then
         say "imu: slow ($((n - last)) records in 2 s), sensor service: marking the shell uid active again" >> $LOG/s20cam.log
@@ -156,6 +174,10 @@ imuloop() {
       fi
       last=$n
     done
+    if [ $first = 1 ] && [ $user = root ]; then  # ended before its first check (refused as root?)
+      say "imu: the root bridge ended at once, the shell uid from now on (until reboot)" >> $LOG/s20cam.log
+      echo shell > $IMU_USER_FILE
+    fi
     say "imu: bridge stopped, starting it again" >> $LOG/s20cam.log
     pkill -f "s20cam.Main imu" 2>/dev/null
     sleep 1

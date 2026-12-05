@@ -77,6 +77,10 @@ def main():
     time.sleep(0.5)
   ring = ImuRing(RING)
   R = load_or_find_mount(ring)
+  # like comma's sensord: a small core of its own at real time priority, so busy big cores (modeld, controls) do not
+  # delay the samples (locationd drops sensor messages whose timestamps are far from when they arrive)
+  from openpilot.common.realtime import config_realtime_process
+  config_realtime_process([2], 10)
   pm = messaging.PubMaster(["accelerometer", "gyroscope"])
   print("s20sensord: device frame rows (fwd, right, down) in Android axes:", R.tolist())
   while True:
