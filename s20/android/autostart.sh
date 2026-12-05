@@ -274,6 +274,7 @@ cmdloop() {
       case "$a" in
         # Android's own reboot / power off (saves data itself); without the old "sync" first, which could take ~20 s
         reboot) svc power reboot 2>/dev/null || reboot ;;
+        landscape) landscape_lock >> $LOG/autostart.log 2>&1 ;;  # the app opens Android's screens
         poweroff) svc power shutdown 2>/dev/null || reboot -p ;;
         restart) setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
@@ -677,6 +678,25 @@ start() {
   start_screen
 }
 
+# ---- landscape everywhere: the phone is mounted sideways, so Android's own screens (launcher, settings, other apps)
+# turn with it. The display stays at the screen app's landscape side (sensorLandscape), whatever an app asks for.
+ROT_FILE=/data/s20pilot/rotation
+display_rotation() {  # 0..3 now, empty if unknown
+  dumpsys window displays 2>/dev/null | grep -m1 -oE 'mCurrentRotation=ROTATION_(90|270)|mRotation=[0-3]' \
+    | sed 's/.*ROTATION_90/1/; s/.*ROTATION_270/3/; s/.*=//'
+}
+landscape_lock() {
+  r=$(display_rotation)
+  case "$r" in 1|3) ;; *) r=$(cat $ROT_FILE 2>/dev/null) ;; esac
+  case "$r" in 1|3) ;; *) r=1 ;; esac  # 1: the phone's top to the left (the mount)
+  echo $r > $ROT_FILE
+  settings put system accelerometer_rotation 0 2>/dev/null
+  settings put system user_rotation $r 2>/dev/null
+  cmd window user-rotation lock $r 2>/dev/null
+  cmd window fixed-to-user-rotation enabled 2>/dev/null  # apps' own orientation requests no longer turn the display
+  say "landscape: rotation $r ($(cmd window user-rotation 2>/dev/null | tr '\n' ' '))"
+}
+
 # the screen app needs Android up (package manager, activity manager); openpilot is already starting meanwhile
 start_screen() {
   i=0; until [ "$(getprop sys.boot_completed)" = "1" ] || [ $i -ge 240 ]; do sleep 0.5; i=$((i + 1)); done
@@ -693,6 +713,7 @@ start_screen() {
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
+  { sleep 3; landscape_lock >> $LOG/autostart.log 2>&1; } &  # after the app has turned the display to its side
   bootwarn_report 2>/dev/null
   echo "screen_app $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks
 }

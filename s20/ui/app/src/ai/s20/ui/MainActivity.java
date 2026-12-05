@@ -93,6 +93,7 @@ public final class MainActivity extends Activity {
    * gesture there comes straight back here. Opened from the offroad home screen (swipe right to left) or settings.
    */
   static void openAndroidHome(android.content.Context c) {
+    rootCmd("landscape");  // Android's screens in landscape too (autostart.sh landscape_lock, already set at boot)
     try {
       Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
       for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentActivities(home, 0)) {
@@ -106,6 +107,18 @@ public final class MainActivity extends Activity {
       android.widget.Toast.makeText(c, "안드로이드 런처를 찾지 못했습니다", android.widget.Toast.LENGTH_SHORT).show();
     } catch (Exception e) {
       android.widget.Toast.makeText(c, "안드로이드 화면 열기 실패: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  /** one word for the root loop of s20/android/autostart.sh (cmdloop) */
+  static void rootCmd(String action) {
+    try {
+      java.io.File dir = new java.io.File("/data/s20pilot/share/rootcmd");
+      java.io.File tmp = new java.io.File(dir, System.nanoTime() + ".tmp"), out = new java.io.File(dir, tmp.getName().replace(".tmp", ".cmd"));
+      try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) { f.write(action.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+      tmp.setReadable(true, false); tmp.setWritable(true, false);
+      tmp.renameTo(out);
+    } catch (Exception ignored) {
     }
   }
 
