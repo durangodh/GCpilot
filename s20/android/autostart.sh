@@ -279,6 +279,9 @@ cmdloop() {
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
         update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
+        # apply now even with the car on (the settings' "지금 적용"): an update waiting for the car to be off goes ahead
+        update_now) touch $RUN/update_now
+          alive update || setsid sh $SELF update now >> $LOG/autostart.log 2>&1 & ;;
         # full rebuild: launch_s20.sh cleans (scons -c) and builds everything again at the next start
         rebuild) rm -f /data/s20pilot/rootfs/root/.s20_built; touch /data/s20pilot/rootfs/root/.s20_clean_build
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
@@ -845,9 +848,16 @@ update_result() {
 # of its safety mode and switch the harness relay, and a new panda firmware was flashed at the start: the car's own
 # warning (chime, dash message) for a moment. "update auto" (updloop): quiet unless there is something new.
 update() {
+  update_run "$@"; r=$?
+  [ $r = 2 ] || rm -f $RUN/update_now  # "apply now" holds only for this update
+  return $r
+}
+
+update_run() {
   auto=0; [ "$1" = auto ] && auto=1
+  [ "$1" = now ] && touch $RUN/update_now
   # one at a time (a second press while one runs is ignored); a stuck network gets 90 s, then the result says so
-  if alive update; then say "update: already running"; return 0; fi
+  if alive update; then say "update: already running"; return 2; fi
   echo $$ > $RUN/update.pid
   say "update: checking$([ $auto = 1 ] && echo ' (background)')"
   [ $auto = 1 ] || update_result "확인 중..."
@@ -871,12 +881,16 @@ update() {
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && bash s20/stage_update.sh \$(git rev-parse @{u})" >> $LOG/autostart.log 2>&1; then
     update_result "업데이트 $cur → $new 받기 실패 (인터넷 확인 후 다시) — 기록: log/autostart.log"; return 1
   fi
-  if [ "$(param IsOnroad)" = 1 ]; then
-    update_result "업데이트 $cur → $new 받음 — 시동을 끄면 적용합니다"
+  if [ "$(param IsOnroad)" = 1 ] && [ ! -f $RUN/update_now ]; then
+    update_result "업데이트 $cur → $new 받음 — 시동을 끄면 적용합니다 (바로 하려면 '지금 적용')"
     say "update: car on, applying $new when it is off" >> $LOG/autostart.log
-    while [ "$(param IsOnroad)" = 1 ]; do sleep 5; done
-    sleep 5  # openpilot going offroad
-    update_result "시동 꺼짐: 업데이트 $cur → $new 적용 중"
+    while [ "$(param IsOnroad)" = 1 ] && [ ! -f $RUN/update_now ]; do sleep 5; done
+    if [ -f $RUN/update_now ]; then
+      update_result "지금 적용: 업데이트 $cur → $new 적용 중"
+    else
+      sleep 5  # openpilot going offroad
+      update_result "시동 꺼짐: 업데이트 $cur → $new 적용 중"
+    fi
   fi
   # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
   # made the pull run past its time limit and stop half way, 2026-11-30)

@@ -146,6 +146,8 @@
   - 자동 확인 (`autostart.sh updloop`): 시작 2 분 뒤, 그 다음 30 분마다, 인게이지 중이 아닐 때 (nPilot 도 인게이지 중엔 업데이터를
     끔). 새 것이 없으면 화면 결과는 그대로 (로그만). openpilot 의 `DisableUpdates` 이면 자동 확인 안 함 (설정의 업데이트 버튼은 그대로)
   - 화면 결과: "업데이트 … 받는 중..." → "받음 — 시동을 끄면 적용합니다" → "시동 꺼짐: … 적용 중" → "적용하고 다시 시작합니다"
+  - 설정의 **지금 적용** (확인 창): 시동이 켜져 있어도 바로 적용 (기다리던 업데이트도 바로 진행, `$RUN/update_now`). 차 경고음이
+    잠깐 날 수 있음. SSH 에서 직접 `git pull` + `s20restart` 도 그대로 바로 적용
 - **업데이트 후 빌드 + tmux** (`s20/tmux_launch.sh`, `s20/launch_s20.sh`): 업데이트 버튼은 git pull 만 하므로, launch_s20.sh 가
   커밋이 바뀌었으면 시작 전에 `S20=1 scons -j4` (로그 `/s20share/log/build.log`, 이미 빌드한 커밋은 건너뜀 `/root/.s20_built`).
   빌드 중 화면: "업데이트 적용 중 (빌드 50%)" (scons 의 progress 줄, tmux 에도 "build N%"). 실패하면 멈춰서 화면에 "openpilot 빌드 실패" + 에러 줄 (다음 업데이트/다시 시작까지).

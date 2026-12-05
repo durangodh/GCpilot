@@ -176,6 +176,7 @@ final class SettingsView extends FrameLayout {
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
       // reboot / power off just happen; mode changes and restarts take a while, so say so
       if (action.equals("update")) toast("업데이트 확인 중...");
+      else if (action.equals("update_now")) toast("업데이트 확인 후 바로 적용합니다...");
       else if (action.startsWith("bt_") || action.equals("wifi_settings")) toast(what + " 요청함");
       else if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
@@ -858,10 +859,13 @@ final class SettingsView extends FrameLayout {
     });
     LinearLayout u = row("업데이트", " ");
     TextView ud = (TextView) u.getTag();
-    Button ub = button("업데이트", BTN);
+    Button ub = button("업데이트", BTN), un = button("지금 적용", BTN);
     final long[] asked = {0}, shownResult = {0};
     ub.setOnClickListener(v -> { asked[0] = System.currentTimeMillis() / 1000; root("업데이트 확인", "update"); });
-    actions(u, ub);
+    un.setOnClickListener(v -> confirm("지금 적용",
+        "시동이 켜져 있어도 새 버전을 바로 적용하고 openpilot 을 다시 시작합니다. 시동이 켜져 있으면 차 경고음이 잠깐 날 수 있습니다.",
+        "지금 적용", () -> { asked[0] = System.currentTimeMillis() / 1000; root("지금 적용", "update_now"); }));
+    actions(u, ub, un);
     refreshers.add(() -> {
       // "<epoch> <message>" from autostart.sh update
       String r = readText(new File(SHARE, "update_result.txt")).trim();
@@ -869,8 +873,8 @@ final class SettingsView extends FrameLayout {
       String msg = r;
       int sp = r.indexOf(' ');
       if (sp > 0) { try { ts = Long.parseLong(r.substring(0, sp)); msg = r.substring(sp + 1); } catch (Exception ignored) {} }
-      ud.setText("새 버전이 있으면 받아서(git pull) 앱을 다시 설치하고 openpilot 을 다시 시작합니다. 다시 시작할 때 "
-          + "새 코드는 자동으로 빌드됩니다 (몇 분). 없으면 그대로 둡니다."
+      ud.setText("새 버전은 자동으로 (30 분마다) 미리 받아 두고 시동이 꺼지면 적용합니다 (주행 중 재시작 없음). "
+          + "'업데이트' 는 지금 확인, '지금 적용' 은 시동이 켜져 있어도 바로 적용. 다시 시작할 때 새 코드는 자동으로 빌드됩니다 (몇 분)."
           + (msg.isEmpty() ? "" : "\n마지막: " + msg) + "\n빌드: " + buildState());
       // "확인 중..." is only the row text; the toast waits for the result
       if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0] && !msg.endsWith("...")) { shownResult[0] = ts; toast(msg); }
