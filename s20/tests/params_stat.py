@@ -34,7 +34,7 @@ def reasons(vp, roll_was_valid: bool) -> list[str]:
 
 
 def main(secs: float) -> None:
-  sm = messaging.SubMaster(["vehicleParameters", "carState", "liveCalibration"])
+  sm = messaging.SubMaster(["vehicleParameters", "carState", "extrinsicsCalibration"])
   print(f"listening {secs:.0f} s (nothing is sent)...")
   end, t0 = time.monotonic() + secs, time.monotonic()
   n = bad = 0
@@ -51,7 +51,7 @@ def main(secs: float) -> None:
       rs = reasons(vp, roll_valid)
       why.update(" ".join(w for w in r.split(" ") if w[0] not in "+-0123456789" and w != "deg") for r in rs)
     if vp.valid != last_valid:
-      cs, cal = sm["carState"], sm["liveCalibration"]
+      cs, cal = sm["carState"], sm["extrinsicsCalibration"]
       rpy = ", ".join(f"{math.degrees(a):+.1f}" for a in cal.rpyCalib) if len(cal.rpyCalib) else "-"
       state = "valid" if vp.valid else "INVALID: " + "; ".join(reasons(vp, roll_valid))
       vals = (f"offset avg {vp.angleOffsetAverageDeg:+.1f} total {vp.angleOffsetDeg:+.1f}, roll {math.degrees(vp.roll):+.1f},"
