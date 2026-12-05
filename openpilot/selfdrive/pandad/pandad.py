@@ -92,6 +92,7 @@ def main() -> None:
 
   count = 0
   waiting = False
+  first = True  # s20: pandad's first connection to the panda
   while not do_exit:
     # s20: the panda is an external USB device (OTG), not on the board: while none is plugged in (not even in DFU),
     # wait for one instead of a reset + reflash try (and its traceback) every few seconds
@@ -118,6 +119,11 @@ def main() -> None:
       if not panda_ready():
         flash_panda_usb() if S20 else flash_panda()
         assert panda_ready(), "panda not ready after flashing"
+
+      if S20:  # the panda's state on each connection; a clean start (reset) on the first one with the car off
+        from s20.pandad_hook import on_connect
+        on_connect(first)
+        first = False
 
       # run real pandad
       os.environ['MANAGER_DAEMON'] = 'pandad'
