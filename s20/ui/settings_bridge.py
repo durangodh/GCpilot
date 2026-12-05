@@ -11,7 +11,7 @@ from s20.navi import params_extra  # S20-only settings kept as plain files (navi
 
 BOOL_KEYS = {
   # toggles panel
-  "OpenpilotEnabledToggle", "DisengageOnAccelerator", "IsLdwEnabled", "IsMetric",
+  "OpenpilotEnabledToggle", "IsLdwEnabled", "IsMetric",
   # developer panel
   "ShowDebugInfo", "JoystickDebugMode", "LongitudinalManeuverMode", "LateralManeuverMode", "AlphaLongitudinalEnabled",
   "SshEnabled",  # s20: sshd on port 8022 (s20/android/autostart.sh sshloop), for APM like on EON

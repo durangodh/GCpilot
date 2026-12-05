@@ -1,7 +1,7 @@
 """
 Integration: the real card (openpilot/selfdrive/car/card.py) with the Genesis DH interface (SCC harness on bus 2,
 openpilot longitudinal) and the S20 patches, fed CAN frames over msgq like pandad does:
-  - MadModeEnabled / McanHudTbt set the panda flags in CarParams
+  - MAD (always on where supported) / McanHudTbt set the panda flags in CarParams
   - cruise MAIN comes from the radar's SCC11 (bus 2), SET starts longitudinal once steering is engaged,
     CANCEL stops it, the set speed follows the buttons, s20Mad is published
   - with guidance in s20navid's guide file, stock HUD frames go out on bus 1 in sendcan
@@ -43,7 +43,7 @@ class TestMadCard(unittest.TestCase):
     params.put_bool("OpenpilotEnabledToggle", True)
     from s20.navi import params_extra
     params_extra._dir = None
-    for k, v in (("MadModeEnabled", 1), ("McanHudTbt", 1)):
+    for k, v in (("McanHudTbt", 1),):
       params_extra.put_int(k, v)
 
   def tearDown(self):

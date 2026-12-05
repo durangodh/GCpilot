@@ -265,12 +265,8 @@ def mad_supported(CP) -> bool:
 
 
 def mad_enabled(CP) -> bool:
-  from s20.navi import params_extra
-  try:
-    on = params_extra.get_int("MadModeEnabled") == 1
-  except Exception:
-    on = False
-  return on and mad_supported(CP)
+  """always on where supported (no setting, g_blinker MadModeEnabled 1)"""
+  return mad_supported(CP)
 
 
 def set_safety_flag(CP) -> None:

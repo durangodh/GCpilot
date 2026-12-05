@@ -176,18 +176,11 @@ class Car:
     self.v_cruise_helper = VCruiseHelper(self.CP)
 
     self.is_metric = self.params.get_bool("IsMetric")
-    self.mad_long = MadLong(self.is_metric, gas_resume=self._gas_resume())
+    self.mad_long = MadLong(self.is_metric, gas_resume=True)  # s20: always (g_blinker AutoResumeFromGas 1)
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
 
     # card is driven by can recv, expected at 100Hz
     self.rk = Ratekeeper(100, print_delay_threshold=None)
-
-  def _gas_resume(self) -> bool:
-    from s20.navi import params_extra
-    try:
-      return params_extra.get_int("AutoResumeFromGas") == 1
-    except Exception:
-      return True
 
   def _merge_remote_buttons(self, CS) -> None:
     """s20: remote presses look exactly like wheel-button transitions (g_blinker hyundai interface). With openpilot
