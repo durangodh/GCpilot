@@ -104,7 +104,9 @@
     짧게 ±1, 0.4초 누르면 10 단위로 반복) / 취소 = 가감속만 끔 (자동 재개 해제) / 브레이크 = 가감속만 멈춤 (조향 유지) /
     가속 페달: 30 km/h 이상·핸들 20° 이내·깜빡이 끔이면 재개 (AutoResumeFromGas), 30 미만에서 밟으면 멈춤, 설정속도보다 빠르면
     따라 올림, 0.6초 안 짧게 밟으면 그때 속도 + 5 / 갭 짧게 = 성향 다음 단계(가까움→멀리), 1.5초 = 티맵↔네이버 /
-    후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로
+    후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 조향 인게이지 조건은 g_blinker 와 같음: 기어 D·안전벨트·문 닫힘·정차 중 브레이크
+    해제 필요 없음 (master 의 wrongGear / seatbeltNotLatched / doorOpen / preEnableStandstill / brakeHold 를 MAD 에서 뺌), 후진·
+    주차브레이크·ESC 끔·메인 끔·조향 고장은 그대로. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로
     controlsd 의 longActive 를 막음, selfdrived 가 인게이지 규칙). 판다: `HyundaiSafetyFlags.S20_MAD` (1024) 이면
     controls_allowed = 조향 허용 (레이더 SCC11 MainMode 상승 / 메인 켜진 상태의 SET·RES), 종방향은 `s20_long_allowed` 도 필요
     (SET·RES 로 켜짐, 브레이크·취소로 꺼짐), 메인 끄면 둘 다 끔. 안전테스트 `TestHyundaiLegacyMad*` + MISRA 통과.

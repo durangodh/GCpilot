@@ -135,6 +135,14 @@ class TestMadEvents(unittest.TestCase):
     evs = [log.OnroadEvent(name=n) for n in (self.E.buttonCancel, self.E.pcmDisable, self.E.wrongCarMode)]
     self.assertEqual([e.name.raw for e in self.me.filter_car_events(evs)], [self.E.wrongCarMode])  # MAIN off still does
 
+  def test_no_gear_seatbelt_brake_conditions(self):
+    from openpilot.cereal import log
+    E = self.E
+    dropped = (E.doorOpen, E.seatbeltNotLatched, E.wrongGear, E.preEnableStandstill, E.brakeHold)
+    kept = (E.reverseGear, E.parkBrake, E.espDisabled, E.wrongCarMode, E.steerUnavailable)
+    evs = [log.OnroadEvent(name=n) for n in dropped + kept]
+    self.assertEqual([e.name.raw for e in self.me.filter_car_events(evs)], list(kept))
+
   def test_gap_short_and_long(self):
     self.ev(cs(buttons=[(BT.gapAdjustCruise, True)]), cs(), True)
     self.assertEqual(self.ev(cs(buttons=[(BT.gapAdjustCruise, False)]), cs(), True)[1:], (1, False))

@@ -42,11 +42,11 @@ class TestMadSelfdrived(unittest.TestCase):
     E = log.OnroadEvent.EventName
     keep = {E.buttonEnable, E.pcmEnable, E.pcmDisable, E.buttonCancel, E.pedalPressed, E.wrongCarMode,
             E.preEnableStandstill, E.gasPressedOverride, E.reverseGear, E.wrongGear, E.resumeBlocked,
-            E.personalityChanged}
+            E.personalityChanged, E.seatbeltNotLatched, E.doorOpen, E.brakeHold}
     sd = self._selfdrived()
     BT, G = car.CarState.ButtonEvent.Type, car.CarState.GearShifter
 
-    def step(main=True, kph=60., buttons=(), brake=False, gear=G.drive):
+    def step(main=True, kph=60., buttons=(), brake=False, gear=G.drive, belt=True):
       CS = car.CarState.new_message()
       CS.canValid = True
       CS.vEgo = kph / 3.6
@@ -54,6 +54,8 @@ class TestMadSelfdrived(unittest.TestCase):
       CS.cruiseState.available = main
       CS.gearShifter = gear
       CS.brakePressed = brake
+      CS.seatbeltUnlatched = not belt
+      CS.doorOpen = not belt
       CS.buttonEvents = [car.CarState.ButtonEvent(type=t, pressed=p) for t, p in buttons]
       # opendbc's interface sets this on a SET/RES release with openpilot longitudinal (update_button_enable)
       CS.buttonEnable = any(t in (BT.accelCruise, BT.decelCruise) and not p for t, p in buttons)
@@ -82,6 +84,13 @@ class TestMadSelfdrived(unittest.TestCase):
     self.assertFalse(step(kph=0, gear=G.reverse))    # reverse disengages
     self.assertFalse(step(kph=3, gear=G.drive))
     self.assertTrue(step(kph=6, gear=G.drive))       # back in D at 5 km/h: steering again
+
+    # like g_blinker: no seatbelt / gear D / brake release needed for steering
+    self.assertFalse(step(main=False, kph=0, gear=G.park, brake=True, belt=False))
+    self.assertTrue(step(main=True, kph=0, gear=G.park, brake=True, belt=False))   # P, brake held, belt off
+    self.assertTrue(sd.active)                                                     # active, not pre-enabled
+    self.assertTrue(step(kph=0, gear=G.neutral, brake=True, belt=False))
+    self.assertTrue(step(kph=20, gear=G.drive, belt=False))                        # belt off while driving: stays
 
     # SET with MAIN on while disengaged engages (card then starts longitudinal on the same release)
     self.assertFalse(step(main=False))

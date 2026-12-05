@@ -214,13 +214,18 @@ class MadEvents:
   """selfdrived side of MAD (g_blinker controlsd / interface):
   - cruise MAIN rising edge engages steering; MAIN off disengages everything (master's wrongCarMode)
   - CANCEL and the brake do not disengage (they pause longitudinal in card); a stock SCC turning off neither
+  - steering engages and stays with any gear but R, the seatbelt off, a door open, or the brake held at a stop
+    (g_blinker's car events have none of these: no "gear not D", no "release the brake first"); reverse, the
+    parking brake, ESC off, MAIN off and the steering faults still act as in g_blinker
   - GAP short press: next personality (closer -> farther, wraps), held 1.5 s: nav app TMAP <-> NAVER
   - engaged before reverse: steering re-engages once back in D at 5 km/h with MAIN on"""
   def __init__(self):
     from openpilot.cereal import log
     E = log.OnroadEvent.EventName
     self.E = E
-    self.drop = {E.buttonCancel, E.pcmDisable}
+    self.drop = {E.buttonCancel, E.pcmDisable,
+                 # master's car events g_blinker does not have (they block or drop the steering engagement)
+                 E.doorOpen, E.seatbeltNotLatched, E.wrongGear, E.preEnableStandstill, E.brakeHold}
     self.gap_frames = 0
     self.reverse_pending = False
 
