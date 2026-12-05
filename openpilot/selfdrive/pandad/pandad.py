@@ -50,7 +50,7 @@ def flash_panda() -> None:
 
 
 def flash_panda_usb() -> None:
-  """s20: the red panda is an external USB device, not the board's internal one: the GPIO reset into DFU
+  """s20: the red (or black) panda is an external USB device, not the board's internal one: the GPIO reset into DFU
   (recover_internal_panda) does nothing here. Flash the app over USB through the panda's bootstub (Panda.flash resets
   into it), or, when the panda only shows up in DFU (no bootstub), write the bootstub first."""
   cloudlog.warning("flashing panda (USB)")
@@ -61,6 +61,13 @@ def flash_panda_usb() -> None:
     assert Panda.wait_for_panda(None, timeout=10), "panda didn't boot into bootstub after DFU recover"
   with Panda(cli=False) as p:
     p.flash()
+  assert Panda.wait_for_panda(None, timeout=10), "panda didn't come back after flashing"
+  with Panda(cli=False) as p:
+    if p.bootstub:
+      # the bootstub didn't start our firmware: a factory bootstub (e.g. a black panda's) takes only comma-signed
+      # firmware, so write ours through the ST bootloader (DFU, entered over USB), then the firmware again
+      print("pandad: panda stays in its bootstub, writing the bootstub through DFU", flush=True)
+      assert p.recover(timeout=20), "panda didn't enter DFU"
   assert Panda.wait_for_panda(None, timeout=10), "panda didn't come back after flashing"
   cloudlog.warning("done flashing panda (USB)")
   print("pandad: panda firmware flashed", flush=True)

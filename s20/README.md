@@ -126,6 +126,12 @@
   **1 = M-CAN 탭: 100 kbps 고정, 항상 듣기만** (ACK·송신·에러 프레임 없음, 안전 모드와 무관, 호스트가 속도를 못 바꿈).
   원래 펌웨어는 버스 1 이 500 kbps 이고 인게이지 준비 때 "살아나" 100 kbps M-CAN 에 에러 프레임을 낼 수 있음 → S20 펌웨어가
   올라가기 전에는 버스 1 을 연결하지 말 것. 빌드 확인: `scons board/obj/panda_h7.bin.signed` (opendbc 패치 포함, -Werror 통과).
+  **블랙판다 (STM32F4)**: 콤마가 지운 F4 지원(commaai/panda #2227, #2259)을 되살려 지금 판다 코드에 맞춤 — `board/stm32f4/`,
+  `boards/black.h`, bxCAN 드라이버 (S20 M-CAN 처리도 같게), 256K RAM 에 맞게 CAN 큐 (RX 896 개는 RAM2, TX 256 개), 스택은 예전 bootstub 이
+  보는 0x2001FFFC 아래, H7 전용 자가진단·MPU·stop mode·DTS 는 F4 에선 없음. 파이썬: HW 타입 3 = F4, 예전 bootstub(0xc1 없음)도 블랙으로.
+  빌드: `scons board/obj/panda.bin.signed board/obj/bootstub.panda.bin`. 공장 bootstub 은 콤마 서명 펌웨어만 받으므로 pandad 가 플래시 뒤에도
+  bootstub 에 머물면 USB 로 DFU 에 넣어 우리 bootstub 부터 씀 (`flash_panda_usb`). 실차·실기 확인 전. `apply_patches.sh` 는 패치가 새로 만드는
+  파일(--- /dev/null)을 지운 뒤 적용.
   pandad 가 서명이 다르면 자동으로 다시 씀: S20 에서는 USB 로 (`flash_panda_usb`: 판다 bootstub 으로 재부팅해 앱을 씀, DFU 로만 보이면 bootstub 부터; 콤마 장치의 내장 판다용 GPIO 복구는 외장 판다에 안 통해서 2026-12-05 고침). C++ pandad 도 USB 판다를 씀 (`openpilot/selfdrive/pandad/usb.cc`, libusb: 콤마 최신 코드는 내장 판다용 SPI 만 남겨서 외장 USB 판다를 못 찾았음, 2026-12-05 고침; 판다를 뽑으면 pandad 가 끝나고 pandad.py 가 다시 기다림). 연결될 때마다 판다 상태 한 줄 (`s20/pandad_hook.py`: 시동 선·CAN, 안전 모드,
 하트비트 끊김, 리셋 종류, 전압, 가동 시간 → `/s20share/log/panda_connect.log` 최근 300 줄, 하트비트 끊김이면 PandaHeartbeatLost),
 pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 (예전 콤마 pandad 처럼 깨끗한 상태로 시작; 시동 켜진 채면 릴레이가 바뀌어

@@ -8,6 +8,10 @@ for p in s20/patches/*.patch; do
   sub="${name}_repo"
   [ -d "$sub" ] || sub="$name"  # panda has no _repo suffix
   files=$(grep '^+++ b/' "$p" | sed 's|^+++ b/||')
-  git -C "$sub" checkout -- $files || { echo "FAIL: reset $sub: $files"; exit 1; }
+  # files the patch adds (--- /dev/null, e.g. panda's STM32F4 sources for the black panda) are removed, the rest reset
+  added=$(awk '/^--- \/dev\/null/ { getline; sub(/^\+\+\+ b\//, ""); print }' "$p")
+  for f in $added; do rm -f "$sub/$f"; done
+  existing=$(for f in $files; do echo "$added" | grep -qxF "$f" || echo "$f"; done)
+  [ -z "$existing" ] || git -C "$sub" checkout -- $existing || { echo "FAIL: reset $sub: $existing"; exit 1; }
   git -C "$sub" apply "$PWD/$p" && echo "applied: $p -> $sub" || { echo "FAIL: $p does not apply to $sub"; exit 1; }
 done
