@@ -5,6 +5,8 @@
   <!-- GNSS for openpilot (GpsBridge); granted by s20/android/autostart.sh -->
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+  <!-- screen brightness (settings -> device -> 화면 밝기); allowed by s20/android/autostart.sh (appops WRITE_SETTINGS) -->
+  <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
   <!-- the phone's own launcher, to open it (MainActivity.openAndroidHome); Android 11+ hides other apps otherwise -->
   <queries>
     <intent>

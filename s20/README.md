@@ -207,6 +207,9 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
 1. 새 master를 받아 스냅샷 커밋을 새로 만든다.
 2. `s20/` 커밋들을 그 위로 옮기고, 위 "master 수정 목록"의 파일만 충돌을 확인한다.
 
+### 화면 밝기 (설정 → 기기 → 화면 밝기)
+안드로이드 폰 전체 밝기: 자동 밝기 켜기/끄기, 수동 10~100 % (10 % 단위, 누르면 자동 꺼짐). 권한은 `autostart.sh` 가 `appops set ai.s20.ui WRITE_SETTINGS allow`.
+
 ### 안드로이드 화면 가로 고정
 화면 앱이 뜬 뒤 `autostart.sh landscape_lock` 이 화면 앱의 가로 방향(없으면 `/data/s20pilot/rotation`, 기본 1 = 폰 위쪽이 왼쪽)으로 회전을 잠그고 `cmd window fixed-to-user-rotation enabled` → 런처·설정 등 안드로이드 화면도 가로. '안드로이드 화면' 열 때도 다시 적용.
 

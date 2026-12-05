@@ -245,6 +245,8 @@ final class SettingsView extends FrameLayout {
         + "업데이트 뒤에도 이상할 때만 쓰세요. 진행: 시작 화면 퍼센트 / APM tmux log.", "재빌드", false,
         () -> confirm("전체 재빌드", "빌드 결과를 모두 지우고 처음부터 다시 빌드할까요? 30~90분 걸리고 그동안 openpilot 을 쓸 수 없습니다.", "재빌드",
             () -> root("전체 재빌드", "rebuild")));
+    section("화면 밝기");
+    brightness();
     section("네트워크");
     network();
     section("소리");
@@ -253,6 +255,56 @@ final class SettingsView extends FrameLayout {
         + "인게이지·해제·거부 효과음은 그대로 납니다.");
     extraToggle("S20AlertCritical", "위급 경고음", "'즉시 핸들을 잡으세요' 같은 위급 경고 소리. 끄면 화면 경고만 나옵니다 "
         + "(주행 중 openpilot 이 멈췄을 때 소리도 같이 꺼짐).");
+  }
+
+  /** the phone's own screen brightness (Android settings, whole phone): automatic, or manual in 10 % steps */
+  private void brightness() {
+    android.content.ContentResolver cr = getContext().getContentResolver();
+    LinearLayout a = row("자동 밝기", "주변 밝기에 맞춰 화면 밝기를 자동으로 바꿉니다 (안드로이드 자동 밝기, 폰 전체). 끄면 아래 밝기로 고정.");
+    Button ab = button("", BTN);
+    ab.setMinWidth(dp(120));
+    ab.setOnClickListener(v -> {
+      if (!canWrite()) return;
+      boolean auto = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC;
+      Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE,
+          auto ? Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL : Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC);
+      for (Runnable r : refreshers) r.run();
+    });
+    actions(a, ab);
+    LinearLayout m = row("밝기", "수동 밝기 (자동 밝기가 꺼져 있을 때). 누르면 자동 밝기는 꺼집니다.");
+    TextView mv = text(getContext(), "", 22, Color.WHITE, true);
+    mv.setGravity(Gravity.CENTER); mv.setMinWidth(dp(150));
+    Button minus = button("–", BTN), plus = button("+", BTN);
+    minus.setOnClickListener(v -> setBrightness(-10));
+    plus.setOnClickListener(v -> setBrightness(10));
+    actions(m, minus, mv, plus);
+    refreshers.add(() -> {
+      boolean auto = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC;
+      ab.setText(auto ? "켜짐" : "꺼짐");
+      ab.setBackground(round(auto ? GREEN : Color.rgb(90, 90, 90), 30));
+      mv.setText(brightnessPercent() + " %");
+      mv.setAlpha(auto ? 0.4f : 1f);
+    });
+  }
+
+  private int brightnessPercent() {
+    int b = Settings.System.getInt(getContext().getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
+    return Math.round(b * 100f / 255f);
+  }
+
+  private void setBrightness(int delta) {
+    if (!canWrite()) return;
+    android.content.ContentResolver cr = getContext().getContentResolver();
+    int p = Math.max(10, Math.min(100, Math.round((brightnessPercent() + delta) / 10f) * 10));
+    Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+    Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, Math.round(p * 255f / 100f));
+    for (Runnable r : refreshers) r.run();
+  }
+
+  private boolean canWrite() {
+    if (Settings.System.canWrite(getContext())) return true;
+    toast("밝기 권한이 아직 없습니다 (openpilot 다시 시작 또는 재부팅 후 됩니다)");
+    return false;
   }
 
   /** like comma's settings (device.py): mount limits, where the device points now, steering calibration progress */

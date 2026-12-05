@@ -710,6 +710,7 @@ start_screen() {
   # GNSS for openpilot (the app's GpsBridge -> gps.json -> s20gpsd): location on, permission for the app
   cmd location set-location-enabled true 2>/dev/null
   pm grant $PKG android.permission.ACCESS_FINE_LOCATION 2>/dev/null; pm grant $PKG android.permission.ACCESS_COARSE_LOCATION 2>/dev/null
+  appops set $PKG WRITE_SETTINGS allow 2>/dev/null  # screen brightness from the app's settings (화면 밝기)
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
