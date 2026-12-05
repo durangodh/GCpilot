@@ -234,7 +234,9 @@ class Car:
 
     if self.mad and self.CP.openpilotLongitudinalControl:
       # s20: g_blinker buttons: steering (selfdrived) and longitudinal (here, SET/RES) engage separately
-      self.mad_long.update(CS, self.sm['carControl'].enabled)
+      lead = self.sm['radarState'].leadOne
+      lead = (lead.dRel, lead.radar) if self.sm.alive['radarState'] and lead.present else None
+      self.mad_long.update(CS, self.sm['carControl'].enabled, lead)
       CS.vCruise = CS.vCruiseCluster = float(self.mad_long.v_cruise_out)
     else:
       self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)

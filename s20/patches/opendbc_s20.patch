@@ -278,10 +278,10 @@ index bcc185b8..89c39724 100644
    )
    HYUNDAI_IONIQ = HyundaiPlatformConfig(
 diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
-index 26c1387b..26e4a478 100644
+index 26c1387b..543451d7 100644
 --- a/opendbc/safety/declarations.h
 +++ b/opendbc/safety/declarations.h
-@@ -327,6 +327,14 @@ typedef struct {
+@@ -327,6 +327,15 @@ typedef struct {
    bool honda_fwd_brake;
  
    uint8_t hyundai_last_button_interaction;  // button messages since the user pressed an enable button
@@ -290,6 +290,7 @@ index 26c1387b..26e4a478 100644
 +  // s20_long_allowed (SET/RES); brake and CANCEL take only the longitudinal one away. In the state: reset on mode change
 +  bool s20_mad;
 +  bool s20_long_allowed;
++  bool s20_long_armed;  // a SET/RES since MAIN on and no CANCEL: the gas may allow longitudinal again (g_blinker)
 +  bool s20_main_on_prev;
 +  bool s20_mcan_tx;  // s20: stock HUD turn-by-turn on the M-CAN tap (bus 1), HUD IDs only
 +  bool s20_torque_409;  // s20: Genesis DH steering torque up to 409 (g_blinker STEER_MAX)
@@ -311,7 +312,7 @@ index c812054e..04ecfb4b 100644
  
  // Safety checks for longitudinal actuation
 diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
-index bff06fa2..22da333d 100644
+index bff06fa2..4a20fbd9 100644
 --- a/opendbc/safety/modes/hyundai.h
 +++ b/opendbc/safety/modes/hyundai.h
 @@ -133,6 +133,17 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *msg) {
@@ -392,7 +393,7 @@ index bff06fa2..22da333d 100644
  static safety_config hyundai_legacy_init(uint16_t param) {
    // older hyundai models have less checks due to missing counters and checksums
    static const RxCheck hyundai_legacy_rx_checks[] = {
-@@ -334,12 +368,59 @@ static safety_config hyundai_legacy_init(uint16_t param) {
+@@ -334,12 +368,60 @@ static safety_config hyundai_legacy_init(uint16_t param) {
      HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
      HYUNDAI_SCC12_ADDR_CHECK(0)
    };
@@ -437,6 +438,7 @@ index bff06fa2..22da333d 100644
 +  safety.s20_mcan_tx = GET_FLAG(param, HYUNDAI_PARAM_S20_MCAN_TX);
 +  safety.s20_torque_409 = GET_FLAG(param, HYUNDAI_PARAM_S20_TORQUE_409);
 +  safety.s20_long_allowed = false;
++  safety.s20_long_armed = false;
 +  safety.s20_main_on_prev = false;
 +  if (!safety_setup.hyundai_camera_scc) {
 +    safety_setup.hyundai_longitudinal = false;  // longitudinal only with the SCC harness: the radar stays on
@@ -456,7 +458,7 @@ index bff06fa2..22da333d 100644
  }
  
  static const safety_hooks hyundai_hooks = {
-@@ -351,8 +432,15 @@ static const safety_hooks hyundai_hooks = {
+@@ -351,8 +433,15 @@ static const safety_hooks hyundai_hooks = {
    .compute_checksum = hyundai_compute_checksum,
  };
  
@@ -473,7 +475,7 @@ index bff06fa2..22da333d 100644
    .tx = hyundai_tx_hook,
    .get_counter = hyundai_get_counter,
 diff --git a/opendbc/safety/modes/hyundai_common.h b/opendbc/safety/modes/hyundai_common.h
-index d7a142c7..904f4bab 100644
+index d7a142c7..1690c290 100644
 --- a/opendbc/safety/modes/hyundai_common.h
 +++ b/opendbc/safety/modes/hyundai_common.h
 @@ -39,16 +39,19 @@ static void hyundai_common_init(uint16_t param) {
@@ -504,7 +506,7 @@ index d7a142c7..904f4bab 100644
    }
    safety.cruise_engaged_prev = cruise_engaged;
  }
-@@ -64,19 +67,43 @@ static void hyundai_common_cruise_buttons_check(const uint8_t cruise_button, con
+@@ -64,19 +67,50 @@ static void hyundai_common_cruise_buttons_check(const uint8_t cruise_button, con
      // enter controls on falling edge of resume or set
      bool set = (cruise_button != HYUNDAI_BTN_SET) && (safety.cruise_button_prev == HYUNDAI_BTN_SET);
      bool res = (cruise_button != HYUNDAI_BTN_RESUME) && (safety.cruise_button_prev == HYUNDAI_BTN_RESUME);
@@ -516,13 +518,19 @@ index d7a142c7..904f4bab 100644
 -    if (cruise_button == HYUNDAI_BTN_CANCEL) {
 -      exit_controls();
 +    if (safety.s20_mad) {
-+      // s20 MAD: SET/RES (with cruise MAIN on) allows steering and longitudinal, CANCEL takes longitudinal only
++      // s20 MAD: SET/RES (with cruise MAIN on) allows steering and longitudinal, CANCEL takes longitudinal only.
++      // SET/RES held while steering is engaged allows longitudinal at once (g_blinker: held 0.4 s starts it)
++      bool held = (cruise_button == HYUNDAI_BTN_SET) || (cruise_button == HYUNDAI_BTN_RESUME);
 +      if ((set || res) && safety.s20_main_on_prev) {
 +        enter_controls();
++      }
++      if ((set || res || held) && safety.s20_main_on_prev && safety.controls_allowed) {
 +        safety.s20_long_allowed = true;
++        safety.s20_long_armed = true;
 +      }
 +      if (cruise_button == HYUNDAI_BTN_CANCEL) {
 +        safety.s20_long_allowed = false;
++        safety.s20_long_armed = false;
 +      }
 +    } else {
 +      if (set || res) {
@@ -548,6 +556,7 @@ index d7a142c7..904f4bab 100644
 +  if (!main_on) {
 +    exit_controls();
 +    safety.s20_long_allowed = false;
++    safety.s20_long_armed = false;
 +  }
 +  safety.s20_main_on_prev = main_on;
 +}
@@ -556,10 +565,10 @@ index d7a142c7..904f4bab 100644
    // CRC-16 lookup table for poly 0x1021 (CRC-16/XMODEM)
    // generated with: python3 -c 'f=lambda c:[c:=((c<<1)^0x1021)&0xFFFF if c&0x8000 else (c<<1)&0xFFFF for _ in range(8)][-1];print(",\n".join("  "+", ".join(f"0x{f(i<<8):04X}U" for i in range(r,min(r+12,256))) for r in range(0,256,12)))'
 diff --git a/opendbc/safety/safety.h b/opendbc/safety/safety.h
-index 0a642375..300bea16 100644
+index 0a642375..73799ac8 100644
 --- a/opendbc/safety/safety.h
 +++ b/opendbc/safety/safety.h
-@@ -317,8 +317,19 @@ static void disengage_on_press(bool pressed, bool *pressed_prev, bool while_held
+@@ -317,8 +317,24 @@ static void disengage_on_press(bool pressed, bool *pressed_prev, bool while_held
  static void generic_rx_checks(void) {
    safety.gas_pressed_prev = safety.gas_pressed;
    // brake and regen also exit controls while held and moving
@@ -571,6 +580,11 @@ index 0a642375..300bea16 100644
 +                 (safety.regen_braking && (!safety.regen_braking_prev || safety.vehicle_moving));
 +    if (brake) {
 +      safety.s20_long_allowed = false;
++    }
++    // the gas (no brake) with steering engaged and longitudinal armed allows it again (g_blinker AutoResumeFromGas,
++    // brake -> gas handoff); still no acceleration while the gas is held (get_longitudinal_allowed)
++    if (safety.gas_pressed && !safety.brake_pressed && safety.s20_long_armed && safety.controls_allowed) {
++      safety.s20_long_allowed = true;
 +    }
 +    safety.brake_pressed_prev = safety.brake_pressed;
 +    safety.regen_braking_prev = safety.regen_braking;
@@ -596,7 +610,7 @@ index f993460d..0e95277a 100644
              volkswagen_shared = ('TestVolkswagenMqb', 'TestVolkswagenMlb', 'TestVolkswagenMeb')
              if attr.startswith(volkswagen_shared) and current_test.startswith(volkswagen_shared):
 diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
-index 381190e1..41928221 100755
+index 381190e1..e5868c58 100755
 --- a/opendbc/safety/tests/test_hyundai.py
 +++ b/opendbc/safety/tests/test_hyundai.py
 @@ -96,6 +96,20 @@ class TestHyundaiSafetyFCEV(TestHyundaiSafety):
@@ -620,7 +634,7 @@ index 381190e1..41928221 100755
  class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
    SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
-@@ -203,6 +217,225 @@ class TestHyundaiLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalB
+@@ -203,6 +217,294 @@ class TestHyundaiLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalB
      pass
  
  
@@ -765,6 +779,63 @@ index 381190e1..41928221 100755
 +    self.safety.safety_rx_hook(self._main(True))  # rising edge again
 +    self.assertEqual(self._state(), (True, False))
 +
++  _user_gas_msg = TestHyundaiSafety._user_gas_msg
++
++  def _gas(self, on):
++    self.assertTrue(self.safety.safety_rx_hook(self._user_gas_msg(int(on))))
++
++  def test_gas_allows_longitudinal_again_after_brake(self):
++    # g_blinker AutoResumeFromGas / brake -> gas handoff: armed by SET/RES, the gas allows longitudinal again
++    self.safety.safety_rx_hook(self._main(True))
++    self._gas(True)
++    self.assertEqual(self._state(), (True, False))  # not armed yet (no SET/RES since MAIN on)
++    self._gas(False)
++    self._press(2)
++    self.safety.safety_rx_hook(self._speed_msg(100))
++    self.safety.safety_rx_hook(self._user_brake_msg(True))
++    self.assertEqual(self._state(), (True, False))
++    self._gas(True)  # gas with the brake still pressed: no
++    self.assertEqual(self._state(), (True, False))
++    self.safety.safety_rx_hook(self._user_brake_msg(False))
++    self._gas(True)
++    self.assertFalse(self.safety.get_longitudinal_allowed())  # allowed, but not while the gas is held
++    self.assertFalse(self.safety.safety_tx_hook(self._accel(1)))
++    self._gas(False)
++    self.assertEqual(self._state(), (True, True))
++    self.assertTrue(self.safety.safety_tx_hook(self._accel(1)))
++
++  def test_cancel_and_main_off_disarm_the_gas(self):
++    self.safety.safety_rx_hook(self._main(True))
++    self._press(2)
++    self._press(4)  # CANCEL
++    self._gas(True)
++    self._gas(False)
++    self.assertEqual(self._state(), (True, False))
++    self._press(1)
++    self.safety.safety_rx_hook(self._main(False))
++    self.safety.safety_rx_hook(self._main(True))
++    self._gas(True)
++    self._gas(False)
++    self.assertEqual(self._state(), (True, False))
++
++  def test_gas_needs_steering_engaged(self):
++    self.safety.safety_rx_hook(self._main(True))
++    self._press(2)
++    self.safety.set_controls_allowed(False)
++    self._gas(True)
++    self._gas(False)
++    self.assertEqual(self._state(), (False, False))
++
++  def test_held_set_res_allows_longitudinal_while_steering(self):
++    for btn in (1, 2):
++      self.setUp()
++      self.assertTrue(self.safety.safety_rx_hook(self._button_msg(btn)))  # held, MAIN off: nothing
++      self.assertEqual(self._state(), (False, False))
++      self.safety.safety_rx_hook(self._button_msg(0))
++      self.safety.safety_rx_hook(self._main(True))
++      self.assertTrue(self.safety.safety_rx_hook(self._button_msg(btn)))  # held with steering engaged
++      self.assertEqual(self._state(), (True, True))
++
 +  def test_main_held_on_does_not_reallow(self):
 +    # after openpilot stops (controls_allowed cleared elsewhere), MAIN staying on does not allow again; SET/RES does
 +    self.safety.safety_rx_hook(self._main(True))
@@ -835,6 +906,18 @@ index 381190e1..41928221 100755
 +    self.assertTrue(self.safety.safety_tx_hook(self._torque_cmd_msg(0)))
 +
 +  def test_main_held_on_does_not_reallow(self):
++    pass
++
++  def test_gas_allows_longitudinal_again_after_brake(self):
++    pass  # no openpilot longitudinal
++
++  def test_cancel_and_main_off_disarm_the_gas(self):
++    pass
++
++  def test_gas_needs_steering_engaged(self):
++    pass
++
++  def test_held_set_res_allows_longitudinal_while_steering(self):
 +    pass
 +
 +  def test_main_off_takes_everything(self):

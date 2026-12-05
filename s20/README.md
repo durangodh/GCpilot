@@ -100,19 +100,25 @@
     `TestHyundaiLegacyLongitudinalSafetyCameraSCC` (AEB 통과 테스트 포함), 현대 안전테스트 462 개 통과, 컨테이너 모의 실행 확인
     (평소: SCC11/12/14 송신·가속 반영·레이더 필드 유지 / 레이더 AEB: SCC12 송신 안 함, stockAeb 표시). 실차 확인 전
   - **블링커 핸들 버튼 (MAD)**, 설정 → 토글 → "블링커 핸들 버튼 (MAD)" (기본 켜짐, g_blinker MadModeEnabled 와 같음), DH + SCC 하네스:
-    크루즈 메인 = 조향만 (끄면 전부 해제, wrongCarMode) / SET·RES = 가감속도 (SET 현재 속도·최소 30, RES 이전 속도와 현재 중 큰 값,
-    짧게 ±1, 0.4초 누르면 10 단위로 반복) / 취소 = 가감속만 끔 (자동 재개 해제) / 브레이크 = 가감속만 멈춤 (조향 유지) /
-    가속 페달: 30 km/h 이상·핸들 20° 이내·깜빡이 끔이면 재개 (AutoResumeFromGas), 30 미만에서 밟으면 멈춤, 설정속도보다 빠르면
-    따라 올림, 0.6초 안 짧게 밟으면 그때 속도 + 5 / 갭 짧게 = 성향 다음 단계(가까움→멀리), 1.5초 = 티맵↔네이버 /
+    크루즈 동작은 g_blinker CruiseHelper 기본 설정과 같음.
+    크루즈 메인 = 조향만 (끄면 전부 해제, wrongCarMode) / SET·RES = 가감속도 (SET 현재 속도·최소 30, RES 현재·멈추기 전·마지막
+    설정속도 중 큰 값, 멈추기 전 속도는 한 번만 씀), 짧게 ±1, 0.4초 누르면 마지막 설정속도에서 10 단위로 (멈춘 상태면 가감속도
+    켬, 설정속도가 아직 없으면 현재 속도에서) / 취소 = 가감속만 끔 (자동 재개 해제) / 브레이크 = 가감속만 멈춤 (조향 유지) /
+    가속 페달: 30 km/h 이상·핸들 20° 이내·깜빡이 끔·앞차가 max(5 m, 0.8초)보다 멀면 현재 속도로 재개 (AutoResumeFromGas),
+    30 미만에서 밟으면 멈춤, 설정속도보다 빠르면 따라 올림, 0.6초 안 짧게 밟으면 설정속도 + 5 / 브레이크 → 가속 페달:
+    브레이크 전 가감속 중이었고 15초 안에 페달을 떼면, 레이더 앞차가 max(5 m, 0.8초)~60 m 면 설정속도로 재개 (30 미만도) /
+    조향이 꺼져도 자동 재개는 유지 / 갭 짧게 = 성향 다음 단계(가까움→멀리), 1.5초 = 티맵↔네이버 /
     후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 조향 인게이지 조건은 g_blinker 와 같음: 기어 D·안전벨트·문 닫힘·정차 중 브레이크
     해제 필요 없음 (master 의 wrongGear / seatbeltNotLatched / doorOpen / preEnableStandstill / brakeHold 를 MAD 에서 뺌), 후진·
     주차브레이크·ESC 끔·메인 끔·조향 고장은 그대로. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로
     controlsd 의 longActive 를 막음, selfdrived 가 인게이지 규칙). 판다: `HyundaiSafetyFlags.S20_MAD` (1024) 이면
     controls_allowed = 조향 허용 (레이더 SCC11 MainMode 상승 / 메인 켜진 상태의 SET·RES), 종방향은 `s20_long_allowed` 도 필요
-    (SET·RES 로 켜짐, 브레이크·취소로 꺼짐), 메인 끄면 둘 다 끔. 안전테스트 `TestHyundaiLegacyMad*` + MISRA 통과.
+    (SET·RES 로 켜짐·조향 중 누르고 있어도 켜짐, 브레이크·취소로 꺼짐, SET·RES 뒤 취소 전이면 가속 페달로 다시 켜짐 — 페달을
+    밟는 동안은 가속 없음), 메인 끄면 둘 다 끔. 안전테스트 `TestHyundaiLegacyMad*` + MISRA 통과.
     판다 펌웨어를 패치로 다시 빌드해 써야 함 (원래 펌웨어면 조향만 켤 때 controlsMismatch 로 바로 해제 = 안전하게 실패).
-    g_blinker 와 다른 점: 갭은 콤마 성향 3 단계 (블링커는 4 단계), 가속 재개 때 가까운 앞차 검사 없음, SCC 원본(알파 꺼짐)에서
-    버튼 스팸으로 설정속도 맞추기(SccSmoother) 없음
+    g_blinker 와 다른 점: 갭은 콤마 성향 3 단계 (블링커는 4 단계), 신호 정지(trafficState) 관련 재개 없음 (master 플래너에 없음),
+    가속 페달 깊이 0.6 으로 재개 없음 (master carState 에 페달 값 없음), SCC 원본(알파 꺼짐)에서 버튼 스팸으로 설정속도
+    맞추기(SccSmoother) 없음
 - `panda` (서브모듈): `patches/panda_s20.patch` — 레드판다 버스 0·1·2 를 g_blinker 처럼: 0 = C-CAN(차), 2 = SCC 개조(레이더),
   **1 = M-CAN 탭: 100 kbps 고정, 항상 듣기만** (ACK·송신·에러 프레임 없음, 안전 모드와 무관, 호스트가 속도를 못 바꿈).
   원래 펌웨어는 버스 1 이 500 kbps 이고 인게이지 준비 때 "살아나" 100 kbps M-CAN 에 에러 프레임을 낼 수 있음 → S20 펌웨어가

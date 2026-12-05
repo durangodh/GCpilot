@@ -115,6 +115,91 @@ if __name__ == "__main__":
   unittest.main()
 
 
+class TestMadBlinkerCruise(unittest.TestCase):
+  """g_blinker CruiseHelper details (default settings)"""
+  def setUp(self):
+    self.m = MadLong()
+
+  def up(self, kph, lat=True, lead=None, **kw):
+    self.m.update(cs(kph, **kw), lat, lead)
+
+  def press(self, b, kph=60., hold=1):
+    self.up(kph, buttons=[(b, True)])
+    for _ in range(hold - 1):
+      self.up(kph)
+    self.up(kph, buttons=[(b, False)])
+
+  def test_gas_tap_adds_to_the_set_speed(self):
+    self.press(BT.decelCruise, kph=80)
+    for _ in range(20):
+      self.up(60, gas=True)  # following slower than the set speed
+    self.up(60)
+    self.assertEqual(self.m.v_cruise_kph, 85)
+
+  def test_steering_off_keeps_auto_resume_armed(self):
+    self.press(BT.decelCruise, kph=80)
+    self.up(80, lat=False)
+    self.assertFalse(self.m.long_engaged)
+    self.assertTrue(self.m.armed)
+    self.up(80, gas=True)
+    self.assertTrue(self.m.long_engaged)
+
+  def test_gas_resume_guard_close_lead(self):
+    self.press(BT.decelCruise, kph=80)
+    self.up(70, brake=True)
+    self.up(70)
+    self.up(70, gas=True, lead=(10., True))  # closer than 0.8 s
+    self.assertFalse(self.m.long_engaged)
+    self.up(70, gas=True, lead=(30., True))
+    self.assertTrue(self.m.long_engaged)
+
+  def test_brake_then_gas_handoff_resumes_with_radar_lead(self):
+    self.press(BT.decelCruise, kph=50)
+    self.up(20, brake=True)
+    self.up(15)
+    for _ in range(50):
+      self.up(15, gas=True, lead=(20., True))  # below 30: the gas alone does not resume
+    self.assertFalse(self.m.long_engaged)
+    self.up(15, lead=(20., True))
+    self.assertTrue(self.m.long_engaged)
+    self.assertEqual(self.m.v_cruise_kph, 50)  # at the set speed
+    # without a radar lead, or too far, or once used: no
+    for lead in (None, (20., False), (80., True)):
+      self.up(15, brake=True)
+      self.up(15)
+      self.up(15, gas=True, lead=lead)
+      self.up(15, lead=lead)
+      self.assertFalse(self.m.long_engaged, lead)
+      self.press(BT.accelCruise, kph=15)
+    self.m.long_engaged = True
+    self.up(15, brake=True)
+    for _ in range(1600):  # more than 15 s
+      self.up(15)
+    self.up(15, gas=True, lead=(20., True))
+    self.up(15, lead=(20., True))
+    self.assertFalse(self.m.long_engaged)
+
+  def test_long_press_from_last_set_speed_or_current(self):
+    self.press(BT.accelCruise, kph=77, hold=LONG_PRESS + 1)  # no set speed yet: from the current speed
+    self.assertTrue(self.m.long_engaged)
+    self.assertEqual(self.m.v_cruise_kph, 80)
+    self.up(60, brake=True)
+    self.up(60)
+    self.press(BT.decelCruise, kph=60, hold=LONG_PRESS + 1)  # paused: from the last set speed
+    self.assertTrue(self.m.long_engaged)
+    self.assertEqual(self.m.v_cruise_kph, 70)
+
+  def test_res_uses_the_saved_speed_once(self):
+    self.press(BT.decelCruise, kph=90)
+    self.up(90, buttons=[(BT.cancel, True)])
+    self.up(50)
+    self.press(BT.accelCruise, kph=50)
+    self.assertEqual(self.m.v_cruise_kph, 90)
+    self.press(BT.decelCruise, kph=50)  # -1
+    self.assertEqual(self.m.v_cruise_kph, 89)
+    self.assertEqual(self.m.saved_kph, 0.)
+
+
 class TestMadEvents(unittest.TestCase):
   def setUp(self):
     from s20.controls.mad import MadEvents
