@@ -9,3 +9,16 @@ service s20spin ${MAGISKTMP}/s20spin
 
 on init
     start s20spin
+
+# Power on with the phone off (car started, charger plugged in): the bootloader starts off-mode charging, which only
+# shows a battery; reboot into Android instead, so the phone comes up by itself. A reboot is not a charger power-on,
+# so the bootloader then starts Android. The trigger name differs between builds: all three are covered. After this
+# boot, `getprop sys.boot.reason` says reboot,s20charger.
+on charger
+    setprop sys.powerctl reboot,s20charger
+
+on property:ro.bootmode=charger
+    setprop sys.powerctl reboot,s20charger
+
+on property:ro.boot.mode=charger
+    setprop sys.powerctl reboot,s20charger

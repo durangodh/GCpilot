@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # The early boot screen (s20spin: GENESIS logo + spinner from the kernel's first seconds until /data is mounted) in
-# the Magisk-patched boot image. Android side, root (autostart.sh cmdloop words bootspin_install / bootspin_remove /
+# the Magisk-patched boot image; its rc also turns a charger power-on (off-mode charging) into a boot into Android. Android side, root (autostart.sh cmdloop words bootspin_install / bootspin_remove /
 # bootspin_status, `s20bootspin` from SSH):
 #   sh install.sh install   boot -> backup (first time only) -> magiskboot unpack -> overlay.d/{s20spin.rc,
 #                           sbin/s20spin, sbin/s20spin.dat} -> repack -> size check -> write -> read back and compare
@@ -70,6 +70,7 @@ case "$1" in
   status)
     unpack
     for f in $F; do has $f && echo "in boot: $f" || echo "not in boot: $f"; done
+    echo "charger power-on -> reboot into Android: $($MB cpio ramdisk.cpio "extract overlay.d/s20spin.rc s20spin.rc" > /dev/null 2>&1 && grep -q s20charger s20spin.rc && echo yes || echo no), this boot's reason: $(getprop sys.boot.reason)"
     echo "---- this boot (s20spin's log, s after the kernel started):"; cat /dev/s20spin.log 2>/dev/null || echo "  (none)"
     dmesg 2>/dev/null | grep "s20spin'" | tail -n 3
     echo "---- Magisk modules with a boot animation (the last step of the boot screens):"
