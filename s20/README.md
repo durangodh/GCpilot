@@ -421,5 +421,4 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
   백그라운드 확인 안 함. 설정의 업데이트 버튼은 그대로
 - **화면** (`s20/ui/hud_extra.py`, `OverlayView`, `MainActivity`): 시스템 응답 없음 경고 (주행 중 selfdriveState 5 초 끊기면 빨간
   전체 화면 → 10 초 뒤 재부팅 안내), 핸들 각도 + 목표 각도, 앞차 가까워질수록 빨갛게 (40 m 안, 접근 속도 따라), 두 번째 앞차,
-  폰 배터리·충전, 신호등 남은 시간 (내비 신호 정보), 튜닝 줄 (LT/TP/SR/AO/SAD/LAD), 브레이크등·오토홀드 표시 (ESP11 AVH_STAT /
-  TCS15, TCS13 BrakeLight), 숫자 설정에 기본값·변경됨·**기본값으로**, 오프로드 화면 끄기 (`S20ScreenOffMin`, 기본 3 분, 0 안 끔; 터치하면 켜짐)
+  폰 배터리·충전, 신호등 남은 시간 (내비 신호 정보), 튜닝 줄 (LT/TP/SR/AO/SAD/LAD), 브레이크등 표시 (TCS13 BrakeLight), 숫자 설정에 기본값·변경됨·**기본값으로**, 오프로드 화면 끄기 (`S20ScreenOffMin`, 기본 3 분, 0 안 끔; 터치하면 켜짐)

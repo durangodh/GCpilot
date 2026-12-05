@@ -308,7 +308,7 @@ def run():
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
   navi, t_navi, tpms = navi_status(), 0.0, None
   write_settings_meta(settings)
-  # selfdriveState timeout alerts, target steering angle, Auto Hold / brake lights, phone battery (s20/ui/hud_extra.py)
+  # selfdriveState timeout alerts, target steering angle, brake lights, phone battery (s20/ui/hud_extra.py)
   sd_watch, steer_target, chips, ctrl_state = SelfdriveWatch(), SteerTarget(), CanChips(), Latest("controlsState")
   batt, t_batt, t_car = battery(), time.monotonic(), -1e9
   view_from_calib = view_frame_from_device_frame.copy()
@@ -411,9 +411,8 @@ def run():
       "plan_src": str(lp.longitudinalPlanSource) if sm.seen["longitudinalPlan"] else "",
       "gear": str(cs.gearShifter), "bsm": [bool(cs.leftBlindspot), bool(cs.rightBlindspot)],
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
-      # brake chip (pedal, or the brake lights from TCS13: also SCC braking) and Auto Hold chip (-1 unknown, 0 off,
-      # 1 holding, 2 warning; ESP11 AVH_STAT), from openpilot's `can` (s20/ui/hud_extra.py CanChips)
-      "brake_lights": chips.brake_lights(now_m), "autohold": chips.autohold(now_m),
+      # brake chip (pedal, or the brake lights from TCS13: also SCC braking), from openpilot's `can` (hud_extra.CanChips)
+      "brake_lights": chips.brake_lights(now_m),
       "steer_target": round(target, 1) if target is not None else None,
       "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
       "alert_size": alert_size, "personality": ss.personality.raw,

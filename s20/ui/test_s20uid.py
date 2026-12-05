@@ -61,7 +61,7 @@ def side_message(name):
   if name == "can":
     from opendbc.can.packer import CANPacker
     p = CANPacker("hyundai_can_generated")
-    frames = [p.make_can_msg("ESP11", 0, {"AVH_STAT": 1}), p.make_can_msg("TCS13", 0, {"BrakeLight": 1})]
+    frames = [p.make_can_msg("TCS13", 0, {"BrakeLight": 1})]
     e = log.Event.new_message(can=[{"address": a, "dat": d, "src": b} for a, d, b in frames])
     return e.as_reader()
   return None
@@ -165,7 +165,8 @@ class TestS20uid(unittest.TestCase):
     # the model runs without ignition (demo mode): no selfdrived timeout alert; an empty CarParams: no steering target
     self.assertTrue(d["onroad"] and not d["started"])
     self.assertIsNone(h["steer_target"])
-    self.assertEqual((h["autohold"], h["brake_lights"]), (1, True))  # read from `can` while onroad
+    self.assertTrue(h["brake_lights"])  # read from `can` while onroad
+    self.assertNotIn("autohold", h)
     self.assertIn("battery", d)
     self.assertEqual(self.meta["defaults"]["S20ScreenOffMin"], 3)  # settings screen defaults
 
@@ -181,12 +182,12 @@ class TestS20uid(unittest.TestCase):
     from opendbc.car.vehicle_model import VehicleModel
     import math
     vm = VehicleModel(CarInterface.get_non_essential_params("HYUNDAI_GENESIS"))
-    vm.update_params(0.95, 15.5)  # paramsd's stiffness and SR (carrot's SteerRatioRate / CustomSR at their defaults)
+    vm.update_params(0.95, 15.5)  # paramsd's stiffness and SR (the steer ratio settings at their defaults)
     want = math.degrees(vm.get_steer_from_curvature(-0.002, 20.0, 0.01)) + 0.5
     self.assertAlmostEqual(h["steer_target"], want, delta=0.051)
     self.assertEqual(d["steer"], 3.0)
     self.assertEqual((h["ao"], h["sad"]), ([0.5, 0.4], 0.18))
-    self.assertEqual((h["autohold"], h["brake_lights"]), (1, True))
+    self.assertTrue(h["brake_lights"])
     self.assertEqual(h["lad"], 0.5)
 
 

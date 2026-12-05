@@ -10,9 +10,8 @@ More driving / home screen data for the S20 screen app (s20uid -> ui.json), each
     steer ratio controlsd really uses (the steer ratio settings, s20/ui/tune_view.py)
   - battery(): the phone battery from sysfs power_supply (capacity, status, current, charger)
   - traffic_light(): the nav app's traffic signal (s20navid guide file, "traffic_signal" stream)
-  - CanChips: Auto Hold (ESP11 AVH_STAT, read as other Hyundai carstates do) and the brake lights (TCS13 BrakeLight)
-    from openpilot's `can` stream. master's carState has neither (brakeLights is deprecated, brakeHoldActive is
-    only TCS15 AVH_LAMP == 2). Not with a CANParser like s20/hud/cluster_can.py: opendbc's parser is Python now and
+  - CanChips: the brake lights (TCS13 BrakeLight) from openpilot's `can` stream (master's carState brakeLights is
+    deprecated). Not with a CANParser like s20/hud/cluster_can.py: opendbc's parser is Python now and
     every CAN frame (~3000/s) through it would cost s20uid a good part of a core; instead the newest `can` packet
     (conflated socket, msgq skips the older ones without copying) is looked at once per screen frame and three
     addresses are decoded by hand (bit positions checked against hyundai_can_generated.dbc in the test).
@@ -200,23 +199,15 @@ def traffic_light(root: dict, now: float | None = None) -> dict | None:
   return {"dist": int(round(dist)), "lamps": [[k, lamps[k]] for k in order if k in lamps]}
 
 
-# ---------- Auto Hold and brake lights from CAN ----------
+# ---------- brake lights from CAN ----------
 
-ESP11, TCS13, TCS15 = 1151, 916, 1287  # hyundai_can_generated.dbc, panda bus 0 (C-CAN)
-CAN_HOLD_S = 1.0     # a value counts this long after its frame (ESP11 / TCS13 50 Hz, TCS15 10 Hz)
-AVH_HOLD_S = 3.0
-
-
-def avh_from_lamp(lamp: int) -> int:
-  """TCS15 AVH_LAMP (0 off, 1 error, 2 active, 3 ready) as AVH_STAT's meaning (0 off, 1 holding, 2+ warning)"""
-  return {2: 1, 1: 2}.get(lamp, 0)
+TCS13 = 916        # hyundai_can_generated.dbc, panda bus 0 (C-CAN)
+CAN_HOLD_S = 1.0   # a value counts this long after its frame (TCS13 50 Hz)
 
 
 class CanChips:
   def __init__(self):
     self.sock = None
-    self.avh = (-1, -1e9)       # ESP11 AVH_STAT, time
-    self.avh_lamp = (-1, -1e9)  # TCS15 AVH_LAMP, time
     self.brake_light = (False, -1e9)
 
   def update(self, frames, now: float) -> None:
@@ -224,12 +215,8 @@ class CanChips:
     for addr, dat, src in frames:
       if src != 0:
         continue
-      if addr == ESP11 and len(dat) >= 1:
-        self.avh = (dat[0] & 0x3, now)                    # AVH_STAT 0|2@1+
-      elif addr == TCS13 and len(dat) >= 2:
+      if addr == TCS13 and len(dat) >= 2:
         self.brake_light = (bool(dat[1] & 0x08), now)     # BrakeLight 11|1@1+
-      elif addr == TCS15 and len(dat) >= 4:
-        self.avh_lamp = ((dat[3] >> 5) & 0x7, now)        # AVH_LAMP 29|3@1+
 
   def poll(self, messaging, now: float) -> None:
     """look at the newest `can` packet (conflated socket: nothing queues up between screen frames)"""
@@ -241,14 +228,6 @@ class CanChips:
         self.update(((c.address, c.dat, c.src) for c in m.can), now)
     except Exception:
       pass
-
-  def autohold(self, now: float) -> int:
-    """-1 unknown (no Auto Hold frames), 0 off, 1 holding, 2 warning"""
-    if now - self.avh[1] < AVH_HOLD_S:
-      return self.avh[0]
-    if now - self.avh_lamp[1] < AVH_HOLD_S:
-      return avh_from_lamp(self.avh_lamp[0])
-    return -1
 
   def brake_lights(self, now: float) -> bool | None:
     return self.brake_light[0] if now - self.brake_light[1] < CAN_HOLD_S else None

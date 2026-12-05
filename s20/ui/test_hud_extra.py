@@ -1,5 +1,5 @@
 """s20/ui/hud_extra.py: selfdriveState timeout alerts, the target steering angle against controlsd's own formula,
-battery / traffic light parsing, and the Auto Hold / brake light decoding against the car's DBC."""
+battery / traffic light parsing, and the brake light decoding against the car's DBC."""
 import json, math, os, tempfile, unittest
 
 from s20.ui import hud_extra as hx
@@ -158,11 +158,7 @@ class TestCanChips(unittest.TestCase):
     from opendbc.can.packer import CANPacker
     p = CANPacker("hyundai_can_generated")
     c = hx.CanChips()
-    self.assertEqual((c.autohold(0.0), c.brake_lights(0.0)), (-1, None))  # nothing yet: chips hidden
-    for stat in range(4):
-      addr, dat, bus = p.make_can_msg("ESP11", 0, {"AVH_STAT": stat, "LDM_STAT": 1, "REQ_EPB_ACT": 3})
-      c.update([(addr, dat, bus)], 1.0)
-      self.assertEqual(c.autohold(1.5), stat)
+    self.assertIsNone(c.brake_lights(0.0))  # nothing yet: unknown
     for on in (1, 0):
       addr, dat, bus = p.make_can_msg("TCS13", 0, {"BrakeLight": on, "DCEnable": 1, "aBasis": 1.0})
       c.update([(addr, dat, bus)], 2.0)
@@ -172,18 +168,6 @@ class TestCanChips(unittest.TestCase):
     addr, dat, _ = p.make_can_msg("TCS13", 0, {"BrakeLight": 1})
     c.update([(addr, dat, 128), (addr, dat, 2)], 3.0)
     self.assertFalse(c.brake_lights(3.0))
-
-  def test_avh_lamp_fallback(self):
-    from opendbc.can.packer import CANPacker
-    p = CANPacker("hyundai_can_generated")
-    c = hx.CanChips()
-    for lamp, want in ((0, 0), (1, 2), (2, 1), (3, 0)):  # TCS15 AVH_LAMP: off, error, active, ready
-      addr, dat, bus = p.make_can_msg("TCS15", 0, {"AVH_LAMP": lamp, "AVH_CLU": 0xff, "AVH_ALARM": 3})
-      c.update([(addr, dat, bus)], 5.0)
-      self.assertEqual(c.autohold(5.0), want)
-    addr, dat, bus = p.make_can_msg("ESP11", 0, {"AVH_STAT": 1})
-    c.update([(addr, dat, bus)], 5.0)
-    self.assertEqual(c.autohold(5.0), 1)  # ESP11 first when both come
 
 
 if __name__ == "__main__":

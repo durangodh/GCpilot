@@ -735,7 +735,7 @@ final class OverlayView extends View {
     // 12. bottom line: the steering tune controlsd uses (LT / TP / SR / AO / SAD / LAD)
     tuneLine(c, hud);
     if (onroad) recButton(c, W, H); else recBtn.setEmpty();
-    // 14. top right: steering wheel (actual / target angle), brake and Auto Hold chips; top centre: traffic light
+    // 14. top right: steering wheel (actual / target angle), brake chip; top centre: traffic light
     if (onroad) {
       steerWidget(c, u, hud);
       chips(c, hud);
@@ -801,31 +801,26 @@ final class OverlayView extends View {
     return String.format(Locale.US, Math.abs(a) < 9.95 ? "%.1f°" : "%.0f°", a);
   }
 
-  /** brake (pedal or brake lights) and Auto Hold chips under the steering wheel box */
+  /** the brake chip (pedal or brake lights) under the steering wheel box */
   private void chips(Canvas c, JSONObject hud) {
     float y = ey(262), h = ey(96), w = ex(140);
     boolean brake = hud.optBoolean("brake") || (!hud.isNull("brake_lights") && hud.optBoolean("brake_lights"));
-    chip(c, er(1820), y, w, h, "브레이크", brake ? Color.argb(210, 201, 34, 49) : 0, false);
-    int ah = hud.optInt("autohold", -1);  // -1 unknown (no Auto Hold frames: hidden), 0 off, 1 holding, 2+ warning
-    if (ah >= 0) chip(c, er(1970), y, w, h, "오토홀드", ah == 1 ? Color.argb(210, 0, 153, 0) : ah > 1 ? Color.argb(220, 218, 111, 37) : 0, true);
+    chip(c, er(1820), y, w, h, "브레이크", brake ? Color.argb(210, 201, 34, 49) : 0);
   }
 
   /** a chip: symbol on top, label under it; on = filled with its colour, off (0) = dim grey */
-  private void chip(Canvas c, float x, float y, float w, float h, String label, int on, boolean autoHold) {
+  private void chip(Canvas c, float x, float y, float w, float h, String label, int on) {
     boolean lit = on != 0;
     rrect(c, x, y, w, h, ey(22), lit ? on : Color.argb(90, 0, 0, 0), lit ? Color.WHITE : Color.argb(90, 255, 255, 255), ey(2));
     int fg = lit ? Color.WHITE : Color.argb(110, 255, 255, 255);
     float cx = x + w / 2, cy = y + ey(34), r = ey(17);
     box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(ey(4)); box.setColor(fg);
     c.drawCircle(cx, cy, r, box);
-    if (autoHold) {
-      inBox(c, "A", cx - r, cy - r, 2 * r, 2 * r, 26, fg);
-    } else {  // the brake lamp: (!) -> a circle between two arcs
-      RectF o = new RectF(cx - r - ey(9), cy - r - ey(5), cx + r + ey(9), cy + r + ey(5));
-      c.drawArc(o, 130, 100, false, box);
-      c.drawArc(o, -50, 100, false, box);
-      inBox(c, "!", cx - r, cy - r, 2 * r, 2 * r, 26, fg);
-    }
+    // the brake lamp: (!) -> a circle between two arcs
+    RectF o = new RectF(cx - r - ey(9), cy - r - ey(5), cx + r + ey(9), cy + r + ey(5));
+    c.drawArc(o, 130, 100, false, box);
+    c.drawArc(o, -50, 100, false, box);
+    inBox(c, "!", cx - r, cy - r, 2 * r, 2 * r, 26, fg);
     box.setStyle(Paint.Style.FILL);
     inBox(c, label, x, y + ey(56), w, ey(36), 26, fg);
   }
