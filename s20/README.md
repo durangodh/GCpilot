@@ -413,8 +413,9 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
   안전테스트 `S20StockFallback`. 판다 펌웨어 다시 쓰기 필요
 - **주행 영상 녹화** (설정 → 기기 → 녹화 `S20RoadVideo`, 기본 꺼짐): `s20roadvideo` (`s20/camerad/roadvideo.py`) 가 도로 카메라
   1920x1080 을 공유 메모리로 카메라 브리지에 넘기고 `s20cam.Recorder` 가 폰 하드웨어 인코더(MediaCodec, H.265 아니면 H.264,
-  8 Mbps ≈ 분당 60 MB)로 1 분짜리 mp4 를 `DCIM/GCpilot` 에 저장. 30 GB 넘거나 저장공간 15 % (8 GB) 아래면 오래된 것부터 지움.
-  전원이 끊기면 마지막 1 분은 잃음. tests `s20/camerad/test_roadvideo.py`
+  8 Mbps ≈ 분당 60 MB)로 1 분짜리 mp4 저장. **microSD 카드**가 있으면 카드의 `GCpilot` 폴더 (`/mnt/media_rw/<id>`, 암호화 안 됨,
+  카드 5 % (최소 1 GB) 남기고 오래된 것부터 지움, 매 파일마다 카드 확인), 없으면 내부 `/root/videos/road` (최대 30 GB, 15 % (8 GB) 남김).
+  `/sdcard` 는 화면 녹화와 같은 이유(파일 단위 암호화 키)로 안 씀. 카메라 브리지가 root 인 HAL 모드에서만. 전원이 끊기면 마지막 1 분은 잃음. tests `s20/camerad/test_roadvideo.py`
 - **카메라 프레임 복사 줄임** (`msgq_s20.patch`: VisionIpcServer `get_buffer`/`send_buffer`): HAL 모드에서 프레임을 VisionIPC 버퍼에
   바로 잘라 넣고 복사 없이 보냄 (프레임마다 3.5 MB 복사 2 번 줄어듦). msgq 가 예전 빌드면 예전처럼 복사
 - **화면** (`s20/ui/hud_extra.py`, `OverlayView`, `SettingsView`): 시스템 응답 없음 경고 (주행 중 selfdriveState 5 초 끊기면 빨간

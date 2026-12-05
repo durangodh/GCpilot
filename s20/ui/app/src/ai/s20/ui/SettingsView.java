@@ -262,8 +262,8 @@ final class SettingsView extends FrameLayout {
     section("화면 밝기");
     brightness();
     section("녹화");
-    extraToggle("S20RoadVideo", "주행 영상 녹화", "주행 중 도로 카메라 영상을 폰 하드웨어 인코더로 1분짜리 mp4 로 녹화합니다 (DCIM/GCpilot, 분당 약 60MB). "
-        + "30GB 가 넘거나 저장공간이 15% 아래면 오래된 것부터 지웁니다.");
+    extraToggle("S20RoadVideo", "주행 영상 녹화", "주행 중 도로 카메라 영상을 폰 하드웨어 인코더로 1분짜리 mp4 로 녹화합니다 (분당 약 60MB). "
+        + "SD 카드가 있으면 SD 카드의 GCpilot 폴더 (꽉 차면 오래된 것부터 지움), 없으면 내부 /root/videos/road (최대 30GB).");
     section("네트워크");
     network();
     section("소리");

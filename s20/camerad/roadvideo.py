@@ -5,7 +5,8 @@ The road frames openpilot gets (VisionIPC) go to the phone's hardware video enco
 Android side (s20/android/src/s20cam/Recorder.java, socket @s20cam-rec): it hands over shared memory with a few frame
 slots, a frame is copied into a free slot and its slot number sent, and the slot comes back once the encoder has it.
 No encoding on the CPU here. The middle 1920x1080 of the 1928x1208 frame is sent (the picture; the rest is the black
-border the comma-like frame puts around it). The files: the phone's DCIM/GCpilot, one a minute (Recorder.java).
+border the comma-like frame puts around it). The files, one a minute: the microSD card's GCpilot folder when a card is
+in, else the chroot's /root/videos/road (Recorder.java).
 """
 import mmap
 import os

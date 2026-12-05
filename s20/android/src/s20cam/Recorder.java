@@ -12,8 +12,10 @@ import android.os.SharedMemory;
 import android.os.StatFs;
 import android.system.Os;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileDescriptor;
+import java.io.FileReader;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
@@ -34,8 +36,10 @@ import java.util.Locale;
  *                 width x height, rows without padding)
  *   client frame  24 bytes: 'S20V', 1, slot, 0, int64 timestamp (ns)
  *   reply          8 bytes: 'S20V', slot (done with it)
- * Files: DCIM/GCpilot/yyyyMMdd_HHmmss.mp4 on the phone's storage, one a minute (H.265, else H.264), the oldest deleted
- * to keep at most 30 GB and at least 15 % (8 GB) of the storage free. The open minute is lost if the power goes.
+ * Files: yyyyMMdd_HHmmss.mp4, one a minute (H.265, else H.264), on the microSD card when one is in (its GCpilot folder,
+ * the oldest deleted to keep 5 % (at least 1 GB) of the card free), else in the chroot's /root/videos/road (internal
+ * storage, at most 30 GB, keeping 15 % (at least 8 GB) free). Not /sdcard: it is file-based encrypted and its key is
+ * not in this process's keyring (autostart.sh's screen recorder found that). The open minute is lost if the power goes.
  */
 public final class Recorder {
   private Recorder() {}
@@ -44,10 +48,12 @@ public final class Recorder {
   static final int SLOTS = 3;
   static final long SEGMENT_US = 60_000_000L;
   static final int BITRATE = 8_000_000;
-  static final long MAX_TOTAL = 30L << 30;
+  static final long MAX_TOTAL = 30L << 30;          // internal storage
   static final long MIN_FREE = 8L << 30;
   static final double MIN_FREE_FRACTION = 0.15;
-  static final String[] DIRS = {"/storage/emulated/0/DCIM/GCpilot", "/data/media/0/DCIM/GCpilot"};
+  static final long SD_MIN_FREE = 1L << 30;         // microSD card: all of it but this
+  static final double SD_MIN_FREE_FRACTION = 0.05;
+  static final String INTERNAL = "/data/s20pilot/rootfs/root/videos/road";
   private static boolean started;
 
   /** the socket server, on a thread of its own (the camera bridge calls it once) */
@@ -155,25 +161,31 @@ public final class Recorder {
     }
   }
 
-  /** the storage folder for the files: the phone's shared storage (seen by its file apps and over USB) */
-  static File dir() {
-    for (String d : DIRS) {
-      File f = new File(d);
-      if ((f.isDirectory() || f.mkdirs()) && f.canWrite()) {
-        if (d.startsWith("/data/media/")) owned(f.getPath(), 0775);
-        return f;
+  /** the microSD card's GCpilot folder (vold mounts a portable card at /mnt/media_rw/<id>; not encrypted), or null */
+  static File sdCard() {
+    try (BufferedReader r = new BufferedReader(new FileReader("/proc/mounts"))) {
+      String line;
+      while ((line = r.readLine()) != null) {
+        String[] f = line.split(" ");
+        if (f.length < 2 || !f[1].startsWith("/mnt/media_rw/")) continue;
+        File d = new File(f[1].replace("\\040", " "), "GCpilot");
+        if ((d.isDirectory() || d.mkdirs()) && d.canWrite()) return d;
       }
-    }
+    } catch (Exception ignored) {}
     return null;
   }
 
-  /** a file written straight to /data/media (as root): the storage's owner, so file apps and USB can read it */
-  static void owned(String path, int mode) {
-    if (!path.startsWith("/data/media/")) return;
-    try { Os.chown(path, 1023, 1023); Os.chmod(path, mode); } catch (Exception ignored) {}
+  /** the folder for the next file: the microSD card if one is in, else internal storage (chroot /root/videos/road) */
+  static File dir() {
+    File sd = sdCard();
+    if (sd != null) return sd;
+    File f = new File(INTERNAL);
+    return (f.isDirectory() || f.mkdirs()) && f.canWrite() ? f : null;
   }
 
-  /** the oldest files go until the folder is within MAX_TOTAL and the storage has its free space; false: no room */
+  static boolean isSd(File dir) { return dir.getPath().startsWith("/mnt/media_rw/"); }
+
+  /** the oldest files go until the folder is within its limit and the storage has its free space; false: no room */
   static boolean makeRoom(File dir) {
     File[] fs = dir.listFiles((d, n) -> n.endsWith(".mp4"));
     if (fs == null) fs = new File[0];
@@ -181,8 +193,11 @@ public final class Recorder {
     long total = 0;
     for (File f : fs) total += f.length();
     StatFs st = new StatFs(dir.getPath());
-    long free = st.getAvailableBytes(), minFree = Math.max(MIN_FREE, (long) (st.getTotalBytes() * MIN_FREE_FRACTION));
-    for (int i = 0; i < fs.length && (total > MAX_TOTAL || free < minFree); i++) {
+    boolean sd = isSd(dir);
+    long free = st.getAvailableBytes(), maxTotal = sd ? Long.MAX_VALUE : MAX_TOTAL;
+    long minFree = sd ? Math.max(SD_MIN_FREE, (long) (st.getTotalBytes() * SD_MIN_FREE_FRACTION))
+                      : Math.max(MIN_FREE, (long) (st.getTotalBytes() * MIN_FREE_FRACTION));
+    for (int i = 0; i < fs.length && (total > maxTotal || free < minFree); i++) {
       long l = fs[i].length();
       if (fs[i].delete()) {
         total -= l;
@@ -207,6 +222,7 @@ public final class Recorder {
     private byte[] uvRow, uRow, vRow;
     long frames, dropped;
     private boolean noRoomLogged;
+    private File lastDir;
 
     Encoder(int w, int h, int fps) {
       this.w = w;
@@ -352,6 +368,8 @@ public final class Recorder {
         return;
       }
       noRoomLogged = false;
+      if (!d.equals(lastDir)) Log.i("rec: files to " + d + (isSd(d) ? " (microSD card)" : " (internal storage)"));
+      lastDir = d;
       String name = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".mp4";
       try {
         file = new File(d, name).getPath();
@@ -370,7 +388,7 @@ public final class Recorder {
       try { muxer.stop(); } catch (Exception e) { Log.w("rec: close: " + e); }
       try { muxer.release(); } catch (Exception ignored) {}
       muxer = null;
-      owned(file, 0664);
+      try { Os.chmod(file, 0644); } catch (Exception ignored) {}
     }
 
     void close() {
