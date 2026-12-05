@@ -33,6 +33,8 @@ class ImuRing:
   def read_new(self):
     """Yield (type, xyz, timestamp_ns) for records written since the last call; skip what was overwritten."""
     end = self.count()
+    if end < self.next:  # the bridge restarted (camera bridge exit) and wrote the ring anew from 0: follow it
+      self.next = 0
     self.next = max(self.next, end - self.cap + 16)
     while self.next < end:
       off = HDR + (self.next % self.cap) * REC
