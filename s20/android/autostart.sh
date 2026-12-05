@@ -426,44 +426,6 @@ charge_apply() {
   echo $CHARGE_LIMIT > $BATT_FULL 2>/dev/null && say "battery: charge limit $CHARGE_LIMIT % (was $cur)" >> $LOG/autostart.log
 }
 
-# The panda over USB-C: the phone is the USB host and, by USB-C's rules, also turns on its own 5 V output (OTG) for the
-# panda. The red panda puts its own 5 V on the cable (board/boards/red.h: usb load switch on), so the phone's output is
-# not needed: it is turned off while the panda is connected, the panda then feeds the phone (charging, no battery-power
-# brightness limit) and the phone stops powering the panda from the battery terminals. Fail-safe: when the panda drops
-# off the bus within 10 s of the output going off, it goes back on and stays on (OTG_FAIL, delete it to try again).
-# When the panda goes away later (car off) the output goes back on, as before, for the next connection.
-OTG=/sys/class/power_supply/otg/online
-OTG_FAIL=/data/s20pilot/otg_fail
-OTG_OFF_AT=$RUN/otg_off_at
-panda_usb() { grep -qx bbaa /sys/bus/usb/devices/*/idVendor 2>/dev/null; }
-usb_power() { echo "usb online $(cat /sys/class/power_supply/usb/online 2>/dev/null), battery $(cat /sys/class/power_supply/battery/status 2>/dev/null)"; }
-otg_apply() {
-  [ -f $OTG ] && [ ! -f $OTG_FAIL ] || return
-  cur=$(cat $OTG 2>/dev/null); now=$(date +%s)
-  off_at=$(cat $OTG_OFF_AT 2>/dev/null)
-  if panda_usb; then
-    if [ "$cur" = 1 ]; then
-      if echo 0 > $OTG 2>/dev/null; then
-        echo $now > $OTG_OFF_AT
-        say "usb: phone's 5 V to the panda off (the panda powers the phone)" >> $LOG/autostart.log
-      else
-        echo "write refused" > $OTG_FAIL; say "usb: the phone's 5 V output can't be turned off here, left on" >> $LOG/autostart.log
-      fi
-    elif [ -n "$off_at" ] && [ $((now - off_at)) -ge 10 ]; then
-      rm -f $OTG_OFF_AT; say "usb: panda stays connected with the phone's 5 V off: $(usb_power)" >> $LOG/autostart.log
-    fi
-  elif [ "$cur" = 0 ]; then
-    echo 1 > $OTG 2>/dev/null
-    if [ -n "$off_at" ] && [ $((now - off_at)) -lt 10 ]; then
-      echo "panda lost $((now - off_at)) s after the phone's 5 V went off" > $OTG_FAIL
-      say "usb: panda lost with the phone's 5 V off: on again and kept on (delete $OTG_FAIL to try again)" >> $LOG/autostart.log
-    else
-      say "usb: panda gone (car off), phone's 5 V on again for the next connection" >> $LOG/autostart.log
-    fi
-    rm -f $OTG_OFF_AT
-  fi
-}
-
 # read only, for `s20thermal`: who limits the phone's temperature and at which temperatures
 thermal_report() {
   echo "--- thermal services"; getprop | grep -i 'init\.svc\..*therm'
@@ -520,7 +482,6 @@ powerloop() {
     fi
     thermal_apply
     charge_apply
-    otg_apply
     [ $drive = 0 ] && rec_stop  # recording ends when openpilot goes offroad
     # the camera HAL's perf locks come back whenever a camera (re)opens: undo them while driving (perf.sh unboost)
     if [ $fast = 1 ]; then
