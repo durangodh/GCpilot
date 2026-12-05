@@ -38,6 +38,14 @@ def _zones() -> list[tuple[str, float, float]]:
 CORE = re.compile(r"^cpu-\d+-\d+-usr$")  # one sensor per core on the Snapdragon 865 (cpu-0-* little, cpu-1-* big/prime)
 
 
+GPU = re.compile(r"^gpuss-\d+-usr$")  # the two GPU sensors of the Snapdragon 865 (as nPilot's thermal config)
+
+
+def is_gpu(typ: str, exact: bool) -> bool:
+  """the GPU sensors: gpuss-N-usr when the phone has them, else any gpu zone"""
+  return bool(GPU.match(typ)) if exact else bool(re.match(r"^gpu", typ))
+
+
 def is_cpu(typ: str, core_only: bool) -> bool:
   """the CPU sensors: the per-core ones when the phone has them (as the screen shows, the average of the cores),
   else any cpu / cpuss zone"""
@@ -48,13 +56,14 @@ def s20_thermal_config() -> ThermalConfig:
   cpu, gpu, mem, seen = [], [], None, set()
   zones = _zones()
   core_only = any(CORE.match(t) for t, _, _ in zones)
+  gpu_exact = any(GPU.match(t) for t, _, _ in zones)
   for typ, scale, c in zones:
     if typ in seen or not (-20 < c < 150):  # duplicates (ThermalZone finds the first) and broken sensors
       continue
     seen.add(typ)
     if is_cpu(typ, core_only):
       cpu.append(ThermalZone(typ, scale))
-    elif re.match(r"^gpu", typ):
+    elif is_gpu(typ, gpu_exact):
       gpu.append(ThermalZone(typ, scale))
     elif mem is None and re.match(r"^ddr", typ):
       mem = ThermalZone(typ, scale)
@@ -73,12 +82,13 @@ def read_max() -> tuple[float, float]:
   cpu, gpu, seen = [], [], set()
   zones = _zones()
   core_only = any(CORE.match(t) for t, _, _ in zones)
+  gpu_exact = any(GPU.match(t) for t, _, _ in zones)
   for t, _, c in zones:
     if t in seen or not (-20 < c < 150):  # same choice as s20_thermal_config
       continue
     seen.add(t)
     if is_cpu(t, core_only): cpu.append(c)
-    elif re.match(r"^gpu", t): gpu.append(c)
+    elif is_gpu(t, gpu_exact): gpu.append(c)
   return cpu_display(cpu), max(gpu, default=0.)
 
 

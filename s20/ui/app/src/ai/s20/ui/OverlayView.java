@@ -729,7 +729,8 @@ final class OverlayView extends View {
       inBox(c, ok ? String.format(Locale.US, "%.0f", p) : "--", x, y, ex(65), ey(45), 40,
           ok && p < 31 ? Color.rgb(255, 90, 90) : Color.WHITE);
     }
-    rrect(c, ex(360), ey(592), ex(130), ey(90), ey(15), gt > 80 && blink ? Color.argb(190, 201, 34, 49) : Color.argb(190, 0, 153, 0), 0, 0);
+    rrect(c, ex(360), ey(592), ex(130), ey(90), ey(15), gt >= 85 && blink ? Color.argb(190, 201, 34, 49)
+        : gt >= 70 ? Color.argb(190, 230, 140, 0) : Color.argb(190, 0, 153, 0), 0, 0);  // same colors as the CPU
     inBox(c, "GPU", ex(360), ey(596), ex(130), ey(34), 25, Color.WHITE);
     inBox(c, Double.isNaN(gt) || gt <= 0 ? "--" : String.format(Locale.US, "%.0f°C", gt), ex(360), ey(630), ex(130), ey(48), 40, Color.WHITE);
     // current speed with speed_bg over it, set speed (green), applied speed + source (navi limiter)
