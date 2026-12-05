@@ -128,6 +128,40 @@ ringdir() {
   rm -rf /dev/s20ring 2>/dev/null
 }
 
+# The IMU bridge (s20cam imu, accelerometer + gyroscope -> imu.ring at 100 Hz each) for the HAL camera mode, watched:
+# Android's sensor service slows or stops sensors for uids it counts as idle (seen: accel 5 Hz, gyro 0 Hz, openpilot's
+# 'sensor data error') even after s20cam.sh marked the shell uid active. Every 2 s the ring's record count is read;
+# fewer than 150 new records (about 400 expected) twice in a row: the uid is marked active again; still slow at the
+# next check, or the bridge gone: the bridge restarts.
+imu_count() { od -A n -t u8 -j 16 -N 8 $SHARE/imu.ring 2>/dev/null | tr -d ' '; }
+imuloop() {
+  trap 'pkill -f "s20cam.Main imu" 2>/dev/null; exit 0' TERM
+  while true; do
+    sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+    sleep 6  # the bridge starts and writes the ring anew
+    last=$(imu_count); slow=0
+    while pgrep -f "s20cam.Main imu" > /dev/null; do
+      sleep 2
+      n=$(imu_count)
+      case "$n$last" in *[!0-9]*|"") last=$n; continue ;; esac
+      if [ $((n - last)) -lt 150 ]; then slow=$((slow + 1)); else slow=0; fi
+      if [ $slow = 2 ]; then
+        say "imu: slow ($((n - last)) records in 2 s), sensor service: marking the shell uid active again" >> $LOG/s20cam.log
+        dumpsys sensorservice 2>/dev/null | grep -i -m 3 "uid.*2000\|idle" >> $LOG/s20cam.log
+        cmd sensorservice set-uid-state com.android.shell active 2>/dev/null
+      elif [ $slow -ge 3 ]; then
+        say "imu: still slow ($((n - last)) records in 2 s), restarting the IMU bridge" >> $LOG/s20cam.log
+        pkill -f "s20cam.Main imu" 2>/dev/null
+        break
+      fi
+      last=$n
+    done
+    say "imu: bridge stopped, starting it again" >> $LOG/s20cam.log
+    pkill -f "s20cam.Main imu" 2>/dev/null
+    sleep 1
+  done
+}
+
 camloop() {
   quick=0
   while true; do
@@ -152,11 +186,12 @@ camloop() {
     if [ $c = hal ]; then
       # both cameras straight from the camera HAL (the default; s20cam halauto, as root: no camera service, frames as
       # dma-bufs to s20camerad); the IMU from its own process as before
-      sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+      pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f "s20cam.Main imu" 2>/dev/null  # never two IMU writers
+      setsid sh $SELF imuloop > /dev/null 2>&1 &
       # the screen app's camera view while openpilot's s20camerad does not run (manager mode preview)
       sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/camerad/halpreview.sh" >> $LOG/s20cam.log 2>&1 &
       CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main halauto >> $LOG/s20cam.log 2>&1
-      r=$?; pkill -f "s20cam.Main imu" 2>/dev/null; pkill -f "halpreview" 2>/dev/null
+      r=$?; pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f "s20cam.Main imu" 2>/dev/null; pkill -f "halpreview" 2>/dev/null
       say "camera bridge exited ($r), restarting in 3 s" >> $LOG/s20cam.log
       sleep 3; continue
     fi
@@ -472,7 +507,8 @@ powerloop() {
       setsid sh $SELF camloop > /dev/null 2>&1 & echo $! > $RUN/camloop.pid
       say "camera on" >> $LOG/autostart.log
     elif [ $cam = 0 ] && alive camloop; then
-      kill -TERM "$(cat $RUN/camloop.pid)" 2>/dev/null; rm -f $RUN/camloop.pid; pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
+      kill -TERM "$(cat $RUN/camloop.pid)" 2>/dev/null; rm -f $RUN/camloop.pid; pkill -f "autostart.sh imuloop" 2>/dev/null
+      pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
       say "camera off (offroad)" >> $LOG/autostart.log
     fi
     if [ $on = 1 ] && [ $fast = 0 ]; then
@@ -659,7 +695,7 @@ stop() {
   sleep 1
   for l in pilotloop powerloop camloop; do pkill -KILL -f "autostart.sh $l" 2>/dev/null; done
   stop_child
-  pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
+  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
   say "stopped"
 }
 
@@ -845,6 +881,7 @@ case "$1" in
     case "$2" in manager|demo) echo $2 > $MODE_FILE; say "mode $2"; stop; sleep 2; start ;;
       *) echo "mode manager|demo (now: $(mode))" ;; esac ;;
   camloop) camloop ;;
+  imuloop) imuloop ;;
   powerloop) powerloop ;;
   recloop) recloop ;;
   cmdloop) cmdloop ;;
