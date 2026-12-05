@@ -488,7 +488,7 @@ final class OverlayView extends View {
     // -1 (or missing): openpilot's deviceState not seen yet (still starting)
     int fs = u.optInt("free_space", -1), mem = u.optInt("mem", -1);
     // the installed branch first (GC pilot's), comma's openpilot version after it in brackets
-    String info = String.format(Locale.US, "%s %s (openpilot %s)   ·   저장공간 %s 남음   ·   메모리 %s",
+    String info = String.format(Locale.US, "%s %s (openpilot %s)   ·   저장공간 %s 남음   ·   메모리 %s 사용",
         br.isEmpty() ? "-" : br, cm, ver.isEmpty() ? "-" : ver, fs < 0 ? "-" : fs + "%", mem < 0 ? "-" : mem + "%");
     text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30); text.setColor(GREY);
     c.drawText(info, x0, H - 90, text);
