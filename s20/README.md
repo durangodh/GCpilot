@@ -107,7 +107,9 @@
     가속 페달: 30 km/h 이상·핸들 20° 이내·깜빡이 끔·앞차가 max(5 m, 0.8초)보다 멀면 현재 속도로 재개 (AutoResumeFromGas),
     30 미만에서 밟으면 멈춤, 설정속도보다 빠르면 따라 올림, 0.6초 안 짧게 밟으면 설정속도 + 5 / 브레이크 → 가속 페달:
     브레이크 전 가감속 중이었고 15초 안에 페달을 떼면, 레이더 앞차가 max(5 m, 0.8초)~60 m 면 설정속도로 재개 (30 미만도) /
-    조향이 꺼져도 자동 재개는 유지 / 갭 짧게 = 성향 다음 단계(가까움→멀리), 1.5초 = 티맵↔네이버 /
+    조향이 꺼져도 자동 재개는 유지 / 갭 짧게 = g_blinker 차간 1→2→3→4→1 (PrevCruiseGap, 기본 4, 차간시간 1.1/1.2/1.4/1.6초,
+    40→100 km/h 에서 1.2배까지, 감속 중엔 유지·줄일 땐 초당 0.3초씩, 계기판 막대 1~4, `s20/controls/cruise_gap.py`, card 가 관리해
+    s20Mad.cruiseGap 으로 플래너·controlsd·화면에 보냄), 1.5초 누르면 = 티맵↔네이버 (차간 안 바뀜) /
     후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 조향 인게이지 조건은 g_blinker 와 같음: 기어 D·안전벨트·문 닫힘·정차 중 브레이크
     해제 필요 없음 (master 의 wrongGear / seatbeltNotLatched / doorOpen / preEnableStandstill / brakeHold 를 MAD 에서 뺌), 후진·
     주차브레이크·ESC 끔·메인 끔·조향 고장은 그대로. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로
@@ -116,7 +118,7 @@
     (SET·RES 로 켜짐·조향 중 누르고 있어도 켜짐, 브레이크·취소로 꺼짐, SET·RES 뒤 취소 전이면 가속 페달로 다시 켜짐 — 페달을
     밟는 동안은 가속 없음), 메인 끄면 둘 다 끔. 안전테스트 `TestHyundaiLegacyMad*` + MISRA 통과.
     판다 펌웨어를 패치로 다시 빌드해 써야 함 (원래 펌웨어면 조향만 켤 때 controlsMismatch 로 바로 해제 = 안전하게 실패).
-    g_blinker 와 다른 점: 갭은 콤마 성향 3 단계 (블링커는 4 단계), 신호 정지(trafficState) 관련 재개 없음 (master 플래너에 없음),
+    g_blinker 와 다른 점: 신호 정지(trafficState) 관련 재개 없음 (master 플래너에 없음),
     가속 페달 깊이 0.6 으로 재개 없음 (master carState 에 페달 값 없음), SCC 원본(알파 꺼짐)에서 버튼 스팸으로 설정속도
     맞추기(SccSmoother) 없음
 - `panda` (서브모듈): `patches/panda_s20.patch` — 레드판다 버스 0·1·2 를 g_blinker 처럼: 0 = C-CAN(차), 2 = SCC 개조(레이더),

@@ -750,9 +750,10 @@ final class OverlayView extends View {
       rrect(c, ex(430), ey(820), ex(70), ey(80), ey(10), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
       inBox(c, gl, ex(430), ey(820), ex(70), ey(80), 70, Color.WHITE);
     }
-    // gap bars (personality: aggressive 1, standard 2, relaxed 3) and drive mode box
+    // gap bars (g_blinker cruise gap 1..4 with MAD, else personality: aggressive 1, standard 2, relaxed 3) and drive mode box
     int pers = hud.optInt("personality", 1);
-    for (int i = 0; i < pers + 1; i++)
+    int bars = hud.optInt("gap", 0) > 0 ? Math.min(4, hud.optInt("gap", 0)) : pers + 1;
+    for (int i = 0; i < bars; i++)
       rrect(c, ex(430), ey(997 - 20 * i), ex(70), ey(18), ey(4), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
     String[] modes = {"FAST", "NORM", "SAFE"};
     int[] modeCol = {Color.argb(210, 201, 34, 49), Color.argb(210, 191, 191, 191), Color.argb(210, 255, 175, 3)};

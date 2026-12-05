@@ -36,6 +36,7 @@ GLB_DEFAULTS = {
   "NavigationOnOpenpilot": (0, 0, 1), "NooMode": (0, 0, 3), "NooLaneChangeSpeed": (30, 10, 60), "NooTurnPocket": (1, 0, 1),
   "NooHighwayPrepare": (1000, 0, 2000), "NooLaneChangeDelay": (10, 0, 30), "RemoteLaneChangeDelay": (10, 0, 30),
   "BtRemoteEnabled": (0, 0, 1), "CruiseButtonLongDelay": (40, 30, 150),
+  "PrevCruiseGap": (4, 1, 4),  # MAD GAP button 1..4 (s20/controls/cruise_gap.py)
   "DhBcanBlinker": (0, 0, 1), "DhBcanBlinkerCancel": (0, 0, 1), "DhBcanBlinkerHold": (0, 0, 1),
   # NOO turn decel / route curve decel / route steering (s20/glb/noo_speed.py, route_steer.py)
   "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12), "NooRouteSteer": (0, 0, 2),

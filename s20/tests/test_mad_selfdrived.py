@@ -1,6 +1,6 @@
 """
 Integration: the real selfdrived (update_events + state machine) with the Genesis DH CarParams and MAD on:
-MAIN on engages steering, brake and CANCEL keep it, MAIN off disengages, GAP cycles the personality, reverse then
+MAIN on engages steering, brake and CANCEL keep it, MAIN off disengages, card's GAP (4 gaps) shows the gap alert, reverse then
 D at 5 km/h re-engages. Events about the rest of the system (processes, sensors, calibration: not running in a
 test) are left out; the engagement events are the real ones. Needs the native build: skipped without it.
 """
@@ -79,7 +79,14 @@ class TestMadSelfdrived(unittest.TestCase):
     p0 = sd.personality
     step(buttons=[(BT.gapAdjustCruise, True)])
     step(buttons=[(BT.gapAdjustCruise, False)])
-    self.assertEqual(sd.personality, (p0 + 1) % 3)   # GAP: next step (closer -> farther)
+    self.assertEqual(sd.personality, p0)             # GAP is card's (g_blinker 4 gaps), not the personality
+    from openpilot.cereal import messaging
+    for gap, alert in ((4, False), (4, False), (1, True), (1, False)):
+      msg = messaging.new_message('s20Mad')
+      msg.s20Mad.cruiseGap = gap
+      sd.sm.data['s20Mad'], sd.sm.alive['s20Mad'] = msg.s20Mad, True
+      self.assertTrue(step())
+      self.assertEqual(E.personalityChanged in sd.events.events, alert, gap)
 
     self.assertFalse(step(kph=0, gear=G.reverse))    # reverse disengages
     self.assertFalse(step(kph=3, gear=G.drive))

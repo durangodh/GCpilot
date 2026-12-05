@@ -17,6 +17,7 @@ struct S20Mad @0x81c2f05a394cf4af {
   autoResumeArmed @2 :Bool;  # gas may resume longitudinal after a brake
   mainOn @3 :Bool;           # cruise MAIN
   vCruiseKph @4 :Float32;    # set speed (255 when not engaged)
+  cruiseGap @5 :UInt8;       # g_blinker GAP 1 (closest) .. 4 (PrevCruiseGap); 0: not MAD
 }
 
 # s20: g_blinker's lane change / NOO state (s20/glb/desire_helper.py in modeld), the fields g_blinker put on lateralPlan

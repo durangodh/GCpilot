@@ -17,7 +17,7 @@ def cs(kph=60., main=True, buttons=(), brake=False, gas=False, angle=0., blinker
 
 class TestMad(unittest.TestCase):
   def setUp(self):
-    self.m = MadLong()
+    self.m = MadLong(save=False)
 
   def press(self, b, kph=60., lat=True, hold=1):
     self.m.update(cs(kph, buttons=[(b, True)]), lat)
@@ -34,7 +34,7 @@ class TestMad(unittest.TestCase):
     self.press(BT.decelCruise, kph=72.4)
     self.assertTrue(self.m.long_engaged)
     self.assertEqual(self.m.v_cruise_kph, 72.4)
-    m = MadLong()
+    m = MadLong(save=False)
     m.update(cs(10, buttons=[(BT.decelCruise, True)]), True)
     m.update(cs(10, buttons=[(BT.decelCruise, False)]), True)
     self.assertEqual(m.v_cruise_kph, 30)
@@ -118,7 +118,7 @@ if __name__ == "__main__":
 class TestMadBlinkerCruise(unittest.TestCase):
   """g_blinker CruiseHelper details (default settings)"""
   def setUp(self):
-    self.m = MadLong()
+    self.m = MadLong(save=False)
 
   def up(self, kph, lat=True, lead=None, **kw):
     self.m.update(cs(kph, **kw), lat, lead)
@@ -200,6 +200,46 @@ class TestMadBlinkerCruise(unittest.TestCase):
     self.assertEqual(self.m.saved_kph, 0.)
 
 
+class TestMadGap(unittest.TestCase):
+  """g_blinker GAP: 1 -> 2 -> 3 -> 4 -> 1, held 1.5 s switches the nav app instead"""
+  def test_cycle_and_hold(self):
+    m = MadLong(gap=4, save=False)
+    def gap_press(hold=1, main=True, lat=True):
+      m.update(cs(main=main, buttons=[(BT.gapAdjustCruise, True)]), lat)
+      for _ in range(hold - 1):
+        m.update(cs(main=main), lat)
+      m.update(cs(main=main, buttons=[(BT.gapAdjustCruise, False)]), lat)
+    seen = []
+    for _ in range(5):
+      gap_press()
+      seen.append(m.gap)
+    self.assertEqual(seen, [1, 2, 3, 4, 1])
+    gap_press(hold=160)
+    self.assertEqual(m.gap, 1)            # long hold: nav app, no gap change
+    self.assertTrue(m.gap_frames == 0 and not m.nav_switched)
+    gap_press(main=False, lat=False)      # works with MAIN off / steering off too (g_blinker)
+    self.assertEqual(m.gap, 2)
+
+  def test_t_follow(self):
+    from s20.controls.cruise_gap import GapTFollow, gap_target, next_gap, clip_gap
+    self.assertEqual([next_gap(g) for g in (1, 2, 3, 4, 0, 9)], [2, 3, 4, 1, 1, 1])
+    self.assertEqual(clip_gap("x"), 4)
+    self.assertAlmostEqual(gap_target(1, 30 / 3.6), 1.1)
+    self.assertAlmostEqual(gap_target(4, 100 / 3.6), 1.6 * 1.2)
+    self.assertAlmostEqual(gap_target(3, 70 / 3.6), 1.4 * 1.1)
+    g = GapTFollow()
+    self.assertAlmostEqual(g.update(4, 20., 0.05), gap_target(4, 20.))
+    held = g.t_follow
+    self.assertEqual(g.update(4, 25., 0.05), gap_target(4, 25.))   # faster: follows
+    held = g.t_follow
+    self.assertEqual(g.update(4, 24., 0.05), held)                  # slowing down: held
+    self.assertAlmostEqual(g.update(1, 24., 0.05), held - 0.3 * 0.05)  # gap lowered: eased in
+    for _ in range(200):
+      g.update(1, 24., 0.05)
+    self.assertAlmostEqual(g.t_follow, gap_target(1, 24.))
+    self.assertAlmostEqual(g.update(4, 24., 0.05), gap_target(4, 24.))  # raised: at once
+
+
 class TestMadEvents(unittest.TestCase):
   def setUp(self):
     from s20.controls.mad import MadEvents
@@ -207,8 +247,8 @@ class TestMadEvents(unittest.TestCase):
     self.E = log.OnroadEvent.EventName
     self.me = MadEvents()
 
-  def ev(self, c, prev, enabled, op_long=True):
-    return self.me.update(c, prev, enabled, op_long)
+  def ev(self, c, prev, enabled, gap=0):
+    return [self.me.update(c, prev, enabled, gap)]
 
   def test_main_rising_edge_engages_steering(self):
     self.assertEqual(self.ev(cs(main=True), cs(main=False), False)[0], [self.E.buttonEnable])
@@ -228,16 +268,11 @@ class TestMadEvents(unittest.TestCase):
     evs = [log.OnroadEvent(name=n) for n in dropped + kept]
     self.assertEqual([e.name.raw for e in self.me.filter_car_events(evs)], list(kept))
 
-  def test_gap_short_and_long(self):
-    self.ev(cs(buttons=[(BT.gapAdjustCruise, True)]), cs(), True)
-    self.assertEqual(self.ev(cs(buttons=[(BT.gapAdjustCruise, False)]), cs(), True)[1:], (1, False))
-    self.ev(cs(buttons=[(BT.gapAdjustCruise, True)]), cs(), True)
-    for _ in range(160):
-      self.ev(cs(), cs(), True)
-    self.assertEqual(self.ev(cs(buttons=[(BT.gapAdjustCruise, False)]), cs(), True)[1:], (0, True))
-    # stock SCC: the button is the SCC's
-    self.ev(cs(buttons=[(BT.gapAdjustCruise, True)]), cs(), True, op_long=False)
-    self.assertEqual(self.ev(cs(buttons=[(BT.gapAdjustCruise, False)]), cs(), True, op_long=False)[1:], (0, False))
+  def test_gap_change_shows_the_gap_alert(self):
+    self.assertEqual(self.ev(cs(), cs(), True, gap=4)[0], [])
+    self.assertEqual(self.ev(cs(), cs(), True, gap=1)[0], [self.E.personalityChanged])
+    self.assertEqual(self.ev(cs(), cs(), True, gap=1)[0], [])
+    self.assertEqual(self.ev(cs(), cs(), True, gap=0)[0], [])  # card not heard: nothing
 
   def test_reverse_reengage(self):
     G = car.CarState.GearShifter

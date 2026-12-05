@@ -275,7 +275,7 @@ def main():
 def run():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
                             "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "lateralTorqueParameters",
-                            "vehicleParameters", "carControl"], ignore_alive=True)
+                            "vehicleParameters", "carControl", "s20Mad"], ignore_alive=True)
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
@@ -354,6 +354,8 @@ def run():
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
       "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
       "alert_size": alert_size, "personality": ss.personality.raw,
+      # g_blinker cruise gap 1..4 (MAD, card), 0: the personality's bars
+      "gap": int(sm["s20Mad"].cruiseGap) if sm.seen["s20Mad"] and sm.alive["s20Mad"] else 0,
       # what controlsd applies (s20/ui/tune_view.py), like g_blinker's top right
       "lt": [round(tune["laf"], 2), round(tune["friction"], 3)] if tune["laf"] > 0 else None,
       "sr": [round(tune["sr_base"], 2), round(max(tune["sr_live"], 0.0), 2)] if tune["sr_base"] > 0 else None,

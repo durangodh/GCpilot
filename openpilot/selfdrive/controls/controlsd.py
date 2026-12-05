@@ -204,6 +204,8 @@ class Controls:
     hudControl.lanesVisible = CC.enabled
     hudControl.leadVisible = self.sm['longitudinalPlan'].hasLead
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
+    if self.mad and self.sm.alive['s20Mad'] and self.sm['s20Mad'].cruiseGap:  # s20: g_blinker gap 1..4 on the cluster
+      hudControl.leadDistanceBars = int(self.sm['s20Mad'].cruiseGap)
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 
     hudControl.rightLaneVisible = True

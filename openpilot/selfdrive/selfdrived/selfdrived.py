@@ -92,11 +92,12 @@ class SelfdriveD:
     if S20:
       # s20: no cabin camera and no driver monitoring on the phone (left out on purpose, see process_config)
       ignore += ['cabinCameraState', 'driverMonitoringState']
+    ignore += ['s20Mad']  # s20: card's MAD state, only for the gap alert
     self.sm = messaging.SubMaster(['deviceState', 'pandaStates', 'peripheralState', 'modelV2', 'extrinsicsCalibration',
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'deviceMotion', 'lateralDelay',
                                    'managerState', 'vehicleParameters', 'radarState', 'lateralTorqueParameters',
                                    'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark',
-                                   'lateralManeuverPlan'] + \
+                                   'lateralManeuverPlan', 's20Mad'] + \
                                    self.camera_packets + self.sensor_packets + self.gps_packets,
                                   ignore_alive=ignore, ignore_avg_freq=ignore,
                                   ignore_valid=ignore, frequency=int(1/DT_CTRL))
@@ -270,17 +271,10 @@ class SelfdriveD:
         (not self.mad and CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)):
         self.events.add(EventName.pedalPressed)
 
-      if self.mad:
-        mad_add, step, switch_nav = self.mad_events.update(CS, self.CS_prev, self.enabled, self.CP.openpilotLongitudinalControl)
-        for e in mad_add:
+      if self.mad:  # s20: the GAP button is card's (s20Mad.cruiseGap, g_blinker 4 gaps)
+        gap = self.sm['s20Mad'].cruiseGap if self.sm.alive['s20Mad'] else 0
+        for e in self.mad_events.update(CS, self.CS_prev, self.enabled, gap):
           self.events.add(e)
-        if step:
-          self.personality = (self.personality + step) % 3
-          self.params.put('LongitudinalPersonality', self.personality)
-          self.events.add(EventName.personalityChanged)
-        if switch_nav:
-          from s20.controls.mad import switch_nav_app
-          switch_nav_app()
 
       # Audible alert when stock cruise was already on at startup, since openpilot will cancel it
       if not self.startup_cruise_checked:

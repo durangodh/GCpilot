@@ -17,6 +17,8 @@ AutoResumeFromBrakeRelease 0):
   brake -> gas     -> longitudinal was on before the brake: when the gas is released within 15 s with a radar lead
                       between max(5 m, 0.8 s) and 60 m (wheel < 20 deg, no blinker) it resumes at the set speed
   steering off     -> longitudinal off (armed stays, as in g_blinker)
+  GAP              -> short press: gap 1 -> 2 -> 3 -> 4 -> 1 (PrevCruiseGap, s20/controls/cruise_gap.py), held 1.5 s:
+                      nav app TMAP <-> NAVER (then no gap change); also with MAIN off or steering off
 
 This class runs in card (100 Hz, it has the buttons and the set speed); controlsd only gates CC.longActive with
 `long_engaged` (sent as s20Mad). The panda (opendbc_s20.patch, HyundaiSafetyFlags.S20_MAD) checks the same: MAIN
@@ -24,6 +26,7 @@ allows steering, SET/RES longitudinal (armed), brake / CANCEL take longitudinal 
 """
 from opendbc.car.structs import car
 from openpilot.common.constants import CV
+from s20.controls.cruise_gap import next_gap, read_gap, save_gap
 
 ButtonType = car.CarState.ButtonEvent.Type
 
@@ -38,12 +41,17 @@ GAS_TAP_INCREMENT = 5               # AutoGasTapSpeedIncrement
 RESUME_MAX_STEER_DEG = 20.
 BRAKE_GAS_RESUME_FRAMES = 1500      # 15 s (BRAKE_GAS_RESUME_WINDOW)
 LEAD_RESUME_MAX_M = 60.
+GAP_LONG_PRESS = 150                # 1.5 s at 100 Hz: GAP held switches the nav app TMAP <-> NAVER (g_blinker)
 
 
 class MadLong:
-  def __init__(self, is_metric=True, gas_resume=True):
+  def __init__(self, is_metric=True, gas_resume=True, gap=None, save=True):
     self.is_metric = is_metric
     self.gas_resume = gas_resume
+    self.gap = read_gap() if gap is None else gap
+    self.save = save                  # write PrevCruiseGap / the nav app (off in tests)
+    self.gap_frames = 0               # GAP held (frames), 0: not pressed
+    self.nav_switched = False
     self.long_engaged = False
     self.armed = False                # auto-resume allowed (first SET/RES arms it, CANCEL / MAIN off disarm)
     self.v_cruise_kph = float(V_CRUISE_UNSET)
@@ -127,11 +135,32 @@ class MadLong:
       return danger < d_rel <= LEAD_RESUME_MAX_M
     return not 0. < d_rel < danger
 
+  def _update_gap(self, CS):
+    """g_blinker sync_physical_gap / select_software_gap"""
+    for be in CS.buttonEvents:
+      if getattr(be.type, "raw", be.type) != ButtonType.gapAdjustCruise:
+        continue
+      if be.pressed:
+        self.gap_frames, self.nav_switched = 1, False
+      elif self.gap_frames > 0:
+        if not self.nav_switched:
+          self.gap = next_gap(self.gap)
+          if self.save:
+            save_gap(self.gap)
+        self.gap_frames, self.nav_switched = 0, False
+    if self.gap_frames > 0:
+      self.gap_frames += 1
+      if self.gap_frames >= GAP_LONG_PRESS and not self.nav_switched:
+        self.nav_switched = True
+        if self.save:
+          switch_nav_app()
+
   # ---- 100 Hz
   def update(self, CS, lat_enabled: bool, lead=None):
     """lead: (distance m, radar-matched) of radarState's lead, or None"""
     v_kph = (CS.vEgoCluster or CS.vEgo) * CV.MS_TO_KPH
     d_rel, lead_radar = (float(lead[0]), bool(lead[1])) if lead is not None else (0., False)
+    self._update_gap(CS)
 
     if not CS.cruiseState.available:  # MAIN off: a new start
       self.long_engaged = False
@@ -262,7 +291,6 @@ def mad_in_car_params(CP) -> bool:
   return any(cfg.safetyParam & HyundaiSafetyFlags.S20_MAD.value for cfg in CP.safetyConfigs)
 
 
-GAP_LONG_PRESS = 150          # 1.5 s at 100 Hz: GAP held switches the nav app TMAP <-> NAVER (g_blinker)
 REVERSE_REENGAGE_KPH = 5.
 
 
@@ -273,7 +301,7 @@ class MadEvents:
   - steering engages and stays with any gear but R, the seatbelt off, a door open, or the brake held at a stop
     (g_blinker's car events have none of these: no "gear not D", no "release the brake first"); reverse, the
     parking brake, ESC off, MAIN off and the steering faults still act as in g_blinker
-  - GAP short press: next personality (closer -> farther, wraps), held 1.5 s: nav app TMAP <-> NAVER
+  - the GAP button is card's (MadLong); a new gap from card shows the gap alert
   - engaged before reverse: steering re-engages once back in D at 5 km/h with MAIN on"""
   def __init__(self):
     from openpilot.cereal import log
@@ -282,17 +310,17 @@ class MadEvents:
     self.drop = {E.buttonCancel, E.pcmDisable,
                  # master's car events g_blinker does not have (they block or drop the steering engagement)
                  E.doorOpen, E.seatbeltNotLatched, E.wrongGear, E.preEnableStandstill, E.brakeHold}
-    self.gap_frames = 0
     self.reverse_pending = False
+    self.gap_prev = 0
 
   def filter_car_events(self, events):
     return [e for e in events if e.name.raw not in self.drop]
 
-  def update(self, CS, CS_prev, enabled: bool, op_long: bool):
-    """-> (events to add, personality step or 0, switch nav app)"""
+  def update(self, CS, CS_prev, enabled: bool, gap: int = 0):
+    """-> events to add (gap: card's cruise gap, 0 when not known)"""
     from opendbc.car.structs import car
     GearShifter = car.CarState.GearShifter
-    out, step, switch_nav = [], 0, False
+    out = []
     main, main_prev = CS.cruiseState.available, CS_prev.cruiseState.available
     if main and not main_prev and not enabled:
       out.append(self.E.buttonEnable)
@@ -309,21 +337,11 @@ class MadEvents:
       out.append(self.E.buttonEnable)
       self.reverse_pending = False
 
-    # GAP (openpilot longitudinal only: with the stock SCC the button goes to the SCC)
-    if op_long:
-      for b in CS.buttonEvents:
-        if getattr(b.type, "raw", b.type) == ButtonType.gapAdjustCruise:
-          if b.pressed:
-            self.gap_frames = 1
-          elif self.gap_frames > 0:
-            if self.gap_frames >= GAP_LONG_PRESS:
-              switch_nav = True
-            else:
-              step = 1
-            self.gap_frames = 0
-      if self.gap_frames > 0:
-        self.gap_frames += 1
-    return out, step, switch_nav
+    if gap and self.gap_prev and gap != self.gap_prev:
+      out.append(self.E.personalityChanged)
+    if gap:
+      self.gap_prev = gap
+    return out
 
 
 def switch_nav_app() -> int:

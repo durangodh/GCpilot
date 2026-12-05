@@ -376,6 +376,12 @@ def longitudinal_maneuver_alert(CP: car.CarParams, CS: car.CarState, sm: messagi
 
 
 def personality_changed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  try:  # s20: MAD's GAP button sets g_blinker's cruise gap 1..4 (card's s20Mad), not the personality
+    gap = sm['s20Mad'].cruiseGap if sm.alive['s20Mad'] else 0
+  except (KeyError, AttributeError):
+    gap = 0
+  if gap:
+    return NormalPermanentAlert(f"Cruise Gap: {gap}", duration=1.5)
   personality = str(personality).title()
   return NormalPermanentAlert(f"Driving Personality: {personality}", duration=1.5)
 

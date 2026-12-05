@@ -19,8 +19,9 @@ def main():
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP)
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance'])
-  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'radarState', 'modelV2', 'selfdriveState', 'vehicleParameters'],
-                           poll='modelV2')
+  s20 = ['s20Mad']  # s20: card's MAD state (cruise gap), not required
+  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'radarState', 'modelV2', 'selfdriveState', 'vehicleParameters'] + s20,
+                           poll='modelV2', ignore_alive=s20, ignore_avg_freq=s20, ignore_valid=s20)
 
   while True:
     sm.update()

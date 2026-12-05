@@ -49,9 +49,15 @@ class LongitudinalPlanner:
     self.output_should_stop = False
 
     self.s20_navi = None
+    self.s20_gap = None
     if S20:
       from s20.navi.planner_hook import NaviPlannerHook
       self.s20_navi = NaviPlannerHook()
+      # s20: g_blinker's 4 cruise gaps (MAD with openpilot longitudinal, card's s20Mad.cruiseGap)
+      from s20.controls.mad import mad_in_car_params
+      if CP.openpilotLongitudinalControl and mad_in_car_params(CP):
+        from s20.controls.cruise_gap import GapTFollow
+        self.s20_gap = GapTFollow()
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -86,10 +92,14 @@ class LongitudinalPlanner:
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
 
+    t_follow = None
+    if self.s20_gap is not None and sm.alive['s20Mad'] and sm['s20Mad'].cruiseGap:
+      t_follow = self.s20_gap.update(sm['s20Mad'].cruiseGap, v_ego, self.dt)
+
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality)
+      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality, t_follow=t_follow)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], personality=personality)
