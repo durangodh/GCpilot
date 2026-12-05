@@ -50,10 +50,10 @@ index dfae013..fb8e3a9 100644
  # body fw
 diff --git a/board/boards/black.h b/board/boards/black.h
 new file mode 100644
-index 0000000..68bba78
+index 0000000..62e6459
 --- /dev/null
 +++ b/board/boards/black.h
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,120 @@
 +#pragma once
 +
 +#include "board_declarations.h"
@@ -88,6 +88,9 @@ index 0000000..68bba78
 +}
 +
 +static void black_set_can_mode(uint8_t mode) {
++  // s20 (Genesis DH, like g_blinker's main panda): bus 1 always on the OBD CAN pins (harness box 8-pin 8/7),
++  // where the M-CAN tap is wired, in either OBD-C orientation
++  mode = CAN_MODE_OBD_CAN2;
 +  black_enable_can_transceiver(2U, false);
 +  black_enable_can_transceiver(4U, false);
 +  switch (mode) {
@@ -191,6 +194,20 @@ index 94486ce..d7655d5 100644
  extern struct board board_tres;
  extern struct board board_cuatro;
  extern struct board board_red;
+diff --git a/board/boards/red.h b/board/boards/red.h
+index 73a18b5..657532d 100644
+--- a/board/boards/red.h
++++ b/board/boards/red.h
+@@ -28,6 +28,9 @@ static void red_enable_can_transceiver(uint8_t transceiver, bool enabled) {
+ 
+ // tres and cuatro use the same pins
+ static void red_set_can_mode(uint8_t mode) {
++  // s20 (Genesis DH, like g_blinker's main panda): bus 1 always on the OBD CAN pins (harness box 8-pin 8/7),
++  // where the M-CAN tap is wired, in either OBD-C orientation
++  mode = CAN_MODE_OBD_CAN2;
+   current_board->enable_can_transceiver(2U, false);
+   current_board->enable_can_transceiver(4U, false);
+   switch (mode) {
 diff --git a/board/config.h b/board/config.h
 index 5e19bf6..d98e56e 100644
 --- a/board/config.h

@@ -124,6 +124,8 @@
     맞추기(SccSmoother) 없음
 - `panda` (서브모듈): `patches/panda_s20.patch` — 레드판다 버스 0·1·2 를 g_blinker 처럼: 0 = C-CAN(차), 2 = SCC 개조(레이더),
   **1 = M-CAN 탭: 100 kbps 고정, 항상 듣기만** (ACK·송신·에러 프레임 없음, 안전 모드와 무관, 호스트가 속도를 못 바꿈).
+  버스 1 핀은 g_blinker 메인 판다와 같이 **항상 OBD CAN 핀 (하네스 박스 8핀 8/7)** — 케이블 방향과 무관 (`CAN_MODE_OBD_CAN2` 고정, 레드·블랙 둘 다;
+  전에는 하네스 26핀 CAN1 8/10 이었음).
   원래 펌웨어는 버스 1 이 500 kbps 이고 인게이지 준비 때 "살아나" 100 kbps M-CAN 에 에러 프레임을 낼 수 있음 → S20 펌웨어가
   올라가기 전에는 버스 1 을 연결하지 말 것. 빌드 확인: `scons board/obj/panda_h7.bin.signed` (opendbc 패치 포함, -Werror 통과).
   **블랙판다 (STM32F4)**: 콤마가 지운 F4 지원(commaai/panda #2227, #2259)을 되살려 지금 판다 코드에 맞춤 — `board/stm32f4/`,
