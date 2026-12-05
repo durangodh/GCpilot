@@ -230,7 +230,7 @@ final class Streamer {
     Float minFocus = ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
     if (minFocus != null && minFocus > 0) {
       applyFocus(c, readFocus());
-      // live: the focus file (the app's setting S20CamFocus, mirrored by s20uid; or written over SSH) is read every
+      // live: the focus file (s20uid writes the fixed 1.55; or written over SSH) is read every
       // second and a change goes to the next repeating request
       handler.postDelayed(new Runnable() {
         @Override public void run() {

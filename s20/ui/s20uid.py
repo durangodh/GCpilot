@@ -235,10 +235,11 @@ def write_error(text: str) -> None:
 
 
 _focus_written = None
+FOCUS_FIXED = 155  # main camera focus x100 HAL units, always fixed (no setting, like nPilot: far, 3 m still sharp)
 
 
 def focus_text(v) -> str:
-  """the camera bridge's focus file text for the setting S20CamFocus (x100 HAL units, 0 = autofocus)"""
+  """the camera bridge's focus file text (x100 HAL units, 0 = autofocus)"""
   try:
     v = int(v)
   except (TypeError, ValueError):
@@ -247,7 +248,7 @@ def focus_text(v) -> str:
 
 
 def focus_file(v):
-  """S20CamFocus -> /s20share/focus.txt, which the camera bridge reads every second (live, no restart)"""
+  """the fixed focus -> /s20share/focus.txt, which the camera bridge reads every second (live, no restart)"""
   global _focus_written
   t = focus_text(v)
   if t == _focus_written:
@@ -306,7 +307,7 @@ def run():
     settings.poll(engaged=ss.enabled)
     if time.monotonic() - t_settings > 1.0 or settings.last is not seen_cmd:  # right away after a command
       settings_vals, t_settings, seen_cmd = settings.values(), time.monotonic(), settings.last
-      focus_file(settings_vals.get("S20CamFocus", 155))
+      focus_file(FOCUS_FIXED)
     if time.monotonic() - t_navi > 0.5:
       navi, t_navi = navi_status(), time.monotonic()
       tpms = read_tpms()

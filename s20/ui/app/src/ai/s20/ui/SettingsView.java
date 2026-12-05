@@ -603,19 +603,6 @@ final class SettingsView extends FrameLayout {
     });
   }
 
-  /** what a main camera focus value (S20CamFocus, x100 HAL units) means */
-  static String focusLabel(int n) {
-    if (n <= 0) return "지금: 자동 초점 — 카메라가 스스로 맞춤 (주행 중 화각이 흔들릴 수 있어 비추천)";
-    String where = n < 140 ? "먼 곳보다 더 멀리 (먼 곳도 흐려질 수 있음)"
-        : n < 150 ? "먼 곳에 맞춤 (가까운 곳은 흐림)"
-        : n < 160 ? "먼 곳 위주"
-        : n <= 170 ? "먼 곳과 가까운 곳 사이 (권장)"
-        : n < 190 ? "가까운 곳 위주 (먼 곳이 조금 흐려질 수 있음)"
-        : n <= 210 ? "약 3m 앞에 맞춤 (먼 곳은 흐림)"
-        : "아주 가까운 곳 (주행에 맞지 않음)";
-    return "지금: " + where + (n == 155 ? " · 기본값" : "");
-  }
-
   private void software() {
     textRow("버전", () -> or(vals.optString("Version"), "–"));
     textRow("브랜치", () -> or(vals.optString("GitBranch"), "–"));
@@ -827,36 +814,6 @@ final class SettingsView extends FrameLayout {
     bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
-    extraStepper("S20CamFocus", "주 카메라 초점", "주행 영상 카메라의 고정 초점 (누르면 1초 안에 바로 적용, 다시 시작 없음). "
-        + "숫자가 클수록 가까운 곳이 선명하고, 작을수록 먼 곳이 선명합니다. 먼 곳 143, 3m 앞 200 정도, 기본 155. "
-        + "0 = 자동 초점. 주행에는 먼 곳이 더 중요하니 150~175 사이를 권합니다.", 5, "", 0, 300, SettingsView::focusLabel);
-    LinearLayout bw = row("언락 경고 건너뛰기 (실험)", " ");
-    TextView bwd = (TextView) bw.getTag();
-    Button bwb = button("", BTN);
-    bwb.setMinWidth(dp(120));
-    bwb.setOnClickListener(v -> {
-      boolean on = readText(new File(SHARE, "bootwarn.txt")).trim().startsWith("on");
-      if (on) confirm("언락 경고 건너뛰기 끄기", "다음 부팅부터 원래대로 잠금 해제 경고가 나옵니다.", "끄기",
-          () -> root("언락 경고 건너뛰기 끄기", "bootwarn_off"));
-      else confirm("언락 경고 건너뛰기 (실험)", "misc 파티션 맨 앞에 'qmmi' 를 써서, 다음 부팅부터 삼성 부트로더가 공장 테스트(QMMI) 모드로 "
-          + "부팅하며 잠금 해제 경고를 건너뜁니다. 안드로이드도 그 모드로 켜지므로 처음 한 번은 "
-          + "재부팅해서 화면·openpilot·와이파이가 평소대로인지 확인해 주세요. 이상하면 여기서 끄면 됩니다. "
-          + "안드로이드가 안 켜지면: 리커버리 → adb shell → dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1", "켜기",
-          () -> root("언락 경고 건너뛰기 켜기", "bootwarn_on"));
-    });
-    actions(bw, bwb);
-    refreshers.add(() -> {
-      // "<on|off|other> <ro.bootmode> <soc manufacturer>" from autostart.sh
-      String[] f = (readText(new File(SHARE, "bootwarn.txt")).trim() + "\n").split("\n")[0].trim().split("\\s+");
-      String state = f.length > 0 ? f[0] : "", mode = f.length > 1 ? f[1] : "";
-      boolean on = state.equals("on"), known = on || state.equals("off");
-      bwb.setText(on ? "켜짐" : "꺼짐");
-      bwb.setBackground(round(on ? GREEN : Color.rgb(90, 90, 90), 30));
-      bwb.setEnabled(known); bwb.setAlpha(known ? 1f : 0.4f);
-      bwd.setText("부팅 때 '부트로더 잠금 해제' 경고 화면을 건너뜁니다 (스냅드래곤 삼성폰, 다음 부팅부터). "
-          + (state.equals("other") ? "지금은 misc 에 다른 부팅 명령이 있어 바꿀 수 없습니다. " : state.isEmpty() ? "상태 확인 전 (openpilot 다시 시작 후). " : "")
-          + (mode.isEmpty() ? "" : "이번 부팅 모드: " + mode + (mode.equals("qmmi") ? " (경고 건너뜀)" : "")));
-    });
     LinearLayout u = row("업데이트", " ");
     TextView ud = (TextView) u.getTag();
     Button ub = button("업데이트", BTN), un = button("지금 적용", BTN);

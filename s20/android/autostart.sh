@@ -84,7 +84,7 @@ cammode() {
   echo hal  # the default: both cameras straight from the camera HAL
 }
 
-# ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
+# ---- unlock warning skip: always on, set at every boot (only from the all-zero state) ----
 # Samsung Snapdragon bootloaders boot in the factory test mode (QMMI) while the misc partition starts with "qmmi", and
 # then skip the "bootloader unlocked" warning. Only two states are ever written, each only from the other: the first 32 bytes all zero (off) <-> "qmmi" + zeros (on).
 # Android then starts with ro.bootmode=qmmi. Undo without Android: recovery -> adb shell ->
@@ -265,7 +265,7 @@ pilotloop() {
 # so it drops a file with one word into $RUN_CMD and this root loop does it. Only these words are accepted.
 cmdloop() {
   mkdir -p $RUN_CMD && chmod 777 $RUN_CMD
-  bootwarn_report 2>/dev/null
+  bootwarn on >> $LOG/autostart.log 2>&1  # always on (no setting): writes only when misc is all zero, else leaves it
   while true; do
     for f in $RUN_CMD/*.cmd; do
       [ -f "$f" ] || continue
@@ -379,8 +379,6 @@ cmdloop() {
             echo "app running: $(pidof $PKG >/dev/null && echo yes || echo no)"
             dumpsys location 2>/dev/null | grep -iE "gps provider|last location|ai\.s20|satellite|TTFF|fix" | head -n 15
           } > $SHARE/gpscheck.tmp 2>&1; chmod 644 $SHARE/gpscheck.tmp; mv -f $SHARE/gpscheck.tmp $SHARE/gpscheck.txt ;;
-        bootwarn_on) bootwarn on >> $LOG/autostart.log 2>&1 ;;
-        bootwarn_off) bootwarn off >> $LOG/autostart.log 2>&1 ;;
         # Bluetooth remote (s20/glb/bt_remote): Bluetooth on, and Android's Bluetooth settings for pairing
         bt_on) cmd bluetooth_manager enable >/dev/null 2>&1 || svc bluetooth enable 2>/dev/null ;;
         bt_settings) am start -a android.settings.BLUETOOTH_SETTINGS >/dev/null 2>&1 ;;
