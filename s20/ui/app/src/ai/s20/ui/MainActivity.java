@@ -3,8 +3,13 @@ package ai.s20.ui;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.graphics.Color;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -17,6 +22,20 @@ public final class MainActivity extends Activity {
   private GLSurfaceView gl;
   private volatile boolean camShown = true;
   private SettingsView settings;
+  private OverlayView overlay;
+  // offroad screen off (settings -> 장치 -> "주행 안 할 때 화면 끄기", S20ScreenOffMin): after that many minutes without a
+  // touch on the home screen, a black view over everything and the window at minimum brightness (AMOLED: pixels off).
+  // The first touch only wakes it (the whole touch is swallowed, no button fires). Never while driving.
+  private View blackout;
+  private boolean screenOff, swallowTouch;
+  private long lastTouch = SystemClock.uptimeMillis();
+  private final Handler handler = new Handler(Looper.getMainLooper());
+  private final Runnable screenCheck = new Runnable() {
+    @Override public void run() {
+      checkScreenOff();
+      handler.postDelayed(this, 1000);
+    }
+  };
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -48,14 +67,66 @@ public final class MainActivity extends Activity {
     getWindow().setAttributes(lp);
     FrameLayout root = new FrameLayout(this);
     root.addView(gl);
-    OverlayView overlay = new OverlayView(this, geo, cam, this::showCamera, this::openSettings);
+    overlay = new OverlayView(this, geo, cam, this::showCamera, this::openSettings);
     root.addView(overlay);
     settings = new SettingsView(this, overlay::latest, () -> hideBars(getWindow().getDecorView()));
     settings.setVisibility(View.GONE);
     root.addView(settings);
+    blackout = new View(this);
+    blackout.setBackgroundColor(Color.BLACK);
+    blackout.setVisibility(View.GONE);
+    root.addView(blackout);
+    handler.postDelayed(screenCheck, 1000);
     setContentView(root);
     hideBars(root);
     new GpsBridge(this).start();  // phone GNSS -> gps.json -> s20gpsd -> gpsLocationExternal
+  }
+
+  @Override public boolean dispatchTouchEvent(MotionEvent e) {
+    lastTouch = SystemClock.uptimeMillis();
+    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      swallowTouch = screenOff;
+      if (screenOff) wake();
+    }
+    if (swallowTouch) {  // the waking touch, down to up: it must not press what is under the finger
+      int a = e.getActionMasked();
+      if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) swallowTouch = false;
+      return true;
+    }
+    return super.dispatchTouchEvent(e);
+  }
+
+  /** once a second: offroad (fresh screen data, not driving) and untouched for S20ScreenOffMin minutes -> off;
+   *  driving, or no screen data (openpilot restarting: it might be driving) -> on at once */
+  private void checkScreenOff() {
+    org.json.JSONObject u = overlay.latest();
+    boolean fresh = u != null && System.currentTimeMillis() / 1000.0 - u.optDouble("t") < 3.0;
+    boolean offroad = fresh && !u.optBoolean("onroad", true);
+    if (screenOff && !offroad) { wake(); return; }
+    org.json.JSONObject st = fresh ? u.optJSONObject("settings") : null, v = st != null ? st.optJSONObject("values") : null;
+    int min = v != null ? v.optInt("S20ScreenOffMin", 3) : 3;
+    if (!screenOff && offroad && min > 0 && SystemClock.uptimeMillis() - lastTouch > min * 60_000L) sleepScreen();
+  }
+
+  private void sleepScreen() {
+    screenOff = true;
+    overlay.setScreenOff(true);
+    blackout.setVisibility(View.VISIBLE);
+    setWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF);  // the panel's lowest
+  }
+
+  private void wake() {
+    screenOff = false;
+    lastTouch = SystemClock.uptimeMillis();
+    blackout.setVisibility(View.GONE);
+    overlay.setScreenOff(false);
+    setWindowBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);  // back to the phone's own brightness
+  }
+
+  private void setWindowBrightness(float b) {
+    WindowManager.LayoutParams lp = getWindow().getAttributes();
+    lp.screenBrightness = b;
+    getWindow().setAttributes(lp);
   }
 
   /** Camera only while driving or previewing: offroad the GL view stops so the GPU is free. */

@@ -51,8 +51,48 @@ class SM:
     return self.data[k]
 
 
+def side_message(name):
+  """what s20uid's side sockets (hud_extra.Latest / CanChips: controlsState, can) read"""
+  from openpilot.cereal import log
+  if name == "controlsState":
+    e = log.Event.new_message(controlsState={})
+    e.controlsState.desiredCurvature = 0.002
+    return e.as_reader()
+  if name == "can":
+    from opendbc.can.packer import CANPacker
+    p = CANPacker("hyundai_can_generated")
+    frames = [p.make_can_msg("ESP11", 0, {"AVH_STAT": 1}), p.make_can_msg("TCS13", 0, {"BrakeLight": 1})]
+    e = log.Event.new_message(can=[{"address": a, "dat": d, "src": b} for a, d, b in frames])
+    return e.as_reader()
+  return None
+
+
+class OnroadSM(SM):
+  """driving (ignition), engaged, a Genesis; selfdriveState comes for the first 15 updates, then stops"""
+  def __init__(self, services, **kw):
+    super().__init__(services, **kw)
+    from opendbc.car.hyundai.interface import CarInterface
+    self.data["carParams"] = CarInterface.get_non_essential_params("HYUNDAI_GENESIS").as_reader()
+    self.data["deviceState"].started = True
+    self.data["carState"].vEgo = 20.0
+    self.data["carState"].steeringAngleDeg = 3.0
+    vp = self.data["vehicleParameters"]
+    vp.stiffnessFactor, vp.steerRatio, vp.roll, vp.angleOffsetDeg, vp.angleOffsetAverageDeg = 0.95, 15.5, 0.01, 0.5, 0.4
+    self.data["lateralDelay"].lateralDelay = 0.18
+    self.n = 0
+
+  def update(self, t=0):
+    super().update(t)
+    import time
+    self.data["selfdriveState"].enabled = True
+    self.n += 1
+    if self.n <= 15:
+      self.recv_time["selfdriveState"] = time.monotonic()
+
+
 class TestS20uid(unittest.TestCase):
-  def test_loop_writes_hud(self):
+  def run_loop(self, sm_cls=SM, ticks=200):
+    """s20uid's main loop for `ticks` clock reads (each one second later), the ui.json it wrote last"""
     global PARAMS_DIR
     tmp = tempfile.TemporaryDirectory()
     PARAMS_DIR = os.path.join(tmp.name, "params"); os.makedirs(PARAMS_DIR)
@@ -60,13 +100,16 @@ class TestS20uid(unittest.TestCase):
     os.makedirs(share); os.makedirs(shm)
     saved_env = {k: os.environ.get(k) for k in ("S20_SHARE", "S20_NAVI_DIR")}
     os.environ["S20_SHARE"], os.environ["S20_NAVI_DIR"] = share, shm
-    fake = types.ModuleType("openpilot.cereal.messaging"); fake.SubMaster = SM
+    fake = types.ModuleType("openpilot.cereal.messaging"); fake.SubMaster = sm_cls
+    fake.sub_sock = lambda name, **kw: name
+    fake.recv_one_or_none = side_message
     P = types.ModuleType("openpilot.common.params"); P.Params = FakeParams
     saved = {k: sys.modules.get(k) for k in ("openpilot.cereal.messaging", "openpilot.common.params", "s20.ui.s20uid")}
     sys.modules["openpilot.cereal.messaging"], sys.modules["openpilot.common.params"] = fake, P
     sys.modules.pop("s20.ui.s20uid", None)
     import openpilot.cereal as oc
-    saved_attr = oc.__dict__.get("messaging")
+    import s20.ui as s20ui_pkg
+    saved_attr, saved_uid = oc.__dict__.get("messaging"), s20ui_pkg.__dict__.get("s20uid")
     try:
       oc.messaging = fake
       import s20.ui.s20uid as u
@@ -75,22 +118,17 @@ class TestS20uid(unittest.TestCase):
       n, mono = {"i": 0}, u.time.monotonic
       def tick():
         n["i"] += 1
-        if n["i"] > 200:
+        if n["i"] > ticks:
           raise StopIteration
         return mono() + n["i"]
       u.time.monotonic = tick
-      with self.assertRaises(StopIteration):
-        u.main()
-      u.time.monotonic = mono
-      d = json.load(open(os.path.join(share, "ui.json")))
-      h = d["hud"]
-      self.assertTrue(h["lead1"]["radar"])
-      self.assertIsNotNone(h["lead2"])
-      self.assertTrue(h["path_l"] and h["path_r"])
-      self.assertEqual(h["vision_d"], 30.0)
-      self.assertEqual(h["tpms"], [35, 36, 30, 34])
-      self.assertEqual(d["alert"], ["차선변경중", ""])
-      self.assertEqual(h["alert_size"], "small")
+      try:
+        with self.assertRaises(StopIteration):
+          u.main()
+      finally:
+        u.time.monotonic = mono
+      self.meta = json.load(open(os.path.join(share, "settings_meta.json")))
+      return json.load(open(os.path.join(share, "ui.json")))
     finally:
       # put the real modules back: later tests in the same session (openpilot processes) use them
       for k, v in saved.items():
@@ -102,12 +140,54 @@ class TestS20uid(unittest.TestCase):
         oc.__dict__.pop("messaging", None)
       else:
         oc.messaging = saved_attr
+      # the package attribute too: `import s20.ui.s20uid as u` in a later test would get the one built on the fakes
+      if saved_uid is None:
+        s20ui_pkg.__dict__.pop("s20uid", None)
+      else:
+        s20ui_pkg.s20uid = saved_uid
       for k, v in saved_env.items():
         if v is None:
           os.environ.pop(k, None)
         else:
           os.environ[k] = v
       tmp.cleanup()
+
+  def test_loop_writes_hud(self):
+    d = self.run_loop()
+    h = d["hud"]
+    self.assertTrue(h["lead1"]["radar"])
+    self.assertIsNotNone(h["lead2"])
+    self.assertTrue(h["path_l"] and h["path_r"])
+    self.assertEqual(h["vision_d"], 30.0)
+    self.assertEqual(h["tpms"], [35, 36, 30, 34])
+    self.assertEqual(d["alert"], ["차선변경중", ""])
+    self.assertEqual(h["alert_size"], "small")
+    # the model runs without ignition (demo mode): no selfdrived timeout alert; an empty CarParams: no steering target
+    self.assertTrue(d["onroad"] and not d["started"])
+    self.assertIsNone(h["steer_target"])
+    self.assertEqual((h["autohold"], h["brake_lights"]), (1, True))  # read from `can` while onroad
+    self.assertIn("battery", d)
+    self.assertEqual(self.meta["defaults"]["S20ScreenOffMin"], 3)  # settings screen defaults
+
+  def test_onroad_extras_and_unresponsive_takeover(self):
+    d = self.run_loop(OnroadSM, ticks=60)
+    h = d["hud"]
+    # selfdriveState stopped coming while engaged: the full-screen red takeover replaces its alert
+    self.assertEqual(d["alert"], ["즉시 운전하세요", "시스템 응답 없음"])
+    self.assertEqual((d["alert_status"], h["alert_size"], d["alert_type"]), ("critical", "full", "selfdriveUnresponsive"))
+    self.assertEqual(d["alert_sound"], "warningImmediateSystem")
+    # target angle: desiredCurvature 0.002 at 20 m/s on the Genesis' vehicle model (latcontrol_angle's formula)
+    from opendbc.car.hyundai.interface import CarInterface
+    from opendbc.car.vehicle_model import VehicleModel
+    import math
+    vm = VehicleModel(CarInterface.get_non_essential_params("HYUNDAI_GENESIS"))
+    vm.update_params(0.95, 15.5)  # paramsd's stiffness and SR (carrot's SteerRatioRate / CustomSR at their defaults)
+    want = math.degrees(vm.get_steer_from_curvature(-0.002, 20.0, 0.01)) + 0.5
+    self.assertAlmostEqual(h["steer_target"], want, delta=0.051)
+    self.assertEqual(d["steer"], 3.0)
+    self.assertEqual((h["ao"], h["sad"]), ([0.5, 0.4], 0.18))
+    self.assertEqual((h["autohold"], h["brake_lights"]), (1, True))
+    self.assertEqual(h["lad"], 0.5)
 
 
 PARAMS_DIR = ""

@@ -39,6 +39,8 @@ class NaviPlannerHook:
       cap_kph, decel, info = self.speed.cap(ev, v_ego, now)
     except Exception:
       cap_kph, decel, info = None, 0.0, {}
+    # s20: the lowest cap of every setting that is on, for the stock SCC's set speed (s20/controls/scc_speed.py via CTRL_FILE)
+    caps = [cap_kph] if (self.settings["S20NaviSpeedCtrl"] and cap_kph is not None) else []
     active = bool(self.settings["S20NaviSpeedCtrl"]) and op_long and cap_kph is not None and cap_kph / 3.6 < v_cruise
     if active:
       v_cruise = cap_kph / 3.6
@@ -48,6 +50,8 @@ class NaviPlannerHook:
       noo_kph, noo_decel, noo_src = self.noo.cap(v_ego, brake_pressed)
     except Exception:
       noo_kph, noo_decel, noo_src = None, 0.0, ""
+    if noo_kph is not None:
+      caps.append(noo_kph)
     if op_long and noo_kph is not None and noo_kph / 3.6 < v_cruise:
       v_cruise = noo_kph / 3.6
       a_cruise_min = min(a_cruise_min, max(-2.5, min(-1.2, -(noo_decel + 0.2))))
@@ -64,6 +68,7 @@ class NaviPlannerHook:
       vis_kph, vis_decel = None, 0.0
     if vis_kph is not None:
       info = dict(info, vision_kph=round(vis_kph, 1))
+      caps.append(vis_kph)
     if op_long and vis_kph is not None and vis_kph / 3.6 < v_cruise:
       v_cruise = vis_kph / 3.6
       a_cruise_min = min(a_cruise_min, max(-2.5, min(-1.2, -(vis_decel + 0.2))))
@@ -73,7 +78,8 @@ class NaviPlannerHook:
       self.last_write = now
       try:
         with open(CTRL_FILE + ".tmp", "w") as f:
-          json.dump(dict(info, active=active, enabled=bool(self.settings["S20NaviSpeedCtrl"]), t=time.time()), f)
+          json.dump(dict(info, active=active, enabled=bool(self.settings["S20NaviSpeedCtrl"]), t=time.time(),
+                         cap_all_kph=round(min(caps), 1) if caps else None), f)
         os.replace(CTRL_FILE + ".tmp", CTRL_FILE)
       except OSError:
         pass

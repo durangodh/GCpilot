@@ -6,7 +6,8 @@ HUD app's "LT / FRIC / SR" box (g_blinker shows the applied torque state there, 
   - SR: CarParams' steer ratio / paramsd's live one (controlsd's VehicleModel always uses the live one)
 -1 for what is not known yet (no car, not a torque car).
 carrot's settings (s20/controls/carrot_lat.py) change what controlsd applies, so they change what is shown too:
-LateralTorqueCustom -> the settings' LT, SteerRatioRate / CustomSR -> the live SR controlsd really uses.
+LateralTorqueCustom -> the settings' LT, SteerRatioRate / CustomSR -> the live SR controlsd really uses,
+SteerActuatorDelay -> the steering delay instead of lagd's ("delay", controlsd.s20_lat_delay).
 """
 _carrot = None
 
@@ -28,7 +29,7 @@ def _ok(sm, name):
 
 
 def applied_tune(sm, settings: dict | None = None) -> dict:
-  out = {"laf": -1.0, "friction": -1.0, "learned": False, "sr_base": -1.0, "sr_live": -1.0}
+  out = {"laf": -1.0, "friction": -1.0, "learned": False, "sr_base": -1.0, "sr_live": -1.0, "delay": -1.0}
   cp = sm["carParams"] if sm.seen.get("carParams", False) else None
   torque_car = cp is not None and cp.lateralTuning.which() == "torque"
   if torque_car:
@@ -42,6 +43,8 @@ def applied_tune(sm, settings: dict | None = None) -> dict:
     out["sr_base"] = float(cp.steerRatio)
   if sm.seen.get("vehicleParameters", False):
     out["sr_live"] = float(sm["vehicleParameters"].steerRatio)
+  if sm.seen.get("lateralDelay", False):
+    out["delay"] = float(sm["lateralDelay"].lateralDelay)
   try:
     s = _carrot_settings(settings)
   except Exception:
@@ -53,4 +56,7 @@ def applied_tune(sm, settings: dict | None = None) -> dict:
       out["custom"] = True
     if out["sr_live"] > 0:
       out["sr_live"] = steer_ratio(out["sr_live"], s.get("SteerRatioRate", 100), s.get("CustomSR", 0))
+    if s.get("SteerActuatorDelay", 0) > 0:
+      from s20.controls.carrot_lat import lat_delay
+      out["delay"], out["delay_custom"] = lat_delay(out["delay"], s["SteerActuatorDelay"]), True
   return out

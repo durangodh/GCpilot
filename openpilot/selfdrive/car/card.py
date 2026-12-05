@@ -23,6 +23,7 @@ from openpilot.selfdrive.car.cruise import VCruiseHelper
 from s20.controls.mad import MadLong, mad_enabled, set_safety_flag  # s20: g_blinker MAD buttons
 from s20.hud.mcan_hud import McanHudSender, mcan_hud_enabled, set_mcan_safety_flag  # s20: stock HUD TBT (M-CAN)
 from s20.controls import scc_bus  # s20: radar (SCC) on bus 2, learned onroad
+from s20.controls.scc_speed import SccSpeedSender, scc_speed_supported  # s20: the stock SCC's set speed by buttons
 
 REPLAY = "REPLAY" in os.environ
 
@@ -155,6 +156,13 @@ class Car:
     self.mcan_hud = McanHudSender() if mcan_hud_enabled(self.CP) else None
     if self.mcan_hud is not None:
       set_mcan_safety_flag(self.CP)
+    # s20: the stock SCC's set speed by RES+ / SET- (speed cameras, curves, the gas; s20/controls/scc_speed.py)
+    self.scc_speed = None
+    if scc_speed_supported(self.CP):
+      from opendbc.can.packer import CANPacker
+      from opendbc.car import Bus
+      from opendbc.car.hyundai.values import DBC
+      self.scc_speed = SccSpeedSender(self.CP, CANPacker(DBC[self.CP.carFingerprint][Bus.pt]))
     # s20: g_blinker Bluetooth remote (BtRemoteEnabled): its RES/SET/CANCEL/GAP presses join the wheel buttons
     from s20.glb.params import Params as GlbParams
     self.remote_buttons = None
@@ -320,6 +328,11 @@ class Car:
         lead = self.sm['radarState'].leadOne
         lead_d = lead.dRel if self.sm.alive['radarState'] and lead.present else None
         can_sends = list(can_sends) + self.mcan_hud.update(CS.vEgo, lead_d)
+      if self.scc_speed is not None:  # s20: the stock SCC's set speed (CLU11 RES+ / SET- to the radar)
+        ics = self.CI.CS
+        driver_button = bool(ics.cruise_buttons[-1]) or bool(ics.main_buttons[-1])
+        busy = CC.cruiseControl.cancel or CC.cruiseControl.resume
+        can_sends = list(can_sends) + self.scc_speed.update(CS, getattr(ics, "clu11", None), driver_button, busy)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
       self.CC_prev = CC
@@ -341,7 +354,7 @@ class Car:
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
       self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
-      self.mad_long.is_metric, self.mad_long.gas_resume = self.is_metric, self._gas_resume()  # s20
+      self.mad_long.is_metric = self.is_metric  # s20
       time.sleep(0.1)
 
   def card_thread(self):

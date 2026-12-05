@@ -221,6 +221,8 @@ class LongitudinalMpc:
     self.reset()
     self.source = LongitudinalPlanSource.cruise
 
+  s20_tuning: tuple[float, float] | None = None  # s20: (stop distance m, comfort brake m/s^2), None: master's
+
   def reset(self):
     self.solver.reset()
 
@@ -340,10 +342,16 @@ class LongitudinalMpc:
     # To estimate a safe distance from a moving lead, we calculate how much stopping
     # distance that lead needs as a minimum. We can add that to the current distance
     # and then treat that as a stopped car/obstacle at this new distance.
-    lead_0_obstacle = lead_xv_0[:,0] + get_stopped_equivalence_factor(lead_xv_0[:,1])
-    lead_1_obstacle = lead_xv_1[:,0] + get_stopped_equivalence_factor(lead_xv_1[:,1])
+    # s20: S20StopDistance / S20ComfortBrake (s20/controls/long_tune.py): the leads stop with that brake, the obstacles
+    # move so the built-in desired distance becomes the tuned one
+    brake = self.s20_tuning[1] if self.s20_tuning is not None else COMFORT_BRAKE
+    lead_0_obstacle = lead_xv_0[:,0] + get_stopped_equivalence_factor(lead_xv_0[:,1], brake)
+    lead_1_obstacle = lead_xv_1[:,0] + get_stopped_equivalence_factor(lead_xv_1[:,1], brake)
 
     x_obstacles = np.column_stack([lead_0_obstacle, lead_1_obstacle])
+    if self.s20_tuning is not None:
+      from s20.controls.long_tune import obstacle_shift
+      x_obstacles = x_obstacles + obstacle_shift(self.x_sol[:,1], *self.s20_tuning)[:, None]
     self.source = MPC_SOURCES[np.argmin(x_obstacles[0])]
 
     self.yref[:,:] = 0.0

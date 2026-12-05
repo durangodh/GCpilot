@@ -13,6 +13,7 @@ from s20.ui.settings_bridge import SettingsBridge
 from s20.ui.tune_view import applied_tune
 from s20.ui.alert_sound import alert_sound
 from s20.ui.glb_alerts import words, navi_alert
+from s20.ui.hud_extra import SelfdriveWatch, SteerTarget, CanChips, Latest, battery, traffic_light
 from s20.thermal import cpu_display, read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -208,6 +209,7 @@ def navi_status() -> dict:
         root = json.load(f)
       out["conn"], out["source"] = True, root.get("source") or ""
       out["route"] = route_summary(root)
+      out["signal"] = traffic_light(root)  # the traffic light panel (red / left arrow / green, seconds left)
   except (OSError, ValueError):
     pass
   try:
@@ -264,6 +266,30 @@ def focus_file(v):
     pass
 
 
+def write_settings_meta(bridge) -> None:
+  """the settings' defaults and ranges for the app's settings screen (default value, "변경됨", reset), once a start"""
+  try:
+    path = os.path.join(SHARE, "settings_meta.json")
+    with open(path + ".tmp", "w") as f:
+      json.dump(bridge.meta(), f, separators=(",", ":"))
+    os.chmod(path + ".tmp", 0o644)
+    os.replace(path + ".tmp", path)
+  except OSError:
+    pass
+
+
+def car_params_from_params(params):
+  """CarParams card stored at its start (carParams itself comes every 50 s: s20uid may start between two)"""
+  try:
+    raw = params.get("CarParams")
+    if raw:
+      from opendbc.car.structs import car
+      return car.CarParams.from_bytes(raw)
+  except Exception:
+    pass
+  return None
+
+
 def main():
   try:
     run()
@@ -276,11 +302,15 @@ def main():
 def run():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
                             "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "lateralTorqueParameters",
-                            "vehicleParameters", "carControl", "s20Mad"], ignore_alive=True)
+                            "vehicleParameters", "carControl", "s20Mad", "lateralDelay"], ignore_alive=True)
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
   navi, t_navi, tpms = navi_status(), 0.0, None
+  write_settings_meta(settings)
+  # selfdriveState timeout alerts, target steering angle, Auto Hold / brake lights, phone battery (s20/ui/hud_extra.py)
+  sd_watch, steer_target, chips, ctrl_state = SelfdriveWatch(), SteerTarget(), CanChips(), Latest("controlsState")
+  batt, t_batt, t_car = battery(), time.monotonic(), -1e9
   view_from_calib = view_frame_from_device_frame.copy()
   tmp = OUT + ".tmp"
   last_write = 0.0
@@ -311,10 +341,18 @@ def run():
     if time.monotonic() - t_navi > 0.5:
       navi, t_navi = navi_status(), time.monotonic()
       tpms = read_tpms()
+    if time.monotonic() - t_batt > 2.0:
+      batt, t_batt = battery(), time.monotonic()
     cp = sm["carParams"]
     # alerts in g_blinker's words, and its speed camera / bump alert when openpilot shows none (s20/ui/glb_alerts.py)
     alert_text, alert_status, alert_size = words(ss.alertType, ss.alertText1, ss.alertText2), str(ss.alertStatus), str(ss.alertSize)
-    if not (alert_text[0] or alert_text[1]):
+    # selfdrived silent while onroad (comma UI): "waiting to start", or the full-screen takeover while engaged
+    now_m = time.monotonic()
+    sd_alert = sd_watch.alert(bool(ds.started) and os.getenv("S20_MODE", "manager") != "demo", now_m,
+                              sm.seen["selfdriveState"], sm.recv_time["selfdriveState"], ss.enabled)
+    if sd_alert is not None:
+      alert_text, alert_status, alert_size = sd_alert[:2], sd_alert[2], sd_alert[3]
+    elif not (alert_text[0] or alert_text[1]):
       na = navi_alert(navi.get("cam"), (cs.vEgoCluster or cs.vEgo) * 3.6,
                       bool(sm.seen["carControl"] and sm["carControl"].longActive))
       if na:
@@ -325,6 +363,7 @@ def run():
            "v_ego": cs.vEgoCluster or cs.vEgo, "v_cruise": cs.vCruiseCluster, "blink": [cs.leftBlinker, cs.rightBlinker],
            "steer": cs.steeringAngleDeg, "state": str(ss.state), "enabled": ss.enabled, "active": ss.active,
            "engageable": ss.engageable, "alert": list(alert_text), "alert_status": alert_status,
+           "alert_type": sd_alert[4] if sd_alert is not None else str(ss.alertType),
            "alert_sound": alert_sound(sm), "alert_volume": int(settings_vals.get("S20AlertVolume", 80)),
            "alert_critical": bool(settings_vals.get("S20AlertCritical", 0)),
            "alert_warning": bool(settings_vals.get("S20AlertWarning", 0)),
@@ -337,7 +376,7 @@ def run():
            "mode": os.getenv("S20_MODE", "manager"), "started": ds.started, "onroad": bool(ds.started or model_alive),
            "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent if sm.seen["deviceState"] else -1,
            "free_space": round(ds.freeSpacePercent) if sm.seen["deviceState"] else -1, "panda": str(pandas[0].pandaType) if pandas else "",
-           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": navi,
+           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": navi, "battery": batt,
            "settings": {"values": settings_vals, "last": settings.last, "engaged": ss.enabled,
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
                         "alpha_avail": bool(sm.seen["carParams"] and cp.alphaLongitudinalAvailable),
@@ -347,12 +386,35 @@ def run():
     lp, lpar = sm["longitudinalPlan"], sm["vehicleParameters"]
     tune = applied_tune(sm)
     flags = int(cp.flags) if sm.seen["carParams"] else 0
+    onroad = out["onroad"]
+    # the steering wheel: actual angle and the one controlsd aims for (desiredCurvature through the vehicle model)
+    if sm.seen["carParams"]:
+      steer_target.set_car(cp)
+    elif steer_target.vm is None and now_m - t_car > 10.0:
+      t_car = now_m
+      stored = car_params_from_params(params)
+      if stored is not None:
+        with stored as scp:
+          steer_target.set_car(scp)
+    target = None
+    ctrl = ctrl_state.get(messaging, now_m, 0.5) if onroad else None
+    if ctrl is not None:
+      vp_ok = sm.seen["vehicleParameters"]
+      target = steer_target.angle(ctrl.desiredCurvature, cs.vEgo, lpar.stiffnessFactor if vp_ok else 1.0, tune["sr_live"],
+                                  lpar.roll if vp_ok else 0.0, lpar.angleOffsetDeg if vp_ok else 0.0)
+    if onroad:
+      chips.poll(messaging, now_m)
+    ltp = sm["lateralTorqueParameters"]
     out["hud"] = {
       # g_blinker EON screen (selfdrive/ui/qt/onroad.cc): path colour, plan source, gear, blind spots, device row, top line
       "accel": float(lp.accels[0]) if sm.seen["longitudinalPlan"] and len(lp.accels) else 0.0,
       "plan_src": str(lp.longitudinalPlanSource) if sm.seen["longitudinalPlan"] else "",
       "gear": str(cs.gearShifter), "bsm": [bool(cs.leftBlindspot), bool(cs.rightBlindspot)],
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
+      # brake chip (pedal, or the brake lights from TCS13: also SCC braking) and Auto Hold chip (-1 unknown, 0 off,
+      # 1 holding, 2 warning; ESP11 AVH_STAT), from openpilot's `can` (s20/ui/hud_extra.py CanChips)
+      "brake_lights": chips.brake_lights(now_m), "autohold": chips.autohold(now_m),
+      "steer_target": round(target, 1) if target is not None else None,
       "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
       "alert_size": alert_size, "personality": ss.personality.raw,
       # g_blinker cruise gap 1..4 (MAD, card), 0: the personality's bars
@@ -360,6 +422,13 @@ def run():
       # what controlsd applies (s20/ui/tune_view.py), like g_blinker's top right
       "lt": [round(tune["laf"], 2), round(tune["friction"], 3)] if tune["laf"] > 0 else None,
       "sr": [round(tune["sr_base"], 2), round(max(tune["sr_live"], 0.0), 2)] if tune["sr_base"] > 0 else None,
+      # bottom tuning line: AO paramsd angle offset (fast / average), SAD the steering delay controlsd uses (lagd or
+      # SteerActuatorDelay), TP torqued's filtered LAF / friction + valid / used, LAD the car's long actuator delay
+      "ao": [round(lpar.angleOffsetDeg, 2), round(lpar.angleOffsetAverageDeg, 2)] if sm.seen["vehicleParameters"] else None,
+      "sad": round(tune["delay"], 3) if tune["delay"] >= 0 else None, "sad_custom": bool(tune.get("delay_custom")),
+      "tp": [round(ltp.latAccelFactorFiltered, 2), round(ltp.frictionCoefficientFiltered, 3), bool(ltp.valid), bool(ltp.useParams)]
+            if sm.seen["lateralTorqueParameters"] else None,
+      "lad": round(cp.longitudinalActuatorDelay, 2) if sm.seen["carParams"] else None,
       "scc_bus": (2 if flags & 2 ** 15 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
       "long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
       "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [], "tpms": tpms,

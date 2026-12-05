@@ -148,6 +148,55 @@ class TestHalSource(unittest.TestCase):
     self.assertEqual(list(hs.uv[0, 2:6]), [50, 200, 50, 200])  # NV12: U first
     self.assertEqual(hs.uv[0, 0], 128)
 
+  def test_fill_into_visionipc_buffers(self):
+    """use_vipc: frames cut straight into VisionIPC's buffers (one after the other), sent without a copy"""
+    try:
+      import numpy as np
+      from s20camerad import HalSource, VIPC_BUFFERS
+      from halcam import Geometry
+      from msgq.visionipc import VisionIpcServer, VisionIpcClient
+      from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+    except ImportError as e:
+      raise unittest.SkipTest(f"s20camerad imports: {e}")
+    W, H, stride = 64, 48, 64
+
+    class FakeClient:
+      geometry = None
+      def sync(self, f, start): pass
+      def release(self, f): pass
+
+    g = Geometry(out_w=68, out_h=48, cut_x=0, cut_y=0, cut_w=64, cut_h=48, off_x=2, off_y=0, focal=100.0, nv21=False, cam=0)
+    hs = HalSource.__new__(HalSource)
+    hs.client, hs.g, hs.stream = FakeClient(), g, 0
+    hs.width, hs.height = g.out_w, g.out_h
+    hs.stride, hs.y_height, hs.uv_height, hs.size = get_nv12_info(g.out_w, g.out_h)
+    hs.uv_offset = hs.stride * hs.y_height
+    name = f"s20camtest{os.getpid()}"
+    server = VisionIpcServer(name)
+    server.create_buffers_with_sizes(0, VIPC_BUFFERS, hs.width, hs.height, hs.size, hs.stride, hs.uv_offset)
+    if not hasattr(server, "get_buffer"):
+      raise unittest.SkipTest("msgq without get_buffer (msgq_s20.patch not built)")
+    server.start_listener()
+    self.assertTrue(hs.use_vipc(server))
+    client = VisionIpcClient(name, 0, False)
+    self.assertTrue(client.connect(True))
+    seen = []
+    for n in range(3):
+      src = np.full(stride * H * 3 // 2, 30 + n, np.uint8)
+      f = type("F", (), {})()
+      f.idx, f.stride, f.height, f.uv_offset, f.data = 0, stride, H, stride * H, memoryview(src.tobytes())
+      hs.fill(f)
+      server.send_buffer(hs.vbuf, n, 1000 + n, 2000 + n)
+      b = client.recv(1000)
+      self.assertIsNotNone(b)
+      a = np.frombuffer(b.data, np.uint8)
+      y = a[:hs.stride * H].reshape(H, hs.stride)
+      self.assertEqual((y[5, 10], y[5, 0], y[5, 67]), (30 + n, 16, 16))  # the picture, the black border either side
+      self.assertEqual(a[hs.uv_offset], 128)
+      self.assertEqual((client.frame_id, client.timestamp_sof), (n, 1000 + n))
+      seen.append(b.idx)
+    self.assertEqual(seen, [0, 1, 2])  # a new buffer each frame
+
 
 
 class TestWideFor(unittest.TestCase):

@@ -40,9 +40,14 @@ import java.util.function.Supplier;
 final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
-      GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
+      GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49), ORANGE = Color.rgb(230, 140, 40);
   private static final String[] PANELS = {"장치", "토글", "차로", "내비", "허드", "소프트웨어", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
+  // the numeric settings' defaults (s20uid writes s20/navi/params_extra.py's DEFAULTS here at its start):
+  // each stepper shows its default, "변경됨" and a "기본값으로" button when it differs
+  static final File META = new File(SHARE, "settings_meta.json");
+  private JSONObject defaults = new JSONObject();
+  private long metaRead = -1;
 
   private final Supplier<JSONObject> ui;
   private final Runnable onClose;
@@ -111,7 +116,16 @@ final class SettingsView extends FrameLayout {
     scroll.scrollTo(0, 0);
   }
 
+  private void loadMeta() {
+    long m = META.lastModified();
+    if (m == metaRead) return;
+    metaRead = m;
+    JSONObject d = readJson(META).optJSONObject("defaults");
+    defaults = d != null ? d : new JSONObject();
+  }
+
   private void refresh() {
+    loadMeta();
     JSONObject u = ui.get();
     online = u != null && System.currentTimeMillis() / 1000.0 - u.optDouble("t") < 3.0 && u.has("settings");
     st = online ? u.optJSONObject("settings") : new JSONObject();
@@ -247,6 +261,11 @@ final class SettingsView extends FrameLayout {
             () -> root("전체 재빌드", "rebuild")));
     section("화면 밝기");
     brightness();
+    extraStepper("S20ScreenOffMin", "주행 안 할 때 화면 끄기", "시동이 꺼진 홈 화면에서 이 시간 동안 만지지 않으면 화면을 검게 끕니다 "
+            + "(AMOLED 라 픽셀이 꺼짐). 한 번 만지면 다시 켜지고, 그 터치로는 버튼이 눌리지 않습니다. 주행 중에는 끄지 않습니다.",
+        1, 0, 30, n -> n == 0 ? "안 끔" : n + " 분", null);
+    section("녹화");
+    extraToggle("S20RoadVideo", "주행 영상 녹화", "도로·광각 카메라 영상을 하드웨어 인코더로 녹화합니다. 분당 약 300MB, 다음 시동부터 적용됩니다.");
     section("네트워크");
     network();
     section("소리");
@@ -338,6 +357,15 @@ final class SettingsView extends FrameLayout {
     // s20: no 초기 최대 속도 row (MAD sets the speed from SET / RES, g_blinker); speedRow() stays for a revert
     toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
     toggleRow("IsMetric", "미터법 사용", "속도를 mph 대신 km/h 로 표시합니다.", false);
+    section("가감속 (크루즈)");
+    extraToggle("S20GasSetSpeed", "가속 페달 밟는 동안 설정속도 따라가기",
+        "가속 페달로 설정속도보다 빨리 달리면 설정속도가 지금 속도로 따라 올라갑니다. 순정 SCC 는 버튼 신호로 맞추고, "
+            + "openpilot 종방향 제어(알파)는 바로 맞춥니다.");
+    extraStepper("S20StopDistance", "정지 거리", "멈춘 앞차 뒤에 서는 거리 (콤마 기본 6.0 m). openpilot 종방향(알파)에서만.",
+        5, 40, 90, n -> String.format(Locale.US, "%.1f m", n / 10.0), null);
+    extraStepper("S20ComfortBrake", "감속 세기", "앞차·정지 때 계획하는 편안한 감속 (콤마 기본 2.5 m/s²). 크면 더 늦게·세게, "
+            + "작으면 더 일찍·부드럽게 감속합니다. openpilot 종방향(알파)에서만.",
+        10, 200, 350, n -> String.format(Locale.US, "%.2f m/s²", n / 100.0), null);
     note("운전자 모니터링(실내 카메라)과 마이크 녹음은 S20 에서 쓰지 않아 뺐습니다.");
   }
 
@@ -627,6 +655,13 @@ final class SettingsView extends FrameLayout {
   /** label: what the current value means, shown under the description (null: none) */
   private void extraStepper(String key, String title, String desc, int step, String unit, int lo, int hi,
                             java.util.function.IntFunction<String> label) {
+    extraStepper(key, title, desc, step, lo, hi, n -> n + unit, label);
+  }
+
+  /** fmt: how a stored value is shown (e.g. 60 -> "6.0 m"). Under the description: the default, "변경됨" when the value
+   *  differs and a "기본값으로" button (writes the default back, s20/ui/settings_bridge.py reset_extra) */
+  private void extraStepper(String key, String title, String desc, int step, int lo, int hi,
+                            java.util.function.IntFunction<String> fmt, java.util.function.IntFunction<String> label) {
     LinearLayout r = row(title, desc);
     TextView v = text(getContext(), "", 22, Color.WHITE, true);
     v.setGravity(Gravity.CENTER); v.setMinWidth(dp(150));
@@ -637,13 +672,41 @@ final class SettingsView extends FrameLayout {
       r.addView(meaning);
     }
     final TextView mv = meaning;
+    java.util.function.IntConsumer shown = n -> { v.setText(fmt.apply(n)); if (mv != null) mv.setText(label.apply(n)); };
     Button minus = button("–", BTN), plus = button("+", BTN);
-    minus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) - step)); send("put_extra", key, n); v.setText(n + unit); if (mv != null) mv.setText(label.apply(n)); });
-    plus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) + step)); send("put_extra", key, n); v.setText(n + unit); if (mv != null) mv.setText(label.apply(n)); });
+    minus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) - step)); send("put_extra", key, n); shown.accept(n); });
+    plus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) + step)); send("put_extra", key, n); shown.accept(n); });
     actions(r, minus, v, plus);
+    // default / changed / reset
+    LinearLayout foot = new LinearLayout(getContext());
+    foot.setOrientation(LinearLayout.HORIZONTAL);
+    foot.setGravity(Gravity.CENTER_VERTICAL);
+    foot.setPadding(0, dp(6), dp(24), 0);
+    TextView def = text(getContext(), "", 15, GREY, false), changed = text(getContext(), "  ·  변경됨", 15, ORANGE, true);
+    Button reset = button("기본값으로", BTN);
+    reset.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+    reset.setPadding(dp(16), 0, dp(16), 0);
+    foot.addView(def);
+    foot.addView(changed);
+    foot.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1));
+    foot.addView(reset, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)));
+    r.addView(foot);
+    reset.setOnClickListener(x -> {
+      if (!defaults.has(key)) return;
+      int d = defaults.optInt(key);
+      send("reset_extra", key, d);
+      shown.accept(d);
+      for (Runnable f : refreshers) f.run();
+    });
     refreshers.add(() -> {
       minus.setEnabled(online); plus.setEnabled(online);
-      if (!fresh(key)) { v.setText(vals.optInt(key) + unit); if (mv != null) mv.setText(label.apply(vals.optInt(key))); }
+      if (!fresh(key)) shown.accept(vals.optInt(key));
+      boolean known = defaults.has(key), diff = known && vals.optInt(key) != defaults.optInt(key);
+      foot.setVisibility(known ? VISIBLE : GONE);
+      def.setText(known ? "기본값 " + fmt.apply(defaults.optInt(key)) : "");
+      changed.setVisibility(diff ? VISIBLE : GONE);
+      reset.setVisibility(diff ? VISIBLE : INVISIBLE);  // INVISIBLE: the row keeps its height
+      reset.setEnabled(online); reset.setAlpha(online ? 1f : 0.4f);
     });
   }
 

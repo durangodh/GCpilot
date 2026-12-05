@@ -11,11 +11,69 @@ index 66b8eb87..28f54a87 100644
    # cruise state
    cruiseState @10 :CruiseState;
 diff --git a/opendbc/car/hyundai/carcontroller.py b/opendbc/car/hyundai/carcontroller.py
-index 16abe2e2..dbeb8877 100644
+index 16abe2e2..92b3ae55 100644
 --- a/opendbc/car/hyundai/carcontroller.py
 +++ b/opendbc/car/hyundai/carcontroller.py
-@@ -79,6 +79,9 @@ class CarController(CarControllerBase):
+@@ -24,6 +24,43 @@ MAX_ANGLE_CONSECUTIVE_FRAMES = 2
+ CANCEL_BUTTON_DELAY_FRAMES = 10
+ 
+ 
++class MdpsRearm:
++  """s20 (legacy Hyundai, Genesis DH): after the >90 degree release frame above, the MDPS sometimes does not take the
++  request again (CF_Mdps_ToiActive stays 0) while openpilot's torque keeps ramping, unseen. When it is still off a few
++  frames after the release, 0 torque goes out (request on) until it is active again, at most 1 s, so it starts from 0;
++  after that the MDPS not steering warning (interface.py) takes over."""
++  WINDOW = 6       # frames after a release frame to watch
++  NOT_ACTIVE = 3   # frames of ToiActive 0 in that window
++  HOLD = 100       # frames of 0 torque at most
++
++  def __init__(self):
++    self.release_frame = -1000
++    self.not_active = 0
++    self.hold_until = -1
++
++  def update(self, frame: int, steer_req: bool, lat_active: bool, mdps_active: bool) -> bool:
++    """-> send 0 torque this frame"""
++    if not lat_active:
++      self.not_active, self.hold_until = 0, -1
++      return False
++    if not steer_req:
++      self.release_frame = frame
++      self.not_active = 0
++      return False
++    if frame < self.hold_until:
++      if mdps_active:
++        self.hold_until = -1
++        return False
++      return True
++    if frame - self.release_frame <= self.WINDOW and not mdps_active:
++      self.not_active += 1
++      if self.not_active >= self.NOT_ACTIVE:
++        self.not_active = 0
++        self.hold_until = frame + self.HOLD
++        return True
++    return False
++
++
+ def process_hud_alert(enabled, fingerprint, hud_control):
+   sys_warning = (hud_control.visualAlert in (VisualAlert.steerRequired, VisualAlert.ldw))
+ 
+@@ -61,6 +98,7 @@ class CarController(CarControllerBase):
+     self.car_fingerprint = CP.carFingerprint
+     self.last_button_frame = 0
+     self.cancel_counter = 0
++    self.mdps_rearm = MdpsRearm() if (CP.flags & HyundaiFlags.LEGACY and not CP.flags & HyundaiFlags.CANFD) else None  # s20
+ 
+   def update(self, CC, CS, now_nanos):
+     actuators = CC.actuators
+@@ -77,8 +115,15 @@ class CarController(CarControllerBase):
+ 
+     if not CC.latActive:
        apply_torque = 0
++    # s20: 0 torque while the MDPS re-arms after the high-angle release (MdpsRearm)
++    if self.mdps_rearm is not None and self.mdps_rearm.update(self.frame, bool(apply_steer_req), CC.latActive,
++                                                              getattr(CS, "steer_state", 1) == 1):
++      apply_torque = 0
  
      self.apply_torque_last = apply_torque
 +    # s20: the steering request really sent to the MDPS this frame (interface.py: MDPS not steering warning); the
@@ -24,7 +82,7 @@ index 16abe2e2..dbeb8877 100644
  
      # accel + longitudinal
      accel = float(np.clip(actuators.accel, CarControllerParams.ACCEL_MIN, CarControllerParams.ACCEL_MAX))
-@@ -149,24 +152,36 @@ class CarController(CarControllerBase):
+@@ -149,24 +194,36 @@ class CarController(CarControllerBase):
            if (self.frame - self.last_button_frame) * DT_CTRL >= 0.15:
              self.last_button_frame = self.frame
  
@@ -242,6 +300,90 @@ index 25503f38..73c9d810 100644
 +      self.s20_mdps_frames = 0
 +    ret.s20MdpsNotSteering = self.s20_mdps_frames >= MDPS_NOT_STEERING_FRAMES
 +    return ret
+diff --git a/opendbc/car/hyundai/radar_interface.py b/opendbc/car/hyundai/radar_interface.py
+index adc6b864..536d4034 100644
+--- a/opendbc/car/hyundai/radar_interface.py
++++ b/opendbc/car/hyundai/radar_interface.py
+@@ -1,9 +1,10 @@
+ import math
++import os
+ 
+ from opendbc.can import CANParser
+ from opendbc.car import Bus, structs
+ from opendbc.car.interfaces import RadarInterfaceBase
+-from opendbc.car.hyundai.values import DBC
++from opendbc.car.hyundai.values import DBC, HyundaiFlags
+ 
+ RADAR_START_ADDR = 0x500
+ RADAR_MSG_COUNT = 32
+@@ -19,13 +20,67 @@ def get_radar_can_parser(CP):
+   return CANParser(DBC[CP.carFingerprint][Bus.radar], messages, 1)
+ 
+ 
++# s20: the radar SCC's own ACC target (SCC11) as the one radar track
++SCC11_ADDR = 0x420
++SCC_TARGET_JUMP = 5.0  # m: a bigger step between two SCC11 frames is another car (new track, fresh Kalman filter)
++
++
++def get_scc_target_can_parser(CP):
++  """s20: a legacy (non CAN-FD) Hyundai / Genesis whose radar points can't be read because panda bus 1 is the M-CAN tap
++  (S20_BUS1_MCAN, Genesis DH): the radar SCC still reports the car it follows in SCC11 (on bus 2 with the SCC harness).
++  None when the radar is off or replaced (openpilot longitudinal without the SCC harness: SCC11 is openpilot's own)."""
++  if os.environ.get("S20_BUS1_MCAN", "0") != "1" or CP.flags & HyundaiFlags.CANFD:
++    return None
++  camera_scc = bool(CP.flags & HyundaiFlags.CAMERA_SCC)
++  if CP.openpilotLongitudinalControl and not camera_scc:
++    return None
++  return CANParser(DBC[CP.carFingerprint][Bus.pt], [("SCC11", 50)], 2 if camera_scc else 0)
++
++
+ class RadarInterface(RadarInterfaceBase):
+   def __init__(self, CP):
+     super().__init__(CP)
+     self.rcp = None if CP.radarUnavailable else get_radar_can_parser(CP)
+     self.trigger_msg = RADAR_START_ADDR + RADAR_MSG_COUNT - 1
++    self.scc_target = False
++    if self.rcp is None and CP.radarUnavailable:
++      self.rcp = get_scc_target_can_parser(CP)
++      self.scc_target = self.rcp is not None
++
++  def update(self, can_strings):
++    if not self.scc_target:
++      return super().update(can_strings)
++    # SCC11 is 50 Hz; radarTracks goes out at 20 Hz like any radar (radard checks its rate): every 5th call of card's 100 Hz loop
++    assert self.rcp is not None
++    self.rcp.update(can_strings)
++    self.frame += 1
++    return self._update_scc_target(self.rcp) if self.frame % 5 == 0 else None
++
++  def _update_scc_target(self, rcp):
++    ret = structs.RadarData()
++    if not rcp.can_valid:
++      ret.errors.canError = True
++
++    msg = rcp.vl["SCC11"]
++    if msg["ACC_ObjStatus"] != 0 and msg["ACC_ObjDist"] > 0.:
++      d_rel = float(msg["ACC_ObjDist"])
++      pt = self.pts.get(SCC11_ADDR)
++      if pt is None or abs(pt.dRel - d_rel) > SCC_TARGET_JUMP:
++        pt = self.pts[SCC11_ADDR] = structs.RadarData.RadarPoint()
++        pt.trackId = self.track_id
++        self.track_id += 1
++      pt.dRel = d_rel  # from the front bumper
++      pt.yRel = -float(msg["ACC_ObjLatPos"])
++      pt.vRel = float(msg["ACC_ObjRelSpd"])
++    else:
++      self.pts.pop(SCC11_ADDR, None)
++
++    ret.points = list(self.pts.values())
++    return ret
+ 
+   def _update(self, rcp, updated_messages):
++    if self.scc_target:
++      return self._update_scc_target(rcp)
+     ret = structs.RadarData()
+     if not rcp.can_valid:
+       ret.errors.canError = True
 diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
 index bcc185b8..89c39724 100644
 --- a/opendbc/car/hyundai/values.py
@@ -278,10 +420,10 @@ index bcc185b8..89c39724 100644
    )
    HYUNDAI_IONIQ = HyundaiPlatformConfig(
 diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
-index 26c1387b..543451d7 100644
+index 26c1387b..abfb6dc6 100644
 --- a/opendbc/safety/declarations.h
 +++ b/opendbc/safety/declarations.h
-@@ -327,6 +327,15 @@ typedef struct {
+@@ -327,6 +327,20 @@ typedef struct {
    bool honda_fwd_brake;
  
    uint8_t hyundai_last_button_interaction;  // button messages since the user pressed an enable button
@@ -294,6 +436,11 @@ index 26c1387b..543451d7 100644
 +  bool s20_main_on_prev;
 +  bool s20_mcan_tx;  // s20: stock HUD turn-by-turn on the M-CAN tap (bus 1), HUD IDs only
 +  bool s20_torque_409;  // s20: Genesis DH steering torque up to 409 (g_blinker STEER_MAX)
++  // s20: the last time openpilot's LKAS11 / SCC messages went out, for the stock ones to pass when they stop (hyundai.h)
++  bool s20_lkas_sent;
++  uint32_t s20_lkas_ts;
++  bool s20_scc_sent;
++  uint32_t s20_scc_ts;
  
    bool tesla_stock_aeb;
    // Only rising edges while controls are not allowed are considered for these systems:
@@ -312,7 +459,7 @@ index c812054e..04ecfb4b 100644
  
  // Safety checks for longitudinal actuation
 diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
-index bff06fa2..4a20fbd9 100644
+index bff06fa2..6ff73f0f 100644
 --- a/opendbc/safety/modes/hyundai.h
 +++ b/opendbc/safety/modes/hyundai.h
 @@ -133,6 +133,17 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *msg) {
@@ -382,7 +529,39 @@ index bff06fa2..4a20fbd9 100644
  
      if (steer_torque_cmd_checks(desired_torque, steer_req, limits)) {
        tx = false;
-@@ -327,6 +357,10 @@ static safety_config hyundai_init(uint16_t param) {
+@@ -244,11 +274,30 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+ 
+     bool allowed_resume = (button == 1U) && safety.controls_allowed;
+     bool allowed_cancel = (button == 4U) && safety.cruise_engaged_prev;
+-    if (!(allowed_resume || allowed_cancel)) {
++    // s20: MAD (Genesis DH, SCC harness) with the stock SCC: openpilot moves the SCC's set speed with RES+ / SET- (speed
++    // cameras, curves, the gas), both only while the SCC is on, so a RES+ can never switch it on
++    bool allowed_set = false;
++    if (safety.s20_mad) {
++      allowed_resume = allowed_resume && safety.cruise_engaged_prev;
++      allowed_set = (button == 2U) && safety.controls_allowed && safety.cruise_engaged_prev;
++    }
++    if (!(allowed_resume || allowed_cancel || allowed_set)) {
+       tx = false;
+     }
+   }
+ 
++  // s20: when openpilot's LKAS11 / SCC messages went out (the stock ones pass again when they stop, legacy fwd hook)
++  if (tx && safety_setup.hyundai_legacy && safety_setup.hyundai_camera_scc) {
++    if ((msg->addr == 0x340U) || (msg->addr == 0x485U)) {
++      safety.s20_lkas_sent = true;
++      safety.s20_lkas_ts = safety_ts;
++    }
++    if ((msg->addr == 0x420U) || (msg->addr == 0x421U) || (msg->addr == 0x389U)) {
++      safety.s20_scc_sent = true;
++      safety.s20_scc_ts = safety_ts;
++    }
++  }
++
+   return tx;
+ }
+ 
+@@ -327,6 +376,10 @@ static safety_config hyundai_init(uint16_t param) {
    return ret;
  }
  
@@ -393,7 +572,7 @@ index bff06fa2..4a20fbd9 100644
  static safety_config hyundai_legacy_init(uint16_t param) {
    // older hyundai models have less checks due to missing counters and checksums
    static const RxCheck hyundai_legacy_rx_checks[] = {
-@@ -334,12 +368,60 @@ static safety_config hyundai_legacy_init(uint16_t param) {
+@@ -334,12 +387,71 @@ static safety_config hyundai_legacy_init(uint16_t param) {
      HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
      HYUNDAI_SCC12_ADDR_CHECK(0)
    };
@@ -404,8 +583,15 @@ index bff06fa2..4a20fbd9 100644
 +    HYUNDAI_SCC12_ADDR_CHECK(2)
 +    S20_SCC11_MAIN_CHECK
 +  };
++  // s20: LKAS11 / LFAHDA_MFC (and openpilot's SCC messages) are blocked from bus 2 by the fwd hook, which lets the stock
++  // ones through again when openpilot's stop
++  #define S20_LEGACY_LKAS_TX_MSGS \
++    {0x340, 0, 8, .check_relay = true, .disable_static_blocking = true},  /* LKAS11 Bus 0 */ \
++    {0x4F1, 2, 4, .check_relay = false},                                   /* CLU11 Bus 2 */ \
++    {0x485, 0, 4, .check_relay = true, .disable_static_blocking = true},  /* LFAHDA_MFC Bus 0 */ \
++
 +  static const CanMsg HYUNDAI_LEGACY_CAMERA_SCC_TX_MSGS[] = {
-+    HYUNDAI_COMMON_TX_MSGS(2)
++    S20_LEGACY_LKAS_TX_MSGS
 +    S20_MCAN_HUD_TX_MSGS
 +  };
 +  // s20: openpilot longitudinal like carrot: openpilot sends SCC11/12/14 built from the radar's own (its AEB fields kept),
@@ -417,11 +603,11 @@ index bff06fa2..4a20fbd9 100644
 +    S20_SCC11_MAIN_CHECK
 +  };
 +  static const CanMsg HYUNDAI_LEGACY_CAMERA_SCC_LONG_TX_MSGS[] = {
-+    HYUNDAI_COMMON_TX_MSGS(2)
++    S20_LEGACY_LKAS_TX_MSGS
 +    S20_MCAN_HUD_TX_MSGS
-+    {0x420, 0, 8, .check_relay = true},                                   // SCC11 Bus 0
++    {0x420, 0, 8, .check_relay = true, .disable_static_blocking = true},  // SCC11 Bus 0
 +    {0x421, 0, 8, .check_relay = true, .disable_static_blocking = true},  // SCC12 Bus 0 (radar's passes during its AEB)
-+    {0x389, 0, 8, .check_relay = true},                                   // SCC14 Bus 0
++    {0x389, 0, 8, .check_relay = true, .disable_static_blocking = true},  // SCC14 Bus 0
 +  };
  
 -  hyundai_common_init(param);
@@ -446,6 +632,10 @@ index bff06fa2..4a20fbd9 100644
 +    safety.s20_mcan_tx = false;  // DH with the SCC harness only
 +  }
 +  safety.hyundai_stock_aeb = false;
++  safety.s20_lkas_sent = false;
++  safety.s20_lkas_ts = 0U;
++  safety.s20_scc_sent = false;
++  safety.s20_scc_ts = 0U;
 +  safety_config ret;
 +  if (safety_setup.hyundai_camera_scc && safety_setup.hyundai_longitudinal) {
 +    ret = BUILD_SAFETY_CFG(hyundai_legacy_long_rx_checks, HYUNDAI_LEGACY_CAMERA_SCC_LONG_TX_MSGS);
@@ -458,14 +648,36 @@ index bff06fa2..4a20fbd9 100644
  }
  
  static const safety_hooks hyundai_hooks = {
-@@ -351,8 +433,15 @@ static const safety_hooks hyundai_hooks = {
+@@ -351,8 +463,37 @@ static const safety_hooks hyundai_hooks = {
    .compute_checksum = hyundai_compute_checksum,
  };
  
++// s20: openpilot stopped sending (a crashed or stuck process): the stock messages pass again after this long, so the
++// MDPS / SCC keep getting LKAS11 / SCC messages (the camera's, the radar's) instead of none
++#define S20_LKAS_FALLBACK_US 200000U
++#define S20_SCC_FALLBACK_US 400000U
++
++static bool s20_openpilot_stopped(bool sent, uint32_t last_ts, uint32_t timeout_us) {
++  return sent && (safety_get_ts_elapsed(safety_ts, last_ts) > timeout_us);
++}
++
 +static bool hyundai_legacy_fwd_hook(int bus_num, int addr) {
-+  // s20: SCC harness + openpilot longitudinal: block the radar's SCC12 unless it is doing AEB
-+  return safety_setup.hyundai_longitudinal && safety_setup.hyundai_camera_scc && (bus_num == 2) && (addr == 0x421) &&
-+         !safety.hyundai_stock_aeb;
++  bool block = false;
++  if (safety_setup.hyundai_camera_scc && (bus_num == 2)) {
++    // LKAS11 / LFAHDA_MFC: openpilot's, the camera's only once openpilot's stop
++    if ((addr == 0x340) || (addr == 0x485)) {
++      block = !s20_openpilot_stopped(safety.s20_lkas_sent, safety.s20_lkas_ts, S20_LKAS_FALLBACK_US);
++    }
++    // SCC harness + openpilot longitudinal: openpilot's SCC11/12/14; the radar's SCC12 during its AEB, and all of the
++    // radar's once openpilot's stop
++    if (safety_setup.hyundai_longitudinal && ((addr == 0x420) || (addr == 0x421) || (addr == 0x389))) {
++      block = !s20_openpilot_stopped(safety.s20_scc_sent, safety.s20_scc_ts, S20_SCC_FALLBACK_US);
++      if ((addr == 0x421) && safety.hyundai_stock_aeb) {
++        block = false;
++      }
++    }
++  }
++  return block;
 +}
 +
  static const safety_hooks hyundai_legacy_hooks = {
@@ -610,14 +822,38 @@ index f993460d..0e95277a 100644
              volkswagen_shared = ('TestVolkswagenMqb', 'TestVolkswagenMlb', 'TestVolkswagenMeb')
              if attr.startswith(volkswagen_shared) and current_test.startswith(volkswagen_shared):
 diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
-index 381190e1..e5868c58 100755
+index 381190e1..9a3ffcd4 100755
 --- a/opendbc/safety/tests/test_hyundai.py
 +++ b/opendbc/safety/tests/test_hyundai.py
-@@ -96,6 +96,20 @@ class TestHyundaiSafetyFCEV(TestHyundaiSafety):
+@@ -96,6 +96,44 @@ class TestHyundaiSafetyFCEV(TestHyundaiSafety):
  class TestHyundaiLegacySafety(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
  
-+class TestHyundaiLegacySafetyCameraSCC(TestHyundaiSafety):
++class S20StockFallback:
++  """s20: the camera's LKAS11 (and with openpilot longitudinal the radar's SCC) reach the car again when openpilot's
++  stop going out (a crashed or stuck process), and are blocked again once openpilot's come back"""
++  S20_FALLBACK = [(0x340, 0.2)]
++
++  def _s20_fallback_msg(self, addr):
++    return {0x340: lambda: self._torque_cmd_msg(0, steer_req=0), 0x421: lambda: self._accel_msg(0)}[addr]()
++
++  def test_s20_stock_passes_when_openpilot_stops(self):
++    for addr, timeout in self.S20_FALLBACK:
++      self.safety.init_tests()
++      t = 1_000_000
++      self.safety.set_timer(t)
++      self.assertTrue(self._rx(self._speed_msg(0)))
++      self.assertEqual(-1, self.safety.safety_fwd_hook(2, addr))  # never sent: blocked
++      self.assertTrue(self._tx(self._s20_fallback_msg(addr)))
++      for dt, blocked in ((timeout * 0.5, True), (timeout * 0.95, True), (timeout * 1.1, False)):
++        self.safety.set_timer(t + int(dt * 1e6))
++        self.assertTrue(self._rx(self._speed_msg(0)))
++        self.assertEqual(-1 if blocked else 0, self.safety.safety_fwd_hook(2, addr), (hex(addr), dt))
++      self.assertTrue(self._tx(self._s20_fallback_msg(addr)))  # openpilot's again: blocked
++      self.assertEqual(-1, self.safety.safety_fwd_hook(2, addr))
++
++
++class TestHyundaiLegacySafetyCameraSCC(S20StockFallback, TestHyundaiSafety):
 +  # s20: legacy car with the SCC (radar) wired to bus 2, e.g. the Genesis DH SCC harness
 +  SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
 +  SAFETY_PARAM = HyundaiSafetyFlags.CAMERA_SCC
@@ -634,11 +870,11 @@ index 381190e1..e5868c58 100755
  class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
    SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
-@@ -203,6 +217,294 @@ class TestHyundaiLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalB
+@@ -203,6 +241,317 @@ class TestHyundaiLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalB
      pass
  
  
-+class TestHyundaiLegacyLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalBase, TestHyundaiSafety):
++class TestHyundaiLegacyLongitudinalSafetyCameraSCC(S20StockFallback, hyundai_common.HyundaiLongitudinalBase, TestHyundaiSafety):
 +  # s20: legacy car (Genesis DH) with the SCC harness (radar on bus 2) and openpilot longitudinal like carrot:
 +  # openpilot sends SCC11/12/14, the radar's SCC13/FCA pass, and the radar's SCC12 passes while it does AEB
 +  SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
@@ -646,6 +882,7 @@ index 381190e1..e5868c58 100755
 +
 +  TX_MSGS = [[0x340, 0], [0x4F1, 2], [0x485, 0], [0x420, 0], [0x421, 0], [0x389, 0]]
 +  FWD_BLACKLISTED_ADDRS = {2: [0x340, 0x485, 0x420, 0x421, 0x389]}
++  S20_FALLBACK = [(0x340, 0.2), (0x421, 0.4)]
 +  RELAY_MALFUNCTION_ADDRS = {0: (0x340, 0x485, 0x421, 0x420, 0x389)}  # LKAS11, LFAHDA_MFC, SCC12, SCC11, SCC14
 +
 +  def _accel_msg(self, accel, aeb_req=False, aeb_decel=0, aeb_stop_req=False, accel_value=None, bus=0):
@@ -924,6 +1161,28 @@ index 381190e1..e5868c58 100755
 +    self.safety.safety_rx_hook(self._main(True))
 +    self.safety.safety_rx_hook(self._main(False))
 +    self.assertFalse(self.safety.get_controls_allowed())
++
++  def test_set_speed_buttons_only_with_scc_on(self):
++    """openpilot moves the stock SCC's set speed with RES+ / SET- only while MAIN (steering) and the SCC are on"""
++    def tx(btn):
++      return self.safety.safety_tx_hook(self._button_msg(btn, bus=2))
++    self.assertFalse(tx(hyundai_common.Buttons.SET))
++    self.assertFalse(tx(hyundai_common.Buttons.RESUME))
++    self.safety.safety_rx_hook(self._main(True))
++    self.assertTrue(self.safety.get_controls_allowed())
++    self.assertFalse(tx(hyundai_common.Buttons.SET))
++    self.assertFalse(tx(hyundai_common.Buttons.RESUME))  # would switch the SCC on
++    self.safety.safety_rx_hook(self._pcm(1))
++    self.assertTrue(tx(hyundai_common.Buttons.SET))
++    self.assertTrue(tx(hyundai_common.Buttons.RESUME))
++    self.assertTrue(tx(hyundai_common.Buttons.CANCEL))
++    self.assertFalse(tx(3))
++    self.safety.safety_rx_hook(self._pcm(0))
++    self.assertFalse(tx(hyundai_common.Buttons.SET))
++    self.assertFalse(tx(hyundai_common.Buttons.RESUME))
++    self.safety.safety_rx_hook(self._pcm(1))
++    self.safety.safety_rx_hook(self._main(False))
++    self.assertFalse(tx(hyundai_common.Buttons.SET))
 +
 +
  class TestHyundaiSafetyFCEVLong(TestHyundaiLongitudinalSafety, TestHyundaiSafetyFCEV):

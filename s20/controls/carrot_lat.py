@@ -116,6 +116,7 @@ def nn_model_path(car: str) -> str | None:
 
 
 # carrot's latcontrol_torque helpers
+LOW_SPEED_DELAY_V = [5., 12.]  # m/s: lateral delay of the torque setpoint faded in over this speed range
 LOW_SPEED_X = [0, 10, 20, 30]
 LOW_SPEED_Y = [15, 13, 10, 5]
 NN_KP, NN_KI = 1.0, 0.1  # carrot's torque-space PID (CarInterfaceBase's old kp / ki, kf 1)
@@ -189,6 +190,9 @@ class LatControlTorqueS20(LatControlTorque):
 
   def update(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, lat_delay):
     self._apply_settings(active)
+    # s20: master compares the measurement with the request from lat_delay ago; at low speed (the DH steers down to
+    # standstill) that late target makes the wheel hunt for seconds, so the delay fades out below 12 m/s (none under 5)
+    lat_delay = lat_delay * float(np.interp(CS.vEgo, LOW_SPEED_DELAY_V, [0., 1.]))
     md = self.model_data
     model_good = md is not None and len(md.acceleration.y) >= ModelConstants.IDX_N and len(md.orientation.x) >= ModelConstants.IDX_N
     if not (self.use_nnff and model_good):

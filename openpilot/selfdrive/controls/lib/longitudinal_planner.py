@@ -58,6 +58,11 @@ class LongitudinalPlanner:
       if CP.openpilotLongitudinalControl and mad_in_car_params(CP):
         from s20.controls.cruise_gap import GapTFollow
         self.s20_gap = GapTFollow()
+    # s20: openpilot longitudinal tuning and stops (s20/controls/long_tune.py)
+    self.s20_tune = self.s20_clu = None
+    if S20 and CP.openpilotLongitudinalControl:
+      from s20.controls.long_tune import ClusterRatio, Tuning
+      self.s20_tune, self.s20_clu = Tuning(), ClusterRatio(dt)
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -96,6 +101,8 @@ class LongitudinalPlanner:
     if self.s20_gap is not None and sm.alive['s20Mad'] and sm['s20Mad'].cruiseGap:
       t_follow = self.s20_gap.update(sm['s20Mad'].cruiseGap, v_ego, self.dt)
 
+    if self.s20_tune is not None:
+      self.mpc.s20_tuning = self.s20_tune.update()
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
@@ -125,6 +132,8 @@ class LongitudinalPlanner:
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
     a_cruise_min = A_CRUISE_MIN
+    if self.s20_clu is not None:  # s20: the set speed as the cluster shows it, like the stock SCC
+      v_cruise *= self.s20_clu.update(v_ego, sm['carState'].vEgoCluster, sm['carState'].aEgo)
     if self.s20_navi is not None:
       v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min,
                                                    sm['carState'].brakePressed, sm)
@@ -139,6 +148,11 @@ class LongitudinalPlanner:
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
+    if self.s20_tune is not None:  # s20: wait behind a stopped lead until it pulls away; stop crawling up to one
+      from s20.controls.long_tune import hold_stop
+      if hold_stop(v_ego, sm['radarState'].leadOne):
+        self.output_should_stop = True
+        output_a_target = min(output_a_target, 0.)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0

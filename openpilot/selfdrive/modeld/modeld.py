@@ -48,6 +48,9 @@ from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, che
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 
 LAT_SMOOTH_SECONDS = 0.0
+# s20: below 8 m/s the steering curvature is smoothed more (0.16 s at 5 m/s and under): the model's action jitters at
+# 3-20 km/h and the Genesis DH's MDPS steers down to standstill, so that jitter would reach the wheel
+S20_LOW_SPEED_LAT_SMOOTH = ([5., 8.], [0.16, 0.]) if os.getenv("S20") is not None else None
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
 BIG_MODEL_TIMEOUT = 60
@@ -76,7 +79,10 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
   stop = should_stop(v_ego, desired_accel)
   desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
   if v_ego > MIN_LAT_CONTROL_SPEED:
-    desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, LAT_SMOOTH_SECONDS)
+    lat_tau = LAT_SMOOTH_SECONDS
+    if S20_LOW_SPEED_LAT_SMOOTH is not None:
+      lat_tau += float(np.interp(v_ego, *S20_LOW_SPEED_LAT_SMOOTH))
+    desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, lat_tau)
   else:
     desired_curvature = prev_action.desiredCurvature
 

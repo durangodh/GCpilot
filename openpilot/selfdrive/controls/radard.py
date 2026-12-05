@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import math
+import os
 import numpy as np
 from collections import deque
 from typing import Any
@@ -150,8 +151,25 @@ def get_RadarState_from_vision(lead_msg: capnp._DynamicStructReader, v_ego: floa
   }
 
 
+def get_scc_target_lead(v_ego: float, ready: bool, tracks: dict[int, Track], lead_msg: capnp._DynamicStructReader,
+                        model_v_ego: float, lead_prob: float) -> dict[str, Any]:
+  """s20: the radar SCC's own ACC target is the only track (opendbc hyundai radar_interface, SCC11 on the Genesis DH):
+  the car the stock SCC follows, so it is the lead even when the model isn't sure of one. When the model sees another,
+  closer lead (a cut-in the radar hasn't taken yet) that one is used."""
+  vision = get_RadarState_from_vision(lead_msg, v_ego, model_v_ego, lead_prob) if ready and lead_prob > .5 else None
+  track = next(iter(tracks.values()), None) if ready else None
+  if track is None:
+    return vision or {'present': False}
+  if vision is not None and match_vision_to_track(v_ego, lead_msg, tracks) is None and vision['dRel'] < track.dRel:
+    return vision
+  return track.get_RadarState(lead_prob)
+
+
 def get_lead(v_ego: float, ready: bool, tracks: dict[int, Track], lead_msg: capnp._DynamicStructReader,
-             model_v_ego: float, lead_prob: float, low_speed_override: bool = True) -> dict[str, Any]:
+             model_v_ego: float, lead_prob: float, low_speed_override: bool = True, scc_target: bool = False) -> dict[str, Any]:
+  if scc_target:
+    return get_scc_target_lead(v_ego, ready, tracks, lead_msg, model_v_ego, lead_prob)
+
   # Determine leads, this is where the essential logic happens
   if len(tracks) > 0 and ready and lead_prob > .5:
     track = match_vision_to_track(v_ego, lead_msg, tracks)
@@ -177,7 +195,9 @@ def get_lead(v_ego: float, ready: bool, tracks: dict[int, Track], lead_msg: capn
 
 
 class RadarD:
-  def __init__(self, delay: float = 0.0):
+  def __init__(self, delay: float = 0.0, scc_target: bool = False):
+    # s20: the radar data is the radar SCC's one ACC target (see get_scc_target_lead), not radar points
+    self.scc_target = scc_target
     self.tracks: dict[int, Track] = {}
     self.kalman_params = KalmanParams(DT_MDL)
     self.lead_prob_filters = [FirstOrderFilter(0.0, 0.2, DT_MDL) for _ in range(2)]
@@ -238,8 +258,11 @@ class RadarD:
         else:
           self.lead_prob_filters[i].update(lead_prob)
 
-      self.radar_state.leadOne = get_lead(self.v_ego, self.ready, self.tracks, leads_v3[0], model_v_ego, self.lead_prob_filters[0].x, low_speed_override=True)
-      self.radar_state.leadTwo = get_lead(self.v_ego, self.ready, self.tracks, leads_v3[1], model_v_ego, self.lead_prob_filters[1].x, low_speed_override=False)
+      self.radar_state.leadOne = get_lead(self.v_ego, self.ready, self.tracks, leads_v3[0], model_v_ego, self.lead_prob_filters[0].x,
+                                          low_speed_override=True, scc_target=self.scc_target)
+      # s20: the one SCC target is leadOne's; leadTwo is the model's
+      self.radar_state.leadTwo = get_lead(self.v_ego, self.ready, {} if self.scc_target else self.tracks, leads_v3[1], model_v_ego,
+                                          self.lead_prob_filters[1].x, low_speed_override=False)
 
   def publish(self, pm: messaging.PubMaster):
     assert self.radar_state is not None
@@ -263,7 +286,9 @@ def main() -> None:
   sm = messaging.SubMaster(['modelV2', 'carState', 'radarTracks'], poll='modelV2')
   pm = messaging.PubMaster(['radarState'])
 
-  RD = RadarD(CP.radarDelay)
+  # s20: radar points can't be read but the radar interface sends the radar SCC's target (S20_BUS1_MCAN, Genesis DH)
+  scc_target = CP.brand == "hyundai" and CP.radarUnavailable and os.environ.get("S20_BUS1_MCAN", "0") == "1"
+  RD = RadarD(CP.radarDelay, scc_target=scc_target)
 
   while 1:
     sm.update()

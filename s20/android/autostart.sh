@@ -873,9 +873,23 @@ update() {
   return $r
 }
 
+# the default network is metered (mobile data, a phone's hotspot: Android marks those without NOT_METERED): the
+# background check (updloop) leaves the download for Wi-Fi; the settings' update button still updates. A dumpsys this
+# can't read counts as not metered (updates as before)
+metered() {
+  d=$(dumpsys connectivity 2>/dev/null)
+  id=$(echo "$d" | sed -n 's/^ *Active default network: *\([0-9][0-9]*\).*/\1/p' | head -n 1)
+  [ -n "$id" ] || return 1
+  nai=$(echo "$d" | grep -m 1 -E "NetworkAgentInfo\{network\{$id\}|NetworkAgentInfo \[.* - $id\]")
+  [ -n "$nai" ] || return 1
+  echo "$nai" | grep -q NOT_METERED && return 1
+  return 0
+}
+
 update_run() {
   auto=0; [ "$1" = auto ] && auto=1
   [ "$1" = now ] && touch $RUN/update_now
+  if [ $auto = 1 ] && metered; then say "update: metered network (mobile data / hotspot), background update skipped"; return 0; fi
   # one at a time (a second press while one runs is ignored); a stuck network gets 90 s, then the result says so
   if alive update; then say "update: already running"; return 2; fi
   echo $$ > $RUN/update.pid

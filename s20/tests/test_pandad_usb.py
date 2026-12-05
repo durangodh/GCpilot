@@ -16,6 +16,7 @@ from openpilot.selfdrive.pandad import pandad  # noqa: E402
 
 class FakePanda:
   flashed = 0
+  bootstub = False  # our firmware started after the flash (a factory bootstub would stay in it)
 
   def __init__(self, *a, **k):
     pass

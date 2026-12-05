@@ -72,6 +72,7 @@ public final class Main {
       // halauto [road=0] [wide=2]: both cameras straight from the camera HAL (HalAuto.java), frames as dma-bufs
       java.util.Map<String, String> o = new java.util.HashMap<>();
       for (int i = 1; i < args.length; i++) { String[] kv = args[i].split("=", 2); o.put(kv[0], kv.length > 1 ? kv[1] : ""); }
+      Recorder.start();  // the road video (S20RoadVideo), when the chroot sends frames
       HalAuto.run(cm, o);
       System.exit(0);
     } else if (args[0].equals("auto")) {
@@ -108,6 +109,7 @@ public final class Main {
       }
       for (Streamer.Spec sp : specs) Log.i("plan " + sp.plan);
       if (o.containsKey("dry")) System.exit(0);
+      Recorder.start();
       if (!o.getOrDefault("imu", "1").equals("0")) { imu = new Sensors(dir + "/imu.ring"); imu.start(10_000); }  // 100 Hz
       android.util.Range<Integer> aeRange = null;
       if (o.containsKey("aerange")) {  // e.g. aerange=7-30

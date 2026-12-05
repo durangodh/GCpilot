@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from opendbc.car.structs import car
 from openpilot.common.realtime import DT_CTRL
@@ -42,6 +43,13 @@ class LongControl:
     self.pid = PIDController(0.0, (CP.longitudinalTuning.kiBP, CP.longitudinalTuning.kiV),
                              rate=1 / DT_CTRL)
     self.last_output_accel = 0.0
+    # s20: openpilot longitudinal on the Genesis DH (s20/controls/long_tune.py): more braking when the car brakes less
+    # than asked, a firm start from standstill
+    self.s20_brake = self.s20_start = None
+    if os.getenv("S20") is not None and CP.openpilotLongitudinalControl:
+      from s20.controls.long_tune import BrakeComp, StartBoost
+      self.s20_brake = BrakeComp(DT_CTRL, CP.longitudinalActuatorDelay)
+      self.s20_start = StartBoost(DT_CTRL)
 
   def reset(self):
     self.pid.reset()
@@ -51,6 +59,7 @@ class LongControl:
     self.pid.neg_limit = accel_limits[0]
     self.pid.pos_limit = accel_limits[1]
 
+    prev_state = self.long_control_state
     self.long_control_state = long_control_state_trans(active, self.long_control_state, should_stop,
                                                        CS.brakePressed, CS.cruiseState.standstill)
     if self.long_control_state == LongCtrlState.off:
@@ -69,6 +78,14 @@ class LongControl:
       error = a_target - CS.aEgo
       output_accel = self.pid.update(error, speed=CS.vEgo,
                                      feedforward=a_target)
+      if self.s20_start is not None:
+        output_accel = self.s20_start.update(prev_state == LongCtrlState.stopping, True, CS.vEgo, a_target, output_accel)
+
+    if self.s20_brake is not None:
+      if self.long_control_state == LongCtrlState.pid:
+        output_accel += self.s20_brake.update(a_target, CS.aEgo, CS.vEgo, not CS.brakePressed)
+      else:
+        self.s20_brake.reset()
 
     self.last_output_accel = np.clip(output_accel, accel_limits[0], accel_limits[1])
     return self.last_output_accel

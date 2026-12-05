@@ -93,6 +93,8 @@ class HalSource:
   The copy also brings the picture closer to a comma 3's (s20image.py: luma curve, paler colour, by day and night)."""
   image = None             # s20image.ImageMatch, or a plain copy
   exposure = (0, 0, 0.0)   # the last frame's exposure (ns), ISO, night
+  vipc = None              # VisionIPC server whose buffers the frames are cut into (use_vipc), else into self.buf
+  vbuf = None              # the VisionIPC buffer the last frame went into
 
   def __init__(self, cam: str, msg: str, stream):
     from halcam import HalCamClient
@@ -115,6 +117,23 @@ class HalSource:
     from s20image import ImageMatch, read_conf, default_conf_path
     self.image = ImageMatch(read_conf(default_conf_path()), g.nv21)
 
+  def _views(self, buf):
+    self.buf = buf
+    self.y = buf[:self.stride * self.g.out_h].reshape(self.g.out_h, self.stride)
+    self.uv = buf[self.uv_offset:self.uv_offset + self.stride * (self.g.out_h // 2)].reshape(self.g.out_h // 2, self.stride)
+
+  def use_vipc(self, vipc) -> bool:
+    """frames cut straight into VisionIPC's buffers, sent without a copy (send_buffer, msgq_s20.patch); each buffer's
+    black border is set once here. False: this msgq has no get_buffer (frames go through self.buf and send)"""
+    if not hasattr(vipc, "get_buffer"):
+      return False
+    for _ in range(VIPC_BUFFERS):  # get_buffer goes round them: all of them once, back at the first
+      b = np.frombuffer(vipc.get_buffer(self.stream).data, np.uint8)
+      b[:self.uv_offset] = 16
+      b[self.uv_offset:] = 128
+    self.vipc = vipc
+    return True
+
   def next(self, wait: float | None = None):
     """the next frame; with wait (s), None when none came in that time"""
     if self.pending is not None:
@@ -127,6 +146,9 @@ class HalSource:
   def fill(self, f) -> int:
     """copy frame f into self.buf (cut, placed, NV21 -> NV12), give the buffer back; returns when it was received"""
     g, c = self.g, self.client
+    if self.vipc is not None:
+      self.vbuf = self.vipc.get_buffer(self.stream)
+      self._views(np.frombuffer(self.vbuf.data, np.uint8))
     c.sync(f, True)
     src = np.frombuffer(f.data, np.uint8)
     sy = src[:f.stride * f.height].reshape(f.height, f.stride)
@@ -188,12 +210,17 @@ def main_hal():
   vipc = VisionIpcServer("camerad")
   for c in (road, wide):
     vipc.create_buffers_with_sizes(c.stream, VIPC_BUFFERS, c.width, c.height, c.size, c.stride, c.uv_offset)
+  zero_copy = all([c.use_vipc(vipc) for c in (road, wide)])
+  print(f"s20camerad: frames {'straight into VisionIPC buffers' if zero_copy else 'copied to VisionIPC (no get_buffer)'}")
   vipc.start_listener()
   from ring import RingWriter
   preview = RingWriter(os.path.join(SHARE, "road.ring"), road.width, road.height, road.focal)  # the screen app's view
 
   def send(c, fid, sof, received_ns):
-    vipc.send(c.stream, c.buf, c.frame_id, sof, sof + 1_000_000)
+    if c.vbuf is not None:  # the frame is in VisionIPC's buffer already (a wide frame sent again: the same buffer)
+      vipc.send_buffer(c.vbuf, c.frame_id, sof, sof + 1_000_000)
+    else:
+      vipc.send(c.stream, c.buf, c.frame_id, sof, sof + 1_000_000)
     dat = messaging.new_message(c.msg, valid=True)
     fd = getattr(dat, c.msg)
     fd.frameId = c.frame_id

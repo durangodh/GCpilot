@@ -74,6 +74,11 @@ class SettingsBridge:
     out.update(params_extra.values(self.extra_dir))
     return out
 
+  @staticmethod
+  def meta() -> dict:
+    """defaults and ranges of the plain-file settings, for the app's "기본값" / "변경됨" / reset (written once a start)"""
+    return {"defaults": dict(params_extra.DEFAULTS), "ranges": {k: list(v) for k, v in params_extra.RANGES.items()}}
+
   def apply(self, cmd: dict, engaged: bool) -> tuple[bool, str]:
     op, key, value = cmd.get("op"), cmd.get("key"), cmd.get("value")
     if op == "reset_calib":
@@ -114,6 +119,13 @@ class SettingsBridge:
       if not lo <= v <= hi:
         return False, f"{key}: {lo}~{hi} 범위 밖 ({v})"
       params_extra.put_int(key, v, self.extra_dir)
+      return True, ""
+    if op == "reset_extra":  # "기본값으로": one key or a list (a whole section) back to params_extra's defaults
+      keys = value if isinstance(value, list) else [key]
+      if not keys or any(k not in params_extra.DEFAULTS for k in keys):
+        return False, f"허용되지 않은 설정 {keys!r}"
+      for k in keys:
+        params_extra.put_int(k, params_extra.DEFAULTS[k], self.extra_dir)
       return True, ""
     if op == "remote_learn":  # g_blinker remote: "action|gesture" -> bt_remote learns the next press (P / offroad)
       from s20.glb.hud_remote import ALL_COMMANDS

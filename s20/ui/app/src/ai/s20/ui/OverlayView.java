@@ -179,7 +179,7 @@ final class OverlayView extends View {
           JSONObject cur = ui;
           alerts.update(cur, cur != null && System.currentTimeMillis() / 1000.0 - cur.optDouble("t") < 1.0);
         } catch (Exception ignored) {}
-        postInvalidate();
+        if (!screenOff) postInvalidate();
         try { Thread.sleep(50); } catch (InterruptedException e) { return; }
       }
     }, "s20ui-poll");
@@ -188,6 +188,14 @@ final class OverlayView extends View {
   }
 
   @Override public boolean onTouchEvent(MotionEvent e) { return gestures.onTouchEvent(e); }
+
+  // offroad screen off (MainActivity, S20ScreenOffMin): nothing drawn, camera and preview off
+  private volatile boolean screenOff;
+
+  void setScreenOff(boolean off) {
+    screenOff = off;
+    postInvalidate();
+  }
 
   JSONObject latest() { return ui; }
 
@@ -205,6 +213,12 @@ final class OverlayView extends View {
 
   @Override protected void onDraw(Canvas c) {
     int W = getWidth(), H = getHeight();
+    if (screenOff) {
+      preview = false;
+      showCamera.accept(false);
+      c.drawColor(Color.BLACK);
+      return;
+    }
     JSONObject u = ui;
     boolean fresh = u != null && System.currentTimeMillis() / 1000.0 - u.optDouble("t") < 3.0;
     boolean onroad = fresh && u.optBoolean("onroad", true);
@@ -423,7 +437,7 @@ final class OverlayView extends View {
     String panda = u.optString("panda");
     boolean ign = u.optBoolean("ignition");
     boolean demo = u.optString("mode").equals("demo");
-    float y = gcMark != null ? 304 : 240, ch = (H - y - 40) / 4f - 20;
+    float y = gcMark != null ? 304 : 240, ch = (H - y - 40) / 5f - 20;
     // network like the comma 3X sidebar: Wi-Fi name and signal (s20/android/autostart.sh netloop -> net.json)
     JSONObject nj = net;
     String ssid = nj.optString("ssid");
@@ -447,6 +461,17 @@ final class OverlayView extends View {
     boolean camOk = camRingFresh();
     // like comma devices the camera runs only while driving: off is normal here
     card(c, pad, y, sw - pad, y + ch, "카메라", (camOk ? "켜짐" : "주행 시 켜짐") + camLabel(), camOk ? GOOD : GREY);
+    y += ch + 20;
+    // the phone battery (s20uid reads sysfs): %, arrow (↑ charging, ↓ draining, = plugged and held at the charge limit), mA
+    JSONObject bj = u.optJSONObject("battery");
+    Object[] bp = batteryParts(bj);
+    if (bp == null) card(c, pad, y, sw - pad, y + ch, "배터리", "–", GREY);
+    else {
+      String st = bj.optString("state");
+      int pct = bj.optInt("pct");
+      int bc = st.equals("discharging") ? (pct < 20 ? BAD : WARN) : GOOD;
+      card(c, pad, y, sw - pad, y + ch, "배터리", bp[0] + " " + bp[1] + bp[2], bc);
+    }
     if (sidebarOnly) return;
 
     // main panel
@@ -662,12 +687,19 @@ final class OverlayView extends View {
     for (String k : new String[]{"path_l", "path_r"}) if (polygon(hud.optJSONArray(k))) { c.drawPath(path, fill); bands = true; }
     if (!bands && polygon(u.optJSONArray("path"))) c.drawPath(path, fill);
 
-    // 6-7. lead frames and distance tags (radar orange, vision blue)
+    // 6-7. lead frames and distance tags (radar orange, vision blue); the frame fills red as the lead gets close
+    //     (under 40 m) and faster the quicker we close in (comma's lead indicator rule)
     JSONObject lead2 = hud.optJSONObject("lead2");
-    if (lead2 != null) {
+    double conv = metric ? 1.0 : 3.28084;
+    // the second lead only when it is not the first one again (comma: more than 2 m apart)
+    if (lead2 != null && (lead1 == null || Math.abs(lead2.optDouble("d") - lead1.optDouble("d")) > 2.0)) {
       float xl = geo.x(lead2.optInt("xl")), xr = geo.x(lead2.optInt("xr")), ly = geo.y(lead2.optInt("y"));
       float w = Math.max(ey(80), Math.min(ey(256), xr - xl));
-      rrect(c, xl - ey(10), ly - 0.8f * w, w + ey(20), 0.8f * w, ey(15), Color.argb(10, 0, 0, 0), Color.rgb(218, 111, 37), ey(2));
+      rrect(c, xl - ey(10), ly - 0.8f * w, w + ey(20), 0.8f * w, ey(15), leadFill(lead2), Color.rgb(218, 111, 37), ey(2));
+      // its own distance tag under the frame
+      float tw = ex(96), tx = xl + w / 2 - tw / 2;
+      rrect(c, tx, ly + ey(8), tw, ey(36), ey(12), lead2.optBoolean("radar") ? Color.argb(200, 218, 111, 37) : Color.argb(200, 0, 0, 255), 0, 0);
+      inBox(c, String.format(Locale.US, "%.1f", lead2.optDouble("d") * conv), tx, ly + ey(8), tw, ey(36), 30, Color.WHITE);
     }
     if (lead1 != null) {
       float xl = geo.x(lead1.optInt("xl")), xr = geo.x(lead1.optInt("xr"));
@@ -676,9 +708,8 @@ final class OverlayView extends View {
       if (l1cx < 0) { l1cx = cx; l1ly = ly; l1w = w; }
       l1cx = 0.85f * l1cx + 0.15f * cx; l1ly = 0.85f * l1ly + 0.15f * ly; l1w = 0.85f * l1w + 0.15f * w;
       boolean radar = lead1.optBoolean("radar");
-      rrect(c, l1cx - l1w / 2 - ey(10), l1ly - 0.8f * l1w, l1w + ey(20), 0.8f * l1w, ey(15), Color.argb(10, 0, 0, 0),
+      rrect(c, l1cx - l1w / 2 - ey(10), l1ly - 0.8f * l1w, l1w + ey(20), 0.8f * l1w, ey(15), leadFill(lead1),
           radar ? Color.rgb(255, 175, 3) : Color.rgb(0, 0, 255), ey(3));
-      double conv = metric ? 1.0 : 3.28084;
       if (radar) {
         rrect(c, l1cx - ey(125), l1ly + ey(25), ey(90), ey(42), ey(15), Color.rgb(255, 175, 3), 0, 0);
         inBox(c, String.format(Locale.US, "%.1f", lead1.optDouble("d") * conv), l1cx - ey(125), l1ly + ey(25), ey(90), ey(42), 40, Color.WHITE);
@@ -697,16 +728,153 @@ final class OverlayView extends View {
     if (sv == null || sv.optInt("ShowCarrotHud", 1) != 0) carrotHud(c, u, hud, navi, metric, kph, enabled);  // g_blinker ShowCarrotHud
     // 10. camera / section limit sign or bump icon (top left)
     limitSign(c, navi, metric);
-    // 11. top info line: IP, SCC bus, (13.) the debug line in UI debug mode, LT / SR
+    // 11. top info line: IP, SCC bus, storage, (13.) the debug line in UI debug mode, phone battery
     String st = debug ? String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state,
         u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc) : null;
-    topLine(c, hud, st, u.optInt("free_space", -1));
+    topLine(c, hud, st, u.optInt("free_space", -1), u.optJSONObject("battery"));
+    // 12. bottom line: the steering tune controlsd uses (LT / TP / SR / AO / SAD / LAD)
+    tuneLine(c, hud);
     if (onroad) recButton(c, W, H); else recBtn.setEmpty();
+    // 14. top right: steering wheel (actual / target angle), brake and Auto Hold chips; top centre: traffic light
+    if (onroad) {
+      steerWidget(c, u, hud);
+      chips(c, hud);
+    }
+    trafficLight(c, navi != null ? navi.optJSONObject("signal") : null);
     // 15. clock and date
     ct(c, new SimpleDateFormat("HH:mm", Locale.KOREAN).format(new java.util.Date()), ex(190), 205, 100, Color.WHITE, true);
     ct(c, new SimpleDateFormat("MM-dd(E)", Locale.KOREAN).format(new java.util.Date()), ex(190), 275, 60, Color.WHITE, true);
-    // 18. alerts: text only (no box), small / mid / full like g_blinker
+    // 18. alerts last, over everything: rounded boxes coloured by status, full-size ones fill the view
     alerts(c, u, hud.optString("alert_size"));
+  }
+
+  /** lead frame fill: transparent far away, red closer than 40 m and while closing in (comma's lead indicator) */
+  private static int leadFill(JSONObject lead) {
+    double d = lead.optDouble("d", 100), v = lead.optDouble("v", 0);
+    if (!(d < 40)) return Color.argb(10, 0, 0, 0);
+    double a = 255 * (1.0 - d / 40.0) + (v < 0 ? 255 * (-v / 10.0) : 0);
+    int alpha = (int) (Math.max(0, Math.min(255, a)) * 0.7);  // the car stays visible through it
+    return alpha < 10 ? Color.argb(10, 0, 0, 0) : Color.argb(alpha, 201, 34, 49);
+  }
+
+  /** the steering wheel box (top right): a wheel turned by the actual angle with its degrees, the target in green */
+  private void steerWidget(Canvas c, JSONObject u, JSONObject hud) {
+    float x = er(1820), y = ey(100), w = ex(290), h = ey(150);
+    rrect(c, x, y, w, h, ey(30), Color.argb(90, 0, 0, 0), Color.argb(120, 255, 255, 255), ey(2));
+    double a = u.optDouble("steer", 0);
+    if (Double.isNaN(a)) a = 0;
+    float r = ey(50), cx = x + ey(22) + r, cy = y + h / 2;
+    c.save();
+    c.rotate((float) -a, cx, cy);  // + = left (counter-clockwise), as the car's wheel
+    box.setStyle(Paint.Style.STROKE); box.setStrokeCap(Paint.Cap.ROUND); box.setColor(Color.WHITE);
+    box.setStrokeWidth(ey(9));
+    c.drawCircle(cx, cy, r - ey(5), box);
+    box.setStrokeWidth(ey(8));
+    c.drawLine(cx - r + ey(8), cy + ey(4), cx - ey(12), cy + ey(4), box);  // spokes: left, right, bottom
+    c.drawLine(cx + ey(12), cy + ey(4), cx + r - ey(8), cy + ey(4), box);
+    c.drawLine(cx, cy + ey(14), cx, cy + r - ey(8), box);
+    box.setStrokeCap(Paint.Cap.BUTT); box.setStyle(Paint.Style.FILL);
+    c.drawCircle(cx, cy + ey(4), ey(14), box);
+    box.setColor(Color.rgb(255, 175, 3));  // the top mark shows how far it is turned
+    c.drawRoundRect(new RectF(cx - ey(5), cy - r - ey(1), cx + ey(5), cy - r + ey(16)), ey(3), ey(3), box);
+    c.restore();
+    float tx = cx + r + ey(20);
+    text.setTextAlign(Paint.Align.LEFT); text.setTextSize(50 * S); text.setColor(Color.WHITE);
+    c.drawText(deg(a), tx, y + ey(68), text);
+    if (!hud.isNull("steer_target") && hud.has("steer_target")) {
+      String tg = deg(hud.optDouble("steer_target"));
+      float k = 1f, room = x + w - ey(12) - tx;  // shrink both parts when "목표 -123°" would run past the box
+      text.setTextSize(30 * S);
+      float need = text.measureText("목표 ");
+      text.setTextSize(40 * S);
+      need += text.measureText(tg);
+      if (need > room && room > 0) k = room / need;
+      text.setTextSize(30 * S * k); text.setColor(GREY);
+      c.drawText("목표", tx, y + ey(122), text);
+      float lw = text.measureText("목표 ");
+      text.setTextSize(40 * S * k); text.setColor(Color.rgb(0, 203, 0));
+      c.drawText(tg, tx + lw, y + ey(122), text);
+    }
+  }
+
+  private static String deg(double a) {
+    return String.format(Locale.US, Math.abs(a) < 9.95 ? "%.1f°" : "%.0f°", a);
+  }
+
+  /** brake (pedal or brake lights) and Auto Hold chips under the steering wheel box */
+  private void chips(Canvas c, JSONObject hud) {
+    float y = ey(262), h = ey(96), w = ex(140);
+    boolean brake = hud.optBoolean("brake") || (!hud.isNull("brake_lights") && hud.optBoolean("brake_lights"));
+    chip(c, er(1820), y, w, h, "브레이크", brake ? Color.argb(210, 201, 34, 49) : 0, false);
+    int ah = hud.optInt("autohold", -1);  // -1 unknown (no Auto Hold frames: hidden), 0 off, 1 holding, 2+ warning
+    if (ah >= 0) chip(c, er(1970), y, w, h, "오토홀드", ah == 1 ? Color.argb(210, 0, 153, 0) : ah > 1 ? Color.argb(220, 218, 111, 37) : 0, true);
+  }
+
+  /** a chip: symbol on top, label under it; on = filled with its colour, off (0) = dim grey */
+  private void chip(Canvas c, float x, float y, float w, float h, String label, int on, boolean autoHold) {
+    boolean lit = on != 0;
+    rrect(c, x, y, w, h, ey(22), lit ? on : Color.argb(90, 0, 0, 0), lit ? Color.WHITE : Color.argb(90, 255, 255, 255), ey(2));
+    int fg = lit ? Color.WHITE : Color.argb(110, 255, 255, 255);
+    float cx = x + w / 2, cy = y + ey(34), r = ey(17);
+    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(ey(4)); box.setColor(fg);
+    c.drawCircle(cx, cy, r, box);
+    if (autoHold) {
+      inBox(c, "A", cx - r, cy - r, 2 * r, 2 * r, 26, fg);
+    } else {  // the brake lamp: (!) -> a circle between two arcs
+      RectF o = new RectF(cx - r - ey(9), cy - r - ey(5), cx + r + ey(9), cy + r + ey(5));
+      c.drawArc(o, 130, 100, false, box);
+      c.drawArc(o, -50, 100, false, box);
+      inBox(c, "!", cx - r, cy - r, 2 * r, 2 * r, 26, fg);
+    }
+    box.setStyle(Paint.Style.FILL);
+    inBox(c, label, x, y + ey(56), w, ey(36), 26, fg);
+  }
+
+  /** the nav app's traffic light (top centre): red (or yellow), left arrow, green, seconds left under the lit ones */
+  private void trafficLight(Canvas c, JSONObject sig) {
+    JSONArray lamps = sig != null ? sig.optJSONArray("lamps") : null;
+    if (lamps == null || lamps.length() == 0) return;
+    String[] on = new String[3];
+    int[] left = {-1, -1, -1};
+    for (int i = 0; i < lamps.length(); i++) {
+      JSONArray l = lamps.optJSONArray(i);
+      if (l == null) continue;
+      String k = l.optString(0);
+      int slot = k.equals("red") || k.equals("yellow") ? 0 : k.equals("left") ? 1 : k.equals("green") ? 2 : -1;
+      if (slot < 0 || (slot == 0 && on[0] != null && on[0].equals("red"))) continue;
+      on[slot] = k; left[slot] = l.optInt(1, -1);
+    }
+    float d = ey(64), gap = ey(14), pad = ey(14), w = 3 * d + 2 * gap + 2 * pad, h = d + 2 * pad;
+    float x = SW / 2f - w / 2, y = ey(92);
+    rrect(c, x, y, w, h, h / 2, Color.argb(170, 0, 0, 0), Color.argb(120, 255, 255, 255), ey(2));
+    int red = Color.rgb(229, 55, 47), yellow = Color.rgb(245, 190, 30), green = Color.rgb(34, 179, 74), off = Color.rgb(42, 47, 53);
+    for (int i = 0; i < 3; i++) {
+      float cx = x + pad + d / 2 + i * (d + gap), cy = y + h / 2;
+      int col = on[i] == null ? off : i == 0 ? (on[0].equals("yellow") ? yellow : red) : green;
+      if (on[i] != null) { fill.setColor((col & 0x00ffffff) | 0x50000000); c.drawCircle(cx, cy, d / 2 + ey(7), fill); }
+      fill.setColor(col); c.drawCircle(cx, cy, d / 2, fill);
+      if (i == 1) {  // the left arrow
+        box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(ey(6)); box.setStrokeCap(Paint.Cap.ROUND);
+        box.setColor(on[1] != null ? Color.WHITE : Color.argb(70, 255, 255, 255));
+        c.drawLine(cx + ey(17), cy, cx - ey(17), cy, box);
+        c.drawLine(cx - ey(17), cy, cx - ey(4), cy - ey(13), box);
+        c.drawLine(cx - ey(17), cy, cx - ey(4), cy + ey(13), box);
+        box.setStrokeCap(Paint.Cap.BUTT); box.setStyle(Paint.Style.FILL);
+      }
+      if (on[i] != null && left[i] >= 0) {
+        float pw = ey(70);
+        rrect(c, cx - pw / 2, y + h + ey(8), pw, ey(44), ey(22), Color.argb(170, 0, 0, 0), 0, 0);
+        inBox(c, Integer.toString(left[i]), cx - pw / 2, y + h + ey(8), pw, ey(44), 34, i == 0 && on[0].equals("red")
+            ? Color.rgb(255, 120, 110) : i == 0 ? yellow : Color.rgb(127, 227, 154));
+      }
+    }
+    int dist = sig.optInt("dist", -1);
+    if (dist > 0) {
+      text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30 * S); text.setColor(Color.WHITE);
+      text.setShadowLayer(6, 0, 0, Color.BLACK);
+      c.drawText(dist + "m", x + w + ey(14), y + h / 2 + ey(11), text);
+      text.clearShadowLayer();
+    }
   }
 
   private void carrotHud(Canvas c, JSONObject u, JSONObject hud, JSONObject navi, boolean metric, double kph, boolean enabled) {
@@ -815,7 +983,53 @@ final class OverlayView extends View {
     if (section && avg > 0) ct(c, String.format(Locale.US, "평균 %.0f", avg), cx, 540, 34, avg > lim ? Color.rgb(255, 60, 60) : Color.WHITE, true);
   }
 
-  private void topLine(Canvas c, JSONObject hud, String debugLine, int freeSpace) {
+  /** phone battery: {"85%", arrow, " +1234mA", arrow colour}, null when unknown */
+  static Object[] batteryParts(JSONObject b) {
+    if (b == null || !b.has("pct")) return null;
+    String state = b.optString("state");
+    boolean charging = state.equals("charging"), draining = state.equals("discharging");
+    String arrow = charging ? "↑" : draining ? "↓" : b.optBoolean("plugged") ? "=" : "";
+    int col = charging ? Color.rgb(80, 220, 100) : draining ? Color.rgb(255, 175, 3) : Color.argb(200, 255, 255, 255);
+    String ma = b.isNull("ma") || !b.has("ma") ? "" : String.format(Locale.US, " %+dmA", b.optInt("ma"));
+    return new Object[]{b.optInt("pct") + "%", arrow, ma + (b.optBoolean("fast") && charging ? " 고속" : ""), col};
+  }
+
+  /** bottom line between the HUD box and the navi panel: the steering tune controlsd uses now.
+   *  LT applied torque tune, TP torqued's filtered (green: valid and used), SR car / live, AO angle offset fast / average,
+   *  SAD steering delay (orange: the SteerActuatorDelay setting), LAD the car's longitudinal actuator delay */
+  private void tuneLine(Canvas c, JSONObject hud) {
+    java.util.List<String> keys = new java.util.ArrayList<>(), values = new java.util.ArrayList<>();
+    java.util.List<Integer> colors = new java.util.ArrayList<>();
+    int dim = Color.argb(170, 255, 255, 255);
+    JSONArray lt = hud.optJSONArray("lt"), tp = hud.optJSONArray("tp"), sr = hud.optJSONArray("sr"), ao = hud.optJSONArray("ao");
+    if (lt != null) { keys.add("LT"); values.add(String.format(Locale.US, "%.2f/%.3f", lt.optDouble(0), lt.optDouble(1))); colors.add(dim); }
+    if (tp != null) {
+      keys.add("TP"); values.add(String.format(Locale.US, "%.2f/%.3f", tp.optDouble(0), tp.optDouble(1)));
+      colors.add(tp.optBoolean(2) && tp.optBoolean(3) ? Color.rgb(120, 220, 120) : Color.argb(120, 255, 255, 255));
+    }
+    if (sr != null) { keys.add("SR"); values.add(String.format(Locale.US, "%.2f/%.2f", sr.optDouble(0), sr.optDouble(1))); colors.add(dim); }
+    if (ao != null) { keys.add("AO"); values.add(String.format(Locale.US, "%.2f/%.2f", ao.optDouble(0), ao.optDouble(1))); colors.add(dim); }
+    if (hud.has("sad") && !hud.isNull("sad")) {
+      keys.add("SAD"); values.add(String.format(Locale.US, "%.2f", hud.optDouble("sad")));
+      colors.add(hud.optBoolean("sad_custom") ? Color.rgb(255, 175, 3) : dim);
+    }
+    if (hud.has("lad") && !hud.isNull("lad")) { keys.add("LAD"); values.add(String.format(Locale.US, "%.2f", hud.optDouble("lad"))); colors.add(dim); }
+    if (keys.isEmpty()) return;
+    float left = ex(530), right = er(1630), size = 27 * S;
+    text.setTextAlign(Paint.Align.LEFT); text.setTextSize(size);
+    float total = 0;
+    for (int i = 0; i < keys.size(); i++) total += text.measureText(keys.get(i) + " " + values.get(i) + "   ");
+    if (total > right - left && right > left) { size *= (right - left) / total; total = right - left; text.setTextSize(size); }
+    float x = Math.max(left, (left + right) / 2 - total / 2), base = SH - ey(26);
+    text.setShadowLayer(5, 0, 0, Color.BLACK);
+    for (int i = 0; i < keys.size(); i++) {
+      text.setColor(Color.argb(230, 255, 255, 255)); c.drawText(keys.get(i) + " ", x, base, text); x += text.measureText(keys.get(i) + " ");
+      text.setColor(colors.get(i)); c.drawText(values.get(i) + "   ", x, base, text); x += text.measureText(values.get(i) + "   ");
+    }
+    text.clearShadowLayer();
+  }
+
+  private void topLine(Canvas c, JSONObject hud, String debugLine, int freeSpace, JSONObject battery) {
     text.setTextSize(34 * S); text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.argb(200, 255, 255, 255));
     float x = ex(55), base = ey(70);
     String ip = net.optString("ip");
@@ -833,14 +1047,22 @@ final class OverlayView extends View {
       c.drawText(fs, x, base, text); x += text.measureText(fs);
       text.setColor(Color.argb(200, 255, 255, 255));
     }
-    JSONArray lt = hud.optJSONArray("lt"), sr = hud.optJSONArray("sr");
-    StringBuilder r = new StringBuilder();
-    if (lt != null) r.append(String.format(Locale.US, "LT(%.2f/%.3f) ", lt.optDouble(0), lt.optDouble(1)));
-    if (sr != null) r.append(String.format(Locale.US, "SR(%.2f/%.2f)", sr.optDouble(0), sr.optDouble(1)));
-    text.setTextAlign(Paint.Align.RIGHT); text.setColor(Color.argb(200, 255, 255, 255));
-    c.drawText(r.toString(), SW - ex(40), base, text);
-    if (debugLine != null) {  // next to the IP / SCC, cut before LT / SR (it was at the bottom, over the carrot HUD box)
-      float right = SW - ex(40) - text.measureText(r.toString()) - ex(30);
+    // right: the phone battery, "배터리 85% ↑ +1234mA" (arrow green charging, orange draining, = plugged and held)
+    // (the LT / SR that were here are in the bottom tuning line now)
+    Object[] bp = batteryParts(battery);
+    float bw = 0;
+    if (bp != null) {
+      String t0 = "배터리 " + bp[0] + " ", t1 = (String) bp[1], t2 = (String) bp[2];
+      bw = text.measureText(t0) + text.measureText(t1) + text.measureText(t2);
+      float bx = SW - ex(40) - bw;
+      text.setTextAlign(Paint.Align.LEFT);
+      int pct = battery.optInt("pct");
+      text.setColor(pct < 15 ? Color.rgb(255, 90, 90) : Color.argb(200, 255, 255, 255)); c.drawText(t0, bx, base, text); bx += text.measureText(t0);
+      text.setColor((Integer) bp[3]); c.drawText(t1, bx, base, text); bx += text.measureText(t1);
+      text.setColor(Color.argb(200, 255, 255, 255)); c.drawText(t2, bx, base, text);
+    }
+    if (debugLine != null) {  // next to the IP / SCC, cut before the battery (it was at the bottom, over the HUD panel)
+      float right = SW - ex(40) - bw - ex(30);
       fill.setColor(Color.rgb(43, 140, 245)); c.drawCircle(x + ey(9), base - ey(11), ey(9), fill);
       x += ey(30);
       text.setTextSize(30 * S); text.setTextAlign(Paint.Align.LEFT);
@@ -900,32 +1122,76 @@ final class OverlayView extends View {
     }
   }
 
-  /** alerts like g_blinker: text only over the bottom band (small / mid) or the whole screen (full) */
+  /** alerts in rounded boxes coloured by status like comma's (normal dark, userPrompt orange, critical red): small /
+   *  mid at the bottom between the HUD box and the navi panel, text wrapped; full ones fill the whole view, over
+   *  everything else (e.g. s20uid's "즉시 운전하세요 / 시스템 응답 없음" when selfdrived stops answering) */
   private void alerts(Canvas c, JSONObject u, String size) {
     JSONArray al = u.optJSONArray("alert");
-    String a1 = al != null ? al.optString(0) : "", a2 = al != null ? al.optString(1) : "";
-    if (a1.isEmpty()) return;
-    float W = SW;
-    text.setShadowLayer(8 * S, 0, 0, Color.BLACK);
-    if (size.equals("full")) {
-      fitCentered(c, a1, W / 2f, SH / 2f - ey(40), (a1.length() > 15 ? 106 : 142) * S, Color.WHITE);
-      if (!a2.isEmpty()) fitCentered(c, a2, W / 2f, SH / 2f + ey(100), 70 * S, Color.WHITE);
-    } else if (size.equals("mid")) {
-      float cy = SH - ey(210);
-      fitCentered(c, a1, W / 2f, cy - ey(125) + ey(100), 70 * S, Color.WHITE);
-      if (!a2.isEmpty()) fitCentered(c, a2, W / 2f, cy + ey(21) + ey(65), 53 * S, Color.WHITE);
+    String a1 = al != null ? al.optString(0).trim() : "", a2 = al != null ? al.optString(1).trim() : "";
+    if (a1.isEmpty() && a2.isEmpty()) return;
+    if (a1.isEmpty()) { a1 = a2; a2 = ""; }
+    String status = u.optString("alert_status");
+    int bg = status.equals("critical") ? Color.argb(241, 201, 34, 49) : status.equals("userPrompt") ? Color.argb(241, 218, 111, 37)
+        : Color.argb(235, 21, 21, 21);
+    boolean full = size.equals("full"), mid = size.equals("mid");
+    float maxW = full ? SW * 0.9f : Math.max(Math.min(SW - ex(80), ex(800)), SW - 2 * ex(540)) - 2 * ey(28);
+    // text sizes (shrunk until it wraps into the allowed lines), lines, line heights
+    float s1 = lineSize(a1, maxW, full ? (a1.length() > 15 ? 110 : 150) * S : (mid ? 66 : 56) * S, full ? 3 : 2);
+    float s2 = a2.isEmpty() || !(full || mid) ? 0 : lineSize(a2, maxW, (full ? 74 : 46) * S, full ? 3 : 2);
+    java.util.List<String> l1 = lines(a1, s1, maxW, full ? 3 : 2), l2 = s2 > 0 ? lines(a2, s2, maxW, full ? 3 : 2) : new java.util.ArrayList<>();
+    float lh1 = s1 * 1.25f, lh2 = s2 * 1.3f, gap = l2.isEmpty() ? 0 : ey(full ? 50 : 6);
+    float block = l1.size() * lh1 + gap + l2.size() * lh2, top;
+    if (full) {
+      c.drawColor(bg);
+      top = SH / 2f - block / 2;
     } else {
-      fitCentered(c, a1, W / 2f, SH - ey(135) + ey(20), 59 * S, Color.WHITE);
+      float pad = ey(28), bw = maxW + 2 * pad, bh = block + 2 * pad, bx = SW / 2f - bw / 2, by = SH - ey(62) - bh;
+      RectF r = new RectF(bx, by, bx + bw, by + bh);
+      box.setStyle(Paint.Style.FILL); box.setColor(bg);
+      c.drawRoundRect(r, ey(30), ey(30), box);
+      // comma's gradient: a little darker towards the bottom
+      fill.setShader(new LinearGradient(0, by, 0, by + bh, Color.argb(13, 0, 0, 0), Color.argb(90, 0, 0, 0), Shader.TileMode.CLAMP));
+      c.drawRoundRect(r, ey(30), ey(30), fill);
+      fill.setShader(null);
+      top = by + pad;
     }
-    text.clearShadowLayer();
+    text.setTextAlign(Paint.Align.CENTER);
+    float y = top;
+    text.setTextSize(s1); text.setColor(Color.WHITE);
+    for (String l : l1) { c.drawText(l, SW / 2f, y + lh1 * 0.8f, text); y += lh1; }
+    y += gap;
+    text.setTextSize(s2); text.setColor(Color.argb(235, 255, 255, 255));
+    for (String l : l2) { c.drawText(l, SW / 2f, y + lh2 * 0.78f, text); y += lh2; }
   }
 
-  /** an alert line: shrinks to fit the screen width (Korean alert texts are wider than comma's English) */
-  private void fitCentered(Canvas c, String s, float x, float y, float size, int color) {
-    s = s.replace('\n', ' ');  // drawText has no line breaks ("Reverse\nGear")
+  /** the text size (from `size` down) at which s wraps into at most maxLines lines of maxW */
+  private float lineSize(String s, float maxW, float size, int maxLines) {
+    for (int i = 0; i < 6 && wrap(s, size, maxW).size() > maxLines; i++) size *= 0.85f;
+    return size;
+  }
+
+  private java.util.List<String> lines(String s, float size, float maxW, int maxLines) {
+    java.util.List<String> l = wrap(s, size, maxW);
+    return l.size() > maxLines ? l.subList(0, maxLines) : l;
+  }
+
+  /** word wrap at `size` (at spaces when it can, else anywhere: Korean alerts may have none); '\n' starts a new line */
+  private java.util.List<String> wrap(String s, float size, float maxW) {
+    java.util.List<String> out = new java.util.ArrayList<>();
     text.setTextSize(size);
-    float w = text.measureText(s), max = SW * 0.94f;
-    centered(c, s, x, y, w > max ? size * max / w : size, color);
+    for (String para : s.split("\n")) {
+      para = para.trim();
+      int start = 0;
+      while (start < para.length()) {
+        int n = text.breakText(para, start, para.length(), true, maxW, null);
+        if (n <= 0) break;
+        int end = start + n;
+        if (end < para.length()) { int sp = para.lastIndexOf(' ', end); if (sp > start) end = sp + 1; }
+        out.add(para.substring(start, end).trim());
+        start = end;
+      }
+    }
+    return out;
   }
 
   private void fps(Canvas c, int W) {

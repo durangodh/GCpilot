@@ -113,6 +113,36 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertTrue(self.send({"op": "remote_clear"})["ok"])
     self.assertFalse(os.path.exists(os.path.join(self.b.extra_dir, "BtRemoteMapping")))
 
+  def test_new_long_and_screen_settings(self):  # params_extra's S20 long tuning / recording / screen keys
+    v = self.b.values()
+    self.assertEqual((v["S20GasSetSpeed"], v["S20StopDistance"], v["S20ComfortBrake"], v["S20RoadVideo"], v["S20ScreenOffMin"]),
+                     (0, 60, 250, 0, 3))
+    self.assertTrue(self.send({"op": "put_extra", "key": "S20StopDistance", "value": 75})["ok"])
+    self.assertFalse(self.send({"op": "put_extra", "key": "S20StopDistance", "value": 95})["ok"])
+    self.assertTrue(self.send({"op": "put_extra", "key": "S20ScreenOffMin", "value": 0})["ok"])
+    self.assertFalse(self.send({"op": "put_extra", "key": "S20ScreenOffMin", "value": 31})["ok"])
+    self.assertEqual((self.b.values()["S20StopDistance"], self.b.values()["S20ScreenOffMin"]), (75, 0))
+
+  def test_reset_to_defaults(self):  # the settings screen's "기본값으로": a row, or a whole section
+    self.send({"op": "put_extra", "key": "SteerRatioRate", "value": 120})
+    self.send({"op": "put_extra", "key": "CustomSR", "value": 150})
+    self.send({"op": "put_extra", "key": "S20ComfortBrake", "value": 300})
+    self.assertTrue(self.send({"op": "reset_extra", "key": "S20ComfortBrake"})["ok"])
+    self.assertEqual(self.b.values()["S20ComfortBrake"], 250)
+    self.assertTrue(self.send({"op": "reset_extra", "value": ["SteerRatioRate", "CustomSR"]})["ok"])
+    v = self.b.values()
+    self.assertEqual((v["SteerRatioRate"], v["CustomSR"]), (100, 0))
+    self.assertFalse(self.send({"op": "reset_extra", "key": "DongleId"})["ok"])
+    self.assertFalse(self.send({"op": "reset_extra", "value": ["CustomSR", "GithubSshKeys"]})["ok"])
+    self.assertFalse(self.send({"op": "reset_extra"})["ok"])
+
+  def test_meta_for_the_app(self):
+    m = self.b.meta()
+    self.assertEqual(m["defaults"]["S20StopDistance"], 60)
+    self.assertEqual(m["ranges"]["S20ComfortBrake"], [200, 350])
+    self.assertEqual(set(m["defaults"]), set(m["ranges"]))
+    json.dumps(m)
+
   def test_bad_file_is_dropped(self):
     with open(os.path.join(self.b.cmd_dir, "bad.json"), "w") as f:
       f.write("{not json")

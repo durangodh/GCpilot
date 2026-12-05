@@ -391,3 +391,35 @@ EonClusterHudMapFps 기본 3, tbt/교차로/차로/신호 PNG)도 요청해 CNV2
 FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이름, apilot.json S20HUD). 네비모드 자동은 길안내 중
 켜지고 끝난 뒤 5초에 꺼짐(NaviLayout → /dev/shm/hud_navi_layout), navid 가 탐색 방송에 hud_wide_map·hud_map_scale_* 를
 실어 내비 모듈이 지도를 넓게 캡처. 아직: NOO, 차로 위치. tests: `s20/hud/test_remote_hud.py`, `s20/hud/test_cluster_can.py`, `s20/navi/test_navid.py`.
+
+### 주행·화면 추가 (2026-12-05, 실차·폰 확인 전)
+- **레이더 앞차 (SCC11)** (`opendbc` 패치 `hyundai/radar_interface.py`, `radard.py`): 판다 버스 1 이 M-CAN 이라 레이더 점을 못 읽는
+  DH (`S20_BUS1_MCAN`) 에서 SCC 레이더가 SCC11 에 보내는 따라가는 차 하나를 레이더 트랙으로 (버스 2, 20 Hz, 5 m 넘게 튀면 새 트랙).
+  radard 는 이 트랙을 모델 확률과 상관없이 앞차로 쓰고, 더 가까운 비전 앞차가 있으면 그걸 씀. MAD 의 브레이크 뒤 가속 재개도 이걸로 동작.
+  tests `s20/controls/test_scc_target.py`
+- **순정 SCC 설정속도 제어** (`s20/controls/scc_speed.py`, 오파 종방향 꺼짐 + MAD): 과속카메라·방지턱·구간·NOO 회전·커브 감속의
+  가장 낮은 상한 (`planner_hook` 의 `cap_all_kph`) 으로 RES+/SET- 버튼(CLU11, 버스 2)을 눌러 설정속도를 내렸다가 끝나면 운전자
+  속도로 되돌림. 운전자가 직접 누르면 1.5 초 기다렸다 그 값을 운전자 속도로, 상한보다 높게 올리면 그 상한은 끝날 때까지 무시.
+  판다는 MAIN·SCC 켜져 있을 때만 SET- 허용 (RES+ 는 SCC 켜져 있을 때만). tests `test_scc_speed.py`, 안전 `test_set_speed_buttons_only_with_scc_on`
+- **가속페달 설정속도 따라가기** (설정 → 가감속 → `S20GasSetSpeed`, 기본 꺼짐): 가속페달로 설정속도보다 빨리 가면 설정속도를 따라 올림
+- **저속 조향**: 90° 넘어 조향 요청을 한 프레임 끊은 뒤 MDPS 가 다시 안 잡으면 잡을 때까지 (최대 1 초) 0 토크로 요청
+  (`carcontroller.py MdpsRearm`, 토크가 몰래 쌓였다 한 번에 들어가지 않게), 조향 지연을 43 km/h(12 m/s) 아래부터 줄여 18 km/h(5 m/s) 이하 0 (`carrot_lat.py`), 모델 곡률 평활화를 5 m/s 이하
+  +0.16 s (8 m/s 에서 0, `modeld.py`). tests `test_mdps_rearm.py`
+- **오파 종방향(알파) 품질** (`s20/controls/long_tune.py`): 계기판 속도 비율 학습 (설정속도 = 계기판 기준), 덜 서는 브레이크 보정
+  (최대 0.5 m/s²), 멈춘 앞차 뒤 정지 유지·저속 접근 정지, 출발 보조 (1.0 m/s², 최대 1.5 초). 설정 → 가감속: **정지 거리**
+  (`S20StopDistance` 4.0~9.0 m, 기본 6.0), **감속 세기** (`S20ComfortBrake` 2.0~3.5, 기본 2.5) — MPC 장애물 위치를 옮겨 적용. tests `test_long_tune.py`
+- **판다: 오파가 멈추면 순정 메시지 통과** (`hyundai.h`, SCC 하네스 legacy): 우리 LKAS11/LFAHDA 가 0.2 초 (SCC11/12/14 는 0.4 초)
+  안 나가면 카메라·레이더 것을 다시 통과 (프로세스가 멈춰도 MDPS·SCC 가 메시지를 계속 받음), 우리 것이 다시 나가면 바로 막음.
+  안전테스트 `S20StockFallback`. 판다 펌웨어 다시 쓰기 필요
+- **주행 영상 녹화** (설정 → 기기 → 녹화 `S20RoadVideo`, 기본 꺼짐): `s20roadvideo` (`s20/camerad/roadvideo.py`) 가 도로 카메라
+  1920x1080 을 공유 메모리로 카메라 브리지에 넘기고 `s20cam.Recorder` 가 폰 하드웨어 인코더(MediaCodec, H.265 아니면 H.264,
+  8 Mbps ≈ 분당 60 MB)로 1 분짜리 mp4 를 `DCIM/GCpilot` 에 저장. 30 GB 넘거나 저장공간 15 % (8 GB) 아래면 오래된 것부터 지움.
+  전원이 끊기면 마지막 1 분은 잃음. tests `s20/camerad/test_roadvideo.py`
+- **카메라 프레임 복사 줄임** (`msgq_s20.patch`: VisionIpcServer `get_buffer`/`send_buffer`): HAL 모드에서 프레임을 VisionIPC 버퍼에
+  바로 잘라 넣고 복사 없이 보냄 (프레임마다 3.5 MB 복사 2 번 줄어듦). msgq 가 예전 빌드면 예전처럼 복사
+- **자동 업데이트: 데이터 요금 망이면 건너뜀** (`autostart.sh metered`): 기본 네트워크가 NOT_METERED 가 아니면 (모바일 데이터, 폰 핫스팟)
+  백그라운드 확인 안 함. 설정의 업데이트 버튼은 그대로
+- **화면** (`s20/ui/hud_extra.py`, `OverlayView`, `MainActivity`): 시스템 응답 없음 경고 (주행 중 selfdriveState 5 초 끊기면 빨간
+  전체 화면 → 10 초 뒤 재부팅 안내), 핸들 각도 + 목표 각도, 앞차 가까워질수록 빨갛게 (40 m 안, 접근 속도 따라), 두 번째 앞차,
+  폰 배터리·충전, 신호등 남은 시간 (내비 신호 정보), 튜닝 줄 (LT/TP/SR/AO/SAD/LAD), 브레이크등·오토홀드 표시 (ESP11 AVH_STAT /
+  TCS15, TCS13 BrakeLight), 숫자 설정에 기본값·변경됨·**기본값으로**, 오프로드 화면 끄기 (`S20ScreenOffMin`, 기본 3 분, 0 안 끔; 터치하면 켜짐)

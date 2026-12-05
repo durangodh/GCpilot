@@ -53,6 +53,9 @@ def qcomgps(started: bool, params: Params, CP: car.CarParams) -> bool:
 def always_run(started: bool, params: Params, CP: car.CarParams) -> bool:
   return True
 
+def s20_road_video(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and params.get_bool("S20RoadVideo")
+
 def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started
 
@@ -83,6 +86,8 @@ procs = [
 
   NativeProcess("camerad", "openpilot/system/camerad", ["./camerad"], or_(driverview, livestream), enabled=not WEBCAM and not S20),
   PythonProcess("s20camerad", "s20.camerad.s20camerad", or_(driverview, livestream), enabled=S20),
+  # the road camera to the phone's hardware video encoder (S20RoadVideo, off by default; s20/camerad/roadvideo.py)
+  PythonProcess("s20roadvideo", "s20.camerad.roadvideo", s20_road_video, enabled=S20),
   PythonProcess("webcamerad", "openpilot.system.camerad.webcam.camerad", driverview, enabled=WEBCAM),
   PythonProcess("proclogd", "openpilot.system.proclogd", only_onroad, enabled=platform.system() != "Darwin"),
   PythonProcess("journald", "openpilot.system.journald", only_onroad, platform.system() != "Darwin"),

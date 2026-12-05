@@ -1,5 +1,5 @@
 diff --git a/SConscript b/SConscript
-index 4ecc1e0..477e31e 100644
+index 4ecc1e0..88652dc 100644
 --- a/SConscript
 +++ b/SConscript
 @@ -36,7 +36,7 @@ msgq_python = envNanobind.Program(f'msgq/_ipc{python_suffix}', ['msgq/ipc_py.cc'
@@ -11,3 +11,22 @@ index 4ecc1e0..477e31e 100644
    vipc_files += ['visionbuf_ion.cc']
  else:
    vipc_files += ['visionbuf.cc']
+diff --git a/msgq/visionipc/visionipc_py.cc b/msgq/visionipc/visionipc_py.cc
+index d82c940..eebf649 100644
+--- a/msgq/visionipc/visionipc_py.cc
++++ b/msgq/visionipc/visionipc_py.cc
+@@ -70,6 +70,14 @@ NB_MODULE(_visionipc, m) {
+       server.send(buf, &extra, false);
+     }, nb::arg("tp"), nb::arg("data").noconvert(), nb::arg("frame_id") = 0, nb::arg("timestamp_sof") = 0, nb::arg("timestamp_eof") = 0,
+        nb::sig("def send(self, tp: int, data: bytes | bytearray | memoryview, frame_id: int = 0, timestamp_sof: int = 0, timestamp_eof: int = 0) -> None"))
++    // s20: a stream's next buffer to fill in place, then send_buffer (no copy of the frame, unlike send)
++    .def("get_buffer", [](VisionIpcServer &server, VisionStreamType tp) { return server.get_buffer(tp); },
++         nb::arg("tp"), nb::rv_policy::reference_internal)
++    .def("send_buffer", [](VisionIpcServer &server, VisionBuf *buf, uint32_t frame_id, uint64_t timestamp_sof, uint64_t timestamp_eof) {
++      buf->set_frame_id(frame_id);
++      VisionIpcBufExtra extra = {frame_id, timestamp_sof, timestamp_eof, false};
++      server.send(buf, &extra, false);
++    }, nb::arg("buf"), nb::arg("frame_id") = 0, nb::arg("timestamp_sof") = 0, nb::arg("timestamp_eof") = 0)
+     .def("start_listener", &VisionIpcServer::start_listener);
+ 
+   nb::class_<PythonVisionIpcClient>(m, "VisionIpcClient")
