@@ -63,6 +63,13 @@ class TestRemoteHud(unittest.TestCase):
     self.assertEqual(pkt["hudFps"], 10)
     json.dumps(pkt)
 
+  def test_slowdown_reason(self):
+    ctrl = {"t": time.time(), "apply_kph": 62.4, "apply_source": "vturn"}
+    pkt = rh.build_packet(SM(SERVICES), None, ctrl, None, rh.TripReport(), 1)
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (62, "vturn"))
+    for c in (dict(ctrl, apply_kph=90.2), dict(ctrl, apply_source=""), dict(ctrl, t=time.time() - 5)):
+      self.assertNotIn("applySpeed", rh.build_packet(SM(SERVICES), None, c, None, rh.TripReport(), 1))
+
   def test_steering_wheel_as_g_blinker(self):
     sm = SM(SERVICES)
     sm.data["carState"].steeringAngleDeg = -12.34

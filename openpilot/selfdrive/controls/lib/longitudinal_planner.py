@@ -156,14 +156,17 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
+    lead_kph = None
     if self.s20_lead is not None:  # s20: eases off early for a lead closing in (cluster speeds, before the ratio)
+      v_set = v_cruise
       v_cruise = self.s20_lead.update(v_cruise, sm['carState'].vEgoCluster, sm['radarState'].leadOne,
                                       self.s20_navi.lead_slowdown() and not reset_state)
+      lead_kph = v_cruise * 3.6 if v_cruise < v_set - 0.01 else None  # for the screen's slowdown reason
     if self.s20_clu is not None:  # s20: the set speed as the cluster shows it, like the stock SCC
       v_cruise *= self.s20_clu.update(v_ego, sm['carState'].vEgoCluster, sm['carState'].aEgo)
     if self.s20_navi is not None:  # a_cruise_min starts at the force decel min when the driver is unresponsive
       v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min,
-                                                   sm['carState'].brakePressed, sm)
+                                                   sm['carState'].brakePressed, sm, lead_kph)
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 

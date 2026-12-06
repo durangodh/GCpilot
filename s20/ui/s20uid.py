@@ -219,6 +219,8 @@ def navi_status() -> dict:
       out["road_limit"] = int(c.get("road_limit_kph") or 0)
       if c.get("source"):
         out["cam"] = {k: c.get(k) for k in ("source", "dist", "limit", "cap_kph", "active", "enabled", "section_avg")}
+      if c.get("apply_source") and c.get("apply_kph") is not None:  # the slowdown reason next to the set speed
+        out["apply"] = {"kph": float(c["apply_kph"]), "source": str(c["apply_source"])}
   except (OSError, ValueError):
     pass
   return out

@@ -812,9 +812,14 @@ final class OverlayView extends View {
     boolean setValid = enabled && vc >= 10 && vc < 255;
     ct(c, setValid ? String.format(Locale.US, "%.0f", metric ? vc : vc * 0.621371) : "--", ex(330), 850, 60, Color.rgb(0, 203, 0), true);
     JSONObject cam = navi != null ? navi.optJSONObject("cam") : null;
-    if (cam != null && cam.optBoolean("active") && setValid && Math.abs(cam.optDouble("cap_kph") - vc) > 0.5) {
-      ct(c, String.format(Locale.US, "%.0f", metric ? cam.optDouble("cap_kph") : cam.optDouble("cap_kph") * 0.621371), ex(410), 780, 50, OCHRE, true);
-      ct(c, cam.optString("source"), ex(410), 730, 30, OCHRE, true);
+    // the slowdown reason (g_blinker applySource): what the speed is held to now (ochre) and why, above right of the set
+    // speed; with the stock SCC its set speed already went down to it, then only the reason
+    JSONObject ap = navi != null ? navi.optJSONObject("apply") : null;
+    double ak = ap != null ? ap.optDouble("kph", 0) : 0;
+    if (ap != null && setValid && ak > 0 && ak <= vc + 0.5 && !ap.optString("source").isEmpty()) {
+      if (ak < vc - 0.5)
+        ct(c, String.format(Locale.US, "%.0f", metric ? ak : ak * 0.621371), ex(410), 780, 50, OCHRE, true);
+      ct(c, ap.optString("source"), ex(410), 730, 30, OCHRE, true);
     }
     // gear
     String g = hud.optString("gear");

@@ -125,11 +125,41 @@ class TestPlannerHook(unittest.TestCase):
     self.assertAlmostEqual(a_min, -1.4)  # g_blinker NOO_TURN_DECEL 1.2 + 0.2
     info = json.load(open(planner_hook.CTRL_FILE))
     self.assertEqual(info["noo_source"], "noo")
+    self.assertEqual(info["apply_source"], "noo")
+    self.assertAlmostEqual(info["apply_kph"], v * 3.6, places=1)
     v, _ = h.apply(80 / 3.6, 50 / 3.6, False, -0.5)  # stock longitudinal: nothing
     self.assertAlmostEqual(v, 80 / 3.6)
     h.noo.next_read = 0.0
     v, _ = h.apply(80 / 3.6, 50 / 3.6, True, -0.5, brake_pressed=True)
     self.assertAlmostEqual(v, 80 / 3.6)  # braking: the driver decides
+
+  def test_slowdown_reason(self):
+    # the camera's cap: the speed it holds to and "cam" for next to the set speed
+    v, _ = self.hook().apply(100 / 3.6, 90 / 3.6, True, -0.5)
+    info = json.load(open(planner_hook.CTRL_FILE))
+    self.assertEqual(info["apply_source"], "cam")
+    self.assertAlmostEqual(info["apply_kph"], v * 3.6, places=1)
+    # the lead slowdown lower than the camera: "lead"
+    self.hook().apply(100 / 3.6, 90 / 3.6, True, -0.5, lead_kph=40.0)
+    info = json.load(open(planner_hook.CTRL_FILE))
+    self.assertEqual((info["apply_source"], info["apply_kph"]), ("cam", round(v * 3.6, 1)))  # passed in lowered
+    self.hook().apply(40 / 3.6, 90 / 3.6, True, -0.5, lead_kph=40.0)
+    info = json.load(open(planner_hook.CTRL_FILE))
+    self.assertEqual((info["apply_source"], info["apply_kph"]), ("lead", 40.0))
+    # nothing lowers it: no reason
+    params_extra.put_int("S20NaviSpeedCtrl", 0)
+    self.hook().apply(100 / 3.6, 90 / 3.6, True, -0.5)
+    info = json.load(open(planner_hook.CTRL_FILE))
+    self.assertEqual(info["apply_source"], "")
+    self.assertIsNone(info["apply_kph"])
+
+  def test_slowdown_reason_stock_scc(self):
+    # the stock SCC: the lowest cap its set speed goes to (scc_speed), the lead slowdown is not used
+    self.hook().apply(100 / 3.6, 90 / 3.6, False, -0.5, lead_kph=40.0)
+    info = json.load(open(planner_hook.CTRL_FILE))
+    self.assertFalse(info["active"])
+    self.assertEqual(info["apply_source"], "cam")
+    self.assertEqual(info["apply_kph"], info["cap_all_kph"])
 
   def test_not_without_openpilot_long(self):
     params_extra.put_int("S20NaviSpeedCtrl", 1)

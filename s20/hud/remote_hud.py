@@ -404,8 +404,10 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   }
   pkt["system"] = {"cpu": pkt["cpu"], "temp": pkt["temp"], "engineTemp": None, "coolantTemp": None}
   pkt.update(speed_fields(ctrl, guide_state))
-  if isinstance(ctrl, dict) and ctrl.get("active") and set_kph > 0 and abs(fin(ctrl.get("cap_kph")) - set_kph) > 0.5:
-    pkt["applySpeed"], pkt["applySource"] = int(round(fin(ctrl.get("cap_kph")))), str(ctrl.get("source") or "")[:8]
+  # the slowdown under the set speed and why (planner_hook apply_kph / apply_source)
+  if (isinstance(ctrl, dict) and time.time() - fin(ctrl.get("t")) < 2 and ctrl.get("apply_source") and
+      ctrl.get("apply_kph") is not None and set_kph > 0 and fin(ctrl.get("apply_kph")) < set_kph - 0.5):
+    pkt["applySpeed"], pkt["applySource"] = int(round(fin(ctrl.get("apply_kph")))), str(ctrl.get("apply_source"))[:8]
   for key, param, d, lo, hi in HUD_PARAMS:
     pkt[key] = raw_int(param, d, lo, hi)
   navi = pkt.get("navi")

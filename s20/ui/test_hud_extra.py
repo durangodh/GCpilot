@@ -175,12 +175,15 @@ class TestTrafficLight(unittest.TestCase):
               "stream_updated_at_ms": {"traffic_signal": now_ms}}
       with open(os.path.join(d, "s20navi_guide.json"), "w") as f:
         json.dump(root, f)
+      with open(os.path.join(d, "s20navi_ctrl.json"), "w") as f:
+        json.dump({"t": time.time(), "apply_kph": 55.0, "apply_source": "lead"}, f)
       saved, u.NAVI_DIR = u.NAVI_DIR, d
       try:
         n = u.navi_status()
       finally:
         u.NAVI_DIR = saved
       self.assertEqual(n["signal"]["lamps"][0][0], "green")
+      self.assertEqual(n["apply"], {"kph": 55.0, "source": "lead"})  # the slowdown reason next to the set speed
 
 
 class TestCanChips(unittest.TestCase):
