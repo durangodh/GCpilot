@@ -863,6 +863,9 @@ wake_write() {
 wake_note() { wake_write "$(date '+%m-%d %H:%M:%S') $*"; }
 wakeloop() {
   wake_note "start: boot reason $(getprop ro.boot.bootreason) / $(getprop sys.boot.reason), uptime $(cut -d' ' -f1 /proc/uptime) s"
+  # the PMIC's power-on / power-off reasons (usbrole.sh pmic_reasons: KPD the power key, USB_CHG / CBL the USB 5 V)
+  pon=$(dmesg 2>/dev/null | grep -ioE "PMIC@SID[0-9]+:? *Power-(on|off) reason: .*" | sed 's/  */ /g' | sort -u | tr '\n' ';' | sed 's/;$//')
+  [ -n "$pon" ] && wake_note "$pon"
   # Android's log needs logd (not up yet when this starts right after /data): first run of a boot from the start of
   # its buffer (the screen events since the boot), a restart from now on
   i=0; until logcat -d -t 1 > /dev/null 2>&1 || [ $i -ge 120 ]; do sleep 1; i=$((i + 1)); done

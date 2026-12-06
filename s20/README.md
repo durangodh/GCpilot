@@ -459,6 +459,10 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
   읽어 비교, 실패하면 같은 rc 로는 다시 안 함). SSH `s20bootspin autoboot_check|autoboot_on|autoboot_off`.
   이 폰은 충전기로 켜도 안드로이드로 부팅했음 (위 2026-11-30 측정, `ro.bootmode=qmmi`) → 이 규칙은 충전 모드로 켜질 때만 쓰임.
   꺼진 폰이 시동과 함께 켜지려면 판다 5V 가 꺼진 폰의 USB 단자까지 와야 함 (배터리 단자 상시 전원만으로는 안 켜짐).
+- **켜진·꺼진 이유 기록** (`usbrole.sh` 시작 줄 다음, `wake.log` 시작): PMIC 의 전원 켜짐·꺼짐 이유 (커널 로그
+  `PMIC@SID0 Power-on reason`). 켜짐 `KPD` = 전원 버튼, `USB_CHG` / `CBL` = USB 5V 가 들어와 켜짐 (판다 5V 로 자동 부팅됨).
+  꺼짐 `UVLO` / `SMPL` = 전원이 끊겨 꺼짐 (실내등 전원 차단), `PS_HOLD` = 안드로이드가 스스로 끔.
+  확인: `grep -a "reason" /s20share/log/wake.log | tail`.
 
 ### 판다 첫 연결 점검 (`tests/panda_check.sh`, 읽기 전용)
 시동 ON + manager 모드에서 `bash /root/openpilot/s20/tests/panda_check.sh` → 판다 상태(하네스 방향·시동·안전 모드·버스별

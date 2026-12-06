@@ -108,9 +108,18 @@ charger() {
   n_in=0; raised=0
 }
 
+# what turned the phone on, and what turned it off the time before: the PMIC's reasons in the kernel log (KPD: the
+# power key; USB_CHG / CBL: power came in on the USB port; PS_HOLD: Android shut down itself; UVLO / SMPL: the supply
+# dropped). With the car: "on" from USB_CHG / CBL means the panda's 5 V started the phone, KPD that it took the key
+pmic_reasons() {
+  dmesg 2>/dev/null | grep -ioE "PMIC@SID[0-9]+:? *Power-(on|off) reason: .*" | sed 's/  */ /g' | sort -u | tr '\n' ';' | sed 's/;$//'
+}
+
 loop() {
   was=0; b_prev=""; raised=0; n_in=0; host_only=""; i=0; p_prev=""
   say "usb: role watch started ($USB_ROLE $([ -e "$USB_ROLE" ] && echo "now $(rd $USB_ROLE)" || echo "missing: role not switched on this kernel")), boot reason $(getprop sys.boot.reason 2>/dev/null) / $(getprop ro.boot.bootreason 2>/dev/null), up $(cut -d' ' -f1 /proc/uptime) s"
+  pon=$(pmic_reasons)
+  [ -n "$pon" ] && say "usb: $pon"
   while true; do
     p=$(power_now)
     if [ "$p" != "$p_prev" ]; then say "usb: power $p $(rd $PSY/battery/capacity) %"; p_prev=$p; fi
