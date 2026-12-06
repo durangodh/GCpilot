@@ -29,6 +29,7 @@ import android.system.OsConstants;
 import android.system.StructPollfd;
 
 import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
@@ -271,7 +272,36 @@ public final class HalCam {
                         cam, night.night(), expNs / 1e6, sens, night.compensationEv(), night.noiseReductionOff() ? "off" : "on"));
   }
 
+  /** while openpilot's camera client is connected (s20camerad: openpilot onroad) the phone does not suspend: a kernel
+   * wake lock per camera with a 30 s timeout, written again every 10 s (keepAwake) while the client is there (released
+   * when it leaves, gone by itself 30 s after this program stops) */
+  private static boolean wakeWarned;
+  private static void wakeLock(String name, boolean hold) {
+    try (FileOutputStream f = new FileOutputStream(hold ? "/sys/power/wake_lock" : "/sys/power/wake_unlock")) {
+      f.write((hold ? name + " 30000000000" : name).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    } catch (Exception e) {
+      if (hold && !wakeWarned) { wakeWarned = true; Log.w("hal: wake lock " + name + ": " + e); }
+    }
+  }
+
+  /** the screen on, as the power key would, when openpilot's camera client comes (the car has started); at most every 5 s */
+  private static long lastWake = Long.MIN_VALUE / 2;
+  private static synchronized void wakeScreen() {
+    long now = SystemClock.uptimeMillis();
+    if (now - lastWake < 5000) return;
+    lastWake = now;
+    Thread t = new Thread(() -> {
+      try { Runtime.getRuntime().exec(new String[] {"/system/bin/input", "keyevent", "KEYCODE_WAKEUP"}).waitFor(); } catch (Exception ignored) {}
+    }, "wake-screen");
+    t.setDaemon(true);
+    t.start();
+  }
+
+  /** every 10 s: the wake lock again while a client is connected */
+  public synchronized void keepAwake() { if (client != null) wakeLock("s20cam-" + cam, true); }
+
   public void close() {
+    wakeLock("s20cam-" + cam, false);
     try { session.flush(); } catch (Exception ignored) {}
     try { session.close(); } catch (Exception ignored) {}
     Log.i("hal: camera " + cam + " closed");
@@ -505,7 +535,10 @@ public final class HalCam {
     LocalSocket c = client;
     client = null;
     clientOut = null;
-    if (c != null) try { c.close(); } catch (Exception ignored) {}
+    if (c != null) {
+      try { c.close(); } catch (Exception ignored) {}
+      wakeLock("s20cam-" + cam, false);
+    }
     // buffers the client still held come back; a new client gets the fds again
     for (int i = 0; i < bufs.length; i++) {
       if (sentToClient[i] && !free.contains(i) && !inFlight.containsValue(i)) free.add(i);
@@ -532,8 +565,9 @@ public final class HalCam {
                .putInt(g.offX).putInt(g.offY).putFloat(g.focal).putInt(nv21 ? 1 : 0).putInt(Integer.parseInt(cam));
           out.write(hello.array());
           out.flush();
-          synchronized (this) { clientOut = out; client = c; }
-          Log.i("hal: camera " + cam + ": client connected");
+          synchronized (this) { clientOut = out; client = c; wakeLock("s20cam-" + cam, true); }
+          Log.i("hal: camera " + cam + ": client connected (screen on, no suspend while it is)");
+          wakeScreen();
         } catch (Exception e) {
           Log.w("hal: camera " + cam + ": client setup failed: " + e);
           try { c.close(); } catch (Exception ignored) {}

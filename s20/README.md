@@ -434,7 +434,15 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 - **전원 기록** (`usbrole.sh`): 전원 공급 상태(충전기 종류 이름, ac/usb/무선 입력, 폰 5V 출력, 충전 상태)가 바뀔 때마다,
   시작할 때 부팅 이유와 함께 `usb: power ...` 한 줄. 재부팅해도 남음 → 시동 때 폰이 켜졌는지·안 켜졌는지 확인용.
 - **폰 기본값** (`autostart.sh start_screen`, 시작마다): 전원이 있으면 화면 켜둠(ac·usb·무선·독, 15), LineageOS
-  "Discover Trust" 알림 안 뜨게, 시스템·벨소리·알림 소리 0 (경고음은 알람 스트림, 내비 음성은 미디어: 그대로).
+  "Discover Trust" 알림 안 뜨게, 시스템·벨소리·알림 소리 0 (경고음은 알람 스트림, 내비 음성은 미디어: 그대로),
+  전체화면 안내("위에서 아래로 밀어 나가기") 안 뜨게.
+- **주행 중 화면 켜기·잠자기 방지** (카메라 브리지, 네이티브·Java 둘 다): openpilot 카메라(s20camerad, 시동 켜고 온로드)가
+  연결되면 전원 키처럼 화면을 켜고, 연결돼 있는 동안 커널 wake lock(`s20cam-0`, `s20cam-2`, 30 초짜리를 10 초마다 갱신)으로
+  안드로이드가 잠들지 않게 함 (화면을 꺼도 openpilot 이 멈추지 않음). 연결이 끊기면 풀고, 브리지가 죽어도 30 초 뒤 저절로 풀림.
+  s20cam.log `client connected (screen on, no suspend while it is)`
+- **화면 켜짐 기록** (`autostart.sh wakeloop`): `/s20share/log/wake.log` (1 MB 넘으면 `wake.log.1` 로, 재부팅해도 남음) 에
+  전원(ac·usb·무선·otg, 배터리 상태)·시동·온로드가 바뀔 때마다 한 줄, 안드로이드 로그에서 화면 켜짐/꺼짐과 그 이유
+  (`Waking up` / `Going to sleep`). 시동 걸었는데 화면이 안 켜졌을 때 어디서 멈췄는지 확인용.
 - **판다 5V 로 폰 전원** (`autostart.sh` `otg_apply`): USB-C 로 폰이 호스트가 되면 폰이 판다 쪽으로 5V(OTG)를 내보냄
   (`battery/online` 21). 판다 전원을 받으면 충전기로 보임 (30, TIMEOUT). 판다는 자기 5V 를 케이블에 내보내므로
   (레드판다 `red.h` USB 부하 스위치, 블판은 s20 펌웨어가 켬) pandad 가 판다와 통신하면 폰의 OTG 출력을 끔.

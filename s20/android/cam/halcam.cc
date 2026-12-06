@@ -27,12 +27,14 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -227,10 +229,37 @@ static bool exposure_priority_tags(uint32_t* select, uint32_t* time) {
   return found == 1;
 }
 
+// While openpilot's camera client is connected (s20camerad: openpilot onroad) the phone does not suspend: a kernel wake
+// lock per camera with a 30 s timeout, written again every 10 s while the client is there (released when it leaves,
+// and gone by itself 30 s after this program stops)
+static void wake_lock(const std::string& name, bool hold) {
+  std::string s = hold ? name + " 30000000000" : name;
+  int fd = ::open(hold ? "/sys/power/wake_lock" : "/sys/power/wake_unlock", O_WRONLY | O_CLOEXEC);
+  bool ok = fd >= 0 && write(fd, s.data(), s.size()) == (ssize_t)s.size();
+  int err = errno;
+  if (fd >= 0) ::close(fd);
+  static std::atomic<bool> warned{false};
+  if (!ok && hold && !warned.exchange(true)) LOGW("hal: wake lock %s: %s", name.c_str(), strerror(err));
+}
+
+// the screen on, as the power key would, when openpilot's camera client comes (the car has started); at most every 5 s
+static void wake_screen() {
+  static std::atomic<int64_t> last{INT64_MIN / 2};
+  int64_t now = now_ms();
+  if (now - last.load() < 5000) return;
+  last = now;
+  std::thread([] {
+    pid_t pid;
+    const char* argv[] = {"input", "keyevent", "KEYCODE_WAKEUP", nullptr};
+    if (posix_spawn(&pid, "/system/bin/input", nullptr, nullptr, (char* const*)argv, environ) == 0) waitpid(pid, nullptr, 0);
+  }).detach();
+}
+
 class HalCam {
  public:
   HalCam(std::string cam, int w, int h, Geometry g, bool tune, std::map<std::string, std::string> conf)
-      : cam_(std::move(cam)), width_(w), height_(h), geo_(g), tune_(tune), conf_(std::move(conf)), sock_name_("s20cam-hal-" + cam_) {}
+      : cam_(std::move(cam)), width_(w), height_(h), geo_(g), tune_(tune), conf_(std::move(conf)), sock_name_("s20cam-hal-" + cam_),
+        wake_name_("s20cam-" + cam_) {}
 
   // the HAL session, buffers and settings, and the socket for the client
   bool open(std::shared_ptr<ICameraDevice> dev, const Metadata& ch, const std::string& name);
@@ -239,6 +268,7 @@ class HalCam {
   void set_focus(const std::string& want);
   std::string stats();
   void close();
+  void keep_awake() { std::lock_guard<std::mutex> l(mu_); if (client_) wake_lock(wake_name_, true); }  // every 10 s
   int64_t results_total() { std::lock_guard<std::mutex> l(mu_); return results_total_; }
 
   // the HAL's callbacks (binder threads)
@@ -268,6 +298,7 @@ class HalCam {
   const bool tune_;
   const std::map<std::string, std::string> conf_;  // camera.conf and the command line
   const std::string sock_name_;
+  const std::string wake_name_;  // the wake lock while a client is connected
   float focus_ = 1.55f;
   std::string focus_want_;
   bool has_focus_ = false;  // a focusing lens (the ultra-wide has none)
@@ -559,6 +590,7 @@ void HalCam::exposure(int64_t exp_ns, int sens) {
 }
 
 void HalCam::close() {
+  wake_lock(wake_name_, false);
   if (!session_) return;
   session_->flush();
   session_->close();
@@ -668,6 +700,7 @@ void HalCam::drop_client_locked(const std::shared_ptr<Client>& which) {
   shutdown(which->fd, SHUT_RDWR);
   if (which != client_) return;
   client_.reset();
+  wake_lock(wake_name_, false);
   for (size_t i = 0; i < bufs_.size(); i++) {
     bool in_flight = false;
     for (auto& f : in_flight_) in_flight |= f.second == (int)i;
@@ -727,8 +760,10 @@ void HalCam::serve() {
     {
       std::lock_guard<std::mutex> l(mu_);
       client_ = c;
+      wake_lock(wake_name_, true);
     }
-    LOGI("hal: camera %s: client connected", cam_.c_str());
+    LOGI("hal: camera %s: client connected (screen on, no suspend while it is)", cam_.c_str());
+    wake_screen();
     std::thread(&HalCam::read_releases, this, c).detach();
   }
 }
@@ -958,7 +993,13 @@ static int run(const std::map<std::string, std::string>& args) {
     if (failed) { rc = 2; break; }
     int64_t now = now_ms();
     if (now - t_focus > 1000) { r.set_focus(read_focus()); t_focus = now; }
-    if (now - t_log > 10000) { LOGI("%s", r.stats().c_str()); LOGI("%s", w.stats().c_str()); t_log = now; }
+    if (now - t_log > 10000) {
+      LOGI("%s", r.stats().c_str());
+      LOGI("%s", w.stats().c_str());
+      r.keep_awake();
+      w.keep_awake();
+      t_log = now;
+    }
     // no frame at all from a camera in the first 15 s: this program does not work here (the Java bridge then)
     if (!checked && now - start > 15000) {
       checked = true;

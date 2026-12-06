@@ -827,9 +827,51 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
 # waits (up to 18 s on a new connection) hold nothing else up
 usbloop() { sh $S20/android/usbrole.sh loop >> $LOG/autostart.log 2>&1; }
 
+# Wake record: why the screen did or did not come on when the car started. $LOG/wake.log, kept across reboots, never
+# past 1 MB (the older part in wake.log.1): every change of the power supplies (ac, usb, wireless, otg in, battery
+# status), the car (ignition seen) and openpilot's onroad state, checked every second; from Android's log the screen
+# turning on and off and why (PowerManagerService "Waking up" / "Going to sleep", screen_toggled, power_screen_state).
+# The camera bridge turns the screen on when openpilot's camera connects ("client connected" in s20cam.log).
+WAKE_LOG=$LOG/wake.log
+wake_write() {
+  [ "$(stat -c %s $WAKE_LOG 2>/dev/null || echo 0)" -ge 1048576 ] && mv -f $WAKE_LOG $WAKE_LOG.1
+  echo "$1" >> $WAKE_LOG
+}
+wake_note() { wake_write "$(date '+%m-%d %H:%M:%S') $*"; }
+wakeloop() {
+  wake_note "start: boot reason $(getprop ro.boot.bootreason) / $(getprop sys.boot.reason), uptime $(cut -d' ' -f1 /proc/uptime) s"
+  # Android's log needs logd (not up yet when this starts right after /data): first run of a boot from the start of
+  # its buffer (the screen events since the boot), a restart from now on
+  i=0; until logcat -d -t 1 > /dev/null 2>&1 || [ $i -ge 120 ]; do sleep 1; i=$((i + 1)); done
+  from=""
+  [ "$(cat $RUN/wakelog.boot 2>/dev/null)" = "$BOOT" ] && from="-T $(date '+%m-%d %H:%M:%S.000')"
+  echo "$BOOT" > $RUN/wakelog.boot
+  # shellcheck disable=SC2086
+  logcat -v time $from -b main,system,events -s PowerManagerService:I screen_toggled:I power_screen_state:I 2>/dev/null |
+  while IFS= read -r line; do
+    case "$line" in
+      *PowerManagerService*)
+        case "$line" in *"Waking up"*|*"Going to sleep"*|*"Sleeping"*|*"Nap time"*) ;; *) continue ;; esac ;;
+      "--------- "*) continue ;;
+    esac
+    wake_write "$line"
+  done &
+  last=""
+  while true; do
+    st=""
+    for s in ac usb wireless otg; do st="$st $s=$(cat $PSY/$s/online 2>/dev/null)"; done
+    car=0; car_on && car=1
+    op=0; onroad && op=1
+    st="$st battery=$(cat $PSY/battery/status 2>/dev/null) car=$car onroad=$op"
+    [ "$st" != "$last" ] && wake_note "power$st" && last=$st
+    sleep 1
+  done
+}
+
 stop_helpers() {  # the app-request, network, SSH and USB loops (they keep running across "stop"; restart renews them)
   # updloop: the background update check of older versions (gone: updates only when asked), stopped if still running
   for l in cmdloop netloop sshloop byeloop usbloop updloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  alive wakeloop && kill -TERM -"$(cat $RUN/wakeloop.pid)" 2>/dev/null; rm -f $RUN/wakeloop.pid  # with its logcat
   pkill -f "android/usbrole.sh loop" 2>/dev/null
   pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
 }
@@ -865,6 +907,7 @@ start() {
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
   if ! alive byeloop; then setsid sh $SELF byeloop > /dev/null 2>&1 & echo $! > $RUN/byeloop.pid; fi  # buzz on reboot
+  if ! alive wakeloop; then setsid sh $SELF wakeloop > /dev/null 2>&1 & echo $! > $RUN/wakeloop.pid; fi  # wake.log
   if ! alive usbloop; then  # USB role: host for the panda (the black panda powers the phone: the phone went device)
     pkill -f "android/usbrole.sh loop" 2>/dev/null
     setsid sh $SELF usbloop > /dev/null 2>&1 & echo $! > $RUN/usbloop.pid
@@ -907,6 +950,8 @@ start_screen() {
   settings put global stay_on_while_plugged_in 15 2>/dev/null  # screen on while on any power (ac, usb, wireless, dock)
   # LineageOS's "Discover Trust" notification: never shown (settings made before its default was set never had it)
   content insert --uri content://lineagesettings/system --bind name:s:trust_interface_hinted --bind value:s:1 > /dev/null 2>&1
+  # no "swipe down from the top to exit full screen" hint over the driving screen (shown once per app otherwise)
+  settings put secure immersive_mode_confirmations confirmed 2>/dev/null
   # system, ring and notification sounds off at every start: openpilot's alerts play on the alarm stream (AlertSound,
   # its volume set by the app) and navigation voices on media, both left as set
   for stream in 1 2 5; do cmd media_session volume --stream $stream --set 0 > /dev/null 2>&1; done
@@ -964,11 +1009,12 @@ stop() {
   for l in pilotloop powerloop camloop; do pkill -KILL -f "autostart.sh $l" 2>/dev/null; done
   stop_child
   pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f s20cam.Main 2>/dev/null; cam_bridge_kill; imu_kill; pkill -f halpreview 2>/dev/null
+  for c in 0 1 2 3; do echo s20cam-$c > /sys/power/wake_unlock 2>/dev/null; done  # the camera bridge's (gone in 30 s anyway)
   say "stopped"
 }
 
 status() {
-  for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop usbloop; do alive $l && say "$l running" || say "$l NOT running"; done
+  for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop usbloop wakeloop; do alive $l && say "$l running" || say "$l NOT running"; done
   if pgrep -f "android/cam/s20halcam" > /dev/null; then say "camera bridge (native) running"
   elif pgrep -f "s20cam.Main [ah]" > /dev/null; then say "camera bridge (Java) running"
   else say "camera bridge NOT running"; fi
@@ -1206,6 +1252,7 @@ case "$1" in
   sshloop) sshloop ;;
   byeloop) byeloop ;;
   usbloop) usbloop ;;
+  wakeloop) wakeloop ;;
   usb_host)
     case "$2" in
       on) touch $USB_HOST_ONLY; say "USB port: host always (usb_host off: automatic again)" ;;

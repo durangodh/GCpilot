@@ -111,7 +111,7 @@ final class HalAuto {
         w.submitNext();
         long now = SystemClock.uptimeMillis();
         if (now - tFocus > 1000) { r.setFocus(readFocus()); tFocus = now; }
-        if (now - tLog > 10_000) { Log.i(r.stats()); Log.i(w.stats()); tLog = now; }
+        if (now - tLog > 10_000) { Log.i(r.stats()); Log.i(w.stats()); r.keepAwake(); w.keepAwake(); tLog = now; }
         next += 50;
         if (next < now - 100) next = now;  // fell behind (a slow call): start the grid again
         if (next > now) SystemClock.sleep(next - now);
