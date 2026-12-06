@@ -865,10 +865,22 @@ start_screen() {
   settings put global stay_on_while_plugged_in 7 2>/dev/null  # screen stays on while charging (car USB)
   # an updated screen app (after a git pull, e.g. APM's "git pull" + reboot) is installed here, not only by "install"
   sum=$(md5sum $S20/ui/app/s20ui.apk 2>/dev/null | cut -d' ' -f1)
-  if [ -n "$sum" ] && [ "$sum" != "$(cat $RUN/apk.md5 2>/dev/null)" ]; then
+  # also when the app is gone from the phone (2026-12-06: missing while apk.md5 still matched, so it was never put
+  # back and every boot ended on Android's launcher): installed again, and the home screen again
+  if [ -n "$sum" ] && { [ "$sum" != "$(cat $RUN/apk.md5 2>/dev/null)" ] || [ -z "$(pm path $PKG 2>/dev/null)" ]; }; then
+    [ -z "$(pm path $PKG 2>/dev/null)" ] && say "screen app not installed, installing it"
     cp -f $S20/ui/app/s20ui.apk /data/local/tmp/s20ui.apk && chmod 644 /data/local/tmp/s20ui.apk
-    pm install -r /data/local/tmp/s20ui.apk > /dev/null 2>&1 && echo "$sum" > $RUN/apk.md5 && say "screen app updated"
+    out=$(pm install -r /data/local/tmp/s20ui.apk 2>&1)
+    if echo "$out" | grep -q Success; then
+      echo "$sum" > $RUN/apk.md5 && say "screen app updated"
+      cmd role add-role-holder --user 0 android.app.role.HOME $PKG 0 2>/dev/null \
+        || cmd package set-home-activity --user 0 $PKG/.MainActivity 2>/dev/null
+    else
+      rm -f $RUN/apk.md5  # tried again at the next start
+      say "screen app install failed: $(echo $out | tail -c 300)"
+    fi
   fi
+  pm enable $PKG > /dev/null 2>&1  # a disabled app does not show either
   # GNSS for openpilot (the app's GpsBridge -> gps.json -> s20gpsd): location on, permission for the app
   cmd location set-location-enabled true 2>/dev/null
   pm grant $PKG android.permission.ACCESS_FINE_LOCATION 2>/dev/null; pm grant $PKG android.permission.ACCESS_COARSE_LOCATION 2>/dev/null
