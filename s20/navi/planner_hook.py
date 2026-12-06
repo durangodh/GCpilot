@@ -76,6 +76,12 @@ class NaviPlannerHook:
       active = True
     if now - self.last_write > 0.25:
       self.last_write = now
+      # g_blinker xStop (the model plan's end) for card's MAD resume rules (s20/controls/mad.py)
+      try:
+        x = sm["modelV2"].position.x if sm is not None else []
+        info = dict(info, x_stop=round(float(x[-1]), 1) if len(x) else 0.0)
+      except Exception:
+        pass
       try:
         with open(CTRL_FILE + ".tmp", "w") as f:
           json.dump(dict(info, active=active, enabled=bool(self.settings["S20NaviSpeedCtrl"]), t=time.time(),

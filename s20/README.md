@@ -114,7 +114,7 @@
     `TestHyundaiLegacyLongitudinalSafetyCameraSCC` (AEB 통과 테스트 포함), 현대 안전테스트 462 개 통과, 컨테이너 모의 실행 확인
     (평소: SCC11/12/14 송신·가속 반영·레이더 필드 유지 / 레이더 AEB: SCC12 송신 안 함, stockAeb 표시). 실차 확인 전
   - **블링커 핸들 버튼 (MAD)**, 항상 켜짐 (설정 없음, g_blinker MadModeEnabled 1), DH + SCC 하네스. 가속 페달로 재개 항상 켜짐, 가속 페달로 해제 항상 꺼짐 (설정 없음):
-    크루즈 동작은 g_blinker CruiseHelper 기본 설정과 같음.
+    크루즈 동작은 g_blinker CruiseHelper 와 같고, 설정은 **설정 → 크루즈** (아래 **크루즈 판넬**, 기본값이면 아래 설명대로).
     크루즈 메인 = 조향만 (끄면 전부 해제, wrongCarMode) / SET·RES = 가감속도 (SET 현재 속도·최소 30, RES 현재·멈추기 전·마지막
     설정속도 중 큰 값, 멈추기 전 속도는 한 번만 씀), 짧게 ±1, 0.4초 누르면 마지막 설정속도에서 10 단위로 (멈춘 상태면 가감속도
     켬, 설정속도가 아직 없으면 현재 속도에서) / 취소 = 가감속만 끔 (자동 재개 해제) / 브레이크 = 가감속만 멈춤 (조향 유지) /
@@ -134,9 +134,23 @@
     (SET·RES 로 켜짐·조향 중 누르고 있어도 켜짐, 브레이크·취소로 꺼짐, SET·RES 뒤 취소 전이면 가속 페달로 다시 켜짐 — 페달을
     밟는 동안은 가속 없음), 메인 끄면 둘 다 끔. 안전테스트 `TestHyundaiLegacyMad*` + MISRA 통과.
     판다 펌웨어를 패치로 다시 빌드해 써야 함 (원래 펌웨어면 조향만 켤 때 controlsMismatch 로 바로 해제 = 안전하게 실패).
-    g_blinker 와 다른 점: 신호 정지(trafficState) 관련 재개 없음 (master 플래너에 없음),
-    가속 페달 깊이 0.6 으로 재개 없음 (master carState 에 페달 값 없음), SCC 원본(알파 꺼짐)에서 버튼 스팸으로 설정속도
-    맞추기(SccSmoother) 없음
+    g_blinker 와 다른 점: 신호 정지(trafficState)는 selfdrived 의 '신호 정지'·'신호 출발' (S20SignalStopGo, 알파),
+    가속 페달 깊이 0.6 으로 재개 없음·짧게 밟기는 깊이와 무관 (master carState 에 페달 값 없음), SCC 원본(알파 꺼짐)에서
+    버튼 스팸으로 설정속도 맞추기(SccSmoother)는 GC pilot 방식 (`scc_speed.py`), 조향이 다시 켜질 때 순정 SCC 가 켜져 있어도
+    가감속은 저절로 다시 안 켜짐 (SET/RES·가속 페달로)
+  - **크루즈 판넬** (설정 → 크루즈, 2026-12-06, g_blinker Cruise 판넬 25개를 이름·기본값·범위·순서 그대로, 바꾸면 1초 안에 반영,
+    APM 의 '크루즈' 그룹도 같음): 최저 설정속도 (g_blinker 처럼 실제 최저 30) / 설정속도 출처 SpeedFromPCM (1: 순정 SCC 가
+    켜질 때 그 설정속도) / 가속페달 재개 최저·취소 속도 / 가속페달 톡 (+5) / 크루즈 버튼 모드 0 기본 ±1, 1 RES 다음 10 단위·SET −10,
+    2 SET 이 현재속도로, 3 RES 가 속도표 30·50·70·90·110 순환 (1단계 0 = 내비 제한속도) / 증감 단위 / 길게누름 0.40초 / 앞차 따라
+    자동 증속 (제한속도 %, 앞차 60 m 안이 설정+5 보다 빠르면 초당 5 km/h, SET 누르면 멈춤) / 제한속도 변경 반영 (음수 즉시) /
+    제한속도 오프셋 / 카메라 목표 비율 / 가속페달 재개 안전조건 / 가속페달로 설정속도 동기화 (속도+3, 순정 SCC 도) /
+    가속페달 자동재개 0·1·2 / 재개 속도 0 현재·1 이전·2 앞차 빠르면 이전·3 직선(정지점 60 m 넘고 1초 넘게 밟으면) 이전 /
+    브레이크 해제 자동재개 (기본 끔) + 최저속도 30 + 앞차거리 10 m. 내비 제한속도와 모델 정지점(xStop)은 plannerd 의
+    `/dev/shm/s20navi_ctrl.json` 에서 card 가 읽음. **브레이크 해제 재개는 판다도 허용해야 해서** 켠 다음 시동부터: card 가
+    시작할 때 `HyundaiSafetyFlags.S20_MAD_BRAKE_RESUME` (8192) 를 판다에 주고, 판다는 그때만 브레이크를 뗄 때 (SET/RES 뒤
+    취소 전, 조향 중) 가감속을 다시 허용 (안전테스트 `test_brake_release_allows_longitudinal_only_with_flag`).
+    코드 `s20/controls/mad.py`, 테스트 `s20/controls/test_mad_cruise.py`. 예전 `S20GasSetSpeed` 값은
+    `SccSmootherSyncGasPressed` 로 한 번 옮김 (`params_extra.migrate`)
 - `panda` (서브모듈): `patches/panda_s20.patch` — 레드판다 버스 0·1·2 를 g_blinker 처럼: 0 = C-CAN(차), 2 = SCC 개조(레이더),
   **1 = M-CAN 탭: 100 kbps 고정, 항상 듣기만** (ACK·송신·에러 프레임 없음, 안전 모드와 무관, 호스트가 속도를 못 바꿈).
   버스 1 핀은 g_blinker 메인 판다와 같이 **항상 OBD CAN 핀 (하네스 박스 8핀 8/7)** — 케이블 방향과 무관 (`CAN_MODE_OBD_CAN2` 고정, 레드·블랙 둘 다;
@@ -534,7 +548,8 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
   가장 낮은 상한 (`planner_hook` 의 `cap_all_kph`) 으로 RES+/SET- 버튼(CLU11, 버스 2)을 눌러 설정속도를 내렸다가 끝나면 운전자
   속도로 되돌림. 운전자가 직접 누르면 1.5 초 기다렸다 그 값을 운전자 속도로, 상한보다 높게 올리면 그 상한은 끝날 때까지 무시.
   판다는 MAIN·SCC 켜져 있을 때만 SET- 허용 (RES+ 는 SCC 켜져 있을 때만). tests `test_scc_speed.py`, 안전 `test_set_speed_buttons_only_with_scc_on`
-- **가속페달 설정속도 따라가기** (설정 → 가감속 → `S20GasSetSpeed`, 기본 꺼짐): 가속페달로 설정속도보다 빨리 가면 설정속도를 따라 올림
+- **가속페달 설정속도 따라가기** (설정 → 크루즈 → 가속페달로 설정속도 동기화 `SccSmootherSyncGasPressed`, 기본 꺼짐): 가속페달로
+  설정속도보다 빨리 가면 설정속도를 지금 속도 + 3 으로 올림 (g_blinker SccSmoother 와 같게)
 - **저속 조향**: 90° 넘어 조향 요청을 한 프레임 끊은 뒤 MDPS 가 다시 안 잡으면 잡을 때까지 (최대 1 초) 0 토크로 요청
   (`carcontroller.py MdpsRearm`, 토크가 몰래 쌓였다 한 번에 들어가지 않게), 조향 지연을 43 km/h(12 m/s) 아래부터 줄여 18 km/h(5 m/s) 이하 0 (`carrot_lat.py`), 모델 곡률 평활화를 5 m/s 이하
   +0.16 s (8 m/s 에서 0, `modeld.py`). tests `test_mdps_rearm.py`

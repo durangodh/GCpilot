@@ -20,7 +20,7 @@ from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
-from s20.controls.mad import MadLong, mad_enabled, set_safety_flag  # s20: g_blinker MAD buttons
+from s20.controls.mad import MadLong, mad_enabled, read_navi, read_settings, set_safety_flag  # s20: g_blinker MAD buttons
 from s20.hud.mcan_hud import McanHudSender, mcan_hud_enabled, set_mcan_safety_flag  # s20: stock HUD TBT (M-CAN)
 from s20.controls import scc_bus  # s20: radar (SCC) on bus 2, learned onroad
 from s20.controls.scc_speed import SccSpeedSender, scc_speed_supported  # s20: the stock SCC's set speed by buttons
@@ -150,8 +150,18 @@ class Car:
 
     # s20: g_blinker MAD buttons (MadModeEnabled): the panda allows steering by cruise MAIN, longitudinal by SET/RES
     self.mad = mad_enabled(self.CP)
+    # s20: g_blinker's Cruise panel (s20/navi/params_extra.py CRUISE_KEYS); the panda's brake-release resume is fixed
+    # for the drive (AutoResumeFromBrakeRelease at its start)
+    try:
+      from s20.navi import params_extra
+      params_extra.migrate()
+      self.cruise_settings = read_settings()
+    except Exception:
+      self.cruise_settings = {}
+    self.mad_brake_resume = bool(self.cruise_settings.get("AutoResumeFromBrakeRelease", 0))
     if self.mad:
-      set_safety_flag(self.CP)
+      set_safety_flag(self.CP, self.mad_brake_resume)
+    self.navi_road_limit, self.navi_x_stop = 0., 0.  # s20: from plannerd's navi hook (params_thread)
     # s20: g_blinker stock HUD turn-by-turn on the M-CAN (McanHudTbt): the panda makes bus 1 live for it
     self.mcan_hud = McanHudSender() if mcan_hud_enabled(self.CP) else None
     if self.mcan_hud is not None:
@@ -184,7 +194,7 @@ class Car:
     self.v_cruise_helper = VCruiseHelper(self.CP)
 
     self.is_metric = self.params.get_bool("IsMetric")
-    self.mad_long = MadLong(self.is_metric, gas_resume=True)  # s20: always (g_blinker AutoResumeFromGas 1)
+    self.mad_long = MadLong(self.is_metric, settings=self.cruise_settings, brake_resume=self.mad_brake_resume)  # s20
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
 
     # card is driven by can recv, expected at 100Hz
@@ -238,8 +248,16 @@ class Car:
       lead = self.sm['radarState'].leadOne
       has_lead = self.sm.alive['radarState'] and lead.present
       lead_mode = (lead.dRel, lead.vLead, lead.aLeadK, lead.radarTrackId) if has_lead else None  # auto driving mode
-      lead = (lead.dRel, lead.radar) if has_lead else None
-      self.mad_long.update(CS, self.sm['carControl'].enabled, lead, lead_mode)
+      lead = (lead.dRel, lead.radar, lead.vRel, lead.vLeadK) if has_lead else None
+      traffic = 0  # g_blinker trafficState: 1 signal stop, 2 signal go (selfdrived, s20/controls/signal_stop.py)
+      if self.sm.alive['onroadEvents']:
+        for e in self.sm['onroadEvents']:
+          if e.name == EventName.s20SignalStop:
+            traffic = 1
+          elif e.name == EventName.s20SignalGo and traffic == 0:
+            traffic = 2
+      self.mad_long.update(CS, self.sm['carControl'].enabled, lead, lead_mode, traffic, self.navi_x_stop,
+                           self.navi_road_limit)
       CS.vCruise = CS.vCruiseCluster = float(self.mad_long.v_cruise_out)
     else:
       self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
@@ -357,10 +375,20 @@ class Car:
     self.CS_prev = CS
 
   def params_thread(self, evt):
+    n = 0
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
       self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
       self.mad_long.is_metric = self.is_metric  # s20
+      if self.mad and self.CP.openpilotLongitudinalControl:  # s20: g_blinker's Cruise panel, the navigation's road limit
+        if n % 2 == 0:
+          self.navi_road_limit, self.navi_x_stop = read_navi()
+        if n % 10 == 0:
+          try:
+            self.mad_long.set_settings(read_settings())
+          except Exception:
+            pass
+      n += 1
       time.sleep(0.1)
 
   def card_thread(self):

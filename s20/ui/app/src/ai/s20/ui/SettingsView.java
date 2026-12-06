@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49), ORANGE = Color.rgb(230, 140, 40);
-  private static final String[] PANELS = {"장치", "토글", "차로", "내비", "허드", "소프트웨어", "S20"};
+  private static final String[] PANELS = {"장치", "토글", "크루즈", "차로", "내비", "허드", "소프트웨어", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
   // the numeric settings' defaults (s20uid writes s20/navi/params_extra.py's DEFAULTS here at its start):
   // each stepper shows its default, "변경됨" and a "기본값으로" button when it differs
@@ -238,10 +238,11 @@ final class SettingsView extends FrameLayout {
     switch (idx) {
       case 0: device(); break;  // with the network rows (the 네트워크 panel was merged into it)
       case 1: toggles(); break;
-      case 2: lanes(); break;
-      case 3: navi(); break;
-      case 4: hud(); break;
-      case 5: software(); break;  // with the developer rows (the 개발자 panel was merged into it)
+      case 2: cruise(); break;  // g_blinker's Cruise panel
+      case 3: lanes(); break;
+      case 4: navi(); break;
+      case 5: hud(); break;
+      case 6: software(); break;  // with the developer rows (the 개발자 panel was merged into it)
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -355,10 +356,8 @@ final class SettingsView extends FrameLayout {
     // s20: no 초기 최대 속도 row (MAD sets the speed from SET / RES, g_blinker); speedRow() stays for a revert
     toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
     toggleRow("IsMetric", "미터법 사용", "속도를 mph 대신 km/h 로 표시합니다.", false);
-    section("가감속 (크루즈)");
-    extraToggle("S20GasSetSpeed", "가속 페달 밟는 동안 설정속도 따라가기",
-        "가속 페달로 설정속도보다 빨리 달리면 설정속도가 지금 속도로 따라 올라갑니다. 순정 SCC 는 버튼 신호로 맞추고, "
-            + "openpilot 종방향 제어(알파)는 바로 맞춥니다.");
+    section("가감속");
+    note("크루즈 버튼·가속페달·브레이크 재개 설정은 '크루즈' 메뉴에 있습니다.");
     extraStepper("S20StopDistance", "정지 거리", "멈춘 앞차 뒤에 서는 거리 (콤마 기본 6.0 m). openpilot 종방향(알파)에서만.",
         5, 40, 90, n -> String.format(Locale.US, "%.1f m", n / 10.0), null);
     extraStepper("S20ComfortBrake", "감속 세기", "앞차·정지 때 계획하는 편안한 감속 (콤마 기본 2.5 m/s²). 크면 더 늦게·세게, "
@@ -377,6 +376,63 @@ final class SettingsView extends FrameLayout {
         "주행 모델이 빨간불에 서고 초록불에 출발합니다(커브·흐름 감속 포함). 화면에 '신호 정지'·'신호 출발'만 띄우고 소리는 없습니다. "
             + "끄면 (또는 고속 모드에서는) 빨간불 정지만 빼고 커브 감속 등 모델 감속은 그대로 둡니다. openpilot 종방향(알파)에서만.");
     note("운전자 모니터링(실내 카메라)과 마이크 녹음은 S20 에서 쓰지 않아 뺐습니다.");
+  }
+
+  /** g_blinker's Cruise panel (CruiseHelper settings, same names / defaults / ranges / order; s20/controls/mad.py) */
+  private void cruise() {
+    note("openpilot 종방향 제어(알파)의 핸들 버튼 가감속에서 동작하고, "
+        + "순정 SCC 에서는 '가속페달로 설정속도 동기화'만 씁니다. 바꾸면 1초 안에 반영 (브레이크 해제 자동재개만 다음 시동부터).");
+    extraStepper("CruiseSpeedMin", "최저 설정속도", "롱컨의 최저 설정속도입니다. 값 증가(+): 처음 설정되는 속도가 높아짐 / "
+        + "값 감소(-): 더 낮은 속도로 설정 가능. 실제로는 30 km/h 아래로 내려가지 않습니다.", 1, " km/h", 5, 30);
+    extraChoice("SpeedFromPCM", "설정속도 출처", "순정 SCC: 순정 SCC 가 켜질 때 그 설정속도 사용 / "
+        + "openpilot: 오픈파일럿 설정속도와 사용자 크루즈 버튼 설정 사용.", new String[]{"순정 SCC", "openpilot"}, new int[]{1, 2});
+    extraStepper("AutoGasTokSpeed", "가속페달 재개 최저속도", "가속페달 해제 후 자동재개가 가능한 최저속도입니다. "
+        + "값 증가(+): 더 높은 속도에서만 재개 / 값 감소(-): 저속에서도 재개.", 1, " km/h", 5, 60);
+    extraStepper("AutoGasCancelSpeed", "가속페달 재개 취소속도", "이 속도 미만에서는 가속페달 해제 자동재개를 취소합니다. "
+        + "값 증가(+): 자동재개 조건이 엄격해짐 / 값 감소(-): 저속 재개가 쉬워짐 / 0: 끔.", 1, " km/h", 0, 60);
+    extraStepper("AutoGasTapSpeedIncrement", "가속페달 톡", "자동 크루즈 활성 중 가속페달을 0.6초 미만으로 짧게 밟았다 놓을 때 "
+        + "설정속도를 올리는 값입니다. 0: 끔 / 5~30: 해당 km/h만큼 증가.", 5, " km/h", 0, 30);
+    extraChoice("CruiseButtonMode", "크루즈 버튼 모드", "기본: 기본 증감 / 단위: RES·SET 사용자 단위 / SET 동기: SET으로 현재속도 동기화 / "
+        + "속도표: RES로 지정속도표 순환.", new String[]{"기본", "단위", "SET 동기", "속도표"}, new int[]{0, 1, 2, 3});
+    extraStepper("CruiseSpeedUnit", "버튼 증감 단위", "버튼 모드 단위·SET 동기·속도표의 속도 증감 단위입니다. "
+        + "값 증가(+): 한 번에 속도가 크게 변함 / 값 감소(-): 세밀하게 변함.", 1, " km/h", 1, 20);
+    extraStepper("CruiseSpeedUnitBasic", "기본 증감 단위", "버튼 모드 기본에서 짧게 누를 때의 증감 단위입니다. "
+        + "값 증가(+): 큰 폭으로 변경 / 값 감소(-): 작은 폭으로 변경.", 1, " km/h", 1, 10);
+    extraStepper("CruiseButtonLongDelay", "버튼 길게누름 시간", "RES/SET 길게누름 판정시간입니다. 값 증가(+): 더 오래 눌러야 작동 / "
+        + "값 감소(-): 빠르게 길게누름으로 판정. 블루투스 리모컨도 같이 씁니다.",
+        5, 30, 150, n -> String.format(Locale.US, "%.2f초", n / 100.0), null);
+    extraStepper("CruiseSpeed1", "속도표 1단계", "버튼 모드 속도표의 순환 설정속도입니다. 0: 현재 도로 제한속도 사용 / "
+        + "값 증가(+): 해당 단계 속도가 높아짐.", 5, " km/h", 0, 145);
+    extraStepper("CruiseSpeed2", "속도표 2단계", "버튼 모드 속도표의 순환 설정속도입니다. 값 증가(+): 해당 단계 속도가 높아짐.", 5, " km/h", 30, 145);
+    extraStepper("CruiseSpeed3", "속도표 3단계", "버튼 모드 속도표의 순환 설정속도입니다. 값 증가(+): 해당 단계 속도가 높아짐.", 5, " km/h", 30, 145);
+    extraStepper("CruiseSpeed4", "속도표 4단계", "버튼 모드 속도표의 순환 설정속도입니다. 값 증가(+): 해당 단계 속도가 높아짐.", 5, " km/h", 30, 145);
+    extraStepper("CruiseSpeed5", "속도표 5단계", "버튼 모드 속도표의 순환 설정속도입니다. 값 증가(+): 해당 단계 속도가 높아짐.", 5, " km/h", 30, 145);
+    extraStepper("AutoSpeedUptoRoadSpeedLimit", "앞차 따라 자동 증속", "앞차를 따라 설정속도를 올릴 수 있는 도로 제한속도 비율입니다 "
+        + "(내비 제한속도, 앞차 60 m 안, 초당 5 km/h, SET 누르면 멈춤·RES 로 다시). 값 증가(+): 더 높은 속도까지 증속 / "
+        + "값 감소(-): 증속 상한이 낮아짐 / 0: 끔.", 5, " %", 0, 120);
+    extraStepper("AutoRoadSpeedAdjust", "제한속도 변경 반영", "0: 설정속도 유지 / +값 증가: 제한속도 하락을 더 많이 반영 / "
+        + "+값 감소: 천천히 반영 / 음수: 새 제한속도로 즉시 변경.", 10, " %", -100, 100);
+    extraStepper("AutoRoadSpeedLimitOffset", "제한속도 오프셋", "도로 제한속도에 더하는 값입니다. 양수(+): 제한속도보다 높게 설정 / "
+        + "음수(-): 제한속도보다 낮게 설정 (음수면 아래 목표속도 비율을 곱함).", 1, " km/h", -30, 30);
+    extraStepper("AutoNaviSpeedSafetyFactor", "카메라·구간단속 목표속도 비율", "카메라·구간단속 목표속도 비율입니다. "
+        + "값 증가(+): 목표속도가 높아져 감속이 줄어듦 / 값 감소(-): 더 낮게 감속 / 100: 원래 속도. 내비 메뉴의 '카메라 목표 속도'와 같은 설정.",
+        1, " %", 80, 120);
+    extraToggle("AutoGasResumeGuard", "가속페달 재개 안전조건", "켜짐: 가속페달 자동재개 전에 깜빡이와 가까운 앞차(max(5 m, 0.8초))를 "
+        + "확인합니다. 꺼도 핸들 20° 이상이면 재개하지 않습니다.");
+    extraToggle("SccSmootherSyncGasPressed", "가속페달로 설정속도 동기화", "켜짐: 가속페달로 설정속도보다 빨라지면 "
+        + "현재 차량속도 + 3 km/h 로 설정속도를 올립니다 (버튼을 누르는 동안은 안 함). 순정 SCC 는 버튼 신호로 맞춥니다.");
+    extraChoice("AutoResumeFromGas", "가속페달 자동재개", "끔 / 조건: 조건 충족 시 재개 / 조건+톡: 조건 충족 또는 0.6초 미만의 짧은 가속 후 "
+        + "재개 (신호 정지 중에도). SET/RES 로 한 번 켠 뒤(취소 전)만 동작.", new String[]{"끔", "조건", "조건+톡"}, new int[]{0, 1, 2});
+    extraChoice("AutoResumeFromGasSpeedMode", "자동재개 속도", "현재: 현재속도 / 이전: 이전 설정속도 / 앞차: 앞차(60 m 안)가 "
+        + "더 빠를 때 이전 설정속도 / 직선: 정지점 60m 초과·가속 1초 초과 시 이전 설정속도로 재개.",
+        new String[]{"현재", "이전", "앞차", "직선"}, new int[]{0, 1, 2, 3});
+    extraToggle("AutoResumeFromBrakeRelease", "브레이크 해제 자동재개", "켜짐: 브레이크를 놓을 때 조향·신호·앞차 거리 또는 속도 "
+        + "안전조건을 만족하면 롱컨을 재개합니다. 판다도 같이 허용해야 해서 다음 시동부터 적용됩니다.");
+    extraStepper("AutoResumeFromBrakeCarSpeed", "브레이크 해제 재개 최저속도", "브레이크 해제 재개가 동작하는 최저 속도입니다(앞차 유무와 관계없음). "
+        + "이 속도 미만(정지 포함)에서는 브레이크를 놓아도 재개하지 않습니다. 값 증가(+): 더 높은 속도에서만 재개 / "
+        + "값 감소(-): 저속에서도 재개.", 1, " km/h", 5, 60);
+    extraStepper("AutoResumeFromBrakeReleaseDist", "브레이크 해제 재개 앞차거리", "브레이크 해제 재개에 필요한 앞차 거리입니다. "
+        + "값 증가(+): 앞차가 더 멀어야 재개 / 값 감소(-): 가까워도 재개.", 1, " m", 2, 50);
   }
 
   /** navigation apps on the main phone (TMAP / NAVER / Kakao LSPosed modules, like g_blinker) -> s20navid -> speed control */

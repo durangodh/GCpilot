@@ -41,7 +41,6 @@ GLB_DEFAULTS = {
   "AutoCurveSpeedDecelRate": (0, 0, 300), "AutoCurveSpeedFactor": (120, 50, 300),
   "LatOffsetCm": (0, -15, 15),  # dragonpilot dp_lat_offset_cm: + left (s20/controls/lat_offset.py)
   # longitudinal tuning / stock SCC set speed / recording / screen (s20/controls/long_tune.py, scc_speed.py)
-  "S20GasSetSpeed": (0, 0, 1),      # set speed follows the speed while the gas is held (stock SCC by buttons, openpilot long directly)
   "S20StopDistance": (60, 40, 90),  # openpilot long: stop distance behind a stopped lead, 0.1 m (6.0 m)
   "S20ComfortBrake": (250, 200, 350),  # openpilot long: comfort braking, 0.01 m/s^2 (2.5)
   "S20RoadVideo": (0, 0, 1),        # record the road / wide camera video (hardware HEVC, ~300 MB/min)
@@ -53,7 +52,25 @@ GLB_DEFAULTS = {
   # start on the driver's nudge (0) or by itself (1), back to the right after passing, lowest speed (km/h)
   "S20OvertakeSpeed": (0, 0, 40), "S20OvertakeStart": (0, 0, 1), "S20OvertakeReturn": (1, 0, 1),
   "S20OvertakeMinSpeed": (60, 30, 100),
+  # g_blinker's Cruise panel (CruiseHelper; s20/controls/mad.py, scc_speed.py), names / defaults / ranges as g_blinker.
+  # CruiseButtonLongDelay (above) and AutoNaviSpeedSafetyFactor (DEFAULTS) are in it too
+  "CruiseSpeedMin": (30, 5, 30), "SpeedFromPCM": (2, 1, 2), "AutoGasTokSpeed": (30, 5, 60),
+  "AutoGasCancelSpeed": (30, 0, 60), "AutoGasTapSpeedIncrement": (5, 0, 30), "CruiseButtonMode": (0, 0, 3),
+  "CruiseSpeedUnit": (10, 1, 20), "CruiseSpeedUnitBasic": (1, 1, 10),
+  "CruiseSpeed1": (30, 0, 145), "CruiseSpeed2": (50, 30, 145), "CruiseSpeed3": (70, 30, 145),
+  "CruiseSpeed4": (90, 30, 145), "CruiseSpeed5": (110, 30, 145),
+  "AutoSpeedUptoRoadSpeedLimit": (0, 0, 120), "AutoRoadSpeedAdjust": (0, -100, 100),
+  "AutoRoadSpeedLimitOffset": (0, -30, 30), "AutoGasResumeGuard": (1, 0, 1),
+  "SccSmootherSyncGasPressed": (0, 0, 1),  # was S20GasSetSpeed (migrate() copies it once)
+  "AutoResumeFromGas": (1, 0, 2), "AutoResumeFromGasSpeedMode": (0, 0, 3), "AutoResumeFromBrakeRelease": (0, 0, 1),
+  "AutoResumeFromBrakeCarSpeed": (30, 5, 60), "AutoResumeFromBrakeReleaseDist": (10, 2, 50),
 }
+CRUISE_KEYS = ("CruiseSpeedMin", "SpeedFromPCM", "AutoGasTokSpeed", "AutoGasCancelSpeed", "AutoGasTapSpeedIncrement",
+               "CruiseButtonMode", "CruiseSpeedUnit", "CruiseSpeedUnitBasic", "CruiseButtonLongDelay",
+               "CruiseSpeed1", "CruiseSpeed2", "CruiseSpeed3", "CruiseSpeed4", "CruiseSpeed5",
+               "AutoSpeedUptoRoadSpeedLimit", "AutoRoadSpeedAdjust", "AutoRoadSpeedLimitOffset", "AutoNaviSpeedSafetyFactor",
+               "AutoGasResumeGuard", "SccSmootherSyncGasPressed", "AutoResumeFromGas", "AutoResumeFromGasSpeedMode",
+               "AutoResumeFromBrakeRelease", "AutoResumeFromBrakeCarSpeed", "AutoResumeFromBrakeReleaseDist")
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast
 HUD_DEFAULTS = {
@@ -116,6 +133,30 @@ def put_int(key: str, value: int, d: str | None = None) -> None:
 
 def values(d: str | None = None) -> dict:
   return {k: get_int(k, d) for k in DEFAULTS}
+
+
+def cruise_values(d: str | None = None) -> dict:
+  """g_blinker's Cruise panel settings (s20/controls/mad.py)"""
+  return {k: get_int(k, d) for k in CRUISE_KEYS}
+
+
+RENAMED = {"S20GasSetSpeed": "SccSmootherSyncGasPressed"}  # old S20 name -> g_blinker's
+
+
+def migrate(d: str | None = None) -> None:
+  """an S20 setting now under g_blinker's name keeps its value (once: the new file is written, the old one removed)"""
+  d = d or params_dir()
+  for old, new in RENAMED.items():
+    o, n = os.path.join(d, old), os.path.join(d, new)
+    try:
+      if os.path.exists(o):
+        if not os.path.exists(n):
+          with open(o) as f:
+            v = int(float(f.read().strip()))
+          put_int(new, v, d)
+        os.remove(o)
+    except (OSError, ValueError):
+      pass
 
 
 def get_raw_int(key: str, default: int, lo: int, hi: int, d: str | None = None) -> int:

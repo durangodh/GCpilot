@@ -114,7 +114,7 @@ class TestSettingsBridge(unittest.TestCase):
 
   def test_new_long_and_recording_settings(self):  # params_extra's S20 long tuning / recording keys
     v = self.b.values()
-    self.assertEqual((v["S20GasSetSpeed"], v["S20StopDistance"], v["S20ComfortBrake"], v["S20RoadVideo"]), (0, 60, 250, 0))
+    self.assertEqual((v["SccSmootherSyncGasPressed"], v["S20StopDistance"], v["S20ComfortBrake"], v["S20RoadVideo"]), (0, 60, 250, 0))
     self.assertTrue(self.send({"op": "put_extra", "key": "S20StopDistance", "value": 75})["ok"])
     self.assertFalse(self.send({"op": "put_extra", "key": "S20StopDistance", "value": 95})["ok"])
     self.assertTrue(self.send({"op": "put_extra", "key": "S20RoadVideo", "value": 1})["ok"])

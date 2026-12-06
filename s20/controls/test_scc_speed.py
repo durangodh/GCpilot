@@ -87,9 +87,11 @@ class TestSccSpeedButtons(unittest.TestCase):
     run(self.ctrl, scc, 1000, gas=True, v=92.3, gas_sync=False)
     self.assertEqual(scc.set_kph, 80)
     run(self.ctrl, scc, 2000, gas=True, v=92.3, gas_sync=True)
-    self.assertEqual(scc.set_kph, 92)
+    self.assertEqual(scc.set_kph, 95)  # g_blinker SccSmootherSyncGasPressed: the speed + 3
     run(self.ctrl, scc, 500, gas=False, v=85., gas_sync=True)
-    self.assertEqual(scc.set_kph, 92)  # stays up after the gas
+    self.assertEqual(scc.set_kph, 95)  # stays up after the gas
+    run(self.ctrl, scc, 500, gas=True, v=91.9, gas_sync=True)
+    self.assertEqual(scc.set_kph, 95)  # 91 + 3 is not above the set speed: no change
 
   def test_inactive_resets(self):
     scc = FakeScc(100)

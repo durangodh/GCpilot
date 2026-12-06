@@ -307,6 +307,11 @@ def run():
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
   navi, t_navi, tpms = navi_status(), 0.0, None
+  try:
+    from s20.navi import params_extra
+    params_extra.migrate()  # S20 settings now under g_blinker's names keep their values
+  except Exception:
+    pass
   write_settings_meta(settings)
   # selfdriveState timeout alerts, target steering angle, brake lights, phone battery (s20/ui/hud_extra.py)
   sd_watch, steer_target, chips, ctrl_state = SelfdriveWatch(), SteerTarget(), CanChips(), Latest("controlsState")

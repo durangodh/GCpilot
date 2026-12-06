@@ -4,7 +4,8 @@ Genesis DH with the SCC harness when openpilot longitudinal is off:
 - speed cameras, bumps, section limits (S20NaviSpeedCtrl), route / NOO turns and camera curves (TurnVisionControl): the
   lowest of their caps, as plannerd's navi hook writes it (cap_all_kph in /dev/shm/s20navi_ctrl.json), lowers the set
   speed; once the cap is gone the driver's own set speed comes back
-- S20GasSetSpeed: while the gas holds the car above the set speed, the set speed follows it up
+- SccSmootherSyncGasPressed (g_blinker sync_gas_speed): while the gas is held (no button) and the speed + 3 is above
+  the set speed, the set speed follows to the speed + 3
 
 The driver's set speed is what the SCC showed when it came on and after the driver's own button presses. A press of the
 driver's while a cap is lower makes that cap not apply until it ends. Presses go out in short trains (a few frames of the
@@ -21,6 +22,7 @@ from opendbc.car.hyundai.values import Buttons
 
 MIN_KPH = 30   # the SCC's lowest set speed
 MAX_KPH = 150
+SYNC_MARGIN = 3  # g_blinker SccSmoother SYNC_MARGIN
 DRIVER_HOLDOFF_FRAMES = 150   # 1.5 s after the driver's own button press before the set speed is read back
 PRESS_FRAMES = (2, 4)         # frames a button is sent (100 Hz)
 GAP_FRAMES = (6, 10)          # frames without a press after it, for the SCC to show the new set speed
@@ -85,8 +87,8 @@ class SccSpeedButtons:
         self.cap_ignored = cap_kph is not None and set_kph > cap_kph
       return 0
 
-    if gas_sync and gas_pressed and v_cluster_kph > self.user_kph + 0.5:
-      self.user_kph = min(MAX_KPH, int(round(v_cluster_kph)))
+    if gas_sync and gas_pressed and int(v_cluster_kph) + SYNC_MARGIN > self.user_kph:
+      self.user_kph = max(MIN_KPH, min(MAX_KPH, int(v_cluster_kph) + SYNC_MARGIN))
 
     if self.press_left > 0:
       self.press_left -= 1
@@ -125,7 +127,7 @@ class SccSpeedSender:
     if self.frame % CAP_READ_FRAMES == 1:
       self.cap_kph = read_cap()
       try:
-        self.gas_sync = bool(self.params_get("S20GasSetSpeed"))
+        self.gas_sync = bool(self.params_get("SccSmootherSyncGasPressed"))
       except Exception:
         self.gas_sync = False
     cs = CS.cruiseState
