@@ -723,13 +723,9 @@ final class OverlayView extends View {
     alerts(c, u, hud.optString("alert_size"));
   }
 
-  /** lead frame fill: transparent far away, red closer than 40 m and while closing in (comma's lead indicator) */
+  /** lead frame fill: always transparent (no red fill when it gets close; only the frame's outline) */
   private static int leadFill(JSONObject lead) {
-    double d = lead.optDouble("d", 100), v = lead.optDouble("v", 0);
-    if (!(d < 40)) return Color.argb(10, 0, 0, 0);
-    double a = 255 * (1.0 - d / 40.0) + (v < 0 ? 255 * (-v / 10.0) : 0);
-    int alpha = (int) (Math.max(0, Math.min(255, a)) * 0.7);  // the car stays visible through it
-    return alpha < 10 ? Color.argb(10, 0, 0, 0) : Color.argb(alpha, 201, 34, 49);
+    return Color.argb(10, 0, 0, 0);
   }
 
   /** the nav app's traffic light (top centre): red (or yellow), left arrow, green, seconds left under the lit ones */

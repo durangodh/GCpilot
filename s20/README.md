@@ -619,5 +619,5 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
 - **카메라 프레임 복사 줄임** (`msgq_s20.patch`: VisionIpcServer `get_buffer`/`send_buffer`): HAL 모드에서 프레임을 VisionIPC 버퍼에
   바로 잘라 넣고 복사 없이 보냄 (프레임마다 3.5 MB 복사 2 번 줄어듦). msgq 가 예전 빌드면 예전처럼 복사
 - **화면** (`s20/ui/hud_extra.py`, `OverlayView`, `SettingsView`): 시스템 응답 없음 경고 (주행 중 selfdriveState 5 초 끊기면 빨간
-  전체 화면 → 10 초 뒤 재부팅 안내), 앞차 가까워질수록 빨갛게 (40 m 안, 접근 속도 따라), 두 번째 앞차,
+  전체 화면 → 10 초 뒤 재부팅 안내), 앞차 틀 안은 비움 (가까워져도 빨갛게 채우지 않음), 두 번째 앞차,
   전원 전압·전류 (홈 화면, 배터리리스라 % 대신 전원 모듈 전압과 폰 소모 전류), 신호등 남은 시간 (내비 신호 정보), 숫자 설정에 기본값·변경됨·**기본값으로**
