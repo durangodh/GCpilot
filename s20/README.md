@@ -122,7 +122,8 @@
     40→100 km/h 에서 1.2배까지, 감속 중엔 유지·줄일 땐 초당 0.3초씩, 계기판 막대 1~4, `s20/controls/cruise_gap.py`, card 가 관리해
     s20Mad.cruiseGap 으로 플래너·controlsd·화면에 보냄), 1초 누르면 = 주행 모드 연비→안전→일반→고속 (차간 안 바뀜, 아래
     **주행 모드**). 주행 성향도 갭 따라 바뀜: 1 공격적, 2·3 표준, 4 편안함 — 차간은 갭이 정하고 성향은 가감속 반응(저크)만 /
-    후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 조향 인게이지 조건은 g_blinker 와 같음: 기어 D·안전벨트·문 닫힘·정차 중 브레이크
+    후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 인게이지 중 후진: g_blinker 처럼 소리 없이 "기어후진" 만 (master 의 빨간
+    "TAKE CONTROL IMMEDIATELY" + 경고음 4초 대신, `events.py` S20_QUIET_REVERSE). 조향 인게이지 조건은 g_blinker 와 같음: 기어 D·안전벨트·문 닫힘·정차 중 브레이크
     해제 필요 없음 (master 의 wrongGear / seatbeltNotLatched / doorOpen / preEnableStandstill / brakeHold 를 MAD 에서 뺌), 후진·
     주차브레이크·ESC 끔·메인 끔·조향 고장은 그대로. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로
     controlsd 의 longActive 를 막음, selfdrived 가 인게이지 규칙). 판다: `HyundaiSafetyFlags.S20_MAD` (1024) 이면

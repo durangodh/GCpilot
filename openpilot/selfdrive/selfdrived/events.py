@@ -53,6 +53,10 @@ EVENT_NAME = {v: k for k, v in EventName.schema.enumerants.items()}
 # stops steering at once (controlsd), and the state machine, no-entry and critical alerts are unchanged.
 S20_STEER_WARNING_DELAY = os.getenv("S20") is not None
 TEMP_STEER_EVENTS = (EventName.steerTempUnavailable, EventName.steerTempUnavailableSilent)
+# s20: shifting into R while engaged disengages quietly, as g_blinker: no sound and no red "TAKE CONTROL IMMEDIATELY"
+# (master: the warning sound and a red screen for 4 s each time the car went into reverse), only "Reverse Gear" (shown
+# as g_blinker's "기어후진", s20/ui/glb_alerts.py), the same as the screen in R. Steering comes back in D (MAD).
+S20_QUIET_REVERSE = os.getenv("S20") is not None
 TEMP_STEER_WARNING_FRAMES = round(0.12 / DT_CTRL)
 TEMP_STEER_QUIET_FRAMES = round(1.0 / DT_CTRL)
 
@@ -1023,7 +1027,11 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       "",
       AlertStatus.normal, AlertSize.full,
       Priority.LOWEST, VisualAlert.none, AudibleAlert.none, .2, creation_delay=0.5),
-    ET.USER_DISABLE: UserImmediateDisableAlert("Reverse Gear"),
+    ET.USER_DISABLE: Alert(
+      "Reverse Gear",
+      "",
+      AlertStatus.normal, AlertSize.full,
+      Priority.MID, VisualAlert.none, AudibleAlert.none, .5) if S20_QUIET_REVERSE else UserImmediateDisableAlert("Reverse Gear"),
     ET.NO_ENTRY: NoEntryAlert("Reverse Gear"),
   },
 
