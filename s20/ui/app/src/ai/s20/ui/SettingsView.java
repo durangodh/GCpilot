@@ -977,7 +977,7 @@ final class SettingsView extends FrameLayout {
       String msg = r;
       int sp = r.indexOf(' ');
       if (sp > 0) { try { ts = Long.parseLong(r.substring(0, sp)); msg = r.substring(sp + 1); } catch (Exception ignored) {} }
-      ud.setText("새 버전은 자동으로 (30 분마다) 받아 두기만 합니다. '업데이트' 는 지금 확인하고 받기, "
+      ud.setText("자동 업데이트는 없습니다. '업데이트' 는 지금 확인하고 받기만, "
           + "'지금 적용' 을 눌러야 적용됩니다. 다시 시작할 때 새 코드는 자동으로 빌드됩니다 (몇 분)."
           + (msg.isEmpty() ? "" : "\n마지막: " + msg) + "\n빌드: " + buildState());
       // "확인 중..." is only the row text; the toast waits for the result
