@@ -749,11 +749,34 @@ powerloop() {
 }
 
 # Wi-Fi state for the screen app (home sidebar, settings -> network), like comma devices show it
+# Wi-Fi joins a saved network sooner: while disconnected Android scans only every 20, 40, 80, then 160 s, so a hotspot
+# that comes up after the phone (the HUD phone's, started with the car) could take minutes to be joined. While Wi-Fi is
+# on, not connected and a network is saved, a scan is asked for every 5 s for the first 3 minutes, then every 30 s;
+# Android joins a saved network from any scan's results. No scan while it is already joining one (association, key
+# handshake, DHCP: a scan then would only slow it). When it connects: how long it took (autostart.log "wifi:").
+wifi_fast_join() {  # $1: connected SSID ("": not connected), $2: Wi-Fi on (true / false), $3: cmd wifi status
+  up=$(cut -d. -f1 /proc/uptime)
+  if [ -n "$1" ]; then
+    [ -n "$down_since" ] && say "wifi: connected to $1 at uptime $up s, $((up - down_since)) s without ($scans scans asked)" >> $LOG/autostart.log
+    down_since=""
+  elif [ "$2" = true ]; then
+    [ -n "$down_since" ] || { down_since=$up; scans=0; last_scan=0; }
+    gap=5; [ $((up - down_since)) -gt 180 ] && gap=30
+    echo "$3" | grep -qE "Supplicant state: (AUTHENTICATING|ASSOCIATING|ASSOCIATED|FOUR_WAY_HANDSHAKE|GROUP_HANDSHAKE|COMPLETED)" && return
+    if [ $((up - last_scan)) -ge $gap ] && cmd wifi list-networks 2>/dev/null | grep -q '^ *[0-9]'; then
+      cmd wifi start-scan > /dev/null 2>&1
+      last_scan=$up; scans=$((scans + 1))
+    fi
+  fi
+}
+
 netloop() {
+  down_since=""; scans=0; last_scan=0
   while true; do
     st=$(cmd wifi status 2>/dev/null)
     en=false; echo "$st" | grep -q "Wifi is enabled" && en=true
     ssid=$(echo "$st" | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -1 | sed 's/[\\"]//g')
+    wifi_fast_join "$ssid" $en "$st"
     rssi=$(echo "$st" | grep 'WifiInfo:' | grep -o 'RSSI: -[0-9]*' | head -1 | grep -o -- '-[0-9]*$')
     [ -n "$rssi" ] || rssi=$(dumpsys wifi 2>/dev/null | grep -o 'rssi=-[0-9]*' | head -1 | grep -o -- '-[0-9]*$')
     freq=$(echo "$st" | grep 'WifiInfo:' | grep -o 'Frequency: [0-9]*' | head -1 | grep -o '[0-9]*$')
@@ -951,6 +974,7 @@ start_screen() {
   # LineageOS's "Discover Trust" notification: never shown (settings made before its default was set never had it)
   content insert --uri content://lineagesettings/system --bind name:s:trust_interface_hinted --bind value:s:1 > /dev/null 2>&1
   # no "swipe down from the top to exit full screen" hint over the driving screen (shown once per app otherwise)
+  settings put global wifi_scan_throttle_enabled 0 2>/dev/null  # netloop's scans while Wi-Fi is not connected (wifi_fast_join)
   settings put secure immersive_mode_confirmations confirmed 2>/dev/null
   # system, ring and notification sounds off at every start: openpilot's alerts play on the alarm stream (AlertSound,
   # its volume set by the app) and navigation voices on media, both left as set
