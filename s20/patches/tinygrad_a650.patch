@@ -1,0 +1,411 @@
+diff --git a/tinygrad/codegen/__init__.py b/tinygrad/codegen/__init__.py
+index f4535a4..cf607b3 100644
+--- a/tinygrad/codegen/__init__.py
++++ b/tinygrad/codegen/__init__.py
+@@ -514,6 +514,44 @@ def to_program_key(ast:UOp, renderer:Renderer) -> tuple:
+   return (ast.key, type(renderer), renderer.target, *[x.value for x in to_program_config])
+ 
+ to_program_cache: dict[tuple, UOp] = {}
++def _s20_info(prg:UOp, renderer:Renderer) -> tuple[int, ...]|None:
++  # (private memory bytes, full regs, half regs, shared memory bytes) of an a650 IR3 shader, else None
++  if type(renderer).__name__ != "IR3Renderer" or renderer.target.arch.split(",")[0] != "a650": return None
++  from tinygrad.runtime.support.compiler_mesa import IR3Compiler
++  try: v = IR3Compiler.unpack_lib(prg.src[-1].arg)[0]
++  except Exception: return None
++  return v.pvtmem_size, v.info.max_reg + 1, v.info.max_half_reg + 1, v.shared_size
++
++def _s20_bad(i:tuple[int, ...]|None) -> bool:
++  # the a650 hung on private memory (register spill) and on a kernel with 48 full + 33 half registers,
++  # while kernels with fewer ran; S20_REG_LIMIT caps full + half/2 (default 64)
++  import os
++  # shared memory: the a6xx has 32 KiB and SP_CS_CNTL_1.SHARED_SIZE has 5 bits (1 KiB units); tinygrad allowed 48 KiB
++  return i is not None and (i[0] > 0 or i[1] + (i[2] + 1) // 2 > int(os.environ.get("S20_REG_LIMIT", 64)) or
++                            (len(i) > 3 and i[3] > 32 * 1024))
++
++def _s20_to_program(ast:UOp, renderer:Renderer) -> UOp:
++  prg = do_to_program(ast, renderer)
++  if not _s20_bad(i0:=_s20_info(prg, renderer)) or ast.op is not Ops.SINK: return prg
++  if isinstance(ast.arg, KernelInfo) and ast.arg.optimized: return prg  # opts fixed by the caller (BEAM): it rejects it
++  name = ast.arg.name if isinstance(ast.arg, KernelInfo) else "?"
++  try: name = __import__("re").sub(r"\x1b\[[0-9;]*m", "", str(prg.src[0].arg.name))  # the compiled kernel's name (shape)
++  except Exception: pass
++  from tinygrad.codegen.opt import heuristic
++  tried = []
++  # lower upcasts first; then also without matvec / grouped reduce (shared memory), which spilled with IMAGE=1
++  for no_group, lim in [(False, l) for l in (16, 8, 4, 2, 1)] + [(True, l) for l in (1 << 30, 16, 8, 4, 2, 1)]:
++    heuristic.S20_UPCAST_LIMIT[0], heuristic.S20_NO_GROUP[0] = lim, no_group
++    try: prg = do_to_program(ast, renderer)
++    finally: heuristic.S20_UPCAST_LIMIT[0], heuristic.S20_NO_GROUP[0] = 1 << 30, False
++    tried.append((lim, no_group, i:=_s20_info(prg, renderer)))
++    if not _s20_bad(i):
++      if DEBUG >= 1: print(f"s20: {name} (pvt,full,half,shared)={i0} -> {i} with upcast limit {lim}{', no group' if no_group else ''}")
++      return prg
++  with Context(NOOPT=1): prg = do_to_program(ast, renderer)
++  if DEBUG >= 1: print(f"s20: {name} (pvt,full,half)={i0} tried {tried} -> NOOPT {_s20_info(prg, renderer)}")
++  return prg
++
+ def to_program(ast:UOp, renderer:Renderer) -> UOp:
+-  if (prg:=to_program_cache.get(key:=to_program_key(ast, renderer))) is None: to_program_cache[key] = prg = do_to_program(ast, renderer)
++  if (prg:=to_program_cache.get(key:=to_program_key(ast, renderer))) is None: to_program_cache[key] = prg = _s20_to_program(ast, renderer)
+   return prg
+diff --git a/tinygrad/codegen/opt/heuristic.py b/tinygrad/codegen/opt/heuristic.py
+index ec97cac..ae23609 100644
+--- a/tinygrad/codegen/opt/heuristic.py
++++ b/tinygrad/codegen/opt/heuristic.py
+@@ -5,6 +5,9 @@ from tinygrad.uop.ops import Ops, resolve, AxisType
+ from tinygrad.codegen.late.coalesce import image_valid_dims
+ from tinygrad.codegen.opt.postrange import Scheduler
+ 
++S20_UPCAST_LIMIT = [1 << 30]  # s20: lowered per kernel to avoid IR3 register spills
++S20_NO_GROUP = [False]  # s20: no matvec / grouped reduce (shared memory): with IMAGE=1 those spilled on the a650
++
+ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+   # first try the tensor cores
+   """ Attempts to apply a tensor core optimization to the kernel. If one exists and applies properly, return true, otherwise return false.
+@@ -59,7 +62,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+ 
+   # should use matvec - TODO: adjust/tune based on the wide vs tall/large vs small mat
+   MV_BLOCKSIZE, MV_THREADS_PER_ROW, MV_ROWS_PER_THREAD = getenv("MV_BLOCKSIZE", 4), getenv("MV_THREADS_PER_ROW", 8), getenv("MV_ROWS_PER_THREAD", 4)
+-  if k.ren.has_local and getenv("MV",1) != 0 and (MV_BLOCKSIZE > 1 or MV_THREADS_PER_ROW > 1 or MV_ROWS_PER_THREAD > 1) and  \
++  if not S20_NO_GROUP[0] and k.ren.has_local and getenv("MV",1) != 0 and (MV_BLOCKSIZE > 1 or MV_THREADS_PER_ROW > 1 or MV_ROWS_PER_THREAD > 1) and  \
+     k.reduceop is not None and k.reduceop.arg[0] is Ops.ADD and len(k.full_shape) >= 2 and k.ren.has_shared and \
+     (mulop:=k.reduceop.src[0]).op is Ops.MUL and mulop.src[0].op is Ops.INDEX and mulop.src[1].op is Ops.INDEX:
+     idx0, idx1 = mulop.src[0].src[1].get_idx(), mulop.src[1].src[1].get_idx()
+@@ -78,7 +81,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+             return k
+ 
+   # are we grouping? (requires local shape support)
+-  if resolve(prod(k.full_shape[i] for i in k.upcastable_dims()) <= (240 if k.ren.target.device == "QCOM" else 2048), False):
++  if not S20_NO_GROUP[0] and resolve(prod(k.full_shape[i] for i in k.upcastable_dims()) <= (240 if k.ren.target.device == "QCOM" else 2048), False):
+     for axis in k.axes_of(AxisType.WEAK, reduce=True)[:3]:
+       try:
+         k.apply_opt(Opt(OptOps.SPLIT, axis, (16, AxisType.LOCAL, True)))
+@@ -97,7 +100,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+   for axis in k.upcastable_dims():
+     # for Schedule, we check if the range is used in INDEX gates or WHERE gates
+     is_masked = k.rngs[axis] in where_gate_rngs
+-    if k.full_shape[axis] <= 7 and is_masked and prod(k.full_shape[j] for j in to_upcast) * k.full_shape[axis] <= 7 * 7:
++    if k.full_shape[axis] <= 7 and is_masked and prod(k.full_shape[j] for j in to_upcast) * k.full_shape[axis] <= min(7 * 7, S20_UPCAST_LIMIT[0]):
+       # upcasting a masked global axis moves that range out of the launch grid into each work-item
+       # under IMAGE, skip the upcast unless enough global work-items remain after it to hide memory latency
+       if IMAGE and k.axis_types[axis] is AxisType.GLOBAL:
+@@ -111,7 +114,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+   # potentially do more upcasts of non reduce axes based on a heuristic
+   is_dsp = k.ren.target.device == "DSP"
+   upcasted_axis: set[int] = set()
+-  while resolve(prod(k.full_shape[i] for i in k.upcastable_dims()) >= 1024) and (k.upcast_size() < 32):
++  while resolve(prod(k.full_shape[i] for i in k.upcastable_dims()) >= 1024) and (k.upcast_size() < min(32, S20_UPCAST_LIMIT[0])):
+     xb_choices = []
+     # consider all upcastable axes with 3 or 4 upcast (128 on the DSP)
+     for axis, upcast_amount in itertools.product(k.upcastable_dims(), ([128] if not len(upcasted_axis) else []) if is_dsp else [3,4]):
+@@ -139,7 +142,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+   # if last reduce dim is small(ish), loop unroll the reduce
+   # NOTE: this can fail on multireduce with mismatching dimensions, this is okay
+   try:
+-    if (axes:=k.upcastable_dims(reduce=True)) and (k.upcast_size() <= 4 or not k.axes_of(AxisType.UPCAST, reduce=True)) and k.upcast_size() < 64:
++    if (axes:=k.upcastable_dims(reduce=True)) and (k.upcast_size() <= 4 or not k.axes_of(AxisType.UPCAST, reduce=True)) and k.upcast_size() < min(64, S20_UPCAST_LIMIT[0]):
+       if (s:=k.full_shape[axes[-1]]) <= 32:
+         k.apply_opt(Opt(OptOps.SPLIT, axes[-1], (0, AxisType.UPCAST)))
+         # if it's small, upcast a second reduce dimension too
+diff --git a/tinygrad/codegen/opt/postrange.py b/tinygrad/codegen/opt/postrange.py
+index d7f19cd..1ade26c 100644
+--- a/tinygrad/codegen/opt/postrange.py
++++ b/tinygrad/codegen/opt/postrange.py
+@@ -242,12 +242,17 @@ def apply_opts(ast:UOp, ren:Renderer, beam:int=0) -> UOp:
+   k.convert_loop_to_global()
+   if ast.arg is not None and ast.arg.opts_to_apply is not None:
+     for opt in ast.arg.opts_to_apply: k.apply_opt(opt)
+-  elif beam >= 1:
++  elif beam >= 1 and (not getenv("S20_BEAM_CACHE_ONLY") or __import__("tinygrad.codegen.opt.search", fromlist=["x"]).s20_beam_cached(
++      k, beam, bool(getenv("BEAM_ESTIMATE", 1)))):
+     from tinygrad.codegen.opt.search import beam_search
+     rawbufs, var_vals = args_from_ast(ast, ren.target.device)
+     # beam search may open devices
+     with Context(ALLOW_DEVICE_USAGE=1):
++      base = k.copy()
+       k = beam_search(k, rawbufs, var_vals, beam, bool(getenv("BEAM_ESTIMATE", 1)))
++      if getenv("S20_BEAM_VERIFY"):
++        from tinygrad.codegen.opt.search import s20_beam_verify
++        k = s20_beam_verify(base, k, rawbufs, var_vals, beam)
+   elif not NOOPT and (ast.arg is None or ast.arg.applied_opts == ()):
+     from tinygrad.codegen.opt.heuristic import hand_coded_optimizations
+     # NOTE: hand_coded_optimizations doesn't support multiblock opts yet
+diff --git a/tinygrad/codegen/opt/search.py b/tinygrad/codegen/opt/search.py
+index af21998..6f0369a 100644
+--- a/tinygrad/codegen/opt/search.py
++++ b/tinygrad/codegen/opt/search.py
+@@ -63,6 +63,9 @@ def _try_compile(x:tuple[int,Scheduler]) -> tuple[int, tuple[UOp, float]|None]:
+     prg = to_program(ast.substitute({p: p.replace(arg=replace(p.arg, device=dev)) for p in ast.toposort()
+                                      if p.op is Ops.PARAM and p.addrspace is not AddrSpace.ALU}), x[1].ren)
+     et = time.perf_counter() - st
++    # s20: never time a candidate the a650 hangs on (register spill / too many registers)
++    from tinygrad.codegen import _s20_bad, _s20_info
++    if _s20_bad(_s20_info(prg, x[1].ren)): raise RuntimeError("s20: candidate spills or uses too many registers")
+     uops = prg.src[1].src
+     if len(uops) >= (uops_max:=getenv("BEAM_UOPS_MAX", 3000)) > 0:
+       if getenv("BEAM_LOG_SURPASS_MAX"): print(f"too many uops. {len(uops)=}, {uops_max=}")
+@@ -102,6 +105,83 @@ def get_kernel_actions(s:Scheduler, include_0=True, max_up:int|None=None) -> dic
+   return acted
+ 
+ BEAM_DEBUG = getenv("BEAM_DEBUG")
++# s20: S20_BEAM_GUARD=1 remembers the candidate being timed in a file; if the GPU hangs on it and the process dies,
++# the next run marks it bad and never sends it to the GPU again (the a650 hangs on some candidates)
++_S20_DIR = __import__("os").path.expanduser("~/.cache/tinygrad")
++_S20_PENDING, _S20_BAD = f"{_S20_DIR}/s20_beam_pending.txt", f"{_S20_DIR}/s20_beam_bad.txt"
++_s20_bad_ids: set[str]|None = None
++
++def _s20_guard_load() -> set[str]:
++  global _s20_bad_ids
++  import os
++  if _s20_bad_ids is None:
++    os.makedirs(_S20_DIR, exist_ok=True)
++    if os.path.exists(_S20_PENDING):  # the last run died while timing this candidate
++      with open(_S20_PENDING) as f: pend = f.read().strip()
++      if pend:
++        with open(_S20_BAD, "a") as f: f.write(pend + "\n")
++        print(f"s20: candidate {pend} hung the GPU last time, skipping it")
++      os.remove(_S20_PENDING)
++    _s20_bad_ids = set(open(_S20_BAD).read().split()) if os.path.exists(_S20_BAD) else set()
++  return _s20_bad_ids
++
++def _s20_cand_id(s:Scheduler) -> str:
++  import hashlib
++  return hashlib.sha256(repr((s.ast.key, s.applied_opts)).encode()).hexdigest()[:24]
++
++def _s20_pending(cid:str|None):
++  import os
++  if cid is None:
++    if os.path.exists(_S20_PENDING): os.remove(_S20_PENDING)
++    return
++  with open(_S20_PENDING, "w") as f:
++    f.write(cid); f.flush(); os.fsync(f.fileno())
++
++def s20_beam_verify(base:Scheduler, kb:Scheduler, rawbufs:list[Buffer], var_vals:dict[str, int], amt:int) -> Scheduler:
++  # s20: S20_BEAM_VERIFY=1 times the BEAM choice against the usual heuristics at full size and keeps the faster one.
++  # BEAM times candidates on a shrunken global size; on the a650 some choices were far slower at full size (9.4 s model)
++  key = {"ast": base.ast.key, "amt": amt, "device": base.ren.target.device, "suffix": base.ren.suffix}
++  name = base.ast.arg.name if base.ast.arg is not None else "?"
++  from tinygrad.codegen.opt.heuristic import hand_coded_optimizations
++  kh = base.copy()
++  if not any(u.op is Ops.STAGE for u in base.ast.backward_slice): kh = hand_coded_optimizations(kh)
++  if CACHELEVEL >= 1 and getenv("S20_BEAM_VERIFY") < 2 and (v:=diskcache_get("s20_beam_verify", key)) is not None:  # 2: measure again
++    print(f"\ns20 verify #{_s20_hits[0]} {name}: {v} (saved)", flush=True)
++    return kb if v == "beam" else kh
++  rawbufs = _ensure_buffer_alloc(rawbufs)
++  params = {p.arg.slot:p.dtype for p in base.ast.toposort() if p.op is Ops.PARAM and p.addrspace is not AddrSpace.ALU}
++  buf_uops = [UOp.from_buffer(b, params[i]) for i, b in enumerate(rawbufs)]
++  tms: dict[str, float] = {}
++  for tag, kk in (("heuristic", kh), ("beam", kb)):
++    _, r = _try_compile((0, kk))
++    try:
++      tms[tag] = math.inf if r is None else min(_time_program(r[0], var_vals, buf_uops, allow_test_size=False, cnt=3,
++                                                early_stop=tms["heuristic"] * 3 if tag == "beam" and tms["heuristic"] < math.inf else None))
++    except Exception:
++      tms[tag] = math.inf
++  pick = "beam" if tms["beam"] <= tms["heuristic"] else "heuristic"
++  try: name = __import__("re").sub(r"\x1b\[[0-9;]*m", "", str(kb.copy().get_optimized_ast().arg.name))
++  except Exception: pass
++  print(f"\ns20 verify #{_s20_hits[0]} {name}: beam {tms['beam']*1e3:.3f} ms, heuristic {tms['heuristic']*1e3:.3f} ms -> {pick}", flush=True)
++  if CACHELEVEL >= 1 and (tms["beam"] < math.inf or tms["heuristic"] < math.inf): diskcache_put("s20_beam_verify", key, pick)
++  return kb if pick == "beam" else kh
++
++_s20_hits: list[int] = [0]
++def s20_beam_cached(s:Scheduler, amt:int, allow_test_size=True) -> bool:
++  # s20: S20_BEAM_CACHE_ONLY=1 uses BEAM only for kernels already tuned (in the cache), the rest get the usual heuristics.
++  # S20_BEAM_N=n uses only the first n of them (to find a kernel that makes the model slow by halving n)
++  key = {"ast": s.ast.key, "amt": amt, "allow_test_size": allow_test_size, "device": s.ren.target.device, "suffix": s.ren.suffix}
++  if IGNORE_BEAM_CACHE or CACHELEVEL < 1 or diskcache_get("beam_search", key) is None: return False
++  _s20_hits[0] += 1
++  n = int(v) if (v:=__import__("os").environ.get("S20_BEAM_N", "").strip()).isdigit() else -1
++  if n >= 0 and _s20_hits[0] > n:
++    print(f"s20 beam #{_s20_hits[0]}: not used (S20_BEAM_N={n})", flush=True)
++    return False
++  try: name = __import__("re").sub(r"\x1b\[[0-9;]*m", "", str(s.copy().get_optimized_ast().arg.name))
++  except Exception: name = "?"
++  print(f"\ns20 beam #{_s20_hits[0]}: used ({name} before opts)", flush=True)
++  return True
++
+ def beam_search(s:Scheduler, rawbufs:list[Buffer], var_vals:dict[str,int], amt:int, allow_test_size=True):
+   key = {"ast": s.ast.key, "amt": amt, "allow_test_size": allow_test_size, "device": s.ren.target.device, "suffix": s.ren.suffix}
+   if not IGNORE_BEAM_CACHE and CACHELEVEL >= 1 and (val:=diskcache_get("beam_search", key)) is not None:
+@@ -141,13 +221,19 @@ def beam_search(s:Scheduler, rawbufs:list[Buffer], var_vals:dict[str,int], amt:i
+           if getenv("BEAM_LOG_SURPASS_MAX"): print(f"too much compute. {this_compute_ops} when least is {least_compute_ops}")
+           continue
+         seen_libs.add(lib)
++        s20_cid = None
++        if getenv("S20_BEAM_GUARD"):
++          if (s20_cid:=_s20_cand_id(candidates[i])) in _s20_guard_load(): continue
++          _s20_pending(s20_cid)
+         try: tms = _time_program(prg, var_vals, buf_uops, early_stop=beam[0][1]*3 if len(beam) else 1.0,
+                                  allow_test_size=allow_test_size, clear_l2=hasattr(dev, 'invalidate_caches'),
+                                  dev_timeout=getenv("BEAM_DEV_TIMEOUT", 1))
+         except Exception as e:
++          if s20_cid is not None: _s20_pending(None)
+           if BEAM_DEBUG: print(f"BEAM failed for opts: {candidates[i].applied_opts}\n{e}")
+           if isinstance(e, RuntimeError): continue
+           raise
++        if s20_cid is not None: _s20_pending(None)
+         timed.append((candidates[i], min(tms)))
+         if BEAM_DEBUG > 1:
+           print(f"{time.perf_counter() - st:7.2f}s: {i:5d} {len(prg.src[1].src):5d} uops",
+diff --git a/tinygrad/engine/realize.py b/tinygrad/engine/realize.py
+index adc1b3d..54f3e58 100644
+--- a/tinygrad/engine/realize.py
++++ b/tinygrad/engine/realize.py
+@@ -289,6 +289,7 @@ def run_linear(linear:UOp, var_vals:dict[str, int]|None=None, input_uops:Sequenc
+   ctx = ExecContext(var_vals or {}, tuple(inputs), update_stats, jit, wait or DEBUG>=2)
+   for call in linear.src: track_stats(ctx, call.without_after, perf_counter_us(), pm_exec.rewrite(call.without_after, ctx))
+ 
++S20_CPU_TIMER = __import__("os").environ.get("S20_CPU_TIMER", "0") == "1"
+ def time_call(call:UOp, var_vals:dict[str, int]|None=None, timeout:int|None=None, clear_l2:bool=False) -> Iterator[float]:
+   ctx = ExecContext(var_vals or {}, update_stats=False, wait=True, timeout=timeout, cache=False)
+   linear = link_linear(compile_linear(UOp(Ops.LINEAR, src=(call,)), beam=0, profile=True, cache=False))
+@@ -298,4 +299,12 @@ def time_call(call:UOp, var_vals:dict[str, int]|None=None, timeout:int|None=None
+       else:
+         from tinygrad.tensor import Tensor
+         with Context(DEBUG=0, BEAM=0, CAPTURING=0, TRACK_MATCH_STATS=0): Tensor.ones(1024, 1024).contiguous().realize(do_update_stats=False)
++    if S20_CPU_TIMER:
++      # s20: the a650 GPU timestamps (CP_ALWAYS_ON_COUNTER) read as 0, so every kernel timed 0 ms and BEAM picked blindly.
++      # time submit + run + wait on the CPU instead (adds a fixed ~0.1 ms, the same for every candidate)
++      import time as _t
++      st = _t.perf_counter()
++      pm_exec.rewrite(linear.src[0].without_after, ctx)
++      yield _t.perf_counter() - st
++      continue
+     yield max(map(unwrap, pm_exec.rewrite(c:=linear.src[0].without_after, ctx)[isinstance(c.arg.aux, HCQInfo):]))
+diff --git a/tinygrad/runtime/ops_qcom.py b/tinygrad/runtime/ops_qcom.py
+index 53804bd..2415d0f 100644
+--- a/tinygrad/runtime/ops_qcom.py
++++ b/tinygrad/runtime/ops_qcom.py
+@@ -8,6 +8,7 @@ from tinygrad.runtime.support.system import FileIOInterface, System
+ from tinygrad.runtime.autogen import kgsl, mesa, libc
+ from tinygrad.renderer.cstyle import QCOMCLRenderer
+ from tinygrad.renderer.nir import IR3Renderer
++IR3Renderer.shared_max = 32 * 1024  # s20: a6xx shared memory is 32 KiB (the default 48 KiB comes from CUDA); BEAM hung the a650
+ from tinygrad.helpers import getenv, mv_address, round_up, ceildiv, prod, is_image_shape, next_power2, flatten, to_name, PROFILE, IMAGE
+ from tinygrad.dtype import dtypes, AddrSpace
+ from tinygrad.uop.ops import Ops, UOp, UPat, PatternMatcher, KernelInfo, uopfunc
+@@ -141,25 +142,26 @@ class QCOMComputeQueue(HWQueue):
+ 
+     self.reg(mesa.REG_A6XX_SP_CS_NDRANGE_0,
+              qreg.a6xx_sp_cs_ndrange_0(kerneldim=3, localsizex=local_size[0] - 1, localsizey=local_size[1] - 1, localsizez=local_size[2] - 1),
+-             global_size_mp[0], 0, global_size_mp[1], 0, global_size_mp[2], 0, 0xccc0cf, 0xfc | qreg.a6xx_sp_cs_wge_cntl(threadsize=mesa.THREAD64),
++             global_size_mp[0], 0, global_size_mp[1], 0, global_size_mp[2], 0, 0xccc0cf, 0xfc | qreg.a6xx_sp_cs_wge_cntl(threadsize=data.threadsize),
+              cast_int(global_size[0], ceil=True), cast_int(global_size[1], ceil=True), cast_int(global_size[2], ceil=True))
+ 
+     self.reg(mesa.REG_A6XX_SP_CS_CNTL_0,
+-             qreg.a6xx_sp_cs_cntl_0(threadsize=mesa.THREAD64, halfregfootprint=data.hregs, fullregfootprint=data.fregs, branchstack=data.brnchstck),
++             qreg.a6xx_sp_cs_cntl_0(threadsize=data.threadsize, halfregfootprint=data.hregs, fullregfootprint=data.fregs, branchstack=data.brnchstck,
++                                    mergedregs=data.mergedregs),
+              qreg.a6xx_sp_cs_cntl_1(constantrammode=mesa.CONSTLEN_256, shared_size=data.shared_size), # should this be CONSTLEN_512?
+              0, data.prg_offset, lib_addr,
+              qreg.a6xx_sp_cs_pvt_mem_param(memsizeperitem=data.pvtmem_size_per_item), stack_addr,
+-             qreg.a6xx_sp_cs_pvt_mem_size(totalpvtmemsize=data.pvtmem_size_total))
++             qreg.a6xx_sp_cs_pvt_mem_size(totalpvtmemsize=data.pvtmem_size_total, perwavememlayout=data.pvt_per_wave))
+ 
+     # the kernargs sit in the cmdbuf, so the const upload is sized to them (in vec4s) rather than to the whole constlen: it must not read past
+     self.cmd(mesa.CP_LOAD_STATE6_FRAG, qreg.cp_load_state6_0(state_type=mesa.ST_CONSTANTS, state_src=mesa.SS6_INDIRECT,
+                                                              state_block=mesa.SB6_CS_SHADER, num_unit=data.kernargs_alloc_size // 16), args_addr)
+     self.cmd(mesa.CP_LOAD_STATE6_FRAG, qreg.cp_load_state6_0(state_type=mesa.ST_SHADER, state_src=mesa.SS6_INDIRECT,
+-                                                             state_block=mesa.SB6_CS_SHADER, num_unit=ceildiv(data.image_size, 128)), lib_addr)
++                                                             state_block=mesa.SB6_CS_SHADER, num_unit=data.preload_units), lib_addr)
+ 
+     self.reg(mesa.REG_A6XX_SP_REG_PROG_ID_0, 0xfcfcfcfc, 0xfcfcfcfc, 0xfcfcfcfc, 0xfc, qreg.a6xx_sp_cs_const_config(constlen=1024 // 4, enabled=True))
+ 
+-    self.reg(mesa.REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET, qreg.a6xx_sp_cs_pvt_mem_stack_offset(data.hw_stack_offset))
++    self.reg(mesa.REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET, qreg.a6xx_sp_cs_pvt_mem_stack_offset(data.hw_stack_offset_reg))
+     # image_size is in bytes, but INSTR_SIZE is measured in units of instruction groups (16 instructions, 8 bytes each)
+     # https://elixir.bootlin.com/mesa/mesa-26.1.5/source/src/freedreno/ir3/ir3_shader.h#L719-L723
+     self.reg(mesa.REG_A6XX_SP_CS_INSTR_SIZE, qreg.a6xx_sp_cs_instr_size(ceildiv(data.image_size, 128)))
+@@ -186,7 +188,7 @@ class QCOMComputeQueue(HWQueue):
+     if data.NIR:
+       self.reg(mesa.REG_A6XX_SP_CS_CONST_CONFIG_0,
+                qreg.a6xx_sp_cs_const_config_0(wgidconstid=data.wgid, wgsizeconstid=data.wgsz, wgoffsetconstid=0xfc, localidregid=data.lid),
+-               qreg.a6xx_sp_cs_wge_cntl(linearlocalidregid=0xfc, threadsize=mesa.THREAD64))
++               qreg.a6xx_sp_cs_wge_cntl(linearlocalidregid=0xfc, threadsize=data.threadsize))
+       self.cmd(mesa.CP_EXEC_CS, 0,
+                qreg.cp_exec_cs_1(ngroups_x=global_size[0]), qreg.cp_exec_cs_2(ngroups_y=global_size[1]), qreg.cp_exec_cs_3(_ngroups_z=global_size[2]))
+     else: self.cmd(mesa.CP_RUN_OPENCL, 0)
+@@ -225,13 +227,32 @@ class QCOMProgramData:
+ 
+       self.tex_off, self.ibo_off, self.samp_off = 2048, 2048 + 0x40 * self.tex_cnt, 2048 + 0x40 * (self.tex_cnt + self.ibo_cnt)
+       self.fregs, self.hregs = v.info.max_reg + 1, v.info.max_half_reg + 1
+-    else: self._parse_lib(obj.lib)
++      self.mergedregs, self.pvt_per_wave = bool(v.mergedregs), bool(v.pvtmem_per_wave)
++      if os.environ.get("S20_PERWAVE", "auto") != "auto": self.pvt_per_wave = os.environ["S20_PERWAVE"] == "1"
++      # ir3 may compile a compute shader for 128-wide waves (info.double_threadsize); mesa launches it that way
++      self.threadsize = mesa.THREAD128 if v.info.double_threadsize else mesa.THREAD64
++    else:
++      self.mergedregs, self.pvt_per_wave, self.threadsize = False, False, mesa.THREAD64
++      self._parse_lib(obj.lib)
+ 
++    # per-SP private memory = per-fiber size * fibers per SP (mesa fd_dev_info: a630 2048, a650 4096); the size register is in 4 KiB units
++    fibers_per_sp = int(os.environ.get("S20_PVT_FIBERS", 4096)) if dev.gpu_id[:2] == (6, 5) else 2048
+     self.pvtmem_size_per_item: int = round_up(self.pvtmem, 512) >> 9
+-    self.pvtmem_size_total: int = self.pvtmem_size_per_item * 128 * 2
+-    self.hw_stack_offset: int = round_up(next_power2(round_up(self.pvtmem, 512)) * 128 * 16, 0x1000)
++    self.pvtmem_size_total: int = self.pvtmem_size_per_item * 128 * 2 * (fibers_per_sp // 2048)
++    self.hw_stack_offset: int = round_up(next_power2(round_up(self.pvtmem, 512)) * fibers_per_sp, 0x1000)
++    # SP_CS_PVT_MEM_STACK_OFFSET.OFFSET is a 19-bit field in 2 KiB units (mesa a6xx.xml shr=11); the raw byte count
++    # (>= 1 MiB whenever there is private memory) overflows it and points the hardware stack at the private memory
++    self.hw_stack_offset_reg: int = (self.hw_stack_offset >> int(os.environ.get("S20_STACK_SHR", 11))) if dev.gpu_id[:2] == (6, 5) else self.hw_stack_offset
++    if self.shmem > 32 * 1024: raise RuntimeError(f"s20: {self.shmem} B shared memory, the a6xx has 32 KiB")
+     self.shared_size: int = max(1, (self.shmem - 1) // 1024)
+-    self.max_threads = min(1024, ((384 * 32) // (max(1, (self.fregs + round_up(self.hregs, 2) // 2)) * 128)) * 128)
++    if dev.gpu_id[:2] == (6, 5):
++      # mesa ir3_get_reg_dependent_max_waves: reg_size_vec4 (a650: 64) // regs * wave_granularity (2) waves of 64 threads;
++      # with separate (non-merged) half registers two halves share a full slot, so regs = max(full, ceil(half/2))
++      regs = max(1, self.fregs if self.mergedregs else max(self.fregs, ceildiv(self.hregs, 2)))
++      self.max_threads = min(1024, (64 // regs) * 2 * 64)
++    else: self.max_threads = min(1024, ((384 * 32) // (max(1, (self.fregs + round_up(self.hregs, 2) // 2)) * 128)) * 128)
++    # a650: preload at most instr_cache_size (127) instruction groups like mesa; the rest is fetched from memory
++    self.preload_units = min(ceildiv(self.image_size, 128), 127) if dev.gpu_id[:2] == (6, 5) else ceildiv(self.image_size, 128)
+     self.kernargs_alloc_size = round_up(2048 + (self.tex_cnt + self.ibo_cnt) * 0x40 + len(self.samplers) * 4, 0x100)
+ 
+   def _parse_lib(self, lib):
+@@ -293,6 +314,11 @@ class QCOMAllocator(Allocator['QCOMDevice']):
+     self.dev._gpu_free(storage)
+   def _offset(self, buf:int, size:int, offset:int) -> int: return buf + offset
+ 
++  # s20: a host (CPU/NPY) buffer used by a QCOM command (modeld's packed inputs) is mapped into the GPU like an
++  # external pointer (KGSL_MAP_USER_MEM); the base Allocator has no _map, so linking modeld failed with "need map"
++  def _map(self, buf) -> BufferStorage: return self.dev._gpu_map(buf.host.addr, buf.nbytes)
++  def _unmap(self, mb): self.dev._gpu_free(mb)
++
+ def flag(nm, val): return (val << getattr(kgsl, f"{nm}_SHIFT")) & getattr(kgsl, f"{nm}_MASK")
+ 
+ Compiled.pm_encode += PatternMatcher([
+@@ -371,6 +397,17 @@ class QCOMDevice(Compiled):
+       ts = kgsl.IOCTL_KGSL_CMDSTREAM_READTIMESTAMP_CTXTID(self.fd, context_id=self.ctx, type=kgsl.KGSL_TIMESTAMP_QUEUED).timestamp
+       with contextlib.suppress(OSError, RuntimeError):
+         kgsl.IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID(self.fd, context_id=self.ctx, timestamp=ts, timeout=int(timeout or self.wait_timeout_ms))
++    if (wait_max := float(os.environ.get("S20_WAIT_MAX_S", 0))) > 0:
++      # s20: an absolute limit. After a GPU hang the generic wait below can spin forever (seen in a BEAM run for 50 min);
++      # the process exits so s20/tests/stage5_beam.sh restarts it and skips the candidate (search.py S20_BEAM_GUARD)
++      import time, sys
++      deadline, err = time.perf_counter() + wait_max, self.error_state.host.view(fmt='q')
++      while sig[0] < value and not err[0]:
++        if time.perf_counter() > deadline:
++          print(f"s20: {self.device} gave no answer for {wait_max:.0f} s (GPU hang), exiting", file=sys.stderr, flush=True)
++          os._exit(75)
++      if err[0]: raise RuntimeError(f"{self.device} failed with {err[0]}")
++      return
+     super()._wait_signal(sig, value, timeout)
+ 
+   def _ensure_stack_size(self, sz:int) -> Buffer: # one stack for the device, grown to the deepest program's private memory
+diff --git a/tinygrad/runtime/support/compiler_mesa.py b/tinygrad/runtime/support/compiler_mesa.py
+index b5e7945..09aab0e 100644
+--- a/tinygrad/runtime/support/compiler_mesa.py
++++ b/tinygrad/runtime/support/compiler_mesa.py
+@@ -95,8 +95,9 @@ def disas_adreno(lib:bytes, gpu_id=630):
+ 
+ class IR3Compiler(Compiler):
+   def __init__(self, arch):
+-    assert arch.split(',')[0] == "a630", "only a630 supported, for now"
+-    self.arch, self.dev_id = arch, mesa.struct_fd_dev_id(630, 0x6030001)
++    # s20: a650 (SD865) added; Mesa looks the GPU up by gpu_id when chip_id is 0
++    assert (gen:=arch.split(',')[0]) in ("a630", "a650"), f"only a630/a650 supported, got {gen}"
++    self.arch, self.dev_id = arch, (mesa.struct_fd_dev_id(630, 0x6030001) if gen == "a630" else mesa.struct_fd_dev_id(int(gen[1:]), 0))
+     self.cc = mesa.ir3_compiler_create(None, self.dev_id, mesa.fd_dev_info(self.dev_id),
+                                        mesa.struct_ir3_compiler_options(disable_cache=True)).contents
+     self.cc.has_preamble = False

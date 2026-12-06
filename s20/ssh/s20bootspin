@@ -1,0 +1,12 @@
+#!/bin/bash
+# The Magisk boot image's additions from SSH (s20/bootspin/install.sh):
+#   s20bootspin install|remove|status          the early boot screen (GENESIS + spinner instead of the charging ring)
+#   s20bootspin autoboot_check|autoboot_on|autoboot_off   auto-boot with the car (autostart.sh puts it in by itself)
+# Asks the Android side (autostart.sh cmdloop) to run s20/bootspin/install.sh as root and prints what it said.
+case "$1" in install|remove|status|autoboot_check|autoboot_on|autoboot_off) ;;
+  *) echo "usage: s20bootspin install|remove|status|autoboot_check|autoboot_on|autoboot_off"; exit 1 ;; esac
+rm -f /s20share/bootspin.txt
+mkdir -p /s20share/rootcmd && echo "bootspin_$1" > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 1800); do [ -f /s20share/bootspin.txt ] && break; sleep 0.1; done
+[ -f /s20share/bootspin.txt ] || { echo "s20bootspin: no answer (update + restart first)"; exit 1; }
+cat /s20share/bootspin.txt

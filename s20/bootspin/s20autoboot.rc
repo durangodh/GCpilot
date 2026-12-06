@@ -1,0 +1,14 @@
+# s20 auto-boot, "power on -> boots by itself": the car starts, the panda's 5 V reaches the phone over
+# USB with the phone off, and the bootloader starts off-mode charging, which only shows a battery. Reboot into Android
+# instead: a reboot is not a charger power-on, so the bootloader then starts Android. The trigger name differs
+# between builds: all three are covered. After that boot, `getprop sys.boot.reason` says reboot,s20charger.
+# Only this rc in the Magisk boot image's overlay.d (s20/bootspin/install.sh autoboot_install; autostart.sh puts it in
+# by itself): it does nothing in a normal boot.
+on charger
+    setprop sys.powerctl reboot,s20charger
+
+on property:ro.bootmode=charger
+    setprop sys.powerctl reboot,s20charger
+
+on property:ro.boot.mode=charger
+    setprop sys.powerctl reboot,s20charger
