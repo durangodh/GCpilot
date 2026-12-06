@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GC 웹</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#10161e">
+<style>
+:root{color-scheme:dark;--bg:#10161e;--panel:#141d26;--card:#18212b;--border:#35414d;--text:#eff3f7;--muted:#bec9d3;--accent:#f0ac73;--active:#402e23;--ok:#7fd18b;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{font:16px system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:1060px;margin:auto;padding:clamp(10px,2.3vw,22px)}
+main{min-width:0;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+.page-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:40px;height:40px;border-radius:9px}
+.page-header h1{margin:0}
+main>section{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:clamp(10px,2vw,18px);margin:10px 0}
+h1,h2,h3{margin:0 0 12px} h1{font-size:1.4rem} h2{font-size:1.2rem} h3{font-size:1.05rem}
+p{margin:8px 0} a{color:var(--accent)}
+button,input,select{font:inherit;color:inherit;max-width:100%;min-height:42px;padding:8px 11px;border:1px solid var(--border);border-radius:9px;background:var(--card)}
+button{cursor:pointer} button:disabled{cursor:default;opacity:.5}
+button.danger{border-color:#7a3b36;color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:2;display:flex;justify-content:center;background:var(--panel);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px}
+nav button{flex:1;max-width:200px;min-width:0;padding-inline:3px;border-color:transparent;background:none;font-size:.9rem}
+button[aria-selected=true],button[aria-pressed=true],button.primary{background:var(--active);color:var(--accent);border-color:var(--accent)}
+[hidden]{display:none!important}
+pre{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#tmuxOutput{font:12px/1.35 ui-monospace,monospace;background:#0b1016;border-radius:8px;padding:10px;max-height:75vh;overflow:auto;white-space:pre}
+details,.card,.row,.item{padding:11px;border:1px solid var(--border);border-radius:10px;background:var(--card);margin:8px 0;min-width:0}
+summary{cursor:pointer;font-weight:650}
+.actions,.bar,.controls,.head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bar{margin-bottom:12px} #filter{flex:1;min-width:130px}
+.layout{display:grid;grid-template-columns:minmax(110px,155px) minmax(0,1fr);gap:12px}
+#groups{display:flex;flex-direction:column;gap:6px;min-width:0}
+#groups button{text-align:left}
+.head{justify-content:space-between}
+.head>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.value{color:var(--accent);font-variant-numeric:tabular-nums}
+.desc,.hint,.meta{font-size:.9rem;color:var(--muted)}
+.desc{white-space:pre-line;margin:6px 0 0;overflow-wrap:anywhere}
+.meta{font-size:.8rem;margin:5px 0 0}
+.controls{margin-top:8px}
+.stepper output{min-width:9ch;text-align:center;font-variant-numeric:tabular-nums}
+.changed{color:var(--accent)}
+ul{padding:0;list-style:none;margin:0}
+img,video,input[type=range]{display:block;width:100%;margin:8px 0}
+#roadImage,video{max-height:65vh;object-fit:contain;background:#080c10;border-radius:8px}
+.item{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.item>span{flex:1;min-width:150px;overflow-wrap:anywhere}
+.item a{margin-right:6px}
+.status{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.status div{padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--card)}
+.status b{display:block;font-size:.8rem;color:var(--muted);font-weight:500}
+.ok{color:var(--ok)} .bad{color:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+dialog{width:min(440px,calc(100% - 24px));color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px}
+dialog::backdrop{background:#070a10b8}
+dialog select{display:block;width:100%;margin-top:8px}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+@media (min-width:840px), (min-width:600px) and (orientation:landscape){
+  body{display:grid;grid-template-columns:82px minmax(0,1fr);gap:14px;max-width:1320px}
+  main{grid-column:2;grid-row:1;padding-bottom:0}
+  nav{grid-column:1;grid-row:1;position:sticky;top:10px;align-self:start;flex-direction:column;justify-content:flex-start;border:1px solid var(--border);border-radius:10px}
+  nav button{flex:none;width:100%}
+  .layout{grid-template-columns:minmax(115px,175px) minmax(0,1fr);gap:14px}
+  #groups{align-self:start;position:sticky;top:10px}
+}
+@media (max-width:839px) and (orientation:portrait), (max-width:599px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  #groups{flex-direction:row;overflow-x:auto;padding:3px 3px 6px}
+  #groups button{flex:none;white-space:nowrap}
+}
+</style></head><body>
+<main>
+<header class="page-header"><div class="brand"><img src="/logo.png" alt=""><h1>GC 웹</h1></div>
+<button id="openWebSettings" aria-haspopup="dialog">웹 설정</button></header>
+
+<section id="drive"><h2>주행</h2>
+<div class="card"><h3>전방 카메라</h3><img id="roadImage" alt="실시간 전방 카메라" hidden>
+<button id="vision">카메라 보기</button><p id="visionStatus" class="hint" aria-live="polite"></p>
+<p class="hint">보는 동안만 1초에 몇 장씩 만듭니다. 주행에는 영향이 거의 없습니다.</p></div>
+<div class="card"><h3>상태</h3><div id="status" class="status"></div><p id="alert" class="hint"></p></div>
+</section>
+
+<section id="settings" hidden><h2>설정</h2>
+<div class="bar"><input id="filter" type="search" placeholder="설정 이름·설명 검색" aria-label="설정 이름·설명 검색">
+<a href="/api/settings-backup.json">백업 받기</a>
+<label class="actions"><button id="restoreButton" type="button">백업에서 복원</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
+<p class="hint">S20 화면의 설정과 같습니다. 바꾸면 바로 적용되고 S20 화면에도 보입니다. 오파가 다시 시작되는 설정은 인게이지를 해제해야 바뀝니다.</p>
+<p id="settingsStatus" class="hint" role="status"></p>
+<div class="layout"><div id="groups" role="group" aria-label="설정 메뉴"></div><div id="rows"></div></div></section>
+
+<section id="tools" hidden><h2>도구</h2>
+<div class="card"><h3>소프트웨어</h3><p id="swInfo"></p><p id="swUpdate" class="hint"></p><p id="swBuild" class="hint"></p>
+<div class="actions"><button id="update">업데이트 확인</button><button id="updateNow">지금 적용</button><button id="swRefresh">새로고침</button></div>
+<p class="hint">새 버전은 자동으로 미리 받아 두고 시동이 꺼지면 적용합니다. '지금 적용'은 차를 세운 상태에서 바로 적용하고 openpilot 을 다시 시작합니다 (새 코드는 몇 분 빌드).</p>
+<p id="swStatus" role="status"></p></div>
+<div class="card"><h3>장치</h3><div class="actions">
+<button data-system="restart">openpilot 다시 시작</button><button data-system="reboot">폰 재부팅</button>
+<button data-system="rebuild" class="danger">전체 재빌드</button></div>
+<p class="hint">인게이지를 해제하고 차를 세운 상태(또는 시동 끈 상태)에서만 됩니다. 실행 중에는 GC 웹 연결이 잠깐 끊깁니다.</p>
+<p id="systemStatus" role="status"></p></div>
+<details id="remote"><summary>블루투스 리모컨</summary>
+<p id="remoteStatus" class="hint"></p>
+<div id="remoteMap"></div>
+<div class="card"><h3>새 버튼 학습</h3>
+<div class="actions"><select id="learnAction" aria-label="기능"></select><select id="learnGesture" aria-label="누르는 방법"></select>
+<button id="learn">학습</button><button id="learnCancel">학습 취소</button></div>
+<p class="hint">'학습'을 누른 뒤 리모컨 버튼을 누르세요 (P단 정차 또는 시동 끈 상태).</p></div>
+<div class="actions"><button id="remoteRefresh">새로고침</button><button id="remoteClear" class="danger">배운 버튼 모두 지우기</button></div>
+<p id="remoteResult" role="status"></p></details>
+</section>
+
+<section id="records" hidden><h2>기록</h2>
+<div class="tabs" role="group" aria-label="기록 종류">
+<button data-rec="logs" aria-pressed="true">주행 로그</button><button data-rec="road" aria-pressed="false">대시캠</button>
+<button data-rec="screen" aria-pressed="false">화면 녹화</button><button data-rec="mcan" aria-pressed="false">M-CAN</button></div>
+<div id="player" class="card" hidden><h3 id="playerTitle"></h3><p id="playerStatus" class="hint"></p>
+<video id="playerVideo" controls playsinline preload="metadata" hidden></video>
+<div id="replayControls" hidden><button id="replayPlay">재생</button>
+<input id="replaySeek" aria-label="재생 위치" type="range" min="0" step="0.1" value="0"><pre id="replayValues"></pre></div>
+<button id="playerClose">닫기</button></div>
+<div class="actions"><button id="recRefresh">새로고침</button><button id="deleteAllLogs" class="danger">주행 로그 모두 지우기</button></div>
+<p id="recStatus" role="status"></p>
+<p id="recHint" class="hint"></p>
+<div id="recList"></div></section>
+
+<section id="terminal" hidden><h2>터미널</h2>
+<div class="actions"><button id="tmux">tmux 화면 읽기</button><label><input id="tmuxAuto" type="checkbox"> 3초마다</label></div>
+<pre id="tmuxOutput" aria-live="polite"></pre></section>
+</main>
+
+<nav aria-label="메뉴">
+<button data-page="drive" aria-selected="true">주행</button><button data-page="settings">설정</button>
+<button data-page="tools">도구</button><button data-page="records">기록</button><button data-page="terminal">터미널</button>
+</nav>
+
+<dialog id="webSettings" aria-labelledby="webSettingsTitle"><form id="webSettingsForm" method="dialog">
+<h2 id="webSettingsTitle">웹 설정</h2>
+<div class="card"><label for="startPage">시작 메뉴</label><p class="hint">접속할 때 처음 열 메뉴를 이 브라우저에 저장합니다.</p>
+<select id="startPage"></select></div>
+<div class="dialog-actions"><button id="cancelWebSettings" type="button">취소</button><button type="submit" class="primary">확인</button></div>
+</form></dialog>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+async function read(path) {
+  const r = await fetch(path, {cache: 'no-store'});
+  if (!r.ok) throw Error(r.status);
+  return r.json();
+}
+async function post(path, action, body) {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-GC-Action': action},
+    body: JSON.stringify(body)});
+  let j = {};
+  try { j = await r.json(); } catch (_) {}
+  if (!r.ok) throw Error(j.output || ('오류 ' + r.status));
+  return j;
+}
+const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+const when = t => new Date(t * 1000).toLocaleString('ko-KR', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
+
+// ---------- 주행 ----------
+const roadImage = $('#roadImage'), visionButton = $('#vision'), visionStatus = $('#visionStatus');
+let visionRun = 0, visionUrl = '';
+function stopVision() {
+  visionRun++;
+  visionButton.textContent = '카메라 보기';
+  roadImage.hidden = true;
+  if (visionUrl) URL.revokeObjectURL(visionUrl);
+  visionUrl = '';
+  visionStatus.textContent = '';
+}
+visionButton.addEventListener('click', async () => {
+  if (visionButton.textContent !== '카메라 보기') return stopVision();
+  const run = ++visionRun;
+  visionButton.textContent = '중지';
+  while (run === visionRun) {
+    const started = performance.now();
+    try {
+      const r = await fetch('/api/road.jpg', {cache: 'no-store'});
+      if (!r.ok) throw Error();
+      const blob = await r.blob();
+      if (run !== visionRun) return;
+      if (visionUrl) URL.revokeObjectURL(visionUrl);
+      visionUrl = URL.createObjectURL(blob);
+      roadImage.src = visionUrl;
+      roadImage.hidden = false;
+      visionStatus.textContent = '';
+    } catch (_) {
+      if (run === visionRun) visionStatus.textContent = '전방 카메라 대기 중 (openpilot 이 카메라를 켜면 보입니다)';
+    }
+    await new Promise(ok => setTimeout(ok, Math.max(0, 300 - (performance.now() - started))));
+  }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopVision(); });
+
+let statusTimer = null;
+async function loadStatus() {
+  const box = $('#status');
+  try {
+    const s = await read('/api/device.json');
+    const cell = (label, value, cls = '') => el('div', {}, el('b', {textContent: label}), el('span', {textContent: value, className: cls}));
+    box.replaceChildren(
+      cell('상태', !s.known ? '오파 대기 중' : s.started ? '주행 (온로드)' : '오프로드', s.started ? 'ok' : ''),
+      cell('인게이지', s.started ? (s.engaged ? '켜짐' : '꺼짐') : '–', s.engaged ? 'ok' : ''),
+      cell('속도', s.speed == null ? '–' : s.speed + ' km/h'),
+      cell('시동', s.ignition == null ? '–' : s.ignition ? '켜짐' : '꺼짐'),
+      cell('저장 공간', s.freeSpace == null ? '–' : s.freeSpace + ' % 남음', s.freeSpace != null && s.freeSpace < 10 ? 'bad' : ''),
+      cell('CPU 온도', s.cpuTemp == null ? '–' : s.cpuTemp + ' °C', s.cpuTemp > 80 ? 'bad' : ''),
+      cell('메모리', s.memory == null ? '–' : s.memory + ' %'));
+    $('#alert').textContent = s.alert ? '경고: ' + s.alert : '';
+  } catch (_) { box.replaceChildren(el('div', {textContent: 'GC 파일럿 상태를 읽지 못했습니다.'})); }
+}
+
+// ---------- 설정 ----------
+const rowsBox = $('#rows'), groupsBox = $('#groups'), filter = $('#filter'), settingsStatus = $('#settingsStatus');
+let rows = [], engaged = false, selectedPanel = '';
+const panelOf = r => r.group.split(' · ')[0];
+function printf(pattern, x) {
+  return pattern.replace(/%(?:\.(\d+))?([df%])/g, (_, digits, kind) =>
+    kind === '%' ? '%' : kind === 'd' ? String(Math.round(x)) : x.toFixed(Number(digits ?? 6)));
+}
+function show(r, n) {
+  if (n == null) return '미설정';
+  if (r.kind === 'bool' || r.kind === 'toggle') return n ? '켜짐' : '꺼짐';
+  const c = (r.choices || []).find(c => c[0] === n);
+  if (c) return c[1];
+  if (r.format) return printf(r.format.pattern, n / r.format.div);
+  return String(n);
+}
+async function saveSetting(r, value, status) {
+  status.textContent = '저장 중…';
+  try {
+    const j = await post('/api/settings', 'set-setting', {key: r.key, value});
+    Object.assign(r, j.row);
+    settingsStatus.textContent = r.title + ' → ' + show(r, r.value) + ' · ' + j.output;
+    renderSettings();
+  } catch (e) { status.textContent = e.message; }
+}
+function settingRow(r) {
+  const item = el('li', {className: 'row'});
+  const value = el('strong', {className: 'value', textContent: show(r, r.value)});
+  item.append(el('div', {className: 'head'}, el('span', {textContent: r.title}), value));
+  if (r.desc) item.append(el('p', {className: 'desc', textContent: r.desc}));
+  const meta = [];
+  if (r.kind === 'stepper') meta.push('범위 ' + show(r, r.min) + ' ~ ' + show(r, r.max));
+  if (r.default != null) meta.push('기본값 ' + show(r, r.default));
+  if (r.restart) meta.push('바꾸면 openpilot 이 다시 시작됩니다 (인게이지 해제 상태에서)');
+  if (meta.length) item.append(el('p', {className: 'meta', textContent: meta.join(' · ')}));
+  const status = el('p', {className: 'hint', role: 'status'});
+  const controls = el('div', {className: 'controls'});
+  if (r.kind === 'bool' || r.kind === 'toggle') {
+    const on = el('button', {textContent: '켜기'}), off = el('button', {textContent: '끄기'});
+    on.setAttribute('aria-pressed', String(r.value === 1));
+    off.setAttribute('aria-pressed', String(r.value === 0));
+    on.addEventListener('click', () => r.value !== 1 && saveSetting(r, 1, status));
+    off.addEventListener('click', () => r.value !== 0 && saveSetting(r, 0, status));
+    controls.append(on, off);
+  } else if (r.choices && r.choices.length) {
+    const select = el('select', {ariaLabel: r.title});
+    for (const [v, label] of r.choices) if (v >= r.min && v <= r.max) select.append(el('option', {value: v, textContent: label}));
+    select.value = r.value;
+    select.addEventListener('change', () => saveSetting(r, Number(select.value), status));
+    controls.append(select);
+  } else {
+    let pending = r.value ?? r.default ?? r.min;
+    const step = r.step || 1;
+    const out = el('output', {textContent: show(r, pending)});
+    const minus = el('button', {textContent: '−', ariaLabel: r.title + ' 줄이기'});
+    const plus = el('button', {textContent: '+', ariaLabel: r.title + ' 늘리기'});
+    const save = el('button', {textContent: '저장', className: 'primary', disabled: true});
+    const paint = () => {
+      out.textContent = show(r, pending);
+      out.className = pending !== r.value ? 'changed' : '';
+      minus.disabled = pending <= r.min;
+      plus.disabled = pending >= r.max;
+      save.disabled = pending === r.value;
+    };
+    minus.addEventListener('click', () => { pending = Math.max(r.min, pending - step); paint(); });
+    plus.addEventListener('click', () => { pending = Math.min(r.max, pending + step); paint(); });
+    save.addEventListener('click', () => saveSetting(r, pending, status));
+    paint();
+    controls.className = 'controls stepper';
+    controls.append(minus, out, plus, save);
+  }
+  if (r.default != null && r.value !== r.default) {
+    const reset = el('button', {textContent: '기본값'});
+    reset.addEventListener('click', async () => {
+      status.textContent = '되돌리는 중…';
+      try {
+        const j = await post('/api/settings/reset', 'reset-setting', {key: r.key});
+        Object.assign(r, j.row);
+        settingsStatus.textContent = r.title + ' → ' + show(r, r.value) + ' · ' + j.output;
+        renderSettings();
+      } catch (e) { status.textContent = e.message; }
+    });
+    controls.append(reset);
+  }
+  item.append(controls, status);
+  return item;
+}
+function renderSettings() {
+  rowsBox.replaceChildren();
+  groupsBox.replaceChildren();
+  const query = filter.value.toLowerCase().trim();
+  const panels = [...new Set(rows.map(panelOf))];
+  if (!panels.includes(selectedPanel)) selectedPanel = panels[0] || '';
+  for (const panel of panels) {
+    const b = el('button', {textContent: panel});
+    b.setAttribute('aria-pressed', String(!query && panel === selectedPanel));
+    b.addEventListener('click', () => { selectedPanel = panel; filter.value = ''; renderSettings(); });
+    groupsBox.append(b);
+  }
+  const lists = new Map();
+  for (const r of rows) {
+    if (query ? ![r.title, r.desc, r.group].join(' ').toLowerCase().includes(query) : panelOf(r) !== selectedPanel) continue;
+    if (!lists.has(r.group)) {
+      const list = el('ul');
+      rowsBox.append(el('h3', {textContent: r.group}), list);
+      lists.set(r.group, list);
+    }
+    lists.get(r.group).append(settingRow(r));
+  }
+  if (!lists.size) rowsBox.textContent = rows.length ? '일치하는 설정이 없습니다.' : '설정을 불러오는 중…';
+}
+async function loadSettings() {
+  try {
+    ({rows, engaged} = await read('/api/settings.json'));
+    renderSettings();
+  } catch (_) { rowsBox.textContent = '설정을 불러오지 못했습니다.'; }
+}
+filter.addEventListener('input', renderSettings);
+$('#restoreButton').addEventListener('click', () => $('#restoreFile').click());
+$('#restoreFile').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!confirm('백업 파일의 설정으로 바꿀까요? (' + file.name + ')')) return;
+    settingsStatus.textContent = '복원 중…';
+    settingsStatus.textContent = (await post('/api/settings/restore', 'restore-settings', data)).output;
+  } catch (e) { settingsStatus.textContent = '복원하지 못했습니다: ' + e.message; }
+  loadSettings();
+});
+
+// ---------- 도구 ----------
+let updateAsked = 0;
+async function loadSoftware() {
+  try {
+    const s = await read('/api/software.json');
+    $('#swInfo').textContent = s.branch + ' · ' + s.commit + (s.date ? ' · ' + s.date : '');
+    const u = s.update;
+    $('#swUpdate').textContent = u.message ? '마지막 업데이트 확인: ' + u.message + (u.at ? ' (' + when(u.at) + ')' : '') : '';
+    $('#swBuild').textContent = '빌드: ' + s.build;
+    if (updateAsked && u.at >= updateAsked && !u.message.endsWith('...')) {
+      $('#swStatus').textContent = u.message;
+      updateAsked = 0;
+    }
+    if (updateAsked) setTimeout(() => !$('#tools').hidden && loadSoftware(), 3000);
+  } catch (_) { $('#swInfo').textContent = '소프트웨어 정보를 읽지 못했습니다.'; }
+}
+for (const [id, now, question] of [['#update', false, null],
+  ['#updateNow', true, '새 버전이 있으면 바로 적용하고 openpilot 을 다시 시작할까요? (인게이지 해제·정차 상태에서)']]) {
+  $(id).addEventListener('click', async event => {
+    if (question && !confirm(question)) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const j = await post('/api/update', 'update', {now});
+      $('#swStatus').textContent = j.output;
+      updateAsked = j.asked;
+      setTimeout(loadSoftware, 3000);
+    } catch (e) { $('#swStatus').textContent = e.message; }
+    finally { button.disabled = false; }
+  });
+}
+$('#swRefresh').addEventListener('click', loadSoftware);
+const systemQuestions = {restart: 'openpilot 을 다시 시작할까요?', reboot: '폰을 재부팅할까요?',
+  rebuild: '다음 시작 때 전체를 처음부터 다시 빌드합니다 (수십 분 걸릴 수 있음). 진행할까요?'};
+for (const button of document.querySelectorAll('[data-system]')) {
+  button.addEventListener('click', async () => {
+    const action = button.dataset.system;
+    if (!confirm(systemQuestions[action])) return;
+    button.disabled = true;
+    $('#systemStatus').textContent = '요청 중…';
+    try { $('#systemStatus').textContent = (await post('/api/system', 'system', {action})).output; }
+    catch (e) { $('#systemStatus').textContent = e.message; }
+    finally { setTimeout(() => { button.disabled = false; }, 5000); }
+  });
+}
+
+const gestureNames = {}, actionNames = {};
+function buttonName(token) {
+  const m = token.match(/^key:(\d+)$/);
+  if (m) return '버튼 ' + m[1];
+  const h = token.match(/^(hat|axis):([xy]):([+-])$/);
+  if (h) return (h[1] === 'hat' ? '방향키 ' : '스틱 ') + ({x: {'+': '오른쪽', '-': '왼쪽'}, y: {'+': '아래', '-': '위'}}[h[2]][h[3]]);
+  return token;
+}
+let remoteBusy = false;
+async function remoteDo(body, label) {
+  if (remoteBusy) return;
+  remoteBusy = true;
+  $('#remoteResult').textContent = label || '저장 중…';
+  try { $('#remoteResult').textContent = (await post('/api/remote', 'remote', body)).output; }
+  catch (e) { $('#remoteResult').textContent = e.message; }
+  finally { remoteBusy = false; loadRemote(); }
+}
+async function loadRemote() {
+  try {
+    const d = await read('/api/remote.json');
+    for (const [a, n] of d.actions) actionNames[a] = n;
+    for (const [g, n] of d.gestures) gestureNames[g] = n;
+    $('#remoteStatus').textContent = (d.enabled ? '리모컨 켜짐' : '리모컨 꺼짐 (설정 > 차로 > 블루투스 리모컨에서 켜기)')
+      + (d.device ? ' · ' + d.device : '') + (d.status ? ' · ' + d.status : '') + (d.learning ? ' · 학습 대기 중 (리모컨 버튼을 누르세요)' : '');
+    const fill = (select, pairs, keep) => {
+      const old = select.value;
+      select.replaceChildren(...pairs.map(([v, n]) => el('option', {value: v, textContent: n})));
+      if (keep && old) select.value = old;
+    };
+    fill($('#learnAction'), d.actions, true);
+    fill($('#learnGesture'), d.gestures, true);
+    const byButton = new Map();
+    for (const [slot, action] of Object.entries(d.mapping)) {
+      const [button, gesture] = slot.split('@');
+      if (!byButton.has(button)) byButton.set(button, {});
+      byButton.get(button)[gesture] = action;
+    }
+    const box = $('#remoteMap');
+    box.replaceChildren();
+    if (!byButton.size) box.append(el('p', {className: 'hint', textContent: '배운 버튼이 없습니다.'}));
+    for (const [button, gestures] of [...byButton].sort()) {
+      const card = el('fieldset', {className: 'card'}, el('legend', {textContent: buttonName(button)}));
+      for (const [g, gname] of d.gestures) {
+        const slot = button + '@' + g;
+        const select = el('select', {ariaLabel: buttonName(button) + ' ' + gname});
+        fill(select, [['', '사용 안 함'], ...d.actions], false);
+        select.value = gestures[g] || '';
+        select.addEventListener('change', () => remoteDo({op: 'set', slot, action: select.value, previous: gestures[g] || ''}));
+        card.append(el('label', {className: 'actions'}, gname + ' ', select));
+      }
+      box.append(card);
+    }
+  } catch (_) { $('#remoteStatus').textContent = '리모컨 상태를 읽지 못했습니다.'; }
+}
+$('#remote').addEventListener('toggle', () => { if ($('#remote').open) loadRemote(); });
+$('#remoteRefresh').addEventListener('click', loadRemote);
+$('#learn').addEventListener('click', () => remoteDo({op: 'learn', action: $('#learnAction').value, gesture: $('#learnGesture').value}, '학습 요청 중…'));
+$('#learnCancel').addEventListener('click', () => remoteDo({op: 'learn_cancel'}));
+$('#remoteClear').addEventListener('click', () => confirm('배운 버튼과 리모컨을 모두 지울까요?') && remoteDo({op: 'clear'}));
+
+// ---------- 기록 ----------
+let recKind = 'logs';
+const recList = $('#recList'), recStatus = $('#recStatus');
+const player = $('#player'), video = $('#playerVideo'), seek = $('#replaySeek'), playButton = $('#replayPlay');
+let points = [], offset = 0, timer = null, replayRun = 0;
+function stopReplay() {
+  clearInterval(timer);
+  timer = null;
+  video.pause();
+  playButton.textContent = '재생';
+}
+function closePlayer() {
+  replayRun++;
+  stopReplay();
+  video.removeAttribute('src');
+  video.load();
+  player.hidden = true;
+}
+function replayAt(t) {
+  seek.value = t;
+  const latest = {};
+  for (let i = points.length - 1; i >= 0; i--) {
+    const [stamp, data] = points[i];
+    if (stamp > t + 0.05) continue;
+    if (stamp < t - 0.5) break;
+    for (const [k, v] of Object.entries(data)) if (!(k in latest)) latest[k] = v;
+  }
+  const v = (k, unit) => latest[k] == null ? '—' : latest[k] + ' ' + unit;
+  $('#replayValues').textContent = [t.toFixed(1) + '초', '차량 속도 ' + v('speed', 'km/h'), '앞차 속도 ' + v('leadSpeed', 'km/h'),
+    '앞차 거리 ' + v('distance', 'm'), '요청 가속도 ' + v('target', 'm/s²'), '실제 가속도 ' + v('accel', 'm/s²')].join('\n');
+}
+function openVideo(kind, name, title) {
+  closePlayer();
+  player.hidden = false;
+  $('#replayControls').hidden = true;
+  $('#playerTitle').textContent = title;
+  $('#playerStatus').textContent = '';
+  video.hidden = false;
+  video.src = '/files/' + kind + '/' + encodeURIComponent(name);
+  player.scrollIntoView({block: 'nearest'});
+}
+async function openReplay(segment, title) {
+  closePlayer();
+  const run = replayRun;
+  points = [];
+  player.hidden = false;
+  $('#replayControls').hidden = true;
+  video.hidden = true;
+  $('#playerTitle').textContent = title;
+  $('#playerStatus').textContent = '로그 읽는 중…';
+  player.scrollIntoView({block: 'nearest'});
+  try {
+    const d = await read('/api/replay/' + segment);
+    if (run !== replayRun) return;
+    points = d.points;
+    offset = d.videoOffset ?? 0;
+    seek.max = points[points.length - 1][0];
+    if (d.video) { video.src = d.video; video.hidden = false; }
+    $('#playerStatus').textContent = d.video ? '대시캠 영상과 주행 데이터' : '주행 데이터 (이 시각의 대시캠 영상 없음)';
+    $('#replayControls').hidden = false;
+    replayAt(0);
+  } catch (_) { if (run === replayRun) $('#playerStatus').textContent = '이 구간을 재생할 수 없습니다.'; }
+}
+function dataTimer() {
+  const start = performance.now() - Number(seek.value) * 1000;
+  playButton.textContent = '일시정지';
+  timer = setInterval(() => {
+    const t = Math.min(Number(seek.max), (performance.now() - start) / 1000);
+    replayAt(t);
+    if (t >= Number(seek.max)) stopReplay();
+  }, 100);
+}
+seek.addEventListener('input', () => {
+  const t = Number(seek.value);
+  replayAt(t);
+  if (!video.hidden && video.readyState && t - offset >= 0 && t - offset <= video.duration) video.currentTime = t - offset;
+});
+video.addEventListener('timeupdate', () => { if (points.length && !video.paused) replayAt(Math.max(0, video.currentTime + offset)); });
+video.addEventListener('ended', () => { if (points.length && Number(seek.value) < Number(seek.max)) dataTimer(); });
+video.addEventListener('error', () => {
+  if (!video.getAttribute('src')) return;
+  video.hidden = true;
+  $('#playerStatus').textContent = points.length ? '영상을 재생할 수 없습니다 · 주행 데이터만 재생' : '이 브라우저에서 재생할 수 없는 영상입니다. 저장해서 보세요.';
+});
+video.addEventListener('play', () => { if (points.length) playButton.textContent = '일시정지'; });
+video.addEventListener('pause', () => { if (points.length && timer === null) playButton.textContent = '재생'; });
+playButton.addEventListener('click', () => {
+  if (!points.length) return;
+  if (timer !== null || !video.paused) return stopReplay();
+  if (Number(seek.value) >= Number(seek.max)) replayAt(0);
+  const vt = Number(seek.value) - offset;
+  if (!video.hidden && video.readyState && vt >= 0 && vt < video.duration) {
+    video.currentTime = vt;
+    video.play().catch(dataTimer);
+  } else dataTimer();
+});
+$('#playerClose').addEventListener('click', closePlayer);
+
+async function remove(body, action, question, button) {
+  if (!confirm(question + ' 지운 뒤에는 되돌릴 수 없습니다.')) return;
+  button.disabled = true;
+  recStatus.textContent = '지우는 중…';
+  try { recStatus.textContent = (await post(action === 'delete-file' ? '/api/files/delete' : action === 'delete-route' ? '/api/logs/delete' : '/api/logs/delete-all', action, body)).output; closePlayer(); }
+  catch (e) { recStatus.textContent = e.message; }
+  finally { button.disabled = false; loadRecords(); }
+}
+const roadTitle = name => { const m = name.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/); return m ? `${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}` : name; };
+async function loadRecords() {
+  recList.replaceChildren(el('p', {className: 'hint', textContent: '읽는 중…'}));
+  $('#deleteAllLogs').hidden = recKind !== 'logs';
+  $('#recHint').textContent = {logs: '주행 로그 (rlog·qlog). 리플레이는 대시캠 녹화가 켜져 있었으면 같은 시각의 영상도 함께 보여줍니다. 기록 중인 구간은 시동이 꺼진 뒤 보입니다.',
+    road: '대시캠 녹화 (설정 > 장치 > 녹화). 폰 내부 저장소의 파일만 보입니다 (SD 카드 파일은 카드에서 보세요).',
+    screen: '주행 화면의 녹화 버튼으로 녹화한 화면입니다.', mcan: 'M-CAN 기록 (설정 > 허드 > 순정 HUD).'}[recKind];
+  try {
+    if (recKind === 'logs') {
+      const routes = await read('/api/logs.json');
+      recList.replaceChildren();
+      if (!routes.length) recList.append(el('p', {textContent: '주행 로그가 없습니다.'}));
+      for (const [i, route] of routes.entries()) {
+        const title = when(route.start) + ' 주행 · ' + route.segments.length + '분';
+        const del = el('button', {textContent: '이 주행 지우기', className: 'danger'});
+        del.addEventListener('click', () => remove({route: route.route}, 'delete-route', title + '을(를) 지울까요?', del));
+        const group = el('details', {open: i === 0}, el('summary', {textContent: title}), del);
+        for (const seg of route.segments) {
+          const play = el('button', {textContent: '리플레이'});
+          const label = title.split(' · ')[0] + ' · ' + (seg.n + 1) + '분째';
+          play.addEventListener('click', () => openReplay(seg.name, label));
+          const links = seg.files.map(f => el('a', {href: '/logs/' + seg.name + '/' + f.name, textContent: f.name + ' ' + size(f.size)}));
+          group.append(el('div', {className: 'item'}, el('span', {textContent: (seg.n + 1) + '분째'}), play, ...links));
+        }
+        recList.append(group);
+      }
+    } else {
+      const files = (await read('/api/files.json'))[recKind];
+      recList.replaceChildren();
+      if (!files.length) recList.append(el('p', {textContent: '파일이 없습니다.'}));
+      for (const f of files) {
+        const title = recKind === 'road' ? roadTitle(f.name) : f.name;
+        const line = el('div', {className: 'item'}, el('span', {textContent: title + ' · ' + size(f.size) + (f.busy ? ' · 기록 중' : '')}));
+        if (!f.busy) {
+          if (recKind !== 'mcan') {
+            const play = el('button', {textContent: '재생'});
+            play.addEventListener('click', () => openVideo(recKind, f.name, title));
+            line.append(play);
+          }
+          line.append(el('a', {href: '/files/' + recKind + '/' + encodeURIComponent(f.name) + (recKind === 'mcan' ? '' : '?save=1'), textContent: '저장'}));
+          const del = el('button', {textContent: '지우기', className: 'danger'});
+          del.addEventListener('click', () => remove({kind: recKind, name: f.name}, 'delete-file', title + '을(를) 지울까요?', del));
+          line.append(del);
+        }
+        recList.append(line);
+      }
+    }
+  } catch (_) { recList.replaceChildren(el('p', {textContent: '목록을 읽지 못했습니다.'})); }
+}
+for (const b of document.querySelectorAll('[data-rec]')) {
+  b.addEventListener('click', () => {
+    recKind = b.dataset.rec;
+    for (const o of document.querySelectorAll('[data-rec]')) o.setAttribute('aria-pressed', String(o === b));
+    recStatus.textContent = '';
+    loadRecords();
+  });
+}
+$('#recRefresh').addEventListener('click', loadRecords);
+$('#deleteAllLogs').addEventListener('click', e => remove({}, 'delete-all-routes', '주행 로그를 모두 지울까요? (기록 중인 주행은 남깁니다)', e.currentTarget));
+
+// ---------- 터미널 ----------
+let tmuxTimer = null;
+async function loadTmux() {
+  const out = $('#tmuxOutput');
+  try {
+    const atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 20;
+    out.textContent = (await read('/api/tmux.json')).output;
+    if (atEnd) out.scrollTop = out.scrollHeight;
+  } catch (_) { out.textContent = 'tmux 화면을 읽지 못했습니다.'; }
+}
+$('#tmux').addEventListener('click', loadTmux);
+$('#tmuxAuto').addEventListener('change', e => {
+  clearInterval(tmuxTimer);
+  tmuxTimer = e.target.checked ? setInterval(() => !$('#terminal').hidden && !document.hidden && loadTmux(), 3000) : null;
+});
+
+// ---------- 메뉴 ----------
+const loaders = {drive: loadStatus, settings: loadSettings, tools: () => { loadSoftware(); if ($('#remote').open) loadRemote(); },
+  records: loadRecords, terminal: loadTmux};
+function openPage(id) {
+  if (id !== 'drive') stopVision();
+  if (id !== 'records') closePlayer();
+  clearInterval(statusTimer);
+  if (id === 'drive') statusTimer = setInterval(() => !document.hidden && loadStatus(), 2000);
+  for (const b of document.querySelectorAll('[data-page]')) {
+    const selected = b.dataset.page === id;
+    b.setAttribute('aria-selected', String(selected));
+    document.getElementById(b.dataset.page).hidden = !selected;
+  }
+  loaders[id]?.();
+}
+for (const b of document.querySelectorAll('[data-page]')) b.addEventListener('click', () => openPage(b.dataset.page));
+const webSettings = $('#webSettings'), startPage = $('#startPage'), startKey = 'gc-web-start-page';
+for (const b of document.querySelectorAll('[data-page]')) startPage.append(el('option', {value: b.dataset.page, textContent: b.textContent}));
+let initialPage = 'drive';
+const saved = document.cookie.split('; ').find(c => c.startsWith(startKey + '='))?.slice(startKey.length + 1);
+if ([...startPage.options].some(o => o.value === saved)) initialPage = saved;
+$('#openWebSettings').addEventListener('click', () => { startPage.value = initialPage; webSettings.showModal(); });
+$('#cancelWebSettings').addEventListener('click', () => webSettings.close());
+$('#webSettingsForm').addEventListener('submit', () => {
+  initialPage = startPage.value;
+  document.cookie = startKey + '=' + initialPage + '; Path=/; Max-Age=31536000; SameSite=Strict';
+});
+openPage(initialPage);
+</script></body></html>

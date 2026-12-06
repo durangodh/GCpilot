@@ -1,0 +1,24 @@
+plugins { id "com.android.application" }
+
+def gcWebVersionCode = (System.getenv("GC_WEB_VERSION_CODE") ?: "1").toInteger()
+def gcWebVersionName = System.getenv("GC_WEB_VERSION_NAME") ?: "1.0"
+
+android {
+  namespace "ai.comma.eonweb"
+  compileSdk 35
+  defaultConfig {
+    // the old EON web app's id and signing key: GC web installs over it (versionCode 1000+ > its 3)
+    applicationId "ai.comma.eonweb"
+    minSdk 29
+    targetSdk 34
+    versionCode gcWebVersionCode
+    versionName gcWebVersionName
+  }
+  buildTypes {
+    debug { }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_11
+    targetCompatibility JavaVersion.VERSION_11
+  }
+}

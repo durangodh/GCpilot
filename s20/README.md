@@ -49,6 +49,17 @@
   (APM 이 S20 안에 있으면 127.0.0.1). SSH 셸의 `reboot` = 폰 재부팅, `s20restart` = 오파 다시 시작
 - **와이파이**: 홈 사이드바에 네트워크 카드, 설정 → 네트워크 에서 켜기/끄기·찾기·연결(비밀번호)·IP·SSH 주소.
   폰 쪽 root 루프가 `cmd wifi …` 로 처리 (autostart.sh `netloop` → `share/net.json`, `cmdloop` wifi_* 명령)
+- **GC 웹** (`s20/web`, manager `s20gcweb`, 포트 **7000**): 같은 와이파이·핫스팟의 다른 폰(GC 웹 앱, 아래) 이나 PC 브라우저로
+  `http://<S20 IP>:7000`, 아이디 `gc`. 비밀번호는 처음 켜질 때 만들어짐 → 설정 → 네트워크 → "GC 웹" 의 '비밀번호'
+  (`share/gcweb_password`; 지우고 오파 다시 시작하면 새로 만듦). 메뉴:
+  주행(전방 카메라 미리보기 — 보는 동안만, 상태) · 설정(S20 화면 설정 전부, 같은 이름·설명·범위 — `SettingsView.java` 를 읽어서
+  만들고 `settings_bridge` 규칙으로 바꿈, JSON 백업·복원) · 도구(업데이트 / 지금 적용 = autostart.sh update, openpilot 다시 시작 ·
+  재부팅 · 전체 재빌드 = `share/rootcmd`, 블루투스 리모컨 버튼 배정·학습) · 기록(주행 로그 rlog/qlog 받기·지우기·리플레이 —
+  대시캠이 켜져 있었으면 같은 시각 영상과 함께, 대시캠·화면 녹화 재생·저장·지우기, M-CAN 기록) · 터미널(tmux `comma`).
+  다시 시작·재부팅·리모컨 변경·지금 적용은 인게이지 해제 + 정차(또는 시동 끔)일 때만. 변경 요청은 페이지 자신의
+  Origin + `X-GC-Action` 헤더가 있어야 받음 (다른 사이트가 대신 못 보냄). SD 카드의 대시캠 파일은 chroot 에서 안 보여서 목록에 없음
+- **GC 웹 앱** (`s20/apps/gc_web`): 다른 폰에 깔아 쓰는 GC 웹 전용 앱 — 같은 와이파이·핫스팟의 S20 을 자동으로 찾고(7705),
+  비밀번호를 기억(안드로이드 키스토어 암호화), 로그·영상 저장. GCpilot 릴리스 `gc-web` 의 `GC-Web-latest.apk`
 
 ## 차량 (실차 연결 전 메모)
 - **제네시스 DH 2016** (현대, 일반 CAN, 레이더 있음). master 의 `HYUNDAI_GENESIS` ("Hyundai Genesis 2015-16", 플래그
@@ -344,7 +355,7 @@ S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 �
 누르면 화면 전체를 안드로이드 `screenrecord`(하드웨어 인코더, 4 Mbps)로 녹화, 3분마다 새 파일
 `/root/videos/YYYYMMDD-HHMMSS.mp4` (chroot 안, rootfs `/data/s20pilot/rootfs/root/videos`), 다시 누르거나 오프로드가 되면 멈춤.
 녹화 중 버튼 안 점이 빨갛게 깜빡임. 여유 공간이 2 GB 아래면 오래된 녹화부터 지움.
-보기: 다른 폰·PC 에서 SFTP(포트 8022, SSH 키) → `/root/videos`. `/sdcard` 는 파일 단위 암호화 키 문제로 쓰지 않음.
+보기: GC 웹 → 기록 → 화면 녹화, 또는 SFTP(포트 8022, SSH 키) → `/root/videos`. `/sdcard` 는 파일 단위 암호화 키 문제로 쓰지 않음.
 (`autostart.sh` rec_toggle / recloop, `OverlayView.recButton`)
 
 ### 재부팅 진동

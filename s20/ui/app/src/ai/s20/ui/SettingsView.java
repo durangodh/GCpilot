@@ -817,6 +817,21 @@ final class SettingsView extends FrameLayout {
       String ip = n.optString("ip").isEmpty() ? n.optString("hotspot_ip") : n.optString("ip");
       return "root@" + (ip.isEmpty() ? "127.0.0.1" : ip) + "  포트 8022";
     });
+    // s20/web/gcweb.py: settings, drive logs, videos and updates from another phone's GC web app or a PC browser
+    buttonRow("GC 웹", () -> {
+      JSONObject n = readJson(new File(SHARE, "net.json"));
+      String ip = n.optString("ip"), hs = n.optString("hotspot_ip");
+      if (readText(new File(SHARE, "gcweb_password")).trim().isEmpty()) return "openpilot 이 시작되면 켜집니다.";
+      String at = (ip.isEmpty() ? "" : "http://" + ip + ":7000") + (ip.isEmpty() || hs.isEmpty() ? "" : "   ")
+          + (hs.isEmpty() ? "" : "핫스팟 http://" + hs + ":7000");
+      return (at.isEmpty() ? "와이파이나 핫스팟을 켜면 주소가 나옵니다." : at)
+          + "\n같은 와이파이(핫스팟)의 다른 폰 GC 웹 앱이나 PC 브라우저로 설정·주행 기록·영상·업데이트. 아이디 gc";
+    }, "비밀번호", false, () -> {
+      String pw = readText(new File(SHARE, "gcweb_password")).trim();
+      new AlertDialog.Builder(getContext(), AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+          .setTitle("GC 웹").setMessage(pw.isEmpty() ? "openpilot 이 시작되면 만들어집니다." : "아이디  gc\n비밀번호  " + pw)
+          .setPositiveButton("확인", null).show();
+    });
     LinearLayout w = row("와이파이 켜기 / 끄기", null);
     Button on = button("켜기", BTN), off = button("끄기", BTN);
     on.setOnClickListener(v -> root("와이파이 켜기", "wifi_on"));

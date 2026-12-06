@@ -108,6 +108,7 @@ procs = [
   PythonProcess("s20sensord", "s20.sensord.s20sensord", only_onroad, enabled=S20),
   PythonProcess("ui", "openpilot.selfdrive.ui.ui", always_run, enabled=not S20),
   PythonProcess("s20uid", "s20.ui.s20uid", always_run, enabled=S20),  # data for the S20 screen app
+  PythonProcess("s20gcweb", "s20.web.gcweb", always_run, enabled=S20),  # GC web on port 7000 (s20/web/gcweb.py)
   PythonProcess("soundd", "openpilot.selfdrive.ui.soundd", driverview, enabled=not S20),
   PythonProcess("locationd", "openpilot.selfdrive.locationd.locationd", only_onroad),
   NativeProcess("_pandad", "openpilot/selfdrive/pandad", ["./pandad"], always_run, enabled=False),
