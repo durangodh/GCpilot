@@ -60,8 +60,29 @@ def mount_from_gravity(g: np.ndarray) -> np.ndarray:
 
 
 def sensor_frame(dev) -> list[float]:
-  """a device-frame vector (x forward, y right, z down) as comma's sensors report it (locationd: [-v[2], -v[1], -v[0]])"""
-  return [-dev[2], -dev[1], -dev[0]]
+  """a device-frame vector (x forward, y right, z down) as comma's sensors report it (locationd: [-v[2], -v[1], -v[0]]).
+  Plain floats: capnp refuses numpy's float64 ("unsupported type"), and s20sensord died at its first sample."""
+  return [float(-dev[2]), float(-dev[1]), float(-dev[0])]
+
+
+def make_msg(typ: int, v, ts: int, R: np.ndarray):
+  """(service, message) for one ring record, or None for a type openpilot does not take"""
+  vec = sensor_frame(R @ np.asarray(v, dtype=np.float64))
+  if typ == TYPE_ACCEL:
+    msg = messaging.new_message("accelerometer", valid=True)
+    e = msg.accelerometer
+    e.init("acceleration").v = vec
+    service = "accelerometer"
+  elif typ in (TYPE_GYRO, TYPE_GYRO_UNCAL):
+    msg = messaging.new_message("gyroscope", valid=True)
+    e = msg.gyroscope
+    e.init("gyroUncalibrated").v = vec
+    service = "gyroscope"
+  else:
+    return None
+  e.timestamp = openpilot_ns(ts)
+  e.source = log.SensorEventData.SensorSource.android
+  return service, msg
 
 
 def read_mount(path: str):
@@ -126,22 +147,9 @@ def main():
   print("s20sensord: device frame rows (fwd, right, down) in Android axes:", R.tolist())
   while True:
     for typ, v, ts in ring.read_new():
-      vec = sensor_frame(R @ np.asarray(v, dtype=np.float64))
-      if typ == TYPE_ACCEL:
-        msg = messaging.new_message("accelerometer", valid=True)
-        e = msg.accelerometer
-        e.init("acceleration").v = vec
-        service = "accelerometer"
-      elif typ in (TYPE_GYRO, TYPE_GYRO_UNCAL):
-        msg = messaging.new_message("gyroscope", valid=True)
-        e = msg.gyroscope
-        e.init("gyroUncalibrated").v = vec
-        service = "gyroscope"
-      else:
-        continue
-      e.timestamp = openpilot_ns(ts)
-      e.source = log.SensorEventData.SensorSource.android
-      pm.send(service, msg)
+      out = make_msg(typ, v, ts, R)
+      if out is not None:
+        pm.send(*out)
     time.sleep(0.005)
 
 

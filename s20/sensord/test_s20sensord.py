@@ -5,8 +5,8 @@ import unittest
 
 import numpy as np
 
-from s20.sensord.s20sensord import (HDR, MAGIC, REC, TYPE_ACCEL, ImuRing, load_or_find_mount, mount_from_gravity,
-                                    read_mount, save_mount, sensor_frame)
+from s20.sensord.s20sensord import (HDR, MAGIC, REC, TYPE_ACCEL, TYPE_GYRO, ImuRing, load_or_find_mount, make_msg,
+                                    mount_from_gravity, read_mount, save_mount, sensor_frame)
 
 CAP = 64
 
@@ -76,6 +76,28 @@ class TestMount(unittest.TestCase):
     R = load_or_find_mount(ring, self.path)
     np.testing.assert_allclose(R, self.R)
     np.testing.assert_allclose(read_mount(self.path), R)
+
+
+class TestMessages(unittest.TestCase):
+  """the messages s20sensord sends, built as in its loop (capnp refused numpy floats: it died at the first sample)"""
+  def setUp(self):
+    self.R = mount_from_gravity(np.array([9.88, 0.08, 0.62]))  # the phone's saved mount, 2026-12-06
+
+  def test_accelerometer(self):
+    service, msg = make_msg(TYPE_ACCEL, (9.88, 0.08, 0.62), 10**9, self.R)
+    self.assertEqual(service, "accelerometer")
+    v = list(msg.accelerometer.acceleration.v)
+    np.testing.assert_allclose(v, [9.88, 0.08, 0.62], atol=1e-5)  # at rest: [+g, 0, 0] like comma's sensord
+    self.assertGreater(msg.accelerometer.timestamp, 0)
+    self.assertTrue(msg.valid)
+
+  def test_gyroscope(self):
+    service, msg = make_msg(TYPE_GYRO, (0.01, 0.0, -0.01), 10**9, self.R)
+    self.assertEqual(service, "gyroscope")
+    self.assertEqual(len(msg.gyroscope.gyroUncalibrated.v), 3)
+
+  def test_other_types_skipped(self):
+    self.assertIsNone(make_msg(99, (0.0, 0.0, 0.0), 10**9, self.R))
 
 
 class TestSensorFrame(unittest.TestCase):
