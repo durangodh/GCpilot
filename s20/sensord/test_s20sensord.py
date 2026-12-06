@@ -5,8 +5,9 @@ import unittest
 
 import numpy as np
 
-from s20.sensord.s20sensord import (HDR, MAGIC, REC, TYPE_ACCEL, TYPE_GYRO, ImuRing, load_or_find_mount, make_msg,
-                                    mount_from_gravity, read_mount, save_mount, sensor_frame)
+from s20.sensord.s20sensord import (HDR, MAGIC, MAX_AGE_NS, REC, STATS_S, TYPE_ACCEL, TYPE_GYRO, AgeStats, ImuRing,
+                                    load_or_find_mount, make_msg, mount_from_gravity, read_mount, save_mount,
+                                    sensor_frame, too_late)
 
 CAP = 64
 
@@ -98,6 +99,29 @@ class TestMessages(unittest.TestCase):
 
   def test_other_types_skipped(self):
     self.assertIsNone(make_msg(99, (0.0, 0.0, 0.0), 10**9, self.R))
+
+
+class TestLate(unittest.TestCase):
+  """readings locationd would drop and count as bad inputs (> 100 ms from their log time) are not sent"""
+  def test_too_late(self):
+    now = 10**12
+    self.assertFalse(too_late(now - 50_000_000, now))
+    self.assertFalse(too_late(now - MAX_AGE_NS, now))
+    self.assertTrue(too_late(now - MAX_AGE_NS - 1, now))
+    self.assertTrue(too_late(now + MAX_AGE_NS + 1, now))  # from the future (a clock off) too
+    self.assertLess(MAX_AGE_NS, 100_000_000)  # under locationd's limit
+
+  def test_stats(self):
+    st = AgeStats()
+    for i in range(100):
+      st.add(TYPE_ACCEL, (40 + i) * 1_000_000, i >= 95)
+      st.add(TYPE_GYRO, 5_000_000, False)
+    self.assertIsNone(st.report(st.t0 + 1))
+    line = st.report(st.t0 + STATS_S)
+    self.assertIn("accel 100 readings", line)
+    self.assertIn("5 not sent", line)
+    self.assertIn("gyro 100 readings", line)
+    self.assertEqual(st.ages["accel"], [])  # counted anew
 
 
 class TestSensorFrame(unittest.TestCase):

@@ -22,6 +22,13 @@ SHARE = os.getenv("S20_SHARE", "/s20share")
 RING, MOUNT = os.path.join(SHARE, "imu.ring"), os.path.join(SHARE, "imu_mount.json")
 MAGIC, HDR, REC = 0x49303253, 64, 32
 TYPE_ACCEL, TYPE_GYRO, TYPE_GYRO_UNCAL = 1, 4, 16
+# locationd drops a reading more than 100 ms from its log time and counts it as a bad input; past ~10 of them it shows
+# "locationd temporary error" and openpilot disengages. On the phone the accelerometer's readings come from Android
+# late now and then (2026-12-06: 3460 accelerometer, 71 gyroscope readings dropped in ~30 min, the alert on and off):
+# readings that late are not sent at all (10 ms margin for the time until the message is stamped), the others are as
+# they were. How late they come is printed every STATS_S.
+MAX_AGE_NS = 90_000_000
+STATS_S = 60.0
 
 
 class ImuRing:
@@ -65,8 +72,37 @@ def sensor_frame(dev) -> list[float]:
   return [float(-dev[2]), float(-dev[1]), float(-dev[0])]
 
 
-def make_msg(typ: int, v, ts: int, R: np.ndarray):
-  """(service, message) for one ring record, or None for a type openpilot does not take"""
+def too_late(t_ns: int, now_ns: int) -> bool:
+  """a reading locationd would drop (and count as a bad input): too far from now, either way"""
+  return abs(now_ns - t_ns) > MAX_AGE_NS
+
+
+class AgeStats:
+  """how late each sensor's readings come (ms) and how many were too late, printed every STATS_S"""
+  def __init__(self):
+    self.ages, self.late, self.t0 = {"accel": [], "gyro": []}, {"accel": 0, "gyro": 0}, time.monotonic()
+
+  def add(self, typ: int, age_ns: int, late: bool):
+    k = "accel" if typ == TYPE_ACCEL else "gyro"
+    self.ages[k].append(age_ns / 1e6)
+    self.late[k] += late
+
+  def report(self, now: float):
+    if now - self.t0 < STATS_S:
+      return None
+    parts = []
+    for k, a in self.ages.items():
+      if a:
+        p50, p95 = np.percentile(a, [50, 95])
+        parts.append(f"{k} {len(a)} readings, late ms p50 {p50:.0f} p95 {p95:.0f} max {max(a):.0f} min {min(a):.0f}, "
+                     f"{self.late[k]} not sent (> {MAX_AGE_NS / 1e6:.0f} ms)")
+    self.__init__()
+    return "s20sensord: " + "; ".join(parts) if parts else None
+
+
+def make_msg(typ: int, v, t_ns: int, R: np.ndarray):
+  """(service, message) for one ring record (t_ns: its time in openpilot's clock), or None for a type openpilot does
+  not take"""
   vec = sensor_frame(R @ np.asarray(v, dtype=np.float64))
   if typ == TYPE_ACCEL:
     msg = messaging.new_message("accelerometer", valid=True)
@@ -80,7 +116,7 @@ def make_msg(typ: int, v, ts: int, R: np.ndarray):
     service = "gyroscope"
   else:
     return None
-  e.timestamp = openpilot_ns(ts)
+  e.timestamp = t_ns
   e.source = log.SensorEventData.SensorSource.android
   return service, msg
 
@@ -145,11 +181,23 @@ def main():
   config_realtime_process([2], 10)
   pm = messaging.PubMaster(["accelerometer", "gyroscope"])
   print("s20sensord: device frame rows (fwd, right, down) in Android axes:", R.tolist())
+  stats = AgeStats()
   while True:
     for typ, v, ts in ring.read_new():
-      out = make_msg(typ, v, ts, R)
+      if typ not in (TYPE_ACCEL, TYPE_GYRO, TYPE_GYRO_UNCAL):
+        continue
+      t = openpilot_ns(ts)
+      now = time.monotonic_ns()
+      late = too_late(t, now)
+      stats.add(typ, now - t, late)
+      if late:
+        continue
+      out = make_msg(typ, v, t, R)
       if out is not None:
         pm.send(*out)
+    line = stats.report(time.monotonic())
+    if line:
+      print(line, flush=True)
     time.sleep(0.005)
 
 
