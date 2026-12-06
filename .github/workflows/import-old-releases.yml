@@ -1,0 +1,54 @@
+name: Import the HUD app and navi module releases
+
+# One time (and by hand): the last APKs of the HUD app and the three navi modules from the old repository's releases,
+# as they are (same signature, same file names and "(b<build>)" labels), into this repository's releases with the
+# same tags. A tag that already has a release here is left alone, so a newer GC pilot build is never replaced.
+# The navi apps themselves (TMAP / Naver APKs) are not imported.
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [s20_dev]
+    paths:
+      - ".github/workflows/import-old-releases.yml"
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD: durangodh/openpilot
+    steps:
+      - name: Copy the releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          import() {
+            tag="$1"; title="$2"; notes="$3"
+            if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "$tag: already here, left alone"
+              return
+            fi
+            dir="$RUNNER_TEMP/$tag"
+            mkdir -p "$dir"
+            gh api "repos/$OLD/releases/tags/$tag" --jq '.assets[] | [.name, (.label // "")] | @tsv' > "$dir/assets.tsv"
+            files=()
+            while IFS=$'\t' read -r name label; do
+              curl -fsSL -o "$dir/$name" "https://github.com/$OLD/releases/download/$tag/$name"
+              if [ -n "$label" ] && [ "$label" != "$name" ]; then files+=("$dir/$name#$label"); else files+=("$dir/$name"); fi
+            done < "$dir/assets.tsv"
+            ls -la "$dir"
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" "${files[@]}" --clobber
+          }
+          import remote-hud-auto "EON Remote HUD automatic updates" \
+            "Same-signature APK used by the in-app update button. Source: s20/apps/android_hud"
+          import tmap-hud-auto "TMAP HUD Xposed module" \
+            "원본 티맵 안내/지도 → HUD 브릿지 (LSPosed 모듈). 소스: s20/apps/tmap_xposed"
+          import naver-hud-auto "Naver HUD Xposed module" \
+            "원본 네이버지도 6.10.0.16 전용 LSPosed HUD 모듈입니다. 네이버지도 앱은 포함하지 않습니다. 소스: s20/apps/naver_xposed"
+          import kakao-hud-auto "Kakao HUD Xposed module" \
+            "카카오내비 안내/지도 → HUD 브릿지 (LSPosed 모듈). 소스: s20/apps/kakao_xposed"

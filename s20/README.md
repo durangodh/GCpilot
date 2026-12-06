@@ -399,6 +399,11 @@ TPMS 는 `s20tpmsd` 가 CAN 의 TPMS11(0x593)에서 읽음 (psi, 31 미만 빨�
 manager 의 clear_all 이 시작·온로드/오프로드 전환마다 키에 없는 파일을 지움(재부팅하면 기본값으로 돌아가던 원인).
 새 설정을 넣으면 여기에도 추가. tests: `s20/tests/test_params_keys.py`.
 
+### 허드 앱·내비 모듈 소스 (`s20/apps`)
+Remote HUD 앱(HUD 폰)과 티맵·네이버·카카오 LSPosed 모듈 소스, GitHub Actions 빌드(`.github/workflows/build-*-hud*.yml`) →
+GCpilot 릴리스 `remote-hud-auto` / `tmap-hud-auto` / `naver-hud-auto` / `kakao-hud-auto`. 앱의 업데이트·모듈 버전 확인도
+GCpilot 릴리스를 봄. 서명 키 시크릿 4개와 빌드 번호(+1000)는 `s20/apps/README.md`.
+
 ### S20 허드 연동 (g_blinker remote HUD, 설정 → 허드 → "S20 허드 연동", 기본 꺼짐)
 `s20/hud/remote_hud.py`: 이온이 S9 에 보내던 것과 같은 텔레메트리 v6 (UDP 7210 JSON 10 Hz, 앱이 "HUD1" 로 답하면 그
 주소로 유니캐스트, HUDNAV1 = 허드 앱의 내비 버튼 → S20NaviApp) 와 그림 서버 TCP 7211 (MAP1/TBT1/TBT2/TBT3/XRD1/LANE/SIG1).

@@ -28,3 +28,6 @@ s20/ui/app/sounds/*.wav -filter -diff -merge binary
 
 # the M-CAN gateway board's firmware image (s20/tools/dh_mcan_gateway): a plain git file
 s20/tools/dh_mcan_gateway/bin/*.bin -filter -diff -merge binary
+
+# the HUD phone app and the navi modules (s20/apps): pictures as plain git files, so their GitHub workflows build from a plain checkout
+s20/apps/**/*.png -filter -diff -merge binary
