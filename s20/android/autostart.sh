@@ -137,42 +137,50 @@ ringdir() {
   rm -rf /dev/s20ring 2>/dev/null
 }
 
-# The IMU bridge (s20cam imu, accelerometer + gyroscope -> imu.ring at 100 Hz each) for the HAL camera mode, watched:
-# Android's sensor service slows or stops sensors for uids it counts as idle (seen: accel 5 Hz, gyro 0 Hz, openpilot's
-# 'sensor data error') even after s20cam.sh marked the shell uid active. So the bridge runs as root first (not an app
-# uid); if root gets no sensor data in its first seconds, the shell uid as before, until the next reboot
-# (/dev/s20imu_user, RAM). Every 2 s the ring's record counts are read: the slower of accelerometer and gyroscope (each
-# ~200 in 2 s; a ring of an older bridge without them: half the total). Under 75 twice in a row: the uid is marked
-# active again; still slow at the next check, or the bridge gone: the bridge restarts. (The total alone missed the gyro
-# stopping with the accelerometer at full rate.)
+# The IMU bridge (accelerometer + gyroscope -> imu.ring at 100 Hz each) for the HAL camera mode, watched. Three ways,
+# tried in this order until one gives data: the native program (s20/android/imu/s20imu, Android NDK: no Java runtime
+# between the sensor service and the ring, the reading thread at a realtime priority), then the Java bridge (s20cam
+# imu) as root, then the Java bridge as the shell uid. Android's sensor service slows or stops sensors for uids it
+# counts as idle (seen: accel 5 Hz, gyro 0 Hz, openpilot's 'sensor data error') even after s20cam.sh marked the shell
+# uid active; root is not an app uid. The way that worked is kept until the next reboot (/dev/s20imu_user, RAM);
+# "java" in share/imu_bridge skips the native program. Every 2 s the ring's record counts are read: the slower of
+# accelerometer and gyroscope (each ~200 in 2 s; a ring of an older bridge without them: half the total). Under 75
+# twice in a row: the uid is marked active again; still slow at the next check, or the bridge gone: the bridge
+# restarts. (The total alone missed the gyro stopping with the accelerometer at full rate.)
 imu_count() {
   set -- $(od -A n -t u8 -j 16 -N 24 $SHARE/imu.ring 2>/dev/null)
   case "$1$2$3" in ""|*[!0-9]*) return ;; esac
   if [ "$2" = 0 ] && [ "$3" = 0 ]; then echo $(($1 / 2)); elif [ "$2" -lt "$3" ]; then echo $2; else echo $3; fi
 }
 IMU_USER_FILE=/dev/s20imu_user
+IMU_BIN=$S20/android/imu/s20imu
+imu_running() { pgrep -f "s20cam.Main imu" > /dev/null || pgrep -f "android/imu/s20imu" > /dev/null; }
+imu_kill() { pkill -f "s20cam.Main imu" 2>/dev/null; pkill -f "android/imu/s20imu" 2>/dev/null; }
+imu_next() { if [ "$1" = native ]; then echo root; else echo shell; fi; }
 imuloop() {
-  trap 'pkill -f "s20cam.Main imu" 2>/dev/null; exit 0' TERM
+  trap 'imu_kill; exit 0' TERM
   while true; do
-    user=$(cat $IMU_USER_FILE 2>/dev/null); [ "$user" = shell ] || user=root
-    if [ $user = root ]; then
-      S20_IMU_ROOT=1 sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
-    else
-      sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
-    fi
-    say "imu: bridge started as $user" >> $LOG/s20cam.log
+    user=$(cat $IMU_USER_FILE 2>/dev/null)
+    case "$user" in native|root|shell) ;; *) user=native ;; esac
+    if [ $user = native ] && { [ ! -x $IMU_BIN ] || grep -qx java $SHARE/imu_bridge 2>/dev/null; }; then user=root; fi
+    case $user in
+      native) $IMU_BIN $SHARE/imu.ring 10000 >> $LOG/s20cam.log 2>&1 & ;;
+      root) S20_IMU_ROOT=1 sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 & ;;
+      *) sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 & ;;
+    esac
+    say "imu: bridge started ($user)" >> $LOG/s20cam.log
     sleep 6  # the bridge starts and writes the ring anew
     last=$(imu_count); slow=0; first=1
-    while pgrep -f "s20cam.Main imu" > /dev/null; do
+    while imu_running; do
       sleep 2
       n=$(imu_count)
       case "$n$last" in *[!0-9]*|"") last=$n; continue ;; esac
       if [ $first = 1 ]; then
         first=0
-        if [ $user = root ] && [ $((n - last)) -lt 75 ]; then
-          say "imu: as root only $((n - last)) records in 2 s, the shell uid from now on (until reboot)" >> $LOG/s20cam.log
-          echo shell > $IMU_USER_FILE
-          pkill -f "s20cam.Main imu" 2>/dev/null
+        if [ $user != shell ] && [ $((n - last)) -lt 75 ]; then
+          say "imu: $user: only $((n - last)) records in 2 s, $(imu_next $user) from now on (until reboot)" >> $LOG/s20cam.log
+          imu_next $user > $IMU_USER_FILE
+          imu_kill
           break
         fi
         echo $user > $IMU_USER_FILE
@@ -184,17 +192,17 @@ imuloop() {
         cmd sensorservice set-uid-state com.android.shell active 2>/dev/null
       elif [ $slow -ge 3 ]; then
         say "imu: still slow ($((n - last)) records in 2 s), restarting the IMU bridge" >> $LOG/s20cam.log
-        pkill -f "s20cam.Main imu" 2>/dev/null
+        imu_kill
         break
       fi
       last=$n
     done
-    if [ $first = 1 ] && [ $user = root ]; then  # ended before its first check (refused as root?)
-      say "imu: the root bridge ended at once, the shell uid from now on (until reboot)" >> $LOG/s20cam.log
-      echo shell > $IMU_USER_FILE
+    if [ $first = 1 ] && [ $user != shell ]; then  # ended before its first check (could not start, or refused)
+      say "imu: $user ended at once, $(imu_next $user) from now on (until reboot)" >> $LOG/s20cam.log
+      imu_next $user > $IMU_USER_FILE
     fi
     say "imu: bridge stopped, starting it again" >> $LOG/s20cam.log
-    pkill -f "s20cam.Main imu" 2>/dev/null
+    imu_kill
     sleep 1
   done
 }
@@ -202,14 +210,14 @@ imuloop() {
 # the IMU bridge loop (HAL camera mode): one at a time
 imu_start() {
   alive imuloop && return
-  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f "s20cam.Main imu" 2>/dev/null  # never two IMU writers
+  pkill -f "autostart.sh imuloop" 2>/dev/null; imu_kill  # never two IMU writers
   setsid sh $SELF imuloop > /dev/null 2>&1 & echo $! > $RUN/imuloop.pid
   say "IMU on" >> $LOG/autostart.log
 }
 imu_stop() {
   alive imuloop || return
   kill -TERM "$(cat $RUN/imuloop.pid)" 2>/dev/null; rm -f $RUN/imuloop.pid
-  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f "s20cam.Main imu" 2>/dev/null
+  pkill -f "autostart.sh imuloop" 2>/dev/null; imu_kill
   say "IMU off" >> $LOG/autostart.log
 }
 
@@ -915,14 +923,14 @@ stop() {
   sleep 1
   for l in pilotloop powerloop camloop; do pkill -KILL -f "autostart.sh $l" 2>/dev/null; done
   stop_child
-  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
+  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f s20cam.Main 2>/dev/null; imu_kill; pkill -f halpreview 2>/dev/null
   say "stopped"
 }
 
 status() {
   for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f "s20cam.Main [ah]" > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
-  pgrep -f "s20cam.Main imu" > /dev/null && say "IMU bridge running" || say "IMU bridge NOT running"
+  imu_running && say "IMU bridge running ($(cat $IMU_USER_FILE 2>/dev/null))" || say "IMU bridge NOT running"
   say "mode: $(mode), camera: $(cammode)"
   say "unlock warning skip: $(bootwarn_state), this boot: ro.bootmode=$(getprop ro.bootmode), reason $(getprop sys.boot.reason)"
   say "usb power: $(usb_power), panda $(panda_mode)$([ -f $OTG_FAIL ] && echo ", phone's 5 V kept on: $(cat $OTG_FAIL)")"

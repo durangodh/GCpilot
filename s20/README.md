@@ -350,8 +350,14 @@ SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드�
 - 브리지가 다시 시작하면 링을 처음부터 따라감 (`ImuRing.read_new`)
 - `autostart.sh imuloop` 감시: 2 초마다 기록 수 확인, 느리면 셸 uid 활성 표시 → 그래도 느리면 재시작
 - 2026-12-05: **브리지를 root 로 먼저 실행** (앱 uid 가 아님). root 로 첫 2 초에 데이터가 거의 없으면 그 부팅 동안은 예전처럼
-  셸 uid (`/dev/s20imu_user`). 로그 `s20cam.log` 의 `imu: bridge started as root|shell`
+  셸 uid (`/dev/s20imu_user`). 로그 `s20cam.log` 의 `imu: bridge started (native|root|shell)`
 - `s20sensord` 는 콤마 sensord 처럼 2번 코어 실시간 우선순위 10 (큰 코어가 바쁠 때 센서 시각이 밀리지 않게)
+- 2026-12-06: **네이티브 IMU 프로그램을 먼저** (`android/imu/s20imu.c` → `android/imu/s20imu`, 안드로이드 NDK, root):
+  Java 런타임 없이 센서 서비스에서 바로 같은 링에 씀 (GC 멈춤 없음, 읽는 스레드 실시간 우선순위 FIFO 2, 배치 없음).
+  안 켜지거나 첫 2 초에 데이터가 거의 없으면 그 부팅 동안 Java(root) → Java(셸) 순서로 넘어감 (`/dev/s20imu_user`).
+  `share/imu_bridge` 에 `java` 라고 쓰면 네이티브를 건너뜀. 로그 `s20cam.log`: `[s20imu] imu: accel 100 Hz, gyro 100 Hz,
+  oldest reading N ms when it got here, K over 50 ms` (10 초마다, 센서 서비스에서 받을 때 이미 얼마나 늦었는지).
+  빌드: `NDK=.../android-ndk-r27c bash s20/android/imu/build.sh` (테스트가 소스와 바이너리가 맞는지 확인)
 
 ### 코어 지정 (콤마처럼)
 S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 저전력, 4-6 고성능, 7 최고성능): `S20` 이면 콤마처럼 코어와
