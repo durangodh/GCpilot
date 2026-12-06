@@ -400,6 +400,14 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 확인: `bash /root/openpilot/s20/tests/gps_stat.sh`.
 
 ### 판다 USB 전원 · 자동 부팅 (2026-12-06, 실차 확인 전)
+- **폰 USB 역할 (블랙판다)** (`android/usbrole.sh`, `autostart.sh` 의 `usbloop`): USB-C 규칙상 전원을 주는 쪽이 호스트.
+  블랙판다는 케이블로 폰에 전원을 주므로 폰이 장치(peripheral)가 되고, 판다도 장치라서 버스에 안 보였음. 케이블·전원이
+  들어오면 폰 USB 컨트롤러(Qualcomm dwc3 `/sys/devices/platform/soc/a600000.ssusb/mode`)를 직접 바꿈:
+  ① 4 초 커널 그대로 (USB 장치가 보이거나 PC 가 폰을 잡으면 유지) ② 아니면 장치로 4 초 PC 기다림 ③ 아니면 호스트로
+  10 초 USB 장치(판다) 기다림, 안 오면 다시 장치 (충전기). 연결될 때 한 번만 (주행 중에 다시 안 바꿈).
+  항상 호스트: `autostart.sh usb_host on` (끄기 `off`, `/data/s20pilot/usb_host`). 충전 입력 한도도 올림
+  (`battery/hv_charger_set`): 판다 전원이 충전기 TIMEOUT(30)으로 보일 때, 또는 NONE(1)인데 판다에서 4.5 V 넘게
+  받고 있을 때(4 초) 연결마다 한 번. 확인: `autostart.sh status` 의 `usb role`, 로그 `grep "usb:" /s20share/log/autostart.log`.
 - **판다 5V 로 폰 전원** (`autostart.sh` `otg_apply`): USB-C 로 폰이 호스트가 되면 폰이 판다 쪽으로 5V(OTG)를 내보냄
   (`battery/online` 21). 판다 전원을 받으면 충전기로 보임 (30, TIMEOUT). 판다는 자기 5V 를 케이블에 내보내므로
   (레드판다 `red.h` USB 부하 스위치, 블판은 s20 펌웨어가 켬) pandad 가 판다와 통신하면 폰의 OTG 출력을 끔.

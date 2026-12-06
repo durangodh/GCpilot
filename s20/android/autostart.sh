@@ -9,6 +9,7 @@
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh mode manager"  normal (default)
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh stop"      stop until the next boot
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh uninstall" back to a normal phone
+#   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh usb_host on"  USB port always host (usbrole.sh)
 #
 # At boot (Magisk /data/adb/service.d) "start" runs openpilot in the chroot (s20/launch_s20.sh, restarted if it dies),
 # the GC pilot app (the home screen) and, like comma devices, the camera bridge and full GPU/CPU speed only while
@@ -537,6 +538,8 @@ OTG=${OTG:-/sys/class/power_supply/otg/online}
 PSY=${PSY:-/sys/class/power_supply}
 USB_DEV=${USB_DEV:-/sys/bus/usb/devices}
 TYPEC=${TYPEC:-/sys/class/typec}
+USB_ROLE=${USB_ROLE:-/sys/devices/platform/soc/a600000.ssusb/mode}  # host / peripheral: usbrole.sh (usbloop) sets it
+USB_HOST_ONLY=${USB_HOST_ONLY:-/data/s20pilot/usb_host}
 OTG_FAIL=${OTG_FAIL:-/data/s20pilot/otg_fail}
 OTG_OURS=$RUN/otg_off_at    # when this script turned the output off (gone once it is on again)
 OTG_OK=$RUN/otg_ok          # "stays connected" written to the log once per turn off
@@ -559,7 +562,7 @@ panda_up() {
 }
 usbc_attached() { [ ! -d $TYPEC ] || ls -d $TYPEC/port*-partner > /dev/null 2>&1; }
 usb_power() {
-  echo "phone's 5 V out (otg) $(cat $OTG 2>/dev/null), charger type $(cat $PSY/battery/online 2>/dev/null) (21 OTG, 30 TIMEOUT: the panda), usb in $(cat $PSY/usb/online 2>/dev/null), battery $(cat $PSY/battery/status 2>/dev/null)"
+  echo "usb role $(cat $USB_ROLE 2>/dev/null || echo ?)$([ -f $USB_HOST_ONLY ] && echo ' (host always)'), phone's 5 V out (otg) $(cat $OTG 2>/dev/null), charger type $(cat $PSY/battery/online 2>/dev/null) (21 OTG, 30 TIMEOUT: the panda), usb in $(cat $PSY/usb/online 2>/dev/null), battery $(cat $PSY/battery/status 2>/dev/null)"
 }
 otg_on() {  # $1: why; only with the cable in (an empty port gets no 5 V)
   [ "$(cat $OTG 2>/dev/null)" = 0 ] && usbc_attached || return 1
@@ -797,9 +800,14 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
   say "buzz x${1:-1}: $how (vibrators: $(ls -d /sys/class/timed_output/* /sys/class/leds/*vib* 2>/dev/null | tr '\n' ' ')) (vibrator files: $(ls /sys/class/timed_output/vibrator 2>/dev/null | tr '\n' ' '))" >> $LOG/autostart.log
 }
 
-stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
+# the USB port's role (host for a panda, device for a PC or a charger): s20/android/usbrole.sh, its own loop so its
+# waits (up to 18 s on a new connection) hold nothing else up
+usbloop() { sh $S20/android/usbrole.sh loop >> $LOG/autostart.log 2>&1; }
+
+stop_helpers() {  # the app-request, network, SSH and USB loops (they keep running across "stop"; restart renews them)
   # updloop: the background update check of older versions (gone: updates only when asked), stopped if still running
-  for l in cmdloop netloop sshloop byeloop updloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  for l in cmdloop netloop sshloop byeloop usbloop updloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  pkill -f "android/usbrole.sh loop" 2>/dev/null
   pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
 }
 
@@ -834,6 +842,10 @@ start() {
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
   if ! alive byeloop; then setsid sh $SELF byeloop > /dev/null 2>&1 & echo $! > $RUN/byeloop.pid; fi  # buzz on reboot
+  if ! alive usbloop; then  # USB role: host for the panda (the black panda powers the phone: the phone went device)
+    pkill -f "android/usbrole.sh loop" 2>/dev/null
+    setsid sh $SELF usbloop > /dev/null 2>&1 & echo $! > $RUN/usbloop.pid
+  fi
   if alive pilotloop || pgrep -f "autostart.sh pilotloop" > /dev/null; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
@@ -928,7 +940,7 @@ stop() {
 }
 
 status() {
-  for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop; do alive $l && say "$l running" || say "$l NOT running"; done
+  for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop usbloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f "s20cam.Main [ah]" > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
   imu_running && say "IMU bridge running ($(cat $IMU_USER_FILE 2>/dev/null))" || say "IMU bridge NOT running"
   say "mode: $(mode), camera: $(cammode)"
@@ -1163,6 +1175,13 @@ case "$1" in
   buzz) buzz ${2:-1} ;;
   sshloop) sshloop ;;
   byeloop) byeloop ;;
+  usbloop) usbloop ;;
+  usb_host)
+    case "$2" in
+      on) touch $USB_HOST_ONLY; say "USB port: host always (usb_host off: automatic again)" ;;
+      off) rm -f $USB_HOST_ONLY; say "USB port: automatic (host for a panda, device for a PC or a charger)" ;;
+      *) echo "usb_host on|off (now: $([ -f $USB_HOST_ONLY ] && echo on || echo off), role $(cat $USB_ROLE 2>/dev/null))" ;;
+    esac ;;
   pilotloop) pilotloop ;;
-  *) sed -n '2,13p' $0 ;;
+  *) sed -n '2,14p' $0 ;;
 esac
