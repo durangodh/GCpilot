@@ -49,22 +49,32 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   last=-1
   # stopped from outside while building (restart, mode change, update ...): say so, and no stale "building" for the app
   trap 'echo "launch_s20: build interrupted (stopped from outside, see stop_reason.txt)"; rm -f /s20share/building.txt; exit 143' TERM INT
-  S20=1 scons -j4 2>&1 | tee /s20share/log/build.log | while IFS= read -r line; do
-    case "$line" in
-      progress:*)
-        p=${line#progress: }; p=${p%%.*}
-        if [ "$p" != "$last" ]; then
-          last=$p
-          printf '%s\n%s\n' "$start" "$p" > /s20share/building.tmp && mv -f /s20share/building.tmp /s20share/building.txt
-          echo "launch_s20: build $p%"
-        fi ;;
-      *) echo "$line" ;;
-    esac
-  done
-  rc=${PIPESTATUS[0]}
+  build() {
+    S20=1 scons -j4 2>&1 | tee /s20share/log/build.log | while IFS= read -r line; do
+      case "$line" in
+        progress:*)
+          p=${line#progress: }; p=${p%%.*}
+          if [ "$p" != "$last" ]; then
+            last=$p
+            printf '%s\n%s\n' "$start" "$p" > /s20share/building.tmp && mv -f /s20share/building.tmp /s20share/building.txt
+            echo "launch_s20: build $p%"
+          fi ;;
+        *) echo "$line" ;;
+      esac
+    done
+    [ "${PIPESTATUS[0]}" -eq 0 ] && grep -q "scons: done building targets" /s20share/log/build.log
+  }
+  build; rc=$?
+  # scons' record of what it built, broken by power lost while it was written ("Ignoring corrupt .sconsign file", and
+  # scons stops, 2026-12-06): removed, and everything built again (also the outputs the power loss may have hit)
+  if [ $rc -ne 0 ] && grep -q "corrupt .sconsign" /s20share/log/build.log; then
+    echo "launch_s20: .sconsign.dblite broken (power lost while writing?): removed, building everything again"
+    rm -f .sconsign.dblite
+    build; rc=$?
+  fi
   trap - TERM INT
   rm -f /s20share/building.txt
-  if [ $rc -ne 0 ] || ! grep -q "scons: done building targets" /s20share/log/build.log; then
+  if [ $rc -ne 0 ]; then
     echo "launch_s20: BUILD FAILED ($head). Last lines of /s20share/log/build.log:"
     tail -n 40 /s20share/log/build.log
     while true; do  # keep the error on the app's screen (it shows errors up to 60 s old) until update / restart
