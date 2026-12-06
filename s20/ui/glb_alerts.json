@@ -2,689 +2,1421 @@
  "accFaulted": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "Cruise Faulted"
+   "Cruise Faulted",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "Cruise Faulted"
+   "Cruise Faulted",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Cruise Faulted",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
+  ]
+ },
+ "autoLaneChange": {
+  "warning": [
+   "Auto Lane Change starts in (0)",
+   "Monitor Other Vehicles",
+   "normal",
+   "mid",
+   "none",
+   1
+  ]
+ },
+ "belowEngageSpeed": {
+  "noEntry": [
+   "openpilot Unavailable",
+   "Speed Below 0 km/h",
+   "normal",
+   "mid",
+   "refuse",
+   1
+  ]
+ },
+ "belowSteerSpeed": {
+  "warning": [
+   "Steer Unavailable Below 0 km/h",
+   "",
+   "userPrompt",
+   "small",
+   "prompt",
+   1
   ]
  },
  "brakeHold": {
   "noEntry": [
    "openpilot Unavailable",
-   "Brake Hold Active"
+   "Brake Hold Active",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "brakeUnavailable": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "Cruise Fault: Restart the Car"
+   "Cruise Fault: Restart the Car",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "Cruise Fault: Restart the Car"
+   "Cruise Fault: Restart the Car",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Cruise Fault: Restart the car to engage",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "buttonCancel": {
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "buttonEnable": {
   "enable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "engage",
+   0
   ]
  },
  "calibrationIncomplete": {
   "noEntry": [
    "openpilot Unavailable",
-   "Calibration in Progress"
+   "Calibration in Progress",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "permanent": [
+   "캘리중: 0%",
+   "Drive Above 24 km/h",
+   "normal",
+   "mid",
+   "none",
+   1
+  ],
+  "softDisable": [
+   "",
+   "Calibration in Progress",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "calibrationInvalid": {
   "noEntry": [
    "openpilot Unavailable",
-   "Calibration Invalid: Remount Device & Recalibrate"
+   "Calibration Invalid: Remount Device & Recalibrate",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Calibration Invalid",
-   "Remount Device and Recalibrate"
+   "Remount Device and Recalibrate",
+   "normal",
+   "mid",
+   "none",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Calibration Invalid: Remount Device & Recalibrate",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
+ "cameraFrameRate": {},
  "cameraMalfunction": {
   "permanent": [
    "Camera Malfunction",
-   "Likely Hardware Issue"
+   "Likely Hardware Issue",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "canBusMissing": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "CAN Bus Disconnected"
+   "CAN Bus Disconnected",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "CAN Bus Disconnected: Check Connections"
+   "CAN Bus Disconnected: Check Connections",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "CAN Bus Disconnected: Likely Faulty Cable",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "canError": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "CAN Error"
+   "CAN Error",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "CAN Error: Check Connections"
+   "CAN Error: Check Connections",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "CAN Error: Check Connections",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "carUnrecognized": {
   "permanent": [
    "Dashcam Mode",
-   "Car Unrecognized"
+   "Car Unrecognized",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "commIssue": {
   "noEntry": [
    "openpilot Unavailable",
-   "Communication Issue"
+   "Communication Issue",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Communication Issue",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "commIssueAvgFreq": {
   "noEntry": [
    "openpilot Unavailable",
-   "Low Communication Rate between Processes"
+   "Low Communication Rate between Processes",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Low Communication Rate between Processes",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "controlsInitializing": {
   "noEntry": [
    "openpilot Unavailable",
-   "System Initializing"
+   "System Initializing",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ]
  },
  "controlsMismatch": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "Controls Mismatch"
+   "Controls Mismatch",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ]
  },
  "cruiseDisabled": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "Cruise Is Off"
+   "Cruise Is Off",
+   "critical",
+   "full",
+   "warningSoft",
+   0
+  ]
+ },
+ "cruiseMismatch": {},
+ "curvespeedValueChange": {
+  "warning": [
+   "Adjusting to 0 km/h curve speed",
+   "",
+   "normal",
+   "small",
+   "none",
+   1
   ]
  },
  "dashcamMode": {
   "permanent": [
    "Dashcam Mode",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "deviceFalling": {
   "noEntry": [
    "openpilot Unavailable",
-   "Device Fell Off Mount"
+   "Device Fell Off Mount",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Device Fell Off Mount",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "doorOpen": {
   "noEntry": [
    "openpilot Unavailable",
-   "Door Open"
+   "Door Open",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "openpilot will disengage",
+   "Door Open",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "driverCameraError": {
   "permanent": [
    "Camera CRC Error - Driver",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "driverDistracted": {
   "warning": [
    "DISENGAGE IMMEDIATELY",
-   "Driver Distracted"
+   "Driver Distracted",
+   "critical",
+   "full",
+   "warningImmediate",
+   0
   ]
  },
  "driverUnresponsive": {
   "warning": [
    "DISENGAGE IMMEDIATELY",
-   "Driver Unresponsive"
+   "Driver Unresponsive",
+   "critical",
+   "full",
+   "warningImmediate",
+   0
   ]
  },
  "espDisabled": {
   "noEntry": [
    "openpilot Unavailable",
-   "ESP Off"
+   "ESP Off",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "ESP Off",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "fanMalfunction": {
   "permanent": [
    "Fan Malfunction",
-   "Likely Hardware Issue"
+   "Likely Hardware Issue",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "fcw": {
   "permanent": [
    "BRAKE!",
-   "Risk of Collision"
+   "Risk of Collision",
+   "critical",
+   "full",
+   "none",
+   0
   ]
  },
  "gasPressedOverride": {
   "override": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "none",
+   0
   ]
  },
  "gpsMalfunction": {
   "permanent": [
    "GPS Malfunction",
-   "Likely Hardware Issue"
+   "Likely Hardware Issue",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "highCpuUsage": {
   "noEntry": [
    "openpilot Unavailable",
-   "System Malfunction: Reboot Your Device"
+   "System Malfunction: Reboot Your Device",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ]
  },
  "invalidLkasSetting": {
   "permanent": [
    "Stock LKAS is on",
-   "Turn off stock LKAS to engage"
+   "Turn off stock LKAS to engage",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "joystickDebug": {
   "permanent": [
    "Joystick Mode",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
+  ],
+  "warning": [
+   "Joystick Mode",
+   "Gas: 0%, Steer: 0%",
+   "normal",
+   "mid",
+   "none",
+   1
   ]
  },
  "laneChange": {
   "warning": [
    "차선변경중",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "laneChangeBlocked": {
   "warning": [
    "후측방감지",
-   ""
+   "",
+   "userPrompt",
+   "small",
+   "prompt",
+   0
   ]
  },
  "laneChangeRoadEdge": {
   "warning": [
    "차선변경불가:Road Edge",
-   ""
+   "",
+   "userPrompt",
+   "small",
+   "none",
+   0
   ]
  },
  "ldw": {
   "permanent": [
    "Lane Departure Detected",
-   ""
+   "",
+   "userPrompt",
+   "small",
+   "none",
+   0
   ]
  },
  "lkasDisabled": {
   "noEntry": [
    "openpilot Unavailable",
-   "LKAS Disabled"
+   "LKAS Disabled",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "LKAS Disabled: Enable LKAS to engage",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
+ "localizerMalfunction": {},
  "lowBattery": {
   "noEntry": [
    "openpilot Unavailable",
-   "Low Battery"
+   "Low Battery",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Low Battery",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "lowMemory": {
   "noEntry": [
    "openpilot Unavailable",
-   "Low Memory: Reboot Your Device"
+   "Low Memory: Reboot Your Device",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Low Memory",
-   "Reboot your Device"
+   "Reboot your Device",
+   "normal",
+   "mid",
+   "none",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Low Memory: Reboot Your Device",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "lowSpeedLockout": {
   "noEntry": [
    "openpilot Unavailable",
-   "Cruise Fault: Restart the Car"
+   "Cruise Fault: Restart the Car",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Cruise Fault: Restart the car to engage",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "manualRestart": {
   "warning": [
    "TAKE CONTROL",
-   "Resume Driving Manually"
+   "Resume Driving Manually",
+   "userPrompt",
+   "mid",
+   "none",
+   0
   ]
  },
  "modeldLagging": {
   "noEntry": [
    "openpilot Unavailable",
-   "Driving model lagging"
+   "Driving model lagging",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Driving model lagging",
+   "userPrompt",
+   "full",
+   "none",
+   0
+  ]
+ },
+ "noGps": {
+  "permanent": [
+   "Poor GPS reception",
+   "Check GPS antenna placement",
+   "normal",
+   "mid",
+   "none",
+   1
   ]
  },
  "noTarget": {
   "immediateDisable": [
    "openpilot Canceled",
-   "No close lead car"
+   "No close lead car",
+   "normal",
+   "mid",
+   "disengage",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "No Close Lead Car"
+   "No Close Lead Car",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ]
  },
  "outOfSpace": {
   "noEntry": [
    "openpilot Unavailable",
-   "Out of Storage"
+   "Out of Storage",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Out of Storage",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "overheat": {
   "noEntry": [
    "openpilot Unavailable",
-   "System Overheated"
+   "System Overheated",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "System Overheated",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
+  ],
+  "softDisable": [
+   "",
+   "System Overheated",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "parkBrake": {
   "noEntry": [
    "openpilot Unavailable",
-   "Parking Brake Engaged"
+   "Parking Brake Engaged",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "pcmDisable": {
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "pcmEnable": {
   "enable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "engage",
+   0
   ]
  },
  "pedalPressed": {
   "noEntry": [
    "openpilot Unavailable",
-   "Pedal Pressed"
+   "Pedal Pressed",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "pedalPressedPreEnable": {
   "preEnable": [
    "Release Pedal to Engage",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "plannerError": {
   "noEntry": [
    "openpilot Unavailable",
-   "Planner Solution Error"
+   "Planner Solution Error",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "softDisable": [
    "",
-   "Planner Solution Error"
+   "Planner Solution Error",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "posenetInvalid": {
   "noEntry": [
    "openpilot Unavailable",
-   "Model Output Uncertain"
+   "Model Output Uncertain",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Model Output Uncertain",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "preDriverDistracted": {
   "warning": [
    "Pay Attention",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "preDriverUnresponsive": {
   "warning": [
    "Touch Steering Wheel: No Face Detected",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
+ "preLaneChangeLeft": {},
+ "preLaneChangeRight": {},
  "processNotRunning": {
   "noEntry": [
    "openpilot Unavailable",
-   "System Malfunction: Reboot Your Device"
+   "System Malfunction: Reboot Your Device",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ]
  },
  "promptDriverDistracted": {
   "warning": [
    "Pay Attention",
-   "Driver Distracted"
+   "Driver Distracted",
+   "userPrompt",
+   "mid",
+   "promptDistracted",
+   0
   ]
  },
  "promptDriverUnresponsive": {
   "warning": [
    "Touch Steering Wheel",
-   "Driver Unresponsive"
+   "Driver Unresponsive",
+   "userPrompt",
+   "mid",
+   "promptDistracted",
+   0
   ]
  },
  "radarFault": {
   "noEntry": [
    "openpilot Unavailable",
-   "Radar Error: Restart the Car"
+   "Radar Error: Restart the Car",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Radar Error: Restart the Car",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "relayMalfunction": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "Harness Malfunction"
+   "Harness Malfunction",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "Harness Malfunction"
+   "Harness Malfunction",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Harness Malfunction",
-   "Check Hardware"
+   "Check Hardware",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "resumeBlocked": {
   "noEntry": [
    "openpilot Unavailable",
-   "Press Set to Engage"
+   "Press Set to Engage",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ]
  },
  "resumeRequired": {
   "warning": [
    "STOPPED",
-   "Press Resume to Go"
+   "Press Resume to Go",
+   "userPrompt",
+   "mid",
+   "none",
+   0
   ]
  },
  "reverseGear": {
   "noEntry": [
    "openpilot Unavailable",
-   "Reverse Gear"
+   "Reverse Gear",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "기어후진",
-   ""
+   "",
+   "normal",
+   "full",
+   "none",
+   0
   ],
   "softDisable": [
    "",
-   "Reverse Gear"
+   "Reverse Gear",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "roadCameraError": {
   "permanent": [
    "Camera CRC Error - Road",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "seatbeltNotLatched": {
   "noEntry": [
    "openpilot Unavailable",
-   "Seatbelt Unlatched"
+   "Seatbelt Unlatched",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "openpilot will disengage",
+   "Seatbelt Unlatched",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "sensorDataInvalid": {
   "noEntry": [
    "openpilot Unavailable",
-   "Sensor Data Invalid"
+   "Sensor Data Invalid",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Sensor Data Invalid",
-   "Ensure device is mounted securely"
+   "Ensure device is mounted securely",
+   "normal",
+   "mid",
+   "none",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Sensor Data Invalid",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "slowingDownSpeed": {
   "permanent": [
    "과속카메라감지 감속중",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "slowingDownSpeedNotice": {
   "permanent": [
    "과속카메라감지",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "slowingDownSpeedSound": {
   "permanent": [
    "과속카메라감지 감속중",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "soundsUnavailable": {
   "noEntry": [
    "openpilot Unavailable",
-   "Speaker not found"
+   "Speaker not found",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "Speaker not found",
-   "Reboot your Device"
+   "Reboot your Device",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "speedBump": {
   "permanent": [
    "과속방지턱감지 감속중",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "speedBumpNotice": {
   "permanent": [
    "과속방지턱감지",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "speedBumpSound": {
   "permanent": [
    "과속방지턱감지 감속중",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "speedTooHigh": {
   "noEntry": [
    "openpilot Unavailable",
-   "Slow down to engage"
+   "Slow down to engage",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "warning": [
    "Speed Too High",
-   "Model uncertain at this speed"
+   "Model uncertain at this speed",
+   "userPrompt",
+   "mid",
+   "none",
+   0
   ]
  },
  "speedTooLow": {
   "immediateDisable": [
    "openpilot Canceled",
-   "Speed too low"
+   "Speed too low",
+   "normal",
+   "mid",
+   "disengage",
+   0
   ]
  },
  "startup": {
   "permanent": [
    "openpilot",
-   "Always keep hands on wheel and eyes on road"
+   "Always keep hands on wheel and eyes on road",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "startupMaster": {
   "permanent": [
    "G  E  N  E  S  I  S",
-   "Always keep hands on wheel and eyes on road"
+   "Always keep hands on wheel and eyes on road",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "startupNoCar": {
   "permanent": [
    "Dashcam mode for unsupported car",
-   "Always keep hands on wheel and eyes on road"
+   "Always keep hands on wheel and eyes on road",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "startupNoControl": {
   "permanent": [
    "Dashcam mode",
-   "Always keep hands on wheel and eyes on road"
+   "Always keep hands on wheel and eyes on road",
+   "normal",
+   "mid",
+   "none",
+   0
   ]
  },
  "startupNoFw": {
   "permanent": [
    "Car Unrecognized",
-   "Check comma power connections"
+   "Check comma power connections",
+   "userPrompt",
+   "mid",
+   "none",
+   0
   ]
  },
  "steerSaturated": {
   "warning": [
    "Take Control",
-   "Turn Exceeds Steering Limit"
+   "Turn Exceeds Steering Limit",
+   "userPrompt",
+   "none",
+   "none",
+   0
   ]
  },
  "steerTempUnavailable": {
   "noEntry": [
    "openpilot Unavailable",
-   "MDPS Fault"
+   "MDPS Fault",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "MDPS Fault",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "steerTempUnavailableSilent": {
   "warning": [
    "MDPS Fault",
-   ""
+   "",
+   "critical",
+   "small",
+   "none",
+   0
   ]
  },
  "steerUnavailable": {
   "immediateDisable": [
    "TAKE CONTROL IMMEDIATELY",
-   "LKAS Fault: Restart the Car"
+   "LKAS Fault: Restart the Car",
+   "critical",
+   "full",
+   "warningSoft",
+   0
   ],
   "noEntry": [
    "openpilot Unavailable",
-   "LKAS Fault: Restart the Car"
+   "LKAS Fault: Restart the Car",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "LKAS Fault: Restart the car to engage",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "stockAeb": {
   "noEntry": [
    "openpilot Unavailable",
-   "Stock AEB: Risk of Collision"
+   "Stock AEB: Risk of Collision",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "BRAKE!",
-   "Stock AEB: Risk of Collision"
+   "Stock AEB: Risk of Collision",
+   "critical",
+   "full",
+   "none",
+   0
   ]
  },
+ "stockFcw": {},
  "tooDistracted": {
   "noEntry": [
    "openpilot Unavailable",
-   "Distraction Level Too High"
+   "Distraction Level Too High",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ]
  },
  "trafficSignGreen": {
   "warning": [
    "출발합니다.",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "trafficStopping": {
   "warning": [
    "신호 감속정지중입니다.",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "usbError": {
   "noEntry": [
    "openpilot Unavailable",
-   "USB Error: Reboot Your Device"
+   "USB Error: Reboot Your Device",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "permanent": [
    "USB Error: Reboot Your Device",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
+  ],
+  "softDisable": [
+   "",
+   "USB Error: Reboot Your Device",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "vehicleModelInvalid": {
   "noEntry": [
    "openpilot Unavailable",
-   "Vehicle Parameter Identification Failed"
+   "Vehicle Parameter Identification Failed",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "",
+   "Vehicle Parameter Identification Failed",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  },
  "visionEntering": {
   "warning": [
    "Curve Entering",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "visionTurning": {
   "warning": [
    "Curve Turning",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "visionleaving": {
   "warning": [
    "Curve Leaving",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "wideRoadCameraError": {
   "permanent": [
    "Camera CRC Error - Road Fisheye",
-   ""
+   "",
+   "normal",
+   "small",
+   "none",
+   0
   ]
  },
  "wrongCarMode": {
+  "noEntry": [
+   "openpilot Unavailable",
+   "Cruise Mode Disabled",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "wrongCruiseMode": {
   "noEntry": [
    "openpilot Unavailable",
-   "Adaptive Cruise Disabled"
+   "Adaptive Cruise Disabled",
+   "normal",
+   "mid",
+   "refuse",
+   0
   ],
   "userDisable": [
    "",
-   ""
+   "",
+   "normal",
+   "none",
+   "disengage",
+   0
   ]
  },
  "wrongGear": {
   "noEntry": [
    "openpilot Unavailable",
-   "Gear not D"
+   "Gear not D",
+   "normal",
+   "mid",
+   "refuse",
+   0
+  ],
+  "softDisable": [
+   "openpilot will disengage",
+   "Gear not D",
+   "userPrompt",
+   "full",
+   "none",
+   0
   ]
  }
 }

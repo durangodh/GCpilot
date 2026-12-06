@@ -494,6 +494,13 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 시계, 오른쪽 아래 내비 패널(안내문, 회전 그림 + 거리, 도착 예정·남은 거리, 도로명 / 안전 안내), 상자 없는 경고 문구.
 TPMS 는 `s20tpmsd` 가 CAN 의 TPMS11(0x593)에서 읽음 (psi, 31 미만 빨강). 없는 데이터: 지도 그림, NOO, B-CAN 깜빡이, 학습 문구.
 
+**경고 문구는 g_blinker 와 같게** (`s20/ui/glb_alerts.py present()`, `glb_alerts.json` = g_blinker `events.py` 에서
+`gen_glb_alerts.py` 로 뽑음, 콜백 포함): 같은 이벤트면 g_blinker 의 문구·색(보통 검정 / 주의 주황 / 위험 빨강)·크기·소리 그대로
+(예: MDPS 경고 빨강 "MDPS 고장" 소리 없음, 전방충돌·차선이탈 소리 없음, 조향 한계 표시 없음, 기어후진·차선변경중·후측방감지·
+신호 감속정지중·출발합니다). g_blinker 가 안 띄우던 것은 안 띄움 (차선변경 준비 안내, 카메라 프레임 등). 이름이 바뀐 이벤트는
+g_blinker 이름으로 (`RENAME`). 진입 거부·해제는 이유가 보이게 g_blinker 형식으로 ("오픈파일럿 사용불가" + 이유 / 해제 화면,
+소리 없음). g_blinker 에 없던 경고(마스터 새 것, GC pilot 갭·주행 모드)는 그대로. 영어는 한글로 (`alert_ko.py`).
+
 ### 설정 기억 (params_keys.h)
 내비·허드 설정(params_extra, EonClusterHud*)은 `openpilot/common/params_keys.h` 에 PERSISTENT 키로 등록돼 있어야 함:
 manager 의 clear_all 이 시작·온로드/오프로드 전환마다 키에 없는 파일을 지움(재부팅하면 기본값으로 돌아가던 원인).

@@ -2,9 +2,11 @@
 """
 Regenerate s20/ui/glb_alerts.json, g_blinker's alert wording, from g_blinker's selfdrive/controls/lib/events.py:
   git show g_blinker:selfdrive/controls/lib/events.py > /tmp/glb_events.py && python3 s20/ui/gen_glb_alerts.py /tmp/glb_events.py
-The file is run with stand-ins for its old imports (cereal / common / selfdrive), every EVENTS entry that is an Alert
-gives {event name: {event type: [text 1, text 2]}}. Callbacks (texts made while driving) are left out here;
-s20/ui/glb_alerts.py words the ones master has.
+The file is run with stand-ins for its old imports (cereal / common / selfdrive). Every EVENTS entry gives
+{event name: {event type: [text 1, text 2, status, size, sound, dynamic]}}: g_blinker's alert as it showed it (status:
+its colour normal / userPrompt / critical, size none / small / mid / full, its sound). Callbacks are run with stand-in
+data; dynamic 1 = its text is made while driving (speeds, calibration %), s20/ui/glb_alerts.py takes master's text
+for those. An event g_blinker has with no alert at all (it hid it) is {}.
 """
 import json, os, sys, types
 
@@ -29,12 +31,25 @@ class _Names:
     return name
 
 
+# the data the callbacks read (calibration %, the panda type, ...), and a Hyundai's car params
+_SM = {"liveCalibration": types.SimpleNamespace(calPerc=0), "peripheralState": types.SimpleNamespace(pandaType="x"),
+       "testJoystick": types.SimpleNamespace(axes=[]), "longitudinalPlan": types.SimpleNamespace(visionTurnSpeed=0.),
+       "lateralPlan": types.SimpleNamespace(autoLaneChangeTimer=0)}
+_CP = types.SimpleNamespace(minEnableSpeed=0., minSteerSpeed=0., carName="hyundai")
+# callbacks whose text changes while driving (the others only wrap a fixed text: soft_disable_alert's func, ...)
+_STATIC_CALLBACKS = {"func", "wrong_car_mode_alert"}
+
+
 def load(path):
   any_ = _Any()
-  car = types.SimpleNamespace(CarEvent=types.SimpleNamespace(EventName=_Names()), CarControl=any_, CarParams=any_)
+  hud = types.SimpleNamespace(VisualAlert=_Names(), AudibleAlert=_Names())
+  car = types.SimpleNamespace(CarEvent=types.SimpleNamespace(EventName=_Names()), CarControl=types.SimpleNamespace(HUDControl=hud),
+                              CarParams=any_)
+  log = types.SimpleNamespace(ControlsState=types.SimpleNamespace(AlertSize=_Names(), AlertStatus=_Names()),
+                              PandaState=types.SimpleNamespace(PandaType=_Names()))
   messaging = types.SimpleNamespace(SubMaster=any_)
   stubs = {
-    "cereal": types.SimpleNamespace(log=any_, car=car, messaging=messaging),
+    "cereal": types.SimpleNamespace(log=log, car=car, messaging=messaging),
     "cereal.messaging": messaging,
     "common": types.ModuleType("common"), "common.conversions": types.SimpleNamespace(
       Conversions=types.SimpleNamespace(MS_TO_KPH=3.6, MS_TO_MPH=2.23694, MPH_TO_MS=0.44704, KPH_TO_MS=1 / 3.6)),
@@ -56,9 +71,14 @@ def load(path):
         sys.modules[k] = v
   out = {}
   for name, by_type in g["EVENTS"].items():
+    out.setdefault(str(name), {})
     for et, alert in by_type.items():
-      if isinstance(alert, g["Alert"]):
-        out.setdefault(str(name), {})[str(et)] = [alert.alert_text_1, alert.alert_text_2]
+      dynamic = 0
+      if not isinstance(alert, g["Alert"]):
+        dynamic = int(getattr(alert, "__name__", "") not in _STATIC_CALLBACKS)
+        alert = alert(_CP, _SM, True, 0)
+      out[str(name)][str(et)] = [alert.alert_text_1, alert.alert_text_2, str(alert.alert_status),
+                                 str(alert.alert_size), str(alert.audible_alert), dynamic]
   return out
 
 

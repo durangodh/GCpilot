@@ -17,7 +17,8 @@ class TestKo(unittest.TestCase):
   def test_g_blinker_table(self):
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "glb_alerts.json"), encoding="utf8") as f:
       table = json.load(f)
-    self.assertEqual(untranslated({s for by in table.values() for v in by.values() for s in v}), [])
+    # the texts of each alert ([text 1, text 2, status, size, sound, dynamic]); dynamic ones are master's text on screen
+    self.assertEqual(untranslated({s for by in table.values() for v in by.values() if not v[5] for s in v[:2]}), [])
 
   def test_master_events(self):
     try:
@@ -46,7 +47,7 @@ class TestKo(unittest.TestCase):
     # g_blinker's word first, then Korean
     self.assertEqual(words("laneChange/warning", "Changing Lanes", ""), ("차선변경중", ""))
     self.assertEqual(words("steerTempUnavailable/softDisable", "TAKE CONTROL", "Steering Temporarily Unavailable")[1],
-                     "조향 일시 사용불가")
+                     "MDPS 고장")  # g_blinker's "MDPS Fault"
     self.assertEqual(words("calibrationIncomplete/permanent", "Calibrating: 42%", "Drive Above 25 km/h"),
                      ("캘리중: 42%", "25 km/h 이상으로 주행하세요"))
     self.assertEqual(words("someNewEvent/warning", "TAKE CONTROL IMMEDIATELY", ""), ("즉시 핸들을 잡아주세요", ""))

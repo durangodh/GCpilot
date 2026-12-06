@@ -12,7 +12,7 @@ from openpilot.common.params import Params
 from s20.ui.settings_bridge import SettingsBridge
 from s20.ui.tune_view import applied_tune
 from s20.ui.alert_sound import alert_sound
-from s20.ui.glb_alerts import words, navi_alert
+from s20.ui.glb_alerts import present, navi_alert
 from s20.ui.hud_extra import SelfdriveWatch, SteerTarget, CanChips, Latest, PlanSource, battery, traffic_light
 from s20.thermal import cpu_display, read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
@@ -345,8 +345,10 @@ def run():
     if time.monotonic() - t_batt > 2.0:
       batt, t_batt = battery(), time.monotonic()
     cp = sm["carParams"]
-    # alerts in g_blinker's words, and its speed camera / bump alert when openpilot shows none (s20/ui/glb_alerts.py)
-    alert_text, alert_status, alert_size = words(ss.alertType, ss.alertText1, ss.alertText2), str(ss.alertStatus), str(ss.alertSize)
+    # alerts as g_blinker showed them (text, colour, size, sound, the ones it hid), and its speed camera / bump alert
+    # when openpilot shows none (s20/ui/glb_alerts.py)
+    g = present(ss.alertType, ss.alertText1, ss.alertText2, str(ss.alertStatus), str(ss.alertSize), str(ss.alertSound))
+    alert_text, alert_status, alert_size, glb_sound = g[:2], g[2], g[3], g[4]
     # selfdrived silent while onroad (comma UI): "waiting to start", or the full-screen takeover while engaged
     now_m = time.monotonic()
     sd_alert = sd_watch.alert(bool(ds.started) and os.getenv("S20_MODE", "manager") != "demo", now_m,
@@ -358,6 +360,9 @@ def run():
                       bool(sm.seen["carControl"] and sm["carControl"].longActive))
       if na:
         alert_text, alert_status, alert_size = (na, ""), "normal", "small"
+    sound = alert_sound(sm)
+    if sd_alert is None and sound == str(ss.alertSound):  # the alert's own sound (not selfdrived gone silent): g_blinker's
+      sound = glb_sound
     model_alive = sm.seen["modelV2"] and sm.alive["modelV2"]
     pandas = [p for p in sm["pandaStates"] if str(p.pandaType) != "unknown"] if sm.seen["pandaStates"] and sm.alive["pandaStates"] else []
     out = {"t": time.time(), "w": CAM.width, "h": CAM.height, "frame": sm["narrowRoadCameraState"].frameId,
@@ -365,7 +370,7 @@ def run():
            "steer": cs.steeringAngleDeg, "state": str(ss.state), "enabled": ss.enabled, "active": ss.active,
            "engageable": ss.engageable, "alert": list(alert_text), "alert_status": alert_status,
            "alert_type": sd_alert[4] if sd_alert is not None else str(ss.alertType),
-           "alert_sound": alert_sound(sm), "alert_volume": int(settings_vals.get("S20AlertVolume", 80)),
+           "alert_sound": sound, "alert_volume": int(settings_vals.get("S20AlertVolume", 80)),
            "alert_critical": bool(settings_vals.get("S20AlertCritical", 0)),
            "alert_warning": bool(settings_vals.get("S20AlertWarning", 0)),
            "calib": str(calib.calStatus) if sm.seen["extrinsicsCalibration"] else "none",

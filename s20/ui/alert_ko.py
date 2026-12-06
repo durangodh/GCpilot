@@ -46,6 +46,7 @@ KO = {
   "Cruise Fault: Restart the car to engage": "크루즈 고장: 시동을 다시 걸어야 인게이지됩니다",
   "Cruise Faulted": "크루즈 고장",
   "Cruise Is Off": "크루즈 꺼짐",
+  "Cruise Mode Disabled": "크루즈 모드 꺼짐",
   "Cruise was on at startup": "시작할 때 크루즈가 켜져 있었습니다",
   "Curve Entering": "커브 진입",
   "Curve Leaving": "커브 빠져나감",
