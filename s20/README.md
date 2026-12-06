@@ -200,6 +200,16 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   HUD 쪽. 게이트웨이가 HUD 쪽에서 우리 0x115 를 0.3 초 안에 보면 AVN 의 0x115/0x123/0x1E5/0x4A9 를 막음 (우리는 20 Hz 로 보냄).
   그때는 판다의 다시 보내기(echo)가 할 일이 없고, 스위치를 "차량"(직결)로 돌려도 echo 가 깜빡임을 줄임. 확인: 게이트웨이 상태
   화면의 "나가는 중 (순정 안내 막음)" / "막은 순정 안내" 숫자
+  **여분 블랙판다 게이트웨이** (ESP32 대신, 같은 규칙): `panda/board/drivers/s20_mcan_gateway.h` (S20 판다 패치, `MCAN_GATEWAY=1`
+  빌드 `board/obj/panda_mcan_gw.bin.signed`). 양쪽 다 그대로 전달하되 차→HUD 는 우리 0x115/0x123/0x1E5 가 HUD 쪽에서 0.3 초 안에
+  보이면 AVN 의 같은 ID 를 막음 (0x4A9 글자는 0x115 를 따름), HUD→차 는 우리 안내 프레임을 안 보냄. 호스트 송신 없음(SILENT 고정),
+  모든 버스 100 kbps·ACK, 절전 안 함. 배선 (게이트웨이 판다의 하네스 박스 26핀): 차 쪽 4 H / 6 L (CAN0), HUD 쪽 8 H / 10 L
+  (또는 18/20, CAN1 — 게이트웨이 빌드는 버스 1 을 케이블 방향과 무관하게 하네스 CAN1 에 둠), 전원 12 번 12 V, 1 번 GND, 각 쪽에
+  저속↔고속 변환기. OBD-C 방향에 따라 버스가 바뀌어도 NM 프레임으로 양쪽을 찾음 (차 0x440-0x44F, HUD 0x454; 찾기 전엔 차 0 / HUD 1).
+  플래시: 메인 판다를 뽑고 openpilot 을 멈춘 뒤 여분 판다만 꽂고 `bash s20/tools/flash_mcan_gw.sh` (공장 bootstub 이면 DFU 로
+  우리 bootstub 부터; `--diag` 는 1초마다 모든 버스에 0x7F0 버스별 수신 수 / 0x7F1 CAN 에러 상태 → M-CAN 기록에 보임).
+  게이트웨이 판다를 S20 에 꽂은 채 openpilot 을 켜면 pandad 가 일반 펌웨어로 다시 씀. 규칙 테스트 `s20/tools/test_mcan_gateway.py`.
+  실차 확인 전 (g_blinker 에서 쓰던 규칙 그대로).
   M-CAN 에서 아무도 ACK 를 안 해도(스위치가 차량 쪽, 변환기 전원 없음) 버스 1 송신 큐가 차서 호스트 쓰기를 멈추지 않음
   (`can_tx_check_min_slots_free` 에서 버스 1 제외, g_blinker 와 같음) → LKAS11·SCC 는 계속 나가고 버스 1 프레임만 버려짐.
 - **M-CAN 기록** (설정 → 순정 HUD (M-CAN) → "M-CAN 기록" `S20McanLog`, 기본 꺼짐): `s20mcanlog` (`s20/tools/mcan_logger.py`) 가

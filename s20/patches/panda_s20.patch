@@ -1,5 +1,5 @@
 diff --git a/SConscript b/SConscript
-index dfae013..fb8e3a9 100644
+index dfae013..70aa032 100644
 --- a/SConscript
 +++ b/SConscript
 @@ -95,7 +95,7 @@ def build_project(project_name, project, main, extra_flags):
@@ -40,20 +40,31 @@ index dfae013..fb8e3a9 100644
  
  base_project_h7 = {
    "STARTUP_FILE": "./board/stm32h7/startup_stm32h7x5xx.s",
-@@ -162,6 +174,7 @@ hh, ch = version_hash("board/health.h"), version_hash(os.path.join(opendbc.INCLU
+@@ -162,8 +174,18 @@ hh, ch = version_hash("board/health.h"), version_hash(os.path.join(opendbc.INCLU
  common_flags += [f"-DHEALTH_PACKET_VERSION=0x{hh:08X}U", f"-DCAN_PACKET_VERSION_HASH=0x{ch:08X}U"]
  
  # panda fw
 +build_project("panda", base_project_f4, "./board/main.c", [])
  build_project("panda_h7", base_project_h7, "./board/main.c", [])
  
++# s20: the spare black panda as the Genesis DH M-CAN gateway (board/drivers/s20_mcan_gateway.h, s20/tools/flash_mcan_gw.sh)
++#   MCAN_GATEWAY=1 scons board/obj/panda_mcan_gw.bin.signed
++#   MCAN_GW_DIAG=1 as well -> board/obj/panda_mcan_gw_diag.bin.signed: also sends its per-bus receive counts and CAN
++#   error state as 0x7F0/0x7F1 once a second on every bus
++if os.getenv("MCAN_GATEWAY"):
++  build_project("panda_mcan_gw", base_project_f4, "./board/main.c", ["-DMCAN_GATEWAY"])
++  if os.getenv("MCAN_GW_DIAG"):
++    build_project("panda_mcan_gw_diag", base_project_f4, "./board/main.c", ["-DMCAN_GATEWAY", "-DMCAN_GW_DIAG"])
++
  # body fw
+ build_project("body_h7", base_project_h7, "./board/body/main.c", ["-DPANDA_BODY"])
+ 
 diff --git a/board/boards/black.h b/board/boards/black.h
 new file mode 100644
-index 0000000..62e6459
+index 0000000..e8c8756
 --- /dev/null
 +++ b/board/boards/black.h
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,121 @@
 +#pragma once
 +
 +#include "board_declarations.h"
@@ -89,8 +100,9 @@ index 0000000..62e6459
 +
 +static void black_set_can_mode(uint8_t mode) {
 +  // s20 (Genesis DH, like g_blinker's main panda): bus 1 always on the OBD CAN pins (harness box 8-pin 8/7),
-+  // where the M-CAN tap is wired, in either OBD-C orientation
-+  mode = CAN_MODE_OBD_CAN2;
++  // where the M-CAN tap is wired, in either OBD-C orientation. The M-CAN gateway build (S20_GATEWAY) keeps it on the
++  // harness CAN1 (26-pin 8/10 or 18/20) instead, so the whole gateway is wired on the 26-pin connector.
++  mode = S20_GATEWAY ? CAN_MODE_NORMAL : CAN_MODE_OBD_CAN2;
 +  black_enable_can_transceiver(2U, false);
 +  black_enable_can_transceiver(4U, false);
 +  switch (mode) {
@@ -253,10 +265,10 @@ index 0000000..8685c50
 +$DFU_UTIL -d 0483:df11 -a 0 -s 0x08000000:leave -D obj/bootstub.panda.bin
 diff --git a/board/drivers/bxcan.h b/board/drivers/bxcan.h
 new file mode 100644
-index 0000000..660fc23
+index 0000000..8ecdb74
 --- /dev/null
 +++ b/board/drivers/bxcan.h
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,229 @@
 +#include "bxcan_declarations.h"
 +
 +// IRQs: CAN1_TX, CAN1_RX0, CAN1_SCE
@@ -279,7 +291,8 @@ index 0000000..660fc23
 +    CANx,
 +    bus_config[bus_number].can_speed,
 +    can_loopback,
-+    can_silent || ((bus_number == S20_MCAN_BUS) && !s20_mcan_live)  // s20: M-CAN tap, listen-only unless HUD output
++    // s20: M-CAN tap, listen-only unless HUD output; every bus live in the M-CAN gateway build
++    !S20_GATEWAY && (can_silent || ((bus_number == S20_MCAN_BUS) && !s20_mcan_live))
 +  );
 +  return ret;
 +}
@@ -418,6 +431,9 @@ index 0000000..660fc23
 +    int bus_fwd_num = safety_fwd_hook(bus_number, to_push.addr);
 +    safety_rx_invalid += safety_rx_hook(&to_push) ? 0U : 1U;
 +    mpu_safety_close();
++#ifdef MCAN_GATEWAY
++    bus_fwd_num = s20_mcan_gw_fwd(bus_number, to_push.addr);  // s20: the spare panda bridges the M-CAN sides
++#endif
 +    if ((bus_number == S20_MCAN_BUS) && s20_mcan_live) {
 +      s20_mcan_answer(to_push.addr);  // s20: re-send our HUD frame right after the AVN's (as fdcan.h)
 +    }
@@ -511,7 +527,7 @@ index 0000000..c0ed577
 +void can_rx(uint8_t can_number);
 +bool can_init(uint8_t can_number);
 diff --git a/board/drivers/can_common.h b/board/drivers/can_common.h
-index 3633621..b13d6d5 100644
+index 3633621..40cc806 100644
 --- a/board/drivers/can_common.h
 +++ b/board/drivers/can_common.h
 @@ -12,6 +12,51 @@ uint32_t rx_buffer_overflow = 0;
@@ -591,17 +607,22 @@ index 3633621..b13d6d5 100644
  #else  // kept for PC
  can_buffer(rx_q, CAN_RX_BUFFER_SIZE)
  can_buffer(tx1_q, CAN_TX_BUFFER_SIZE)
-@@ -116,7 +171,8 @@ void can_clear(can_ring *q) {
+@@ -115,9 +170,11 @@ void can_clear(can_ring *q) {
+ // Helpers
  // Panda:       Bus 0=CAN1   Bus 1=CAN2   Bus 2=CAN3
  bus_config_t bus_config[PANDA_CAN_CNT] = {
-   { .bus_lookup = 0U, .can_num_lookup = 0U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
+-  { .bus_lookup = 0U, .can_num_lookup = 0U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
 -  { .bus_lookup = 1U, .can_num_lookup = 1U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
+-  { .bus_lookup = 2U, .can_num_lookup = 2U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
++  // s20: S20_BUS02_SPEED is 100 kbps in the M-CAN gateway build (both gateway sides on M-CAN), else 500 kbps
++  { .bus_lookup = 0U, .can_num_lookup = 0U, .can_speed = S20_BUS02_SPEED, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
 +  // s20 (Genesis DH, like g_blinker): bus 1 is a tap on the low-speed M-CAN, 100 kbps, always listen-only (S20_MCAN_BUS)
 +  { .bus_lookup = 1U, .can_num_lookup = 1U, .can_speed = S20_MCAN_SPEED, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
-   { .bus_lookup = 2U, .can_num_lookup = 2U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
++  { .bus_lookup = 2U, .can_num_lookup = 2U, .can_speed = S20_BUS02_SPEED, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
  };
  
-@@ -136,9 +192,12 @@ void can_set_orientation(bool flipped) {
+ void can_init_all(void) {
+@@ -136,9 +193,12 @@ void can_set_orientation(bool flipped) {
  }
  
  bool can_tx_check_min_slots_free(uint32_t min) {
@@ -615,7 +636,7 @@ index 3633621..b13d6d5 100644
      (can_slots_empty(&can_tx3_q) >= min);
  }
  
-@@ -167,6 +226,9 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
+@@ -167,6 +227,9 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
      mpu_safety_close();
    }
    if (tx_allowed) {
@@ -625,7 +646,7 @@ index 3633621..b13d6d5 100644
      if (bus_number < PANDA_CAN_CNT) {
        // add CAN packet to send queue
        tx_buffer_overflow += can_push(can_queues[bus_number], to_push) ? 0U : 1U;
-@@ -183,6 +245,23 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
+@@ -183,6 +246,23 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
    }
  }
  
@@ -650,7 +671,7 @@ index 3633621..b13d6d5 100644
    bool ret = false;
    for (uint8_t i = 0U; i < len; i++) {
 diff --git a/board/drivers/drivers.h b/board/drivers/drivers.h
-index cee80700..cf72f2a0 100644
+index cee8070..aa5f3a3 100644
 --- a/board/drivers/drivers.h
 +++ b/board/drivers/drivers.h
 @@ -6,6 +6,8 @@
@@ -662,7 +683,7 @@ index cee80700..cf72f2a0 100644
  #endif
  
  // ******************** bootkick ********************
-@@ -42,6 +44,19 @@ extern uint32_t rx_buffer_overflow;
+@@ -42,6 +44,29 @@ extern uint32_t rx_buffer_overflow;
  extern can_health_t can_health[PANDA_CAN_CNT];
  
  extern bool can_silent;
@@ -679,10 +700,20 @@ index cee80700..cf72f2a0 100644
 +void s20_mcan_set(uint16_t mode, uint16_t param);
 +void s20_mcan_remember(const CANPacket_t *to_send);
 +void s20_mcan_answer(uint32_t addr);
++// s20: the spare black panda as the Genesis DH M-CAN gateway (MCAN_GATEWAY=1 scons, drivers/s20_mcan_gateway.h):
++// no host TX, every bus live at 100 kbps, frames bridged by s20_mcan_gw_fwd, never sleeps
++#ifdef MCAN_GATEWAY
++#define S20_GATEWAY true
++#define S20_BUS02_SPEED S20_MCAN_SPEED
++int s20_mcan_gw_fwd(uint8_t bus_num, uint32_t addr);
++#else
++#define S20_GATEWAY false
++#define S20_BUS02_SPEED 5000U
++#endif
  extern bool can_loopback;
  
  // ******************* functions prototypes *********************
-@@ -108,7 +123,10 @@ extern FDCAN_GlobalTypeDef *cans[PANDA_CAN_CNT];
+@@ -108,7 +133,10 @@ extern FDCAN_GlobalTypeDef *cans[PANDA_CAN_CNT];
  
  void can_clear_send(FDCAN_GlobalTypeDef *FDCANx, uint8_t can_number);
  void update_can_health_pkt(uint8_t can_number, uint32_t ir_reg);
@@ -693,7 +724,7 @@ index cee80700..cf72f2a0 100644
  
  // ******************** harness ********************
  
-@@ -183,7 +201,7 @@ void nvic_enable(IRQn_Type irq);
+@@ -183,7 +211,7 @@ void nvic_enable(IRQn_Type irq);
  void nvic_disable(IRQn_Type irq);
  void nvic_check(void);
  
@@ -794,6 +825,216 @@ index 299221d..124781e 100644
            register_map[i].logged_fault = true;
          }
          fault_occurred(FAULT_REGISTER_DIVERGENT);
+diff --git a/board/drivers/s20_mcan_gateway.h b/board/drivers/s20_mcan_gateway.h
+new file mode 100644
+index 0000000..2a73a9c
+--- /dev/null
++++ b/board/drivers/s20_mcan_gateway.h
+@@ -0,0 +1,204 @@
++#ifndef BOARD_DRIVERS_S20_MCAN_GATEWAY_H
++#define BOARD_DRIVERS_S20_MCAN_GATEWAY_H
++
++// s20: Genesis DH M-CAN gateway on a spare black panda (MCAN_GATEWAY=1 scons -> board/obj/panda_mcan_gw.bin.signed,
++// flash with s20/tools/flash_mcan_gw.sh). Ported from g_blinker's safety_mcan_gateway.h onto today's panda.
++//
++// The stock AVN keeps sending its own 0x115/0x123 ("no guidance") at 5 Hz even without a destination; on a bus shared
++// with the HUD they make the HUD flicker against the main panda's turn-by-turn frames. This panda sits in series in the
++// M-CAN wires in front of the HUD (through low-speed fault-tolerant <-> high-speed CAN converters). Wiring on this
++// panda's own harness box (no car harness on it):
++//   car side (AVN, cluster, ...): 26-pin pin 4 CAN0_H / pin 6 CAN0_L (CAN2 would be pins 22/24)
++//   HUD side (HUD + the main panda's bus 1): 26-pin CAN1, pin 8 H / pin 10 L (or 18 / 20); the gateway build keeps
++//     bus 1 on the harness CAN1 in either OBD-C orientation (boards/black.h)
++//   power: 26-pin pin 12 (12 V), pin 1 GND
++//   The 8-pin's pins 5/6 are NOT CAN0 (0 V with the panda powered, no frame through them).
++// Which panda bus each pair lands on depends on the OBD-C cable orientation; the sides are learned from the NM frames
++// (s20_mcan_gw_car_bus / s20_mcan_gw_hud_bus).
++// Everything is forwarded both ways, except:
++//   - car -> HUD: the AVN's HUD guidance IDs while the main panda's own frame with that ID was seen on the HUD side
++//     within S20_MCAN_GW_FRESH_US (0x4A9 text follows 0x115), so the HUD only gets ours; once ours stop, the AVN's
++//     frames pass again (stock navi guidance).
++//   - HUD -> car: the main panda's guidance frames are not sent to the car side.
++// The host can not send anything (SILENT, whatever it asks), every bus is live at 100 kbps, the panda never sleeps.
++// Nothing bridges the two sides while this panda is unpowered: power it with the car.
++
++#ifndef STM32F4
++#error "the M-CAN gateway is a black panda (STM32F4) build"
++#endif
++
++#define S20_MCAN_GW_FRESH_US 300000U
++#define S20_MCAN_GW_SIDE_FRESH_US 1000000U
++#define S20_MCAN_GW_IDS 4
++#define S20_MCAN_GW_BUSES 3
++
++static const uint32_t s20_mcan_gw_ids[S20_MCAN_GW_IDS] = {0x115U, 0x123U, 0x1E5U, 0x4A9U};
++static uint32_t s20_mcan_gw_seen_ts[S20_MCAN_GW_IDS] = {0U, 0U, 0U, 0U};
++static bool s20_mcan_gw_seen[S20_MCAN_GW_IDS] = {false, false, false, false};
++
++// NM frames per bus: the car's ring (0x440-0x44F) and the HUD's 0x454
++static uint32_t s20_mcan_gw_car_nm_ts[S20_MCAN_GW_BUSES] = {0U, 0U, 0U};
++static bool s20_mcan_gw_car_nm[S20_MCAN_GW_BUSES] = {false, false, false};
++static uint32_t s20_mcan_gw_hud_nm_ts[S20_MCAN_GW_BUSES] = {0U, 0U, 0U};
++static bool s20_mcan_gw_hud_nm[S20_MCAN_GW_BUSES] = {false, false, false};
++
++// the last known sides: car 0 / HUD 1 until learned, a learned pair is kept until NM frames show a different one
++static int s20_mcan_gw_car = 0;
++static int s20_mcan_gw_hud = 1;
++
++// frames received per bus since the last diagnostic report (MCAN_GW_DIAG)
++static uint32_t s20_mcan_gw_rx_cnt[S20_MCAN_GW_BUSES] = {0U, 0U, 0U};
++
++static int s20_mcan_gw_index(uint32_t addr) {
++  int index = -1;
++  for (int i = 0; i < S20_MCAN_GW_IDS; i++) {
++    if (s20_mcan_gw_ids[i] == addr) {
++      index = i;
++    }
++  }
++  return index;
++}
++
++static bool s20_mcan_gw_recent(bool seen, uint32_t ts, uint32_t max_us) {
++  return seen && (get_ts_elapsed(microsecond_timer_get(), ts) < max_us);
++}
++
++static bool s20_mcan_gw_fresh(int index) {
++  return s20_mcan_gw_recent(s20_mcan_gw_seen[index], s20_mcan_gw_seen_ts[index], S20_MCAN_GW_FRESH_US);
++}
++
++static bool s20_mcan_gw_car_nm_recent(int bus) {
++  return s20_mcan_gw_recent(s20_mcan_gw_car_nm[bus], s20_mcan_gw_car_nm_ts[bus], S20_MCAN_GW_SIDE_FRESH_US);
++}
++
++// car side: the bus where the car's NM ring frames arrive (bus 0 first, as the default wiring)
++static int s20_mcan_gw_car_bus(void) {
++  static const int order[S20_MCAN_GW_BUSES] = {0, 2, 1};
++  int car = -1;
++  for (int i = 0; i < S20_MCAN_GW_BUSES; i++) {
++    int b = order[i];
++    if ((car < 0) && s20_mcan_gw_car_nm_recent(b)) {
++      car = b;
++    }
++  }
++  return car;
++}
++
++// HUD side: another bus where the HUD's NM frame arrives without any car NM
++static int s20_mcan_gw_hud_bus(int car) {
++  static const int order[S20_MCAN_GW_BUSES] = {1, 0, 2};
++  int hud = -1;
++  for (int i = 0; i < S20_MCAN_GW_BUSES; i++) {
++    int b = order[i];
++    if ((hud < 0) && (b != car) && !s20_mcan_gw_car_nm_recent(b) &&
++        s20_mcan_gw_recent(s20_mcan_gw_hud_nm[b], s20_mcan_gw_hud_nm_ts[b], S20_MCAN_GW_SIDE_FRESH_US)) {
++      hud = b;
++    }
++  }
++  return hud;
++}
++
++// called by can_rx for every received frame: the bus to forward it to, or -1.
++// Forwarding starts with the first frame (the car sends some only once at wake-up, the stock HUD comes up at the
++// wrong height without them), with the last known sides. Frames we send are not received back, so forwarding does
++// not confuse the side detection.
++int s20_mcan_gw_fwd(uint8_t bus_num, uint32_t addr) {
++  int bus_fwd = -1;
++  int index = s20_mcan_gw_index(addr);
++  int bus = (int)bus_num;
++
++  if (bus < S20_MCAN_GW_BUSES) {
++    s20_mcan_gw_rx_cnt[bus] += 1U;
++    if ((addr >= 0x440U) && (addr <= 0x44FU)) {
++      s20_mcan_gw_car_nm_ts[bus] = microsecond_timer_get();
++      s20_mcan_gw_car_nm[bus] = true;
++    }
++    if (addr == 0x454U) {
++      s20_mcan_gw_hud_nm_ts[bus] = microsecond_timer_get();
++      s20_mcan_gw_hud_nm[bus] = true;
++    }
++  }
++
++  int car_seen = s20_mcan_gw_car_bus();
++  int hud_seen = s20_mcan_gw_hud_bus(car_seen);
++  if ((car_seen >= 0) && (hud_seen >= 0)) {
++    s20_mcan_gw_car = car_seen;
++    s20_mcan_gw_hud = hud_seen;
++  }
++
++  if (bus == s20_mcan_gw_hud) {
++    if (index >= 0) {
++      // the main panda's guidance frame: remember it, keep it on the HUD side
++      s20_mcan_gw_seen_ts[index] = microsecond_timer_get();
++      s20_mcan_gw_seen[index] = true;
++    } else {
++      bus_fwd = s20_mcan_gw_car;
++    }
++  } else if (bus == s20_mcan_gw_car) {
++    bool block = false;
++    if (index >= 0) {
++      // the text goes with the turn-by-turn frame
++      block = (addr == 0x4A9U) ? s20_mcan_gw_fresh(0) : s20_mcan_gw_fresh(index);
++    }
++    if (!block) {
++      bus_fwd = s20_mcan_gw_hud;
++    }
++  } else {
++    // a third bus: nothing to bridge
++  }
++  return bus_fwd;
++}
++
++#ifdef MCAN_GW_DIAG
++// Once a second on every bus (whichever pair reaches the HUD side shows it in the main panda's M-CAN log):
++//   0x7F0: [sending bus, rx bus0 (2 bytes), rx bus1 (2), rx bus2 (2), uptime low byte]
++//   0x7F1: [TEC can0, REC can0, TEC can1, REC can1, TEC can2, REC can2,
++//           LEC can0 | LEC can1 << 4, LEC can2 | BOFF can0..2 << 4]
++static uint16_t s20_mcan_gw_sat16(uint32_t v) {
++  return (v > 0xFFFFU) ? 0xFFFFU : (uint16_t)v;
++}
++
++void s20_mcan_gw_diag_send(void) {
++  uint16_t rx[S20_MCAN_GW_BUSES];
++  uint32_t esr[S20_MCAN_GW_BUSES];
++  for (uint8_t i = 0U; i < S20_MCAN_GW_BUSES; i++) {
++    rx[i] = s20_mcan_gw_sat16(s20_mcan_gw_rx_cnt[i]);
++    s20_mcan_gw_rx_cnt[i] = 0U;
++    esr[i] = CANIF_FROM_CAN_NUM(i)->ESR;
++  }
++  for (uint8_t bus = 0U; bus < S20_MCAN_GW_BUSES; bus++) {
++    CANPacket_t a = {0};
++    a.addr = 0x7F0U;
++    a.bus = bus;
++    a.data_len_code = 8U;
++    a.data[0] = bus;
++    for (uint8_t i = 0U; i < S20_MCAN_GW_BUSES; i++) {
++      a.data[1U + (2U * i)] = (uint8_t)(rx[i] >> 8);
++      a.data[2U + (2U * i)] = (uint8_t)(rx[i] & 0xFFU);
++    }
++    a.data[7] = (uint8_t)(uptime_cnt & 0xFFU);
++    can_set_checksum(&a);
++    can_send(&a, bus, true);
++
++    CANPacket_t b = {0};
++    b.addr = 0x7F1U;
++    b.bus = bus;
++    b.data_len_code = 8U;
++    for (uint8_t i = 0U; i < S20_MCAN_GW_BUSES; i++) {
++      b.data[2U * i] = (uint8_t)((esr[i] & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos);
++      b.data[(2U * i) + 1U] = (uint8_t)((esr[i] & CAN_ESR_REC) >> CAN_ESR_REC_Pos);
++    }
++    uint32_t lec0 = (esr[0] & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos;
++    uint32_t lec1 = (esr[1] & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos;
++    uint32_t lec2 = (esr[2] & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos;
++    uint32_t boff = ((esr[0] & CAN_ESR_BOFF) >> CAN_ESR_BOFF_Pos) | (((esr[1] & CAN_ESR_BOFF) >> CAN_ESR_BOFF_Pos) << 1) |
++                    (((esr[2] & CAN_ESR_BOFF) >> CAN_ESR_BOFF_Pos) << 2);
++    b.data[6] = (uint8_t)(lec0 | (lec1 << 4));
++    b.data[7] = (uint8_t)(lec2 | (boff << 4));
++    can_set_checksum(&b);
++    can_send(&b, bus, true);
++  }
++}
++#endif
++
++#endif  // BOARD_DRIVERS_S20_MCAN_GATEWAY_H
 diff --git a/board/drivers/self_test.h b/board/drivers/self_test.h
 index 7049b35..b92f283 100644
 --- a/board/drivers/self_test.h
@@ -837,10 +1078,10 @@ index 6f974d7..eb07298 100644
  // flasher state variables
  uint32_t *prog_ptr = NULL;
 diff --git a/board/main.c b/board/main.c
-index 5252b60..8996eda 100644
+index 5252b60..33b5e05 100644
 --- a/board/main.c
 +++ b/board/main.c
-@@ -16,7 +16,11 @@
+@@ -16,7 +16,14 @@
  
  #include "board/drivers/can_common.h"
  
@@ -849,19 +1090,49 @@ index 5252b60..8996eda 100644
 +  #include "board/drivers/fdcan.h"
 +#else
 +  #include "board/drivers/bxcan.h"
++  #ifdef MCAN_GATEWAY
++  #include "board/drivers/s20_mcan_gateway.h"
++  #endif
 +#endif
  
  #include "board/sys/power_saving.h"
  
-@@ -79,6 +83,7 @@ void set_safety_mode(uint16_t mode, uint16_t param) {
+@@ -28,7 +35,8 @@
+ 
+ // this is the only way to leave silent mode
+ void set_safety_mode(uint16_t mode, uint16_t param) {
+-  uint16_t mode_copy = mode;
++  // s20: the M-CAN gateway build runs on its own: whatever a host asks, nothing from the host (SILENT)
++  uint16_t mode_copy = S20_GATEWAY ? SAFETY_SILENT : mode;
+   if ((faults & PERMANENT_FAULTS) != 0U) {
+     mode_copy = SAFETY_SILENT;
+   }
+@@ -79,6 +87,10 @@ void set_safety_mode(uint16_t mode, uint16_t param) {
        can_silent = false;
        break;
    }
 +  s20_mcan_set(mode_copy, param);  // s20: M-CAN tap live only for the stock HUD output
++  if (S20_GATEWAY) {
++    can_silent = false;  // s20: both gateway sides send (forwarding)
++  }
    can_init_all();
  }
  
-@@ -354,8 +359,13 @@ int main(void) {
+@@ -187,6 +199,13 @@ static void tick_handler(void) {
+       if (is_car_safety_mode(safety_setup.current_safety_mode)) {
+         heartbeat_disabled = false;
+       }
++      // s20: the M-CAN gateway has no host
++      if (S20_GATEWAY) {
++        heartbeat_disabled = true;
++      }
++#ifdef MCAN_GW_DIAG
++      s20_mcan_gw_diag_send();
++#endif
+ 
+       if (siren_countdown > 0U) {
+         siren_countdown -= 1U;
+@@ -354,8 +373,13 @@ int main(void) {
    }
    fault_cookie = 0U;
    // cleared so the next boot shows only its own reset
@@ -876,7 +1147,7 @@ index 5252b60..8996eda 100644
    print("**** INTERRUPTS ON ****\n");
    enable_interrupts();
 diff --git a/board/main_comms.h b/board/main_comms.h
-index d39b382..412f5a6 100644
+index d39b382..704cb58 100644
 --- a/board/main_comms.h
 +++ b/board/main_comms.h
 @@ -39,7 +39,9 @@ static int get_health_pkt(void *dat) {
@@ -903,8 +1174,8 @@ index d39b382..412f5a6 100644
      // **** 0xde: set can bitrate
      case 0xde:
 -      if ((req->param1 < PANDA_CAN_CNT) && is_speed_valid(req->param2, speeds, sizeof(speeds)/sizeof(speeds[0]))) {
-+      // s20: the M-CAN tap (bus 1) stays at 100 kbps
-+      if ((req->param1 < PANDA_CAN_CNT) && (req->param1 != S20_MCAN_BUS) && is_speed_valid(req->param2, speeds, sizeof(speeds)/sizeof(speeds[0]))) {
++      // s20: the M-CAN tap (bus 1) stays at 100 kbps, every bus in the M-CAN gateway build
++      if (!S20_GATEWAY && (req->param1 < PANDA_CAN_CNT) && (req->param1 != S20_MCAN_BUS) && is_speed_valid(req->param2, speeds, sizeof(speeds)/sizeof(speeds[0]))) {
          bus_config[req->param1].can_speed = req->param2;
          bool ret = can_init(CAN_NUM_FROM_BUS_NUM(req->param1));
          UNUSED(ret);
@@ -25105,10 +25376,21 @@ index 0000000..4235184
 +  .ARM.attributes 0 : { *(.ARM.attributes) }
 +}
 diff --git a/board/sys/power_saving.h b/board/sys/power_saving.h
-index c1b097b..0d617c1 100644
+index c1b097b..3e784b9 100644
 --- a/board/sys/power_saving.h
 +++ b/board/sys/power_saving.h
-@@ -55,6 +55,12 @@ void set_power_save_state(bool enable) {
+@@ -21,7 +21,9 @@ void enable_can_transceivers(bool enabled) {
+   }
+ }
+ 
+-void set_power_save_state(bool enable) {
++void set_power_save_state(bool enable_req) {
++  // s20: the M-CAN gateway build never saves power, both sides must stay bridged
++  bool enable = enable_req && !S20_GATEWAY;
+   if (enable != power_save_enabled) {
+     if (enable) {
+       print("enable power savings\n");
+@@ -55,6 +57,12 @@ void set_power_save_state(bool enable) {
    }
  }
  
@@ -25121,7 +25403,7 @@ index c1b097b..0d617c1 100644
  static void enter_stop_mode(void) {
    // the SPI CS interrupt shares an IRQ with the FDCAN3 RX wakeup line, and doesn't clear its pending bit
    nvic_disable(EXTI15_10_IRQn);
-@@ -166,4 +172,6 @@ static void enter_stop_mode(void) {
+@@ -166,4 +174,6 @@ static void enter_stop_mode(void) {
    NVIC_SystemReset();
  }
  
