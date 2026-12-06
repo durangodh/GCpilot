@@ -223,6 +223,27 @@ class TestUsbRole(unittest.TestCase):
     self.loop(8)
     self.assertFalse(os.path.exists(self.k.psy + "/battery/hv_charger_set"))
 
+  def test_power_changes_logged(self):
+    # every change of the supplies once (why the phone did or did not come on with the car); the battery level alone not
+    bat = self.k.psy + "/battery/"
+    self.k.put(bat + "online", "30")
+    self.k.put(bat + "status", "Charging")
+    self.k.put(bat + "capacity", "80")
+    threading.Timer(0.1, self.k.put, (bat + "capacity", "81")).start()
+    threading.Timer(0.2, self.k.put, (bat + "status", "Full")).start()
+    out = self.loop(40)
+    lines = [ln for ln in out.splitlines() if "usb: power" in ln]
+    self.assertEqual(len(lines), 2, out)
+    self.assertIn("charger type 30 (TIMEOUT: a panda's 5 V)", lines[0])
+    self.assertIn("battery Charging 80 %", lines[0])
+    self.assertIn("battery Full 81 %", lines[1])
+
+  def test_power_line(self):
+    self.k.put(self.k.psy + "/battery/online", "21")
+    out = subprocess.run(["sh", SCRIPT, "power"], env=self.k.env(), capture_output=True, text=True, check=True).stdout
+    self.assertIn("charger type 21 (OTG: the phone powers the cable)", out)
+    self.assertIn("in: ac 0", out)
+
 
 @unittest.skipUnless(shutil.which("mksh"), "needs mksh")
 class TestUsbRoleMksh(TestUsbRole):

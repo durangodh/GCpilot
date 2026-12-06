@@ -562,7 +562,7 @@ panda_up() {
 }
 usbc_attached() { [ ! -d $TYPEC ] || ls -d $TYPEC/port*-partner > /dev/null 2>&1; }
 usb_power() {
-  echo "usb role $(cat $USB_ROLE 2>/dev/null || echo ?)$([ -f $USB_HOST_ONLY ] && echo ' (host always)'), phone's 5 V out (otg) $(cat $OTG 2>/dev/null), charger type $(cat $PSY/battery/online 2>/dev/null) (21 OTG, 30 TIMEOUT: the panda), usb in $(cat $PSY/usb/online 2>/dev/null), battery $(cat $PSY/battery/status 2>/dev/null)"
+  echo "usb role $(cat $USB_ROLE 2>/dev/null || echo ?)$([ -f $USB_HOST_ONLY ] && echo ' (host always)'), $(PSY=$PSY sh $S20/android/usbrole.sh power)"
 }
 otg_on() {  # $1: why; only with the cable in (an empty port gets no 5 V)
   [ "$(cat $OTG 2>/dev/null)" = 0 ] && usbc_attached || return 1
@@ -881,7 +881,12 @@ landscape_lock() {
 # the screen app needs Android up (package manager, activity manager); openpilot is already starting meanwhile
 start_screen() {
   i=0; until [ "$(getprop sys.boot_completed)" = "1" ] || [ $i -ge 240 ]; do sleep 0.5; i=$((i + 1)); done
-  settings put global stay_on_while_plugged_in 7 2>/dev/null  # screen stays on while charging (car USB)
+  settings put global stay_on_while_plugged_in 15 2>/dev/null  # screen on while on any power (ac, usb, wireless, dock)
+  # LineageOS's "Discover Trust" notification: never shown (settings made before its default was set never had it)
+  content insert --uri content://lineagesettings/system --bind name:s:trust_interface_hinted --bind value:s:1 > /dev/null 2>&1
+  # system, ring and notification sounds off at every start: openpilot's alerts play on the alarm stream (AlertSound,
+  # its volume set by the app) and navigation voices on media, both left as set
+  for stream in 1 2 5; do cmd media_session volume --stream $stream --set 0 > /dev/null 2>&1; done
   # an updated screen app (after a git pull, e.g. APM's "git pull" + reboot) is installed here, not only by "install"
   sum=$(md5sum $S20/ui/app/s20ui.apk 2>/dev/null | cut -d' ' -f1)
   # also when the app is gone from the phone (2026-12-06: missing while apk.md5 still matched, so it was never put

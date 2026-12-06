@@ -77,7 +77,14 @@ case "$1" in
         cat $p/cpuinfo_min_freq > $p/scaling_min_freq 2>/dev/null
       done
     fi
-    echo "set GPU and CPUs back to the phone's settings"
+    # except core_ctl: offroad too, 3 of the big cluster's cores and the prime core stay schedulable (the phone's own
+    # minimum is 2 and 0, idle ones isolated): a process pinned to an isolated core is refused, e.g. modeld on core 7
+    # in the seconds between openpilot going onroad and the driving settings above
+    for c in 4:3 7:1; do
+      f=/sys/devices/system/cpu/cpu${c%:*}/core_ctl/min_cpus
+      [ -f $f ] && [ "$(cat $f)" -lt ${c#*:} ] 2>/dev/null && echo ${c#*:} > $f 2>/dev/null
+    done
+    echo "set GPU and CPUs back to the phone's settings (core_ctl: cpu4 cluster min 3, cpu7 min 1)"
     ;;
   *)
     save

@@ -363,7 +363,7 @@ SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드�
 ### 코어 지정 (콤마처럼)
 S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 저전력, 4-6 고성능, 7 최고성능): `S20` 이면 콤마처럼 코어와
 실시간 우선순위를 줌 (`common/realtime.py`, pandad, loggerd; 실패해도 멈추지 않고 로그 한 줄). openpilot 은 top-app cpuset
-(0-7, autostart.sh pilotloop), 주행 중에는 퀄컴 core_ctl 이 큰 코어를 쉬게 하지 않도록 min_cpus = max (`android/perf.sh`),
+(0-7, autostart.sh pilotloop), 주행 중에는 퀄컴 core_ctl 이 큰 코어를 쉬게 하지 않도록 min_cpus = max (`android/perf.sh`; 오프로드에도 cpu4 묶음 3, cpu7 1 은 유지: 온로드 직후 modeld 가 코어 7 에 붙을 때 거부되지 않게),
 커널이 옮기면 5초마다 다시 고정. 2026-12-01 데모 (`tests/core_stat.sh`, `tests/model_stat.sh`): modeld 7번 코어 FIFO 54,
 모델 25.4 ms 평균 / 31.4 ms 최대, 프레임 손실 0 % (코어 지정 전 33.6 / 39.6 ms, 그 전 35.4 / 45.2 ms).
 
@@ -408,6 +408,10 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
   항상 호스트: `autostart.sh usb_host on` (끄기 `off`, `/data/s20pilot/usb_host`). 충전 입력 한도도 올림
   (`battery/hv_charger_set`): 판다 전원이 충전기 TIMEOUT(30)으로 보일 때, 또는 NONE(1)인데 판다에서 4.5 V 넘게
   받고 있을 때(4 초) 연결마다 한 번. 확인: `autostart.sh status` 의 `usb role`, 로그 `grep "usb:" /s20share/log/autostart.log`.
+- **전원 기록** (`usbrole.sh`): 전원 공급 상태(충전기 종류 이름, ac/usb/무선 입력, 폰 5V 출력, 충전 상태)가 바뀔 때마다,
+  시작할 때 부팅 이유와 함께 `usb: power ...` 한 줄. 재부팅해도 남음 → 시동 때 폰이 켜졌는지·안 켜졌는지 확인용.
+- **폰 기본값** (`autostart.sh start_screen`, 시작마다): 전원이 있으면 화면 켜둠(ac·usb·무선·독, 15), LineageOS
+  "Discover Trust" 알림 안 뜨게, 시스템·벨소리·알림 소리 0 (경고음은 알람 스트림, 내비 음성은 미디어: 그대로).
 - **판다 5V 로 폰 전원** (`autostart.sh` `otg_apply`): USB-C 로 폰이 호스트가 되면 폰이 판다 쪽으로 5V(OTG)를 내보냄
   (`battery/online` 21). 판다 전원을 받으면 충전기로 보임 (30, TIMEOUT). 판다는 자기 5V 를 케이블에 내보내므로
   (레드판다 `red.h` USB 부하 스위치, 블판은 s20 펌웨어가 켬) pandad 가 판다와 통신하면 폰의 OTG 출력을 끔.

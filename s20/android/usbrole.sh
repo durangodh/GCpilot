@@ -10,7 +10,10 @@
 #  - the charger input limit (Samsung battery driver, hv_charger_set) raised: when the panda shows up as a charger of
 #    type TIMEOUT (battery/online 30, the red panda), and once a connection when it reads NONE (1) with the phone taking
 #    power (typec power_role [sink], more than 4.5 V in) from a panda on the bus for 4 s
-#   usbrole.sh loop   every second, from autostart.sh (usbloop, started with the other helper loops)
+#  - every change of the power supplies (charger type, ac / usb / wireless in, the phone's 5 V out, charging) logged,
+#    with the boot reason at the start: why the phone did or did not come on with the car, kept across reboots
+#   usbrole.sh loop    every second, from autostart.sh (usbloop, started with the other helper loops)
+#   usbrole.sh power   the power supplies now, one line (autostart.sh status)
 # Log: /data/s20pilot/share/log/autostart.log ("usb:" lines).
 
 USB_ROLE=${USB_ROLE:-/sys/devices/platform/soc/a600000.ssusb/mode}
@@ -39,6 +42,19 @@ usb_device() {  # any USB device on the bus (not the controller's own root hubs)
 pc() { [ "$(rd $UDC_STATE)" = configured ]; }
 power_in() { [ "$(rd $PSY/battery/online)" = 30 ]; }  # charger type TIMEOUT: the red panda's 5 V
 anything() { usb_device || pc || power_in; }
+
+charger_type() {  # battery/online: the Samsung battery driver's charger type (sec_charging_common.h)
+  case "$1" in
+    1) echo NONE ;; 3) echo TA ;; 4) echo USB ;; 5) echo USB_CDP ;; 6) echo 9V_TA ;; 9) echo 12V_TA ;;
+    10) echo WIRELESS ;; 11) echo HV_WIRELESS ;; 17) echo QC20 ;; 18) echo QC30 ;; 19) echo PDIC ;;
+    21) echo "OTG: the phone powers the cable" ;; 30) echo "TIMEOUT: a panda's 5 V" ;; 38) echo PDIC_APDO ;; *) echo "?" ;;
+  esac
+}
+power_now() {  # what changes are logged on (not the battery level)
+  t=$(rd $PSY/battery/online)
+  echo "charger type $t ($(charger_type $t)), in: ac $(rd $PSY/ac/online) usb $(rd $PSY/usb/online) wireless $(rd $PSY/wireless/online), phone's 5 V out (otg) $(rd $PSY/otg/online), battery $(rd $PSY/battery/status)"
+}
+power() { echo "$(power_now) $(rd $PSY/battery/capacity) %"; }
 
 role() {  # <host|peripheral> <why>
   [ -e "$USB_ROLE" ] || return
@@ -93,9 +109,11 @@ charger() {
 }
 
 loop() {
-  was=0; b_prev=""; raised=0; n_in=0; host_only=""; i=0
-  say "usb: role watch started ($USB_ROLE $([ -e "$USB_ROLE" ] && echo "now $(rd $USB_ROLE)" || echo "missing: role not switched on this kernel"))"
+  was=0; b_prev=""; raised=0; n_in=0; host_only=""; i=0; p_prev=""
+  say "usb: role watch started ($USB_ROLE $([ -e "$USB_ROLE" ] && echo "now $(rd $USB_ROLE)" || echo "missing: role not switched on this kernel")), boot reason $(getprop sys.boot.reason 2>/dev/null) / $(getprop ro.boot.bootreason 2>/dev/null), up $(cut -d' ' -f1 /proc/uptime) s"
   while true; do
+    p=$(power_now)
+    if [ "$p" != "$p_prev" ]; then say "usb: power $p $(rd $PSY/battery/capacity) %"; p_prev=$p; fi
     now=0; cable_in && now=1
     h=0; [ -f "$USB_HOST_ONLY" ] && h=1
     if [ "$h" != "$host_only" ]; then host_only=$h; was=0; fi  # the setting changed: as a new connection
@@ -109,4 +127,5 @@ loop() {
 
 case "$1" in
   loop) loop ;;
+  power) power ;;
 esac
