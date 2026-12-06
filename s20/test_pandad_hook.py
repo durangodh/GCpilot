@@ -1,7 +1,7 @@
 """pandad_hook: the panda's state written down on each connection, a reset only on the first one with the car off."""
-import os, tempfile, unittest
+import os, struct, tempfile, unittest
 
-from s20.pandad_hook import on_connect
+from s20.pandad_hook import kick_summary, on_connect
 
 HEALTH = {"ignition_line": False, "ignition_can": False, "safety_mode": 0, "safety_param": 0, "heartbeat_lost": False,
           "voltage": 12400, "uptime": 50, "faults": 0, "car_harness_status": 1, "som_reset_triggered": False,
@@ -60,6 +60,27 @@ class TestPandadHook(unittest.TestCase):
       def __init__(self, cli=False): raise OSError("LIBUSB_ERROR_NO_DEVICE")
     on_connect(True, Broken, Params(), self.log)
     self.assertIn("panda check failed", self.read()[-1])
+
+  def test_phone_kick_logged(self):
+    raw = struct.pack("<4B6H", 1, 2, 2, 0, 170, 0, 150, 2910, 35, 2905)
+    class Handle:
+      def controlRead(self, req, code, v, i, n):
+        assert code == 0xc7 and n == 16
+        return raw
+    P = fake_panda(HEALTH, [])
+    P._handle = Handle()
+    P.REQUEST_IN = 0xc0
+    on_connect(False, P, Params(), self.log)
+    self.assertIn("phone 5V cut 2x (last 150 s, 5VOUT_S 2910->35 mV), phone USB at 170 s after panda up 0 s", self.read()[-1])
+
+  def test_kick_summary(self):
+    self.assertEqual(kick_summary(b""), "")  # firmware without it
+    self.assertEqual(kick_summary(struct.pack("<4B6H", 1, 0, 4, 0, 0xFFFF, 0, 0, 0, 0, 0)), "")  # board without it
+    self.assertEqual(kick_summary(struct.pack("<4B6H", 1, 5, 3, 0, 0xFFFF, 12, 510, 3000, 3000, 3001)),
+                     "phone 5V cut 5x (last 510 s, 5VOUT_S 3000->3000 mV), no phone after 10 min after panda up 12 s,"
+                     " 5VOUT_S 3001 mV")
+    self.assertEqual(kick_summary(struct.pack("<4B6H", 1, 0, 2, 0, 20, 0, 0, 0, 0, 2900)),
+                     "phone 5V cut 0x, phone USB at 20 s after panda up 0 s, 5VOUT_S 2900 mV")
 
   def test_log_keeps_last_lines(self):
     for _ in range(310):

@@ -459,6 +459,14 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
   읽어 비교, 실패하면 같은 rc 로는 다시 안 함). SSH `s20bootspin autoboot_check|autoboot_on|autoboot_off`.
   이 폰은 충전기로 켜도 안드로이드로 부팅했음 (위 2026-11-30 측정, `ro.bootmode=qmmi`) → 이 규칙은 충전 모드로 켜질 때만 쓰임.
   꺼진 폰이 시동과 함께 켜지려면 판다 5V 가 꺼진 폰의 USB 단자까지 와야 함 (배터리 단자 상시 전원만으로는 안 켜짐).
+- **판다가 5V 다시 넣기** (판다 펌웨어 `board/drivers/s20_phone_kick.h`, 레드·블랙판다, comma bootkick 처럼): 꺼진 폰은
+  USB 5V 가 새로 들어오는 순간에만 켜짐. 판다(ACC)가 켜질 때 한 번 들어오는데, 그때 폰이 아직 실내등 전원을 못 받았거나
+  시동 크랭킹으로 전원이 흔들렸으면 그대로 꺼져 있음. 그래서 판다가 켜지거나 시동(IGN)이 걸린 뒤 폰이 USB 로 판다를
+  잡지 않으면 판다 USB 5V 를 3 초 끊었다 다시 넣음: 30 초, 그 뒤 120 초마다, 10 분까지. 폰이 판다를 잡으면(USB 설정)
+  멈춤, openpilot 하트비트가 오는 동안엔 안 함, M-CAN 게이트웨이 빌드는 안 함. 레드판다는 B14(USB_EN, 보드에서 풀업 =
+  켜짐)를 오픈드레인 LOW 로 끊고, 끊기 전·끊긴 끝의 5VOUT_S(B1) 전압을 잼. 기록: 판다 연결마다
+  `/s20share/log/panda_connect.log` 에 `phone 5V cut Nx (last T s, 5VOUT_S A->B mV), phone USB at S s`
+  (B 가 A 보다 확 낮으면 5V 가 실제로 끊긴 것) — 제어 요청 0xc7.
 - **켜진·꺼진 이유 기록** (`usbrole.sh` 시작 줄 다음, `wake.log` 시작): PMIC 의 전원 켜짐·꺼짐 이유 (커널 로그
   `PMIC@SID0 Power-on reason`). 켜짐 `KPD` = 전원 버튼, `USB_CHG` / `CBL` = USB 5V 가 들어와 켜짐 (판다 5V 로 자동 부팅됨).
   꺼짐 `UVLO` / `SMPL` = 전원이 끊겨 꺼짐 (실내등 전원 차단), `PS_HOLD` = 안드로이드가 스스로 끔.

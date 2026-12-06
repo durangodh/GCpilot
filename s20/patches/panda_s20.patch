@@ -779,7 +779,7 @@ index d2831f0..0958d10 100644
      // Detect connection and orientation
      if((harness.sbu1_voltage_mV < detection_threshold) || (harness.sbu2_voltage_mV < detection_threshold)){
 diff --git a/board/drivers/led.h b/board/drivers/led.h
-index e953b99..4757da7 100644
+index e953b99..d9674df 100644
 --- a/board/drivers/led.h
 +++ b/board/drivers/led.h
 @@ -13,7 +13,13 @@ void led_set(uint8_t color, bool enabled) {
@@ -1035,6 +1035,154 @@ index 0000000..2a73a9c
 +#endif
 +
 +#endif  // BOARD_DRIVERS_S20_MCAN_GATEWAY_H
+diff --git a/board/drivers/s20_phone_kick.h b/board/drivers/s20_phone_kick.h
+new file mode 100644
+index 0000000..b2538e7
+--- /dev/null
++++ b/board/drivers/s20_phone_kick.h
+@@ -0,0 +1,142 @@
++#ifndef BOARD_DRIVERS_S20_PHONE_KICK_H
++#define BOARD_DRIVERS_S20_PHONE_KICK_H
++
++// s20: the phone runs without a battery, on the room lamp's power, and the panda (on ACC) feeds its USB 5 V. A
++// switched-off phone starts only on a rising edge of that 5 V, and there is one when the panda powers up with the
++// car: if the phone had no power of its own yet (the room lamp comes back later, or dips while cranking), it stays
++// off. So, like comma's bootkick: until a USB host (the phone) has configured the panda, the panda's USB 5 V is cut
++// for 3 s at 30 s, then every 120 s, up to 10 min after the panda powered up or the ignition came on. Each return of
++// the 5 V is a new edge. Not while openpilot sends heartbeats, never in the M-CAN gateway build (no host).
++// Red panda: B14 is USB_EN, pulled up on the board (5 V on) and open drain since red_init: low cuts the 5 V. Black
++// panda: its USB load switch. The red panda's 5VOUT_S (B1) is read before and at the end of each cut (pin mV).
++// Status: control request 0xc7 (s20_phone_kick_status).
++
++#define S20_KICK_FIRST_S 30U
++#define S20_KICK_EVERY_S 120U
++#define S20_KICK_UNTIL_S 600U
++#define S20_KICK_CUT_S 3U
++#define S20_KICK_QUIET_S 10U  // no openpilot heartbeat for this long
++
++#define S20_KICK_WAITING 0U
++#define S20_KICK_CUTTING 1U
++#define S20_KICK_HOST 2U     // stopped: a USB host configured the panda
++#define S20_KICK_TIME_UP 3U  // stopped: no host after 10 min
++#define S20_KICK_OFF 4U      // not on this board or build
++
++#define S20_KICK_STATUS_LEN 16U
++
++static uint32_t s20_kick_start = 0U;  // uptime the schedule started
++static uint32_t s20_kick_next = S20_KICK_FIRST_S;
++static uint8_t s20_kick_cut_left = 0U;
++static bool s20_kick_ign_prev = false;
++static uint8_t s20_kick_count = 0U;
++static uint8_t s20_kick_state = S20_KICK_WAITING;
++static uint16_t s20_kick_host_s = 0xFFFFU;  // seconds after the start a host configured the panda
++static uint16_t s20_kick_last_s = 0U;
++static uint16_t s20_kick_mv_before = 0U;
++static uint16_t s20_kick_mv_cut = 0U;
++
++static bool s20_kick_supported(void) {
++  bool ret = false;
++#ifdef STM32H7
++  ret = (hw_type == HW_TYPE_RED_PANDA);
++#else
++  ret = (hw_type == HW_TYPE_BLACK_PANDA) && !S20_GATEWAY;
++#endif
++  return ret;
++}
++
++static void s20_kick_usb_power(bool on) {
++#ifdef STM32H7
++  set_gpio_output(GPIOB, 14, on);  // open drain: released = on (pulled up), low = off
++#else
++  black_set_usb_load_switch(on);
++#endif
++}
++
++static uint16_t s20_kick_5v_mV(void) {
++  uint32_t mv = 0U;
++#ifdef STM32H7
++  mv = adc_get_mV(&(const adc_signal_t) ADC_CHANNEL_DEFAULT(ADC1, 5));  // B1: 5VOUT_S
++#endif
++  return (uint16_t)((mv > 0xFFFFU) ? 0xFFFFU : mv);
++}
++
++static uint16_t s20_kick_s(uint32_t s) {
++  return (uint16_t)((s > 0xFFFEU) ? 0xFFFEU : s);
++}
++
++// at 1 Hz from the tick handler
++void s20_phone_kick_tick(bool ignition, uint32_t heartbeat_age_s) {
++  if (!s20_kick_supported()) {
++    s20_kick_state = S20_KICK_OFF;
++  } else {
++    // the ignition coming on starts the schedule again
++    if (ignition && !s20_kick_ign_prev) {
++      if (s20_kick_cut_left > 0U) {
++        s20_kick_usb_power(true);
++        s20_kick_cut_left = 0U;
++      }
++      s20_kick_start = uptime_cnt;
++      s20_kick_next = S20_KICK_FIRST_S;
++      s20_kick_count = 0U;
++      s20_kick_host_s = 0xFFFFU;
++      s20_kick_state = S20_KICK_WAITING;
++      usb_host_configured = false;
++    }
++    s20_kick_ign_prev = ignition;
++
++    uint32_t t = uptime_cnt - s20_kick_start;
++    if (s20_kick_cut_left > 0U) {
++      s20_kick_cut_left -= 1U;
++      if (s20_kick_cut_left == 0U) {
++        s20_kick_mv_cut = s20_kick_5v_mV();
++        s20_kick_usb_power(true);
++        s20_kick_state = S20_KICK_WAITING;
++      }
++    } else if (usb_host_configured) {
++      if (s20_kick_host_s == 0xFFFFU) {
++        s20_kick_host_s = s20_kick_s(t);
++      }
++      s20_kick_state = S20_KICK_HOST;
++    } else if (s20_kick_state != S20_KICK_WAITING) {
++      // stopped
++    } else if (t >= S20_KICK_UNTIL_S) {
++      s20_kick_state = S20_KICK_TIME_UP;
++    } else if ((t >= s20_kick_next) && (heartbeat_age_s >= S20_KICK_QUIET_S)) {
++      s20_kick_mv_before = s20_kick_5v_mV();
++      s20_kick_usb_power(false);
++      s20_kick_cut_left = S20_KICK_CUT_S;
++      if (s20_kick_count < 0xFFU) {
++        s20_kick_count += 1U;
++      }
++      s20_kick_last_s = s20_kick_s(t);
++      s20_kick_next = t + S20_KICK_EVERY_S;
++      s20_kick_state = S20_KICK_CUTTING;
++    } else {
++    }
++  }
++}
++
++static void s20_put16(uint8_t *resp, uint8_t i, uint16_t v) {
++  resp[i] = (uint8_t)(v & 0xFFU);
++  resp[i + 1U] = (uint8_t)(v >> 8U);
++}
++
++// 0: version 1, 1: cuts, 2: state, 3: 0, 4: host seconds after the start (0xFFFF: none), 6: start (panda uptime s),
++// 8: last cut (seconds after the start), 10: 5VOUT_S pin mV before the last cut, 12: at its end, 14: now
++unsigned int s20_phone_kick_status(uint8_t *resp) {
++  resp[0] = 1U;
++  resp[1] = s20_kick_count;
++  resp[2] = s20_kick_state;
++  resp[3] = 0U;
++  s20_put16(resp, 4U, s20_kick_host_s);
++  s20_put16(resp, 6U, s20_kick_s(s20_kick_start));
++  s20_put16(resp, 8U, s20_kick_last_s);
++  s20_put16(resp, 10U, s20_kick_mv_before);
++  s20_put16(resp, 12U, s20_kick_mv_cut);
++  s20_put16(resp, 14U, s20_kick_supported() ? s20_kick_5v_mV() : 0U);
++  return S20_KICK_STATUS_LEN;
++}
++
++#endif  // BOARD_DRIVERS_S20_PHONE_KICK_H
 diff --git a/board/drivers/self_test.h b/board/drivers/self_test.h
 index 7049b35..b92f283 100644
 --- a/board/drivers/self_test.h
@@ -1060,6 +1208,27 @@ index 7049b35..b92f283 100644
 +#endif  // STM32F4
 +
  #endif  // BOARD_DRIVERS_SELF_TEST_H
+diff --git a/board/drivers/usb.h b/board/drivers/usb.h
+index 65ad4a5..4c5856f 100644
+--- a/board/drivers/usb.h
++++ b/board/drivers/usb.h
+@@ -93,6 +93,8 @@ static USB_Setup_TypeDef setup;
+ static uint8_t* ep0_txdata = NULL;
+ static uint16_t ep0_txlen = 0;
+ static bool outep3_processing = false;
++// s20: a host configured the device (the phone is up), for s20_phone_kick.h
++bool usb_host_configured = false;
+ 
+ // Store the current interface alt setting.
+ static int current_int0_alt_setting = 0;
+@@ -430,6 +432,7 @@ static void usb_setup(void) {
+   // setup packet is ready
+   switch (setup.b.bRequest) {
+     case USB_REQ_SET_CONFIGURATION:
++      usb_host_configured = true;
+       // enable other endpoints, has to be here?
+       USBx_INEP(1U)->DIEPCTL = (0x40U & USB_OTG_DIEPCTL_MPSIZ) | (2UL << 18) | (1UL << 22) |
+                               USB_OTG_DIEPCTL_SD0PID_SEVNFRM | USB_OTG_DIEPCTL_USBAEP;
 diff --git a/board/flasher.h b/board/flasher.h
 index 6f974d7..eb07298 100644
 --- a/board/flasher.h
@@ -1078,10 +1247,18 @@ index 6f974d7..eb07298 100644
  // flasher state variables
  uint32_t *prog_ptr = NULL;
 diff --git a/board/main.c b/board/main.c
-index 5252b60..33b5e05 100644
+index 5252b60..ef1456b 100644
 --- a/board/main.c
 +++ b/board/main.c
-@@ -16,7 +16,14 @@
+@@ -6,6 +6,7 @@
+ #include "board/drivers/usb.h"
+ #include "board/drivers/simple_watchdog.h"
+ #include "board/drivers/bootkick.h"
++#include "board/drivers/s20_phone_kick.h"
+ 
+ #include "board/early_init.h"
+ #include "board/provision.h"
+@@ -16,7 +17,14 @@
  
  #include "board/drivers/can_common.h"
  
@@ -1097,7 +1274,7 @@ index 5252b60..33b5e05 100644
  
  #include "board/sys/power_saving.h"
  
-@@ -28,7 +35,8 @@
+@@ -28,7 +36,8 @@
  
  // this is the only way to leave silent mode
  void set_safety_mode(uint16_t mode, uint16_t param) {
@@ -1107,7 +1284,7 @@ index 5252b60..33b5e05 100644
    if ((faults & PERMANENT_FAULTS) != 0U) {
      mode_copy = SAFETY_SILENT;
    }
-@@ -79,6 +87,10 @@ void set_safety_mode(uint16_t mode, uint16_t param) {
+@@ -79,6 +88,10 @@ void set_safety_mode(uint16_t mode, uint16_t param) {
        can_silent = false;
        break;
    }
@@ -1118,7 +1295,15 @@ index 5252b60..33b5e05 100644
    can_init_all();
  }
  
-@@ -187,6 +199,13 @@ static void tick_handler(void) {
+@@ -177,6 +190,7 @@ static void tick_handler(void) {
+       // tick drivers at 1Hz
+       bool started = harness_check_ignition() || ignition_can;
+       bootkick_tick(started, recent_heartbeat);
++      s20_phone_kick_tick(started, heartbeat_counter);  // s20: restart the 5 V for a phone that stayed off
+ 
+       // increase heartbeat counter and cap it at the uint32 limit
+       if (heartbeat_counter < UINT32_MAX) {
+@@ -187,6 +201,13 @@ static void tick_handler(void) {
        if (is_car_safety_mode(safety_setup.current_safety_mode)) {
          heartbeat_disabled = false;
        }
@@ -1132,7 +1317,7 @@ index 5252b60..33b5e05 100644
  
        if (siren_countdown > 0U) {
          siren_countdown -= 1U;
-@@ -354,8 +373,13 @@ int main(void) {
+@@ -354,8 +375,13 @@ int main(void) {
    }
    fault_cookie = 0U;
    // cleared so the next boot shows only its own reset
@@ -1147,7 +1332,7 @@ index 5252b60..33b5e05 100644
    print("**** INTERRUPTS ON ****\n");
    enable_interrupts();
 diff --git a/board/main_comms.h b/board/main_comms.h
-index d39b382..704cb58 100644
+index d39b382..67be4a8 100644
 --- a/board/main_comms.h
 +++ b/board/main_comms.h
 @@ -39,7 +39,9 @@ static int get_health_pkt(void *dat) {
@@ -1169,7 +1354,18 @@ index d39b382..704cb58 100644
  static void __attribute__((noinline)) stack_guard_hit(void) {
    volatile uint32_t frame[4];
    frame[0] = 0U;
-@@ -246,7 +248,8 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
+@@ -164,6 +166,10 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
+       resp[0] = current_board->read_som_gpio();
+       resp_len = 1;
+       break;
++    // **** 0xc7: s20: phone 5 V kick status (s20_phone_kick.h)
++    case 0xc7:
++      resp_len = s20_phone_kick_status(resp);
++      break;
+     // **** 0xd0: fetch serial (aka the provisioned dongle ID)
+     case 0xd0:
+       // addresses are OTP
+@@ -246,7 +252,8 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
      }
      // **** 0xde: set can bitrate
      case 0xde:
@@ -1179,7 +1375,7 @@ index d39b382..704cb58 100644
          bus_config[req->param1].can_speed = req->param2;
          bool ret = can_init(CAN_NUM_FROM_BUS_NUM(req->param1));
          UNUSED(ret);
-@@ -304,13 +307,16 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
+@@ -304,13 +311,16 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
        break;
      // **** 0xf0: run the stack into its MPU guard, for testing
      case 0xf0:
@@ -1196,7 +1392,7 @@ index d39b382..704cb58 100644
      // **** 0xef: break an interrupt or the clock check, for testing
      case 0xef:
        if (req->param1 == 0U) {
-@@ -366,6 +372,7 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
+@@ -366,6 +376,7 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
        } else {
        }
        break;
