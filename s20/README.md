@@ -195,6 +195,9 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   openpilot 은 chroot 의 tmux 세션 `comma` 에서 돌아서 (EON 처럼) **APM 의 tmux log** = `tmux capture-pane` 에 빌드·실행 출력이
   보임. SSH 로 직접 보기: `tmux a -t comma`. tmux 가 없으면 설치를 시도하고, 안 되면 예전처럼 tmux 없이 실행
   설정 → 장치 → **전체 재빌드**: 다음 시작 때 `scons -c` 후 처음부터 빌드 (`/root/.s20_clean_build`, autostart "rebuild")
+  빌드 전 **손상 파일 복구** (`s20/repair_checkout.py`): 배터리 없는 폰이라 업데이트 중 전원이 끊기면 파일이 크기는 그대로
+  0 바이트로 채워져 git 도 못 알아챔 (빌드 "source code string cannot contain null bytes", 2026-12-06). 빌드 안 된 커밋이면
+  시작 때 본 저장소·하위 저장소의 텍스트 파일을 검사해 git 에서 다시 꺼냄 (바이너리·lfs 는 그대로, 하위 저장소면 S20 패치 다시 적용)
 - **좌우 오프셋** (설정 → 차로 → 차로 안 위치, `LatOffsetCm` -15~15 cm, + 왼쪽, 기본 0): 드래곤파일럿 dp_lat_offset_cm 과 같은
   곡률 보정 2×오프셋/900 (30 m 앞에서 그 거리만큼) 을 modeld 의 모델 곡률에 더함 (`s20/controls/lat_offset.py`). 폰이 가운데가
   아니게 달려 차가 치우칠 때. 드래곤파일럿은 평활화·정차 유지 뒤에 더해 정차 중 쌓이는데, 여기선 그 전에 더함

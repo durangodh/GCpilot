@@ -8,6 +8,16 @@ source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh firs
 # submodules at this commit and the S20 patches in them: only after a change (git pull); the git work took ~1-2 s of
 # every boot. /root/.s20_prepared holds the commit both were last done for.
 PREP=/root/.s20_prepared
+BUILT=/root/.s20_built
+# the S20 has no battery: power lost while an update wrote the checkout leaves committed files full of 0 bytes, which
+# git still takes as unchanged (the build stopped at "source code string cannot contain null bytes", 2026-12-06). Put
+# back from git whenever this commit is not prepared or built yet (after an update, or after a failed build), ~1 s
+repair=""
+if [ "$(cat $PREP 2>/dev/null)" != "$(git rev-parse HEAD 2>/dev/null)" ] || [ "$(cat $BUILT 2>/dev/null)" != "$(git rev-parse HEAD 2>/dev/null)" ]; then
+  repair=$(python3 s20/repair_checkout.py 2>&1); rc=$?
+  [ -n "$repair" ] && echo "$repair"
+  [ $rc = 3 ] && rm -f $PREP  # a submodule file put back: the S20 patches go into it again below
+fi
 if [ "$(cat $PREP 2>/dev/null)" != "$(git rev-parse HEAD 2>/dev/null)" ]; then
   ok=1
   bash s20/submodules.sh || { ok=0; echo "launch_s20: WARN submodules not at this commit (no internet?)"; }  # after a git pull
@@ -24,7 +34,6 @@ done
 # Build (scons) after an update: the update button only pulls, and the native parts (params keys, cereal, panda firmware,
 # ...) need it. Skipped when this commit was already built. A failed build stops here: the error stays on the screen
 # (op_error.txt) and in this tmux pane (APM "tmux log") until the next update / restart.
-BUILT=/root/.s20_built
 head=$(git rev-parse HEAD 2>/dev/null)
 if [ -f /root/.s20_clean_build ]; then  # settings -> 장치 -> 전체 재빌드
   echo "launch_s20: $(date '+%F %T') full rebuild: scons -c"
@@ -59,7 +68,7 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
     echo "launch_s20: BUILD FAILED ($head). Last lines of /s20share/log/build.log:"
     tail -n 40 /s20share/log/build.log
     while true; do  # keep the error on the app's screen (it shows errors up to 60 s old) until update / restart
-      { date +%s; echo "[build] $head"; grep -E "error|Error" /s20share/log/build.log | tail -n 12; echo "---"; tail -n 20 /s20share/log/build.log; } \
+      { date +%s; echo "[build] $head"; [ -n "$repair" ] && echo "$repair" | tail -n 5; grep -E "error|Error" /s20share/log/build.log | tail -n 12; echo "---"; tail -n 20 /s20share/log/build.log; } \
         > /s20share/op_error.tmp 2>/dev/null
       chmod 644 /s20share/op_error.tmp; mv -f /s20share/op_error.tmp /s20share/op_error.txt
       sleep 30
