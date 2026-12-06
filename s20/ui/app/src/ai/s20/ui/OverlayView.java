@@ -670,19 +670,16 @@ final class OverlayView extends View {
     for (String k : new String[]{"path_l", "path_r"}) if (polygon(hud.optJSONArray(k))) { c.drawPath(path, fill); bands = true; }
     if (!bands && polygon(u.optJSONArray("path"))) c.drawPath(path, fill);
 
-    // 6-7. lead frames and distance tags (radar orange, vision blue); the frame fills red as the lead gets close
-    //     (under 40 m) and faster the quicker we close in (comma's lead indicator rule)
+    // 6-7. lead frames and distance tags like g_blinker drawCarrotLead: frames without a fill, the second lead only a
+    //     thin frame (no tag), under the first lead's frame its radar distance (orange, left) and vision distance
+    //     (blue, right)
     JSONObject lead2 = hud.optJSONObject("lead2");
     double conv = metric ? 1.0 : 3.28084;
     // the second lead only when it is not the first one again (comma: more than 2 m apart)
     if (lead2 != null && (lead1 == null || Math.abs(lead2.optDouble("d") - lead1.optDouble("d")) > 2.0)) {
       float xl = geo.x(lead2.optInt("xl")), xr = geo.x(lead2.optInt("xr")), ly = geo.y(lead2.optInt("y"));
       float w = Math.max(ey(80), Math.min(ey(256), xr - xl));
-      rrect(c, xl - ey(10), ly - 0.8f * w, w + ey(20), 0.8f * w, ey(15), leadFill(lead2), Color.rgb(218, 111, 37), ey(2));
-      // its own distance tag under the frame
-      float tw = ex(96), tx = xl + w / 2 - tw / 2;
-      rrect(c, tx, ly + ey(8), tw, ey(36), ey(12), lead2.optBoolean("radar") ? Color.argb(200, 218, 111, 37) : Color.argb(200, 0, 0, 255), 0, 0);
-      inBox(c, String.format(Locale.US, "%.1f", lead2.optDouble("d") * conv), tx, ly + ey(8), tw, ey(36), 30, Color.WHITE);
+      rrect(c, xl - ey(10), ly - 0.8f * w, w + ey(20), 0.8f * w, ey(15), LEAD_FILL, Color.rgb(218, 111, 37), ey(2));
     }
     if (lead1 != null) {
       float xl = geo.x(lead1.optInt("xl")), xr = geo.x(lead1.optInt("xr"));
@@ -691,7 +688,7 @@ final class OverlayView extends View {
       if (l1cx < 0) { l1cx = cx; l1ly = ly; l1w = w; }
       l1cx = 0.85f * l1cx + 0.15f * cx; l1ly = 0.85f * l1ly + 0.15f * ly; l1w = 0.85f * l1w + 0.15f * w;
       boolean radar = lead1.optBoolean("radar");
-      rrect(c, l1cx - l1w / 2 - ey(10), l1ly - 0.8f * l1w, l1w + ey(20), 0.8f * l1w, ey(15), leadFill(lead1),
+      rrect(c, l1cx - l1w / 2 - ey(10), l1ly - 0.8f * l1w, l1w + ey(20), 0.8f * l1w, ey(15), LEAD_FILL,
           radar ? Color.rgb(255, 175, 3) : Color.rgb(0, 0, 255), ey(3));
       if (radar) {
         rrect(c, l1cx - ey(125), l1ly + ey(25), ey(90), ey(42), ey(15), Color.rgb(255, 175, 3), 0, 0);
@@ -723,10 +720,8 @@ final class OverlayView extends View {
     alerts(c, u, hud.optString("alert_size"));
   }
 
-  /** lead frame fill: always transparent (no red fill when it gets close; only the frame's outline) */
-  private static int leadFill(JSONObject lead) {
-    return Color.argb(10, 0, 0, 0);
-  }
+  /** lead frame fill: almost transparent like g_blinker (no red fill when it gets close) */
+  private static final int LEAD_FILL = Color.argb(10, 0, 0, 0);
 
   /** the nav app's traffic light (top centre): red (or yellow), left arrow, green, seconds left under the lit ones */
   private void trafficLight(Canvas c, JSONObject sig) {
