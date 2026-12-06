@@ -107,6 +107,29 @@ class TestRepairCheckout(unittest.TestCase):
     zero_fill(os.path.join(self.repo, "model.bin"))
     self.assertEqual(self.run_repair().returncode, 0)
 
+  def test_broken_index_made_again(self):
+    # power lost while submodules.sh wrote the submodules: their git index all 0 bytes ("index file corrupt", every git
+    # command there fails), and a file in it too; the checkout's own index the same
+    sub_index = os.path.join(self.repo, ".git", "modules", "panda", "index")
+    zero_fill(sub_index)
+    zero_fill(os.path.join(self.repo, "panda", "SConscript"))
+    zero_fill(os.path.join(self.repo, ".git", "index"))
+    zero_fill(os.path.join(self.repo, "selfdrive/a.py"))
+    r = self.run_repair()
+    self.assertEqual(r.returncode, 3, r.stdout)
+    self.assertIn("git index of . was broken", r.stdout)
+    self.assertIn("git index of panda was broken", r.stdout)
+    self.assertIn("put back panda/SConscript", r.stdout)
+    self.assertIn("put back selfdrive/a.py", r.stdout)
+    self.assertEqual(read(os.path.join(self.repo, "panda", "SConscript")), b"Import('env')\n")
+    self.assertEqual(read(os.path.join(self.repo, "selfdrive/a.py")), self.files["selfdrive/a.py"])
+    # the patched file and the lfs file stay as they are; git works again
+    self.assertEqual(read(os.path.join(self.repo, "panda", "board", "main.c")), b"int main(void) { return 1; }\n")
+    self.assertEqual(read(os.path.join(self.repo, "models/big.onnx")), b"\0\1\2\3" * 1024)
+    git(os.path.join(self.repo, "panda"), "status")
+    git(self.repo, "submodule", "status")
+    self.assertEqual(self.run_repair().returncode, 0)
+
   def test_partly_zeroed_file(self):
     path = os.path.join(self.repo, "SConstruct")
     data = bytearray(read(path))
