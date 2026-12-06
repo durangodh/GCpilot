@@ -49,7 +49,8 @@ class Controls:
 
     self.sm = messaging.SubMaster(['lateralDelay', 'vehicleParameters', 'lateralTorqueParameters', 'modelV2', 'selfdriveState',
                                    'extrinsicsCalibration', 'deviceMotion', 'longitudinalPlan', 'lateralManeuverPlan', 'carState', 'carOutput',
-                                   'driverMonitoringState', 'onroadEvents', 'driverAssistance', 's20Mad', 's20Noo'], poll='selfdriveState')
+                                   'driverMonitoringState', 'onroadEvents', 'driverAssistance', 's20Mad', 's20Noo', 's20LanePlan'],
+                                  poll='selfdriveState')
     self.pm = messaging.PubMaster(['carControl', 'controlsState'])
 
     self.steer_limited_by_safety = False
@@ -144,6 +145,9 @@ class Controls:
       new_desired_curvature = self.sm['lateralManeuverPlan'].desiredCurvature if CC.latActive else self.curvature
     else:
       new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+      lane_curvature = self.s20_lane_curvature(CS, lp) if CC.latActive else None
+      if lane_curvature is not None:  # s20: lane line mode (S20LaneLines), the lateral MPC along the lane centre
+        new_desired_curvature = lane_curvature
       if self.noo_route is not None:  # s20: g_blinker NooRouteSteer, the route shape near a NOO turn
         new_desired_curvature = self.noo_route.apply(
           new_desired_curvature, CS.vEgo, CC.latActive, CS.steeringPressed,
@@ -178,6 +182,17 @@ class Controls:
         setattr(actuators, p, 0.0)
 
     return CC, lac_log
+
+  def s20_lane_curvature(self, CS, lp) -> float | None:
+    """s20: the lane line mode plan's curvature after the steering delay (s20/controls/lane_planner.py), None when the
+    mode is off or its plan is missing / stale / not solved (the model's curvature then)"""
+    if self.carrot_lat is None or not self.sm.alive['s20LanePlan'] or not self.sm.valid['s20LanePlan']:
+      return None
+    plan = self.sm['s20LanePlan']
+    if not plan.useLaneLines or not plan.mpcSolutionValid:
+      return None
+    from s20.controls.lane_planner import lag_adjusted_curvature
+    return lag_adjusted_curvature(CS.vEgo, plan.psis, plan.curvatures, plan.distances, lp.roll, self.s20_lat_delay())[0]
 
   def s20_lat_delay(self) -> float:
     """lagd's learned steering delay, or carrot's SteerActuatorDelay setting (s20) when that is set"""

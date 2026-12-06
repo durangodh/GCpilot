@@ -42,7 +42,18 @@ struct S20Noo @0xaedffd8f31e7b55d {
   overtakeReason @13 :Text;
 }
 
-struct CustomReserved2 @0xf35cc4560bbf6ec2 {
+# s20: lane line mode (s20/controls/lane_planner.py in plannerd -> controlsd): the lateral MPC's plan along the lane
+# centre blended with the model's path
+struct S20LanePlan @0xf35cc4560bbf6ec2 {
+  useLaneLines @0 :Bool;          # S20LaneLines on: controlsd steers by this plan
+  laneProb @1 :Float32;           # how much the lane centre counts (0: the model's path)
+  laneWidth @2 :Float32;          # m, the learned lane width
+  psis @3 :List(Float32);         # the MPC's heading over CONTROL_N
+  curvatures @4 :List(Float32);
+  distances @5 :List(Float32);
+  dPathPoints @6 :List(Float32);  # the path the MPC followed (lateral m, model time steps)
+  mpcSolutionValid @7 :Bool;
+  solverExecutionTime @8 :Float32;
 }
 
 struct CustomReserved3 @0xda96579883444c35 {

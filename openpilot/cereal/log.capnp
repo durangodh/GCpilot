@@ -2659,7 +2659,7 @@ struct Event {
     # DON'T change which struct it points to
     s20Mad @107 :Custom.S20Mad;
     s20Noo @108 :Custom.S20Noo;
-    customReserved2 @109 :Custom.CustomReserved2;
+    s20LanePlan @109 :Custom.S20LanePlan;
     customReserved3 @110 :Custom.CustomReserved3;
     customReserved4 @111 :Custom.CustomReserved4;
     customReserved5 @112 :Custom.CustomReserved5;

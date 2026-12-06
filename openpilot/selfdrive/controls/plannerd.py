@@ -6,6 +6,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.ldw import LaneDepartureWarning
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 import openpilot.cereal.messaging as messaging
+import os
 
 
 def main():
@@ -18,7 +19,14 @@ def main():
 
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP)
-  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance'])
+  lane_planner = None
+  if os.getenv("S20") is not None:  # s20: lane line mode (S20LaneLines), the lateral MPC's plan for controlsd
+    try:
+      from s20.controls.lane_planner import LanePlanner
+      lane_planner = LanePlanner(CP)
+    except Exception:
+      cloudlog.exception("plannerd: no lane planner (lateral MPC not built?)")
+  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance'] + (['s20LanePlan'] if lane_planner is not None else []))
   s20 = ['s20Mad']  # s20: card's MAD state (cruise gap), not required
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'radarState', 'modelV2', 'selfdriveState', 'vehicleParameters'] + s20,
                            poll='modelV2', ignore_alive=s20, ignore_avg_freq=s20, ignore_valid=s20)
@@ -28,6 +36,9 @@ def main():
     if sm.updated['modelV2']:
       longitudinal_planner.update(sm)
       longitudinal_planner.publish(sm, pm)
+      if lane_planner is not None:
+        lane_planner.update(sm)
+        lane_planner.publish(sm, pm)
 
       ldw.update(sm.frame, sm['modelV2'], sm['carState'], sm['carControl'])
       msg = messaging.new_message('driverAssistance')

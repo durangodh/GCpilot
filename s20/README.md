@@ -443,6 +443,15 @@ ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 �
 피드포워드를 다 씀 (master 토크 제어기와 NNFF 둘 다). 크면 작은 오차에 덜 밀어 직진에서 덜 꿈틀댐. tests `test_carrot_lat.py`,
 `tests/test_path_factor_controlsd.py`.
 
+**차선 모드** `S20LaneLines` (기본 꺼짐, `controls/lane_planner.py`): 켜면 plannerd 가 openpilot 의 예전 횡방향 MPC
+(`openpilot/selfdrive/controls/lib/lateral_mpc_lib`, scons 로 빌드) 를 모델이 본 두 차선의 가운데 경로로 20 Hz 돌리고
+(`s20LanePlan`), controlsd 는 모델 곡률 대신 그 계획의 조향 지연 뒤 곡률로 조향 (그 뒤 곡률 배율·NOO 경로 조향·곡률 제한은
+그대로). 차선 확률은 선이 흐리면 (std 0.15~0.3 m) 줄이고, 차로가 4~5 m 넘게 넓어지면 (합류·출구) 안 씀, 한쪽 선만 보이면 학습한
+차로 폭 (2.5~4 m, 두 선이 확실할 때 30 번 평균) 의 반만큼 떨어져 감. 차선이 확실한 만큼만 차선 가운데, 나머지는 모델 경로. 차로변경
+중에는 차선을 빼고 (초당 2 씩, 끝날 때 초당 1 씩 다시), 좌우 오프셋은 modeld 의 곡률 보정과 같은 쪽으로 경로를 옮김. MPC 가
+풀리지 않으면 (NaN·비용 폭주 2 번) 그 계획은 안 쓰고 모델 곡률로. 1 초 안에 반영. tests `controls/test_lane_planner.py`,
+`tests/test_path_factor_controlsd.py`.
+
 ### GPS (`s20gpsd`)
 화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
 (출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.

@@ -286,6 +286,7 @@ if arch == "comma_arm64":
 SConscript([
   'openpilot/selfdrive/pandad/SConscript',
   'openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/SConscript',
+  'openpilot/selfdrive/controls/lib/lateral_mpc_lib/SConscript',  # s20: lane line mode (s20/controls/lane_planner.py)
   'openpilot/selfdrive/locationd/SConscript',
   'openpilot/selfdrive/modeld/SConscript',
   'openpilot/selfdrive/ui/SConscript',
