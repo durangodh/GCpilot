@@ -808,7 +808,8 @@ final class OverlayView extends View {
     inBox(c, "GPU", ex(360), ey(596), ex(130), ey(34), 25, Color.WHITE);
     inBox(c, Double.isNaN(gt) || gt <= 0 ? "--" : String.format(Locale.US, "%.0f°C", gt), ex(360), ey(630), ex(130), ey(48), 40, Color.WHITE);
     // current speed with speed_bg over it, set speed (green), applied speed + source (navi limiter)
-    ct(c, String.format(Locale.US, "%.0f", u.optDouble("v_ego") * kph), ex(160), 880, 120, Color.WHITE, true);
+    // never below 0 (like comma's screen): standing still, the car's speed is -0.01 / 0 by turns, which showed "-0" / "0"
+    ct(c, String.format(Locale.US, "%.0f", Math.max(0.0, u.optDouble("v_ego") * kph)), ex(160), 880, 120, Color.WHITE, true);
     Bitmap bg = hud("speed_bg.png");
     if (bg != null) c.drawBitmap(bg, null, new RectF(ex(60), ey(770), ex(410), ey(920)), bmp);
     double vc = u.optDouble("v_cruise");
