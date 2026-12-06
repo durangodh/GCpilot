@@ -10,8 +10,9 @@ import re
 SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "ui", "app", "src", "ai", "s20", "ui", "SettingsView.java")
 # the screen app's panels (SettingsView.PANELS) by the method that fills them
-PANELS = {"device": "장치", "brightness": "장치", "network": "장치", "toggles": "토글", "cruise": "크루즈", "lanes": "차로",
-          "navi": "내비", "hud": "허드", "software": "소프트웨어", "developer": "소프트웨어", "s20": "S20"}
+PANELS = {"device": "장치", "brightness": "장치", "network": "네트워크", "toggles": "토글", "software": "소프트웨어",
+          "developer": "소프트웨어", "uiSettings": "UI 설정", "steering": "조향", "cruise": "크루즈", "longitudinal": "롱컨",
+          "naviMap": "네비MAP", "navi": "네비MAP", "curve": "네비MAP", "hud": "네비MAP", "noo": "NOO", "s20": "S20"}
 CALLS = ("section", "toggleRow", "choiceRow", "extraToggle", "extraChoice", "extraStepper")
 TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[(){}\[\],]|[^"\'(){}\[\],]+', re.S)
 ESCAPES = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
@@ -119,7 +120,16 @@ def parse(src: str) -> list[dict]:
         if fmt:
           row["format"] = fmt
     rows.append(row)
-  return rows
+  # in the screen's panel order (the methods are not in that order in the file)
+  order = panel_order(src)
+  return sorted(rows, key=lambda r: order.get(r["group"].split(" · ")[0], len(order)))
+
+
+def panel_order(src: str) -> dict[str, int]:
+  """the screen app's sidebar (SettingsView.PANELS): panel name -> its place"""
+  m = re.search(r"String\[\]\s+PANELS\s*=\s*\{", src)
+  names = _strings(src[m.end() - 1:src.index("}", m.end())]) if m else []
+  return {n: i for i, n in enumerate(names)}
 
 
 # extra settings the screen app does not show: (title, description, value format)

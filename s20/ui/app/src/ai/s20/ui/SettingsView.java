@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49), ORANGE = Color.rgb(230, 140, 40);
-  private static final String[] PANELS = {"장치", "토글", "크루즈", "차로", "내비", "허드", "소프트웨어", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "토글", "소프트웨어", "UI 설정", "조향", "크루즈", "롱컨", "네비MAP", "NOO", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
   // the numeric settings' defaults (s20uid writes s20/navi/params_extra.py's DEFAULTS here at its start):
   // each stepper shows its default, "변경됨" and a "기본값으로" button when it differs
@@ -222,8 +222,9 @@ final class SettingsView extends FrameLayout {
     panelList.addView(close, clp);
     for (int i = 0; i < PANELS.length; i++) {
       final int idx = i;
-      TextView t = text(c, PANELS[i], 21, GREY, true);
-      t.setPadding(dp(8), dp(11), dp(8), dp(11));
+      // 11 panels: a bit smaller, like g_blinker's sidebar with 10 (it scrolls when they still do not fit)
+      TextView t = text(c, PANELS[i], 19, GREY, true);
+      t.setPadding(dp(8), dp(8), dp(8), dp(8));
       t.setOnClickListener(v -> show(idx));
       panelList.addView(t);
     }
@@ -236,13 +237,18 @@ final class SettingsView extends FrameLayout {
     content.removeAllViews();
     refreshers.clear();
     switch (idx) {
-      case 0: device(); break;  // with the network rows (the 네트워크 panel was merged into it)
-      case 1: toggles(); break;
-      case 2: cruise(); break;  // g_blinker's Cruise panel
-      case 3: lanes(); break;
-      case 4: navi(); break;
-      case 5: hud(); break;
-      case 6: software(); break;  // with the developer rows (the 개발자 panel was merged into it)
+      // g_blinker's settings sidebar order (Device, Network, Toggles, Software, UI, steering, Cruise, long, navi map,
+      // NOO), then the S20 panel (Android settings, updates)
+      case 0: device(); break;
+      case 1: network(); break;
+      case 2: toggles(); break;
+      case 3: software(); break;  // with the developer rows
+      case 4: uiSettings(); break;
+      case 5: steering(); break;
+      case 6: cruise(); break;
+      case 7: longitudinal(); break;
+      case 8: naviMap(); break;
+      case 9: noo(); break;
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -262,20 +268,9 @@ final class SettingsView extends FrameLayout {
             () -> root("전체 재빌드", "rebuild")));
     section("화면 밝기");
     brightness();
-    section("주행 화면");
-    extraToggle("ShowCarrotHud", "왼쪽 HUD 박스", "켜짐: 주행 화면 왼쪽 아래 정보 박스(속도·크루즈·GAP·기어·주행모드·온도)를 표시합니다. "
-        + "꺼짐: 숨김.");
-    extraToggle("ShowMapboxMap", "오른쪽 지도 그림", "켜짐: 길안내 중 내비 앱 지도 그림을 오른쪽 아래 안내판 위에 띄웁니다 "
-        + "(NOO 가 켜져 있으면 회전·분기 지점 가까이에서). 꺼짐: 지도 그림을 바로 숨깁니다. 카메라 감속·안내판은 그대로입니다.");
-    extraToggle("ShowRouteMapAlways", "경로 지도 항상 표시", "켜짐: 목적지 경로가 있는 동안 회전 지점이 아니어도 지도 그림을 계속 띄웁니다. "
-        + "꺼짐: NOO 회전·분기 지점 가까이에서만. '오른쪽 지도 그림'이 켜져 있어야 적용됩니다.");
-    extraToggle("ShowGearAnimation", "기어 팝업", "켜짐: 기어가 바뀌면 화면 가운데에 크게 띄웠다가 왼쪽 아래 기어 칸으로 줄어듭니다 "
-        + "(허드 폰에는 띄우지 않음).");
     section("녹화");
     extraToggle("S20RoadVideo", "주행 영상 녹화", "주행 중 도로 카메라 영상을 폰 하드웨어 인코더로 1분짜리 mp4 로 녹화합니다 (분당 약 60MB). "
         + "SD 카드가 있으면 SD 카드의 GCpilot 폴더 (꽉 차면 오래된 것부터 지움), 없으면 내부 /root/videos/road (최대 30GB).");
-    section("네트워크");
-    network();
     section("소리");
     extraStepper("S20AlertVolume", "경고음 크기", "openpilot 경고음·효과음 (콤마 소리 그대로). 위급 경고는 4초에 걸쳐 최대로 커집니다.", 10, " %", 20, 100);
     extraToggle("S20AlertWarning", "일반 경고음", "'핸들을 잡아 주세요' 같은 일반 경고 소리. 끄면 화면 경고만 나옵니다. "
@@ -365,29 +360,20 @@ final class SettingsView extends FrameLayout {
     // s20: no 초기 최대 속도 row (MAD sets the speed from SET / RES, g_blinker); speedRow() stays for a revert
     toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
     toggleRow("IsMetric", "미터법 사용", "속도를 mph 대신 km/h 로 표시합니다.", false);
-    section("가감속");
-    note("크루즈 버튼·가속페달·브레이크 재개 설정은 '크루즈' 메뉴에 있습니다.");
-    extraStepper("S20StopDistance", "정지 거리", "멈춘 앞차 뒤에 서는 거리 (콤마 기본 6.0 m). openpilot 종방향(알파)에서만.",
-        5, 40, 90, n -> String.format(Locale.US, "%.1f m", n / 10.0), null);
-    extraStepper("S20ComfortBrake", "감속 세기", "앞차·정지 때 계획하는 편안한 감속 (콤마 기본 2.5 m/s²). 크면 더 늦게·세게, "
-            + "작으면 더 일찍·부드럽게 감속합니다. openpilot 종방향(알파)에서만.",
-        10, 200, 350, n -> String.format(Locale.US, "%.2f m/s²", n / 100.0), null);
-    extraChoice("S20DriveMode", "주행 모드",
-        "차간 거리(갭)와 따로 가감속 성격을 정합니다. 핸들 갭 버튼을 1초 누르면 연비 → 안전 → 일반 → 고속 순서로 바뀝니다. "
-            + "연비: 가속 0.9배·차간 1.1배. 안전: 가속 0.8배·차간 1.2배·감속 일찍. 일반: 그대로. "
-            + "고속: 가속 1.2배 (앞차 계획은 그대로), 신호 정지 끔 (커브 감속은 그대로). openpilot 종방향(알파)에서만.",
-        new String[]{"연비", "안전", "일반", "고속"}, new int[]{1, 2, 3, 4});
-    extraToggle("S20DriveModeAuto", "주행 모드 자동 전환",
-        "앞차가 서거나 정체로 느리게 따라가면 안전 모드로 바꾸고, 앞차가 출발하거나 흐름이 풀리면 고른 모드로 돌아갑니다. "
-            + "화면 칩 위에 AUTO 표시. 갭 버튼이나 이 화면으로 모드를 직접 고르면 이번 주행 동안은 자동 전환을 쉽니다 "
-            + "(다음 시동 때, 또는 이 설정을 껐다 켜면 다시 자동).");
-    extraToggle("S20SignalStopGo", "신호 정지·출발",
-        "주행 모델이 빨간불에 서고 초록불에 출발합니다(커브·흐름 감속 포함). 화면에 '신호 정지'·'신호 출발'만 띄우고 소리는 없습니다. "
-            + "끄면 (또는 고속 모드에서는) 빨간불 정지만 빼고 커브 감속 등 모델 감속은 그대로 둡니다. openpilot 종방향(알파)에서만.");
-    extraToggle("S20LeadSlowdown", "앞차 접근 시 미리 감속",
-        "느린 앞차에 빠르게 다가가면 설정속도를 1초에 걸쳐 미리 낮춰 부드럽게 속도를 줄입니다 (화면의 설정속도는 그대로). "
-            + "앞차와 속도가 맞으면 원래 설정속도로 돌아갑니다. openpilot 종방향(알파)에서만.");
     note("운전자 모니터링(실내 카메라)과 마이크 녹음은 S20 에서 쓰지 않아 뺐습니다.");
+  }
+
+  /** g_blinker's UI 설정 panel (UISettingsPanel): what the driving screen shows */
+  private void uiSettings() {
+    section("주행 화면");
+    extraToggle("ShowCarrotHud", "왼쪽 HUD 박스", "켜짐: 주행 화면 왼쪽 아래 정보 박스(속도·크루즈·GAP·기어·주행모드·온도)를 표시합니다. "
+        + "꺼짐: 숨김.");
+    extraToggle("ShowMapboxMap", "오른쪽 지도 그림", "켜짐: 길안내 중 내비 앱 지도 그림을 오른쪽 아래 안내판 위에 띄웁니다 "
+        + "(NOO 가 켜져 있으면 회전·분기 지점 가까이에서). 꺼짐: 지도 그림을 바로 숨깁니다. 카메라 감속·안내판은 그대로입니다.");
+    extraToggle("ShowRouteMapAlways", "경로 지도 항상 표시", "켜짐: 목적지 경로가 있는 동안 회전 지점이 아니어도 지도 그림을 계속 띄웁니다. "
+        + "꺼짐: NOO 회전·분기 지점 가까이에서만. '오른쪽 지도 그림'이 켜져 있어야 적용됩니다.");
+    extraToggle("ShowGearAnimation", "기어 팝업", "켜짐: 기어가 바뀌면 화면 가운데에 크게 띄웠다가 왼쪽 아래 기어 칸으로 줄어듭니다 "
+        + "(허드 폰에는 띄우지 않음).");
   }
 
   /** g_blinker's Cruise panel (CruiseHelper settings, same names / defaults / ranges / order; s20/controls/mad.py) */
@@ -427,7 +413,7 @@ final class SettingsView extends FrameLayout {
     extraStepper("AutoRoadSpeedLimitOffset", "제한속도 오프셋", "도로 제한속도에 더하는 값입니다. 양수(+): 제한속도보다 높게 설정 / "
         + "음수(-): 제한속도보다 낮게 설정 (음수면 아래 목표속도 비율을 곱함).", 1, " km/h", -30, 30);
     extraStepper("AutoNaviSpeedSafetyFactor", "카메라·구간단속 목표속도 비율", "카메라·구간단속 목표속도 비율입니다. "
-        + "값 증가(+): 목표속도가 높아져 감속이 줄어듦 / 값 감소(-): 더 낮게 감속 / 100: 원래 속도. 내비 메뉴의 '카메라 목표 속도'와 같은 설정.",
+        + "값 증가(+): 목표속도가 높아져 감속이 줄어듦 / 값 감소(-): 더 낮게 감속 / 100: 원래 속도. 네비MAP 메뉴의 '카메라 목표 속도'와 같은 설정.",
         1, " %", 80, 120);
     extraToggle("AutoGasResumeGuard", "가속페달 재개 안전조건", "켜짐: 가속페달 자동재개 전에 깜빡이와 가까운 앞차(max(5 m, 0.8초))를 "
         + "확인합니다. 꺼도 핸들 20° 이상이면 재개하지 않습니다.");
@@ -447,6 +433,46 @@ final class SettingsView extends FrameLayout {
         + "값 증가(+): 앞차가 더 멀어야 재개 / 값 감소(-): 가까워도 재개.", 1, " m", 2, 50);
   }
 
+  /** g_blinker's 롱컨 panel: openpilot longitudinal (alpha) on top, then its tuning */
+  private void longitudinal() {
+    if (vals.optBoolean("IsReleaseBranch")) note("릴리즈 브랜치에서는 openpilot 종방향 제어(알파) 토글이 숨겨집니다.");
+    else {
+      View alpha = toggleRow("AlphaLongitudinalEnabled", "openpilot 종방향 제어 (알파)",
+          "openpilot 이 가감속합니다 (알파). 이 차(SCC 버스 2 개조)는 레이더가 켜진 채라 레이더 AEB 가 유지되고, "
+              + "레이더가 AEB 를 거는 동안은 레이더 신호가 그대로 차로 갑니다. 바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
+      refreshers.add(() -> alpha.setVisibility(st.optBoolean("alpha_avail") || vals.optBoolean("AlphaLongitudinalEnabled") ? VISIBLE : GONE));
+    }
+    section("가감속");
+    note("크루즈 버튼·가속페달·브레이크 재개 설정은 '크루즈' 메뉴에 있습니다.");
+    extraStepper("S20StopDistance", "정지 거리", "멈춘 앞차 뒤에 서는 거리 (콤마 기본 6.0 m). openpilot 종방향(알파)에서만.",
+        5, 40, 90, n -> String.format(Locale.US, "%.1f m", n / 10.0), null);
+    extraStepper("S20ComfortBrake", "감속 세기", "앞차·정지 때 계획하는 편안한 감속 (콤마 기본 2.5 m/s²). 크면 더 늦게·세게, "
+            + "작으면 더 일찍·부드럽게 감속합니다. openpilot 종방향(알파)에서만.",
+        10, 200, 350, n -> String.format(Locale.US, "%.2f m/s²", n / 100.0), null);
+    extraChoice("S20DriveMode", "주행 모드",
+        "차간 거리(갭)와 따로 가감속 성격을 정합니다. 핸들 갭 버튼을 1초 누르면 연비 → 안전 → 일반 → 고속 순서로 바뀝니다. "
+            + "연비: 가속 0.9배·차간 1.1배. 안전: 가속 0.8배·차간 1.2배·감속 일찍. 일반: 그대로. "
+            + "고속: 가속 1.2배 (앞차 계획은 그대로), 신호 정지 끔 (커브 감속은 그대로). openpilot 종방향(알파)에서만.",
+        new String[]{"연비", "안전", "일반", "고속"}, new int[]{1, 2, 3, 4});
+    extraToggle("S20DriveModeAuto", "주행 모드 자동 전환",
+        "앞차가 서거나 정체로 느리게 따라가면 안전 모드로 바꾸고, 앞차가 출발하거나 흐름이 풀리면 고른 모드로 돌아갑니다. "
+            + "화면 칩 위에 AUTO 표시. 갭 버튼이나 이 화면으로 모드를 직접 고르면 이번 주행 동안은 자동 전환을 쉽니다 "
+            + "(다음 시동 때, 또는 이 설정을 껐다 켜면 다시 자동).");
+    extraToggle("S20SignalStopGo", "신호 정지·출발",
+        "주행 모델이 빨간불에 서고 초록불에 출발합니다(커브·흐름 감속 포함). 화면에 '신호 정지'·'신호 출발'만 띄우고 소리는 없습니다. "
+            + "끄면 (또는 고속 모드에서는) 빨간불 정지만 빼고 커브 감속 등 모델 감속은 그대로 둡니다. openpilot 종방향(알파)에서만.");
+    extraToggle("S20LeadSlowdown", "앞차 접근 시 미리 감속",
+        "느린 앞차에 빠르게 다가가면 설정속도를 1초에 걸쳐 미리 낮춰 부드럽게 속도를 줄입니다 (화면의 설정속도는 그대로). "
+            + "앞차와 속도가 맞으면 원래 설정속도로 돌아갑니다. openpilot 종방향(알파)에서만.");
+  }
+
+  /** g_blinker's 네비MAP panel: navigation apps and camera slowdown, curve slowdown, the S20 HUD phone, the stock HUD */
+  private void naviMap() {
+    navi();
+    curve();
+    hud();
+  }
+
   /** navigation apps on the main phone (TMAP / NAVER / Kakao LSPosed modules, like g_blinker) -> s20navid -> speed control */
   private void navi() {
     textRow("내비 연결", () -> {
@@ -455,7 +481,8 @@ final class SettingsView extends FrameLayout {
       String src = n.optString("source");
       return "연결됨: " + (src.equals("tmap") ? "티맵" : src.equals("naver") ? "네이버" : src.equals("kakao") ? "카카오내비" : src);
     });
-    extraChoice("S20NaviApp", "내비 앱", "받을 내비 앱. 자동은 지금 보내고 있는 앱을 씁니다.",
+    extraChoice("S20NaviApp", "내비 앱", "받을 내비 앱. 자동은 지금 보내고 있는 앱을 씁니다. "
+        + "S20 허드 연동 때는 허드 앱이 이 앱을 띄우므로 '자동' 대신 쓰는 앱을 고르세요.",
         new String[]{"끔", "티맵", "네이버", "카카오", "자동"}, new int[]{0, 1, 2, 3, 4});
     extraToggle("S20NaviSpeedCtrl", "과속카메라·방지턱 감속",
         "내비의 과속카메라, 방지턱, 구간단속에 맞춰 openpilot 이 미리 감속합니다 (openpilot 종방향 제어일 때). "
@@ -466,7 +493,7 @@ final class SettingsView extends FrameLayout {
     extraStepper("AutoNaviSpeedDecelRate", "감속 세기", "카메라 앞 감속 (80 = 0.8 m/s²)", 10, "");
     extraStepper("AutoNaviSectionBoost", "구간단속 보상 가속", "구간 평균이 낮을 때 제한보다 더 낼 수 있는 속도 (0 = 끔)", 5, " km/h");
     note("S20 허드 폰에 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
-        + "허드 앱 연동과 화면 설정은 '허드' 메뉴에 있습니다.");
+        + "허드 앱 연동과 화면 설정은 아래 'S20 허드'에 있습니다.");
   }
 
   // g_blinker Bluetooth remote: functions (hud_remote.ALL_COMMANDS) and their names on the screen
@@ -477,8 +504,19 @@ final class SettingsView extends FrameLayout {
   private static final String[] GESTURES = {"short", "long", "double"};
   private int learnGesture = 0;
 
-  /** g_blinker lane changes: lane change assist, NOO, the Bluetooth remote and the DH B-CAN ESP32 blinker (s20/glb) */
-  private void lanes() {
+  /** curve slowdown (in the 네비MAP panel, as g_blinker) */
+  private void curve() {
+    section("커브 감속");
+    extraToggle("TurnVisionControl", "커브 감속", "카메라(모델)가 보는 앞길의 커브로 미리 감속합니다 (오파 가감속일 때). "
+        + "NOO 가 켜져 있으면 내비 경로선의 커브도 씁니다. 콤마 기본 커브 감속은 그대로 있고 더 느린 쪽이 적용됩니다.");
+    extraStepper("AutoCurveSpeedFactor", "카메라 커브 민감도", "카메라로 본 커브를 몇 % 로 볼지 (클수록 더 일찍·많이 감속)", 10, " %", 50, 300);
+    extraStepper("MapTurnSpeedFactor", "경로 커브 속도 비율", "내비 경로 곡률로 계산한 통과 속도에 곱하는 % (작을수록 더 느리게)", 5, " %", 50, 150);
+    extraStepper("AutoCurveSpeedLowerLimit", "커브 최저 속도", "커브 목표 속도가 이 아래로는 안 내려감", 5, " km/h", 5, 80);
+    extraStepper("AutoCurveSpeedDecelRate", "커브 감속 세기", "0 = 카메라 감속 세기와 같게 (×0.01 m/s²)", 10, "", 0, 300);
+  }
+
+  /** g_blinker's 조향 panel (VIPPanel): where in the lane, the steering tune, lane change assist */
+  private void steering() {
     section("차로 안 위치");
     extraStepper("LatOffsetCm", "좌우 오프셋", "차로 안에서 달리는 위치 (+ 왼쪽, - 오른쪽, 드래곤파일럿과 같은 방식). 폰이 앞유리 가운데가 "
         + "아니게 달려 차가 한쪽으로 치우치면 그 반대로 맞추세요. ±5 cm 부터 조금씩. 1초 안에 반영.", 1, " cm", -15, 15);
@@ -515,8 +553,35 @@ final class SettingsView extends FrameLayout {
     extraChoice("AutoLaneChangeTimer", "자동 차로변경 대기", "깜빡이 뒤 기다리는 시간",
         new String[]{"즉시", "0.1초", "0.5초", "1초", "1.5초", "2초"}, new int[]{0, 1, 2, 3, 4, 5});
     extraStepper("AutoLaneChangeSpeed", "차로변경 최저 속도", "깜빡이·자동 차로변경을 허용하는 최저 속도", 5, " km/h", 0, 100);
+  }
+
+  /** g_blinker's NOO panel: NOO, auto overtake, the Bluetooth remote and the DH B-CAN ESP32 blinker (s20/glb) */
+  private void noo() {
+    section("NOO (내비 연동 주행)");
+    extraToggle("NavigationOnOpenpilot", "NOO", "내비 경로로 회전조향과 분기·권장차로 차로변경을 합니다. 차로변경은 현재 차로·차로 수·도로경계·BSD 가 "
+        + "모두 확실할 때만 합니다. 내비(티맵 권장) 연결 필요.");
+    extraChoice("NooMode", "NOO 모드", "회전조향+차로준비+회전감속 / 회전조향+차로준비 / 차로준비만 / 회전감속만",
+        new String[]{"전부", "감속 없이", "차로만", "감속만"}, new int[]{0, 1, 2, 3});
+    extraStepper("NooLaneChangeSpeed", "NOO 차로준비 최저 속도", "일반 NOO 차로준비 최저 속도", 5, " km/h", 10, 60);
+    extraToggle("NooTurnPocket", "회전차로 저속 대기", "좌·우회전 차로 준비를 정차 중에도 유지합니다 (10 km/h 이상, 옆 차로·경계·BSD 확인 후 진입).");
+    extraStepper("NooHighwayPrepare", "고속도로 출구 준비 거리", "고속도로 분기에서 차로 준비를 시작하는 최대 거리", 100, " m", 0, 2000);
+    extraStepper("NooLaneChangeDelay", "NOO 차로변경 대기", "깜빡이 켜고 기다린 뒤 시작 (10 = 1초)", 1, "", 0, 30);
+    extraStepper("NooTurnSpeed", "NOO 회전 속도", "NOO 회전 구간 목표 속도 (모드 '전부'·'감속만', 오파 가감속일 때)", 5, " km/h", 20, 60);
+    extraStepper("NooTurnEndTime", "NOO 회전감속 준비", "회전 몇 초 전까지 목표 속도로 줄일지", 1, " 초", 2, 12);
     extraChoice("LaneChangeNeedTorque", "리모컨·NOO 차로변경 시작", "사용 안 함 / 조건이 맞으면 바로 / 핸들을 같은 방향으로 살짝 밀어야 시작",
         new String[]{"안 함", "바로", "핸들 밀기"}, new int[]{-1, 0, 1});
+    extraChoice("NooRouteSteer", "경로 모양 조향", "회전 60 m 앞, 50 km/h 이하에서 내비 경로선의 모양을 조향에 섞습니다 (20 km/h 이하 최대 60%). "
+        + "핸들을 잡거나 반대로 틀면 바로 꺼짐. 표시만: 섞는 비율만 계산해 보여 줌.",
+        new String[]{"끔", "표시만", "조향"}, new int[]{0, 1, 2});
+    textRow("경로 조향 비율", () -> {
+      JSONObject n = latestNavi();
+      JSONObject r = n != null ? n.optJSONObject("route_steer") : null;
+      return r == null ? "–" : String.format(java.util.Locale.US, "%d%%%s", Math.round(r.optDouble("blend") * 100), r.optInt("mode") == 1 ? " (표시만)" : "");
+    });
+    textRow("NOO 상태", () -> {
+      JSONObject n = latestNavi();
+      return n != null && n.optBoolean("conn") ? "내비 연결됨" : "내비 연결 안 됨 (네비MAP 메뉴 참고)";
+    });
 
     section("자동 추월");
     extraStepper("S20OvertakeSpeed", "자동 추월", "0 = 끔. 고속도로(내비 제한속도 80 km/h 이상)에서 레이더 앞차(20~100 m)가 설정 속도보다 "
@@ -529,38 +594,6 @@ final class SettingsView extends FrameLayout {
     extraToggle("S20OvertakeReturn", "추월 후 오른쪽 복귀", "앞차를 충분히 지나고 오른쪽 차로선·도로경계·BSD 가 1초 비면 "
         + "원래 차로로 돌아갑니다 (90초 안에 못 하면 그대로 둠).");
     extraStepper("S20OvertakeMinSpeed", "추월 최저 속도", "이 속도 아래에서는 추월하지 않음", 5, " km/h", 30, 100);
-
-    section("커브 감속");
-    extraToggle("TurnVisionControl", "커브 감속", "카메라(모델)가 보는 앞길의 커브로 미리 감속합니다 (오파 가감속일 때). "
-        + "NOO 가 켜져 있으면 내비 경로선의 커브도 씁니다. 콤마 기본 커브 감속은 그대로 있고 더 느린 쪽이 적용됩니다.");
-    extraStepper("AutoCurveSpeedFactor", "카메라 커브 민감도", "카메라로 본 커브를 몇 % 로 볼지 (클수록 더 일찍·많이 감속)", 10, " %", 50, 300);
-    extraStepper("MapTurnSpeedFactor", "경로 커브 속도 비율", "내비 경로 곡률로 계산한 통과 속도에 곱하는 % (작을수록 더 느리게)", 5, " %", 50, 150);
-    extraStepper("AutoCurveSpeedLowerLimit", "커브 최저 속도", "커브 목표 속도가 이 아래로는 안 내려감", 5, " km/h", 5, 80);
-    extraStepper("AutoCurveSpeedDecelRate", "커브 감속 세기", "0 = 카메라 감속 세기와 같게 (×0.01 m/s²)", 10, "", 0, 300);
-
-    section("NOO (내비 연동 주행)");
-    extraToggle("NavigationOnOpenpilot", "NOO", "내비 경로로 회전조향과 분기·권장차로 차로변경을 합니다. 차로변경은 현재 차로·차로 수·도로경계·BSD 가 "
-        + "모두 확실할 때만 합니다. 내비(티맵 권장) 연결 필요.");
-    extraChoice("NooMode", "NOO 모드", "회전조향+차로준비+회전감속 / 회전조향+차로준비 / 차로준비만 / 회전감속만",
-        new String[]{"전부", "감속 없이", "차로만", "감속만"}, new int[]{0, 1, 2, 3});
-    extraStepper("NooLaneChangeSpeed", "NOO 차로준비 최저 속도", "일반 NOO 차로준비 최저 속도", 5, " km/h", 10, 60);
-    extraToggle("NooTurnPocket", "회전차로 저속 대기", "좌·우회전 차로 준비를 정차 중에도 유지합니다 (10 km/h 이상, 옆 차로·경계·BSD 확인 후 진입).");
-    extraStepper("NooHighwayPrepare", "고속도로 출구 준비 거리", "고속도로 분기에서 차로 준비를 시작하는 최대 거리", 100, " m", 0, 2000);
-    extraStepper("NooLaneChangeDelay", "NOO 차로변경 대기", "깜빡이 켜고 기다린 뒤 시작 (10 = 1초)", 1, "", 0, 30);
-    extraStepper("NooTurnSpeed", "NOO 회전 속도", "NOO 회전 구간 목표 속도 (모드 '전부'·'감속만', 오파 가감속일 때)", 5, " km/h", 20, 60);
-    extraStepper("NooTurnEndTime", "NOO 회전감속 준비", "회전 몇 초 전까지 목표 속도로 줄일지", 1, " 초", 2, 12);
-    extraChoice("NooRouteSteer", "경로 모양 조향", "회전 60 m 앞, 50 km/h 이하에서 내비 경로선의 모양을 조향에 섞습니다 (20 km/h 이하 최대 60%). "
-        + "핸들을 잡거나 반대로 틀면 바로 꺼짐. 표시만: 섞는 비율만 계산해 보여 줌.",
-        new String[]{"끔", "표시만", "조향"}, new int[]{0, 1, 2});
-    textRow("경로 조향 비율", () -> {
-      JSONObject n = latestNavi();
-      JSONObject r = n != null ? n.optJSONObject("route_steer") : null;
-      return r == null ? "–" : String.format(java.util.Locale.US, "%d%%%s", Math.round(r.optDouble("blend") * 100), r.optInt("mode") == 1 ? " (표시만)" : "");
-    });
-    textRow("NOO 상태", () -> {
-      JSONObject n = latestNavi();
-      return n != null && n.optBoolean("conn") ? "내비 연결됨" : "내비 연결 안 됨 (내비 메뉴 참고)";
-    });
 
     section("블루투스 리모컨");
     extraToggle("BtRemoteEnabled", "리모컨 사용", "S20(오파)에 직접 페어링한 블루투스 리모컨으로 크루즈 버튼·차로변경·맵 전환 등을 보냅니다. "
@@ -633,6 +666,7 @@ final class SettingsView extends FrameLayout {
 
   /** the S20 HUD phone's Remote HUD app (s20/hud/remote_hud.py), settings as g_blinker's S20HUD group */
   private void hud() {
+    section("S20 허드");
     extraToggle("S20Hud", "S20 허드 연동",
         "S20 허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내·지도를 보냅니다 "
             + "(UDP 7210, 그림 TCP 7211). 허드 앱이 자동으로 찾아 붙습니다.");
@@ -643,10 +677,8 @@ final class SettingsView extends FrameLayout {
       if (h == null || !h.optBoolean("connected")) return "허드 앱을 찾는 중 (같은 와이파이·핫스팟인지, 허드 앱이 켜져 있는지 확인)";
       return "연결됨: " + h.optString("ip");
     });
-    extraChoice("S20NaviApp", "내비 앱", "허드 앱이 띄우고 오파가 받을 내비 (내비 메뉴와 같은 설정). 허드 연동 때는 '자동' 대신 쓰는 앱을 고르세요.",
-        new String[]{"끔", "티맵", "네이버", "카카오", "자동"}, new int[]{0, 1, 2, 3, 4});
 
-    section("화면 구성");
+    section("허드 화면 구성");
     extraChoice("EonClusterHudOutputMode", "출력 모드", "주행·지도·시스템 / 실시간 디버그 / S20 리모트(폰 상태 진단)",
         new String[]{"주행", "디버그", "리모트"}, new int[]{1, 2, 3});
     extraChoice("EonClusterHudLayoutMode", "배치", "3분할: 주행 + 지도 + 시스템 정보 / 2분할: 주행 + 지도만 (오른쪽 정보판 숨김, 지도 폭 확장)",
@@ -671,24 +703,30 @@ final class SettingsView extends FrameLayout {
         "끔(기본): 앱 내장 화살표. 켬: 티맵 compact 그림(화살표+거리+도로명 배너라 검은 박스나 중복으로 보일 수 있음).");
     extraChoice("EonClusterHudLanguage", "언어", "허드 앱 글자", new String[]{"한국어", "English"}, new int[]{0, 1});
 
-    section("밝기·테마");
+    section("허드 밝기·테마");
     extraStepper("EonClusterHudBrightness", "밝기", "0 = 주야간 자동, 1~100 고정", 5, "", 0, 100);
     extraStepper("EonClusterHudDayBrightness", "주간 밝기", "자동 밝기(0)일 때 오전 7시 ~ 오후 7시", 5, "", 1, 100);
     extraStepper("EonClusterHudNightBrightness", "야간 밝기", "자동 밝기(0)일 때 오후 7시 ~ 다음 날 오전 7시", 5, "", 1, 100);
     extraChoice("EonClusterHudTheme", "테마", "자동: 지도 배경 밝기에 맞춰 전환 (판별 안 되면 시간 기준) / 다크 / 라이트",
         new String[]{"자동", "다크", "라이트"}, new int[]{0, 1, 2});
 
-    section("주행 화면");
+    section("허드 주행 화면");
     extraToggle("EonClusterHudGuardrail", "가드레일", "모델이 인식한 도로 경계 위에만 세웁니다. 경계가 없으면 안 나옵니다.");
     extraStepper("EonClusterHudHaze", "원경 흐림", "지평선 근처를 배경색으로 흐리는 정도 (0 끔, 기본 55)", 5, " %", 0, 100);
     extraStepper("EonClusterHudRoadZ", "오르막·내리막 강도", "100 = 모델 그대로, 0 = 평지, 음수 = 위아래 반전 (오르막이 꺼져 보이면 -100)", 10, " %", -300, 300);
     extraStepper("EonClusterHudPitchDyn", "차체 기울기 반영", "가감속·요철로 차가 기울 때 수평선이 따라 움직이는 정도 (0 끔, 기본 60)", 10, " %", 0, 200);
     extraStepper("EonClusterHudViewPitch", "수평선 보정", "0.1도 단위. + 면 도로가 아래로, - 면 위로. 정지 상태에서 실제 도로 소실점에 맞추세요.", 1, " ×0.1°", -50, 50);
 
-    section("화면 방향");
+    section("허드 화면 방향");
     extraChoice("EonClusterHudOrientation", "회전", "허드 폰 거치 방향", new String[]{"기본", "180도"}, new int[]{0, 2});
     extraToggle("EonClusterHudMirror", "좌우 미러", "유리 반사용: 화면 전체를 좌우로 뒤집습니다.");
     extraToggle("EonClusterHudPathFlip", "주행화면 좌우반전", "주행 장면만(경로·차선·차량·배경·가드레일) 뒤집고 글자는 그대로 둡니다.");
+
+    section("허드 성능");
+    extraStepper("EonClusterHudFps", "허드 FPS", "주행정보 송신·허드 렌더링 속도. 권장 10, 0 = 화면 정지(연결 유지)", 1, "", 0, 15);
+    extraStepper("EonClusterHudMapFps", "지도 FPS", "내비 지도 수신·전송 속도. 권장 3, 부하 최소 2, 움직임 우선 5", 1, "", 2, 5);
+    extraStepper("EonClusterHudJpegQuality", "JPEG 품질", "허드 앱이 만드는 화면 품질. 권장 55, 선명도 우선 60", 5, "", 20, 95);
+    note("값은 바로 허드 앱에 반영됩니다 (1초 안). APM 의 S20HUD 항목과 같은 설정입니다.");
 
     section("순정 HUD (M-CAN)");
     extraToggle("McanHudTbt", "순정 HUD 사용 (M-CAN)",
@@ -701,17 +739,11 @@ final class SettingsView extends FrameLayout {
     extraToggle("McanHudEta", "도착 시각", "1km 이상 직진 구간에서 방향 이름 대신 도착 예정 시각(도착 오후 3:40). 끄면 시계 설정을 따름.");
     extraToggle("McanHudSignalTime", "신호 남은 시간", "정차 중 앞 신호가 빨간불이고 신호 정보(C-ITS)가 있으면 남은 시간(신호 23초).");
     extraToggle("McanHudLeadGo", "앞차 출발", "정차 중 앞차가 출발했는데 내 차가 서 있으면 '앞차 출발' (최대 10초).");
-    extraToggle("McanHudSignalStopGo", "신호 정지·출발", "가감속의 '신호 정지·출발'이 켜져 있을 때 '신호 정지'·'신호 출발'. "
+    extraToggle("McanHudSignalStopGo", "신호 정지·출발", "롱컨의 '신호 정지·출발'이 켜져 있을 때 '신호 정지'·'신호 출발'. "
         + "달리는 중에는 직진 안내일 때만(회전 이름 유지), 정차 중에는 신호 남은 시간이 있으면 그쪽을 먼저.");
     extraToggle("S20McanLog", "M-CAN 기록", "주행 중 M-CAN(판다 버스 1) 프레임을 /root/mcan_logs 에 candump 형식으로 저장합니다 "
         + "(순정 HUD·내비 분석용, 우리가 보낸 프레임 포함). 50MB마다 새 파일, 합쳐서 300MB를 넘으면 오래된 것부터 지움. "
         + "SFTP(포트 8022)로 가져갑니다.");
-
-    section("성능");
-    extraStepper("EonClusterHudFps", "허드 FPS", "주행정보 송신·허드 렌더링 속도. 권장 10, 0 = 화면 정지(연결 유지)", 1, "", 0, 15);
-    extraStepper("EonClusterHudMapFps", "지도 FPS", "내비 지도 수신·전송 속도. 권장 3, 부하 최소 2, 움직임 우선 5", 1, "", 2, 5);
-    extraStepper("EonClusterHudJpegQuality", "JPEG 품질", "허드 앱이 만드는 화면 품질. 권장 55, 선명도 우선 60", 5, "", 20, 95);
-    note("값은 바로 허드 앱에 반영됩니다 (1초 안). APM 의 S20HUD 항목과 같은 설정입니다.");
   }
 
   private JSONObject latestNavi() {
@@ -839,11 +871,6 @@ final class SettingsView extends FrameLayout {
       kd.setText(u.isEmpty() ? "콤마 기본 키(APM)만 접속 가능. GitHub 아이디를 넣으면 그 계정의 키도 허용합니다." : "GitHub " + u + " 의 키 + 콤마 기본 키");
       kb.setEnabled(online); kb.setAlpha(online ? 1f : 0.4f);
     });
-    if (vals.optBoolean("IsReleaseBranch")) { note("릴리즈 브랜치에서는 개발자 토글이 숨겨집니다."); return; }
-    View alpha = toggleRow("AlphaLongitudinalEnabled", "openpilot 종방향 제어 (알파)",
-        "openpilot 이 가감속합니다 (알파). 이 차(SCC 버스 2 개조)는 레이더가 켜진 채라 레이더 AEB 가 유지되고, "
-            + "레이더가 AEB 를 거는 동안은 레이더 신호가 그대로 차로 갑니다. 바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
-    refreshers.add(() -> alpha.setVisibility(st.optBoolean("alpha_avail") || vals.optBoolean("AlphaLongitudinalEnabled") ? VISIBLE : GONE));
   }
 
   // ---------- network (Wi-Fi, like the comma 3X network panel; done by the root loop of autostart.sh) ----------
@@ -897,7 +924,7 @@ final class SettingsView extends FrameLayout {
       JSONObject n = readJson(new File(SHARE, "net.json"));
       if (!n.has("t") || System.currentTimeMillis() / 1000 - n.optLong("t") > 20)
         return "상태 모름 (폰 쪽 스크립트가 안 돎: PC 에서 autostart.sh restart)";
-      if (!n.optBoolean("ssh")) return "꺼짐 (개발자 → SSH 사용)";
+      if (!n.optBoolean("ssh")) return "꺼짐 (소프트웨어 → SSH 사용)";
       if (!n.optBoolean("ssh_up")) return "켜는 중... (처음엔 설치로 1분, 로그 share/log/ssh.log)";
       String ip = n.optString("ip").isEmpty() ? n.optString("hotspot_ip") : n.optString("ip");
       return "root@" + (ip.isEmpty() ? "127.0.0.1" : ip) + "  포트 8022";

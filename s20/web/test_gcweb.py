@@ -425,6 +425,21 @@ class TestCatalog(unittest.TestCase):
     from s20.glb.hud_remote import ALL_COMMANDS
     self.assertEqual({a for a, _ in catalog.remote_actions()}, set(ALL_COMMANDS))
 
+  def test_panels_follow_the_screen(self):
+    with open(catalog.SOURCE, encoding="utf-8") as f:
+      src = f.read()
+    order = catalog.panel_order(src)
+    self.assertEqual(list(order)[:3], ["장치", "네트워크", "토글"])
+    methods = set(re.findall(r"private void (\w+)\(\)\s*\{", src))
+    for method, panel in catalog.PANELS.items():
+      self.assertIn(method, methods)
+      self.assertIn(panel, order)
+    panels = [r["group"].split(" · ")[0] for r in catalog.screen_rows()]
+    self.assertNotIn("기타", panels)  # every row sits in one of the screen's panels
+    places = [order[p] for p in panels]
+    self.assertEqual(places, sorted(places))  # the web lists the panels in the screen's order
+    self.assertEqual({r["key"]: r["group"] for r in catalog.screen_rows()}["ShowMapboxMap"], "UI 설정 · 주행 화면")
+
   def test_every_row_changeable_with_a_title(self):
     rows = catalog.catalog({})
     self.assertGreater(len(rows), 90)

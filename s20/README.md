@@ -42,7 +42,8 @@
 | 8 | 주행 | — | — |
 
 ## SSH · APM · 와이파이
-- **SSH**: 설정 → 개발자 → "SSH 사용" 켜면 우분투 안에서 sshd 가 포트 **8022** 로 뜸 (`s20/ssh/`, autostart.sh `sshloop`).
+- **설정 메뉴** (2026-12-06, 블링커 설정 순서): 장치 / 네트워크 / 토글 / 소프트웨어 (개발자) / UI 설정 (주행 화면) / 조향 (차로 안 위치·조향 튜닝·차로변경) / 크루즈 / 롱컨 (알파 종방향 + 가감속) / 네비MAP (내비 앱·카메라 감속·커브 감속·S20 허드·순정 HUD) / NOO (NOO·자동 추월·블루투스 리모컨·ESP32 깜빡이) / S20. GC 웹 설정도 같은 순서.
+- **SSH**: 설정 → 소프트웨어 → 개발자 → "SSH 사용" 켜면 우분투 안에서 sshd 가 포트 **8022** 로 뜸 (`s20/ssh/`, autostart.sh `sshloop`).
   키로만 접속: 콤마 기본 키(`s20/ssh/comma_setup.pub`, EON·APM 과 같은 키) + 설정의 GitHub 아이디 키. 비밀번호 접속 없음
 - **APM (APilotMan)**: EON 과 같은 경로를 만들어 둠 — `/data/openpilot` = 이 저장소, `/data/params` = 오파 설정,
   `/data/openpilot/selfdrive/apilot.json`·`apilot.py` (저장소 루트 `selfdrive/`). APM 에서 S20 IP, 포트 8022 로 접속
@@ -168,7 +169,7 @@
 pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 (예전 콤마 pandad 처럼 깨끗한 상태로 시작; 시동 켜진 채면 릴레이가 바뀌어
 차 경고음이 나서 안 함). `tests/panda_check.sh` 가 버스 1 속도(100)를 확인. M-CAN 은 저속 고장허용 CAN 이라
   g_blinker 처럼 변환기(CANBridge-LS)를 거쳐 연결. 판다 쪽 MISRA 검사는 여기서 못 돌림 (cppcheck 모듈 없음)
-- **g_blinker 차로변경 · NOO · 블루투스 리모컨 · ESP32 깜빡이** (`s20/glb`, 설정 → 차로): g_blinker 의 DesireHelper, NOO
+- **g_blinker 차로변경 · NOO · 블루투스 리모컨 · ESP32 깜빡이** (`s20/glb`, 설정 → 조향 (차로변경) / 설정 → NOO): g_blinker 의 DesireHelper, NOO
   (NavigationLaneChangeController), NavigationRouteData, lane_count, hud_remote, bt_remote, bcan_blinker 를 그대로 복사
   (import·파일 경로·master 의 enum 이름만 바꿈, `s20/glb/params.py` 가 g_blinker 의 Params 호출을 평문 파일로). g_blinker
   테스트 173 개 그대로 통과 (EON 0.8 의 lane/lateral planner 전용 12 개는 건너뜀).
@@ -177,7 +178,7 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   RES/SET/취소/갭을 핸들 버튼처럼 합침 — 단 오파 가감속을 처음 켜는 건 핸들 SET/RES 만 (판다가 차의 실제 버튼만 믿음),
   켜진 뒤 속도 조절·취소·갭은 리모컨도 됨. 프로세스 `s20btremote` (/dev/input 의 리모컨, 블루투스 켜기·페어링 화면은
   autostart.sh 의 `bt_on`/`bt_settings`), `s20bcanblinker` (ESP32: UDP 7290/7291, S20 허드 폰 핫스팟에 같이 연결).
-  리모컨 학습: 설정 → 차로 → 누름 방식 고르고 기능의 "학습" → 리모컨 버튼 (P단 정차 / 시동 끔). 허드 앱 패킷에
+  리모컨 학습: 설정 → NOO → 누름 방식 고르고 기능의 "학습" → 리모컨 버튼 (P단 정차 / 시동 끔). 허드 앱 패킷에
   remote/blinker 상태.
   **NOO 회전감속·경로 커브 감속** (`s20/glb/noo_speed.py`, g_blinker cruise_helper 그대로): NOO + NooMode 0·3, 브레이크 안 밟을 때
   speed_limits_kph(NooTurnSpeed 30, NooTurnEndTime 6 초, 감속 1.2) — 현재·다음 회전 / TurnVisionControl 이면 경로선 곡률
@@ -187,10 +188,10 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   모델 곡률에 경로선 곡률을 섞음 (g_blinker 는 MPC 기준 경로에 섞음). 같은 함수·한계: NOO 회전 3~60 m 앞, 50 km/h 이하,
   20 km/h 이하 최대 60 %, 들어갈 때 0.5 초·나올 때 0.25 초, 곡률 0.06·횡가속 2 m/s² 상한, 핸들 터치·반대 조작·경로 이상이면
   즉시 0. 따라가는 곡률은 v×조향지연 앞 지점 (모델 action 과 같은 방식), controlsd 의 clip_curvature 를 그대로 거침.
-  화면: 설정 → 차로 → "경로 조향 비율". 테스트 `s20/glb/tests/test_noo_speed_steer.py` (실제 경로선 파일).
+  화면: 설정 → NOO → "경로 조향 비율". 테스트 `s20/glb/tests/test_noo_speed_steer.py` (실제 경로선 파일).
   NOO 회전조향은 모델에 turnLeft/turnRight desire 로 들어감 (master 모델의 반응은 실차 확인 필요). 테스트:
   `s20/glb/tests/test_s20_integration.py` (실제 모듈: 리모컨 좌 → 깜빡이 먼저 → 1초 뒤 차로변경, 브레이크 취소, ESP32 쪽 메시지)
-  **자동 추월** (`s20/glb/auto_overtake.py`, 설정 → 차로 → 자동 추월, 기본 끔, 차로변경 보조 필요): 내비 제한속도 80 km/h 이상
+  **자동 추월** (`s20/glb/auto_overtake.py`, 설정 → NOO → 자동 추월, 기본 끔, 차로변경 보조 필요): 내비 제한속도 80 km/h 이상
   도로에서 레이더 앞차(20~100 m, 30 km/h 이상)가 설정 속도보다 S20OvertakeSpeed km/h 이상 느린 채 1.5 초 → 왼쪽 차로변경
   요청. NOO 가상 깜빡이로 들어가서 도로경계·BSD·속도 관문과 ESP32 깜빡이를 그대로 탐. 시작: 핸들 밀기(기본) / 바로(깜빡이 3 초 뒤,
   '리모컨·NOO 차로변경 시작'이 핸들 밀기면 추월도 핸들 밀기). 왼쪽: 카메라 바깥 차로선 + 현재 2 차로 이상 + 도로경계 아님 + BSD.
@@ -218,7 +219,7 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   0 바이트로 채워져 git 도 못 알아챔 (빌드 "source code string cannot contain null bytes", 2026-12-06). 빌드 안 된 커밋이면
   시작 때 본 저장소·하위 저장소의 텍스트 파일을 검사해 git 에서 다시 꺼냄 (바이너리·lfs 는 그대로, 하위 저장소면 S20 패치 다시 적용).
   0 으로 깨진 git 색인 ("index file corrupt", "bad signature 0x00000000") 도 HEAD 에서 다시 만듦
-- **좌우 오프셋** (설정 → 차로 → 차로 안 위치, `LatOffsetCm` -15~15 cm, + 왼쪽, 기본 0): 드래곤파일럿 dp_lat_offset_cm 과 같은
+- **좌우 오프셋** (설정 → 조향 → 차로 안 위치, `LatOffsetCm` -15~15 cm, + 왼쪽, 기본 0): 드래곤파일럿 dp_lat_offset_cm 과 같은
   곡률 보정 2×오프셋/900 (30 m 앞에서 그 거리만큼) 을 modeld 의 모델 곡률에 더함 (`s20/controls/lat_offset.py`). 폰이 가운데가
   아니게 달려 차가 치우칠 때. 드래곤파일럿은 평활화·정차 유지 뒤에 더해 정차 중 쌓이는데, 여기선 그 전에 더함.
   2026-12-06 방향 수정: openpilot 곡률은 + 가 오른쪽이라 (controlsd 의 곡률 = -차량 모델 곡률) 전에는 + 가 오른쪽으로 갔음.
@@ -233,7 +234,7 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   `git submodule update --init rednose_repo teleoprtc_repo`, `bash s20/apply_patches.sh`,
   `scons -j16 msgq_repo/ openpilot/common/ openpilot/cereal/ openpilot/selfdrive/controls/ openpilot/selfdrive/locationd/ openpilot/selfdrive/pandad/`,
   `PYTHONPATH=.:opendbc_repo:msgq_repo:rednose_repo:tinygrad_repo pytest s20` (144 개 + 콤마 selfdrived/controls 테스트 통과)
-- **순정 HUD 회전 안내 (M-CAN)**, 설정 → 허드 → "순정 HUD 사용 (M-CAN)" (기본 꺼짐, g_blinker McanHudTbt): `s20/hud/mcan_hud.py` =
+- **순정 HUD 회전 안내 (M-CAN)**, 설정 → 네비MAP → 순정 HUD (M-CAN) → "순정 HUD 사용 (M-CAN)" (기본 꺼짐, g_blinker McanHudTbt): `s20/hud/mcan_hud.py` =
   g_blinker mcan_hud.py 그대로 (AVN 로그로 맞춘 0x115 회전·거리·교차로 모양, 0x123 거리 막대, 0x1E5 과속카메라 원, 0x4A9 방면 글자
   ISO-TP, 톨게이트·지하차도·회전교차로·유턴·고속도로 출구·도착, 시계·도착시각·신호시간·앞차출발·카메라 거리 글자). 내비 상태는
   `s20/hud/navi_route.py` (g_blinker NavigationRouteData, s20navid 가이드 파일). card 가 100 Hz 로 버스 1 에 보냄. g_blinker 테스트
@@ -257,7 +258,7 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   실차 확인 전 (g_blinker 에서 쓰던 규칙 그대로).
   M-CAN 에서 아무도 ACK 를 안 해도(스위치가 차량 쪽, 변환기 전원 없음) 버스 1 송신 큐가 차서 호스트 쓰기를 멈추지 않음
   (`can_tx_check_min_slots_free` 에서 버스 1 제외, g_blinker 와 같음) → LKAS11·SCC 는 계속 나가고 버스 1 프레임만 버려짐.
-- **M-CAN 기록** (설정 → 순정 HUD (M-CAN) → "M-CAN 기록" `S20McanLog`, 기본 꺼짐): `s20mcanlog` (`s20/tools/mcan_logger.py`) 가
+- **M-CAN 기록** (설정 → 네비MAP → 순정 HUD (M-CAN) → "M-CAN 기록" `S20McanLog`, 기본 꺼짐): `s20mcanlog` (`s20/tools/mcan_logger.py`) 가
   주행 중 판다 버스 1 프레임을 `/root/mcan_logs/mcan_YYYYMMDD_HHMMSS.log` 에 candump 형식으로 저장 (우리가 보낸 것 can129,
   안전코드가 막은 것 can193 포함). 50MB 마다 새 파일, 합계 300MB 넘으면 오래된 것부터 지움. SSH 로 직접:
   `python3 -m s20.tools.mcan_logger` (Enter = 표시 남김). 두 설정 비교: `python3 -m s20.tools.mcan_compare record gw` /
@@ -276,7 +277,7 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
 1. 새 master를 받아 스냅샷 커밋을 새로 만든다.
 2. `s20/` 커밋들을 그 위로 옮기고, 위 "master 수정 목록"의 파일만 충돌을 확인한다.
 
-### 화면 밝기 (설정 → 기기 → 화면 밝기)
+### 화면 밝기 (설정 → 장치 → 화면 밝기)
 안드로이드 폰 전체 밝기: 자동 밝기 켜기/끄기, 수동 10~100 % (10 % 단위, 누르면 자동 꺼짐). 권한은 `autostart.sh` 가 `appops set ai.s20.ui WRITE_SETTINGS allow`.
 
 ### 안드로이드 화면 가로 고정
@@ -432,7 +433,7 @@ S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 �
 ok가 나와도 떨리지 않음. 시험: `s20buzz` (두 번), `s20buzz probe` (방법별로 하나씩).
 
 ### 조향 튜닝 (캐럿 방식, `controls/carrot_lat.py`)
-ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 옮김. 설정 → 차로 → "조향 튜닝 (캐럿 방식)", 1초 안에 반영,
+다른 포크의 조향 설정을 master 토크 제어기에 옮김. 설정 → 조향 → "조향 튜닝", 1초 안에 반영,
 기본은 모두 꺼짐 / 학습값 그대로. `LateralTorqueCustom` (토크 계수·마찰·P/I 게인·피드포워드 배율을 직접; master 의 PID 는
 횡가속도 공간이라 P/I 기본은 master 의 0.8 / 0.15, DH 기본 튜닝 2.78 / 0.098), `SteerRatioRate` (학습 SR 배율), `CustomSR` (SR 고정),
 `SteerActuatorDelay` (lagd 학습 지연 대신 고정), `NNFF` (Twilsonco 신경망 피드포워드, 캐럿과 같은 토크 공간 PID 1.0 / 0.1,
@@ -517,7 +518,7 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 메인폰의 g_blinker 내비 LSPosed 모듈 → `s20navid` (UDP 7705 로 S20 IP 방송, WebSocket 7714 수신, JSON 만 구독) →
 `/dev/shm/s20navi_guide.json` → `s20/navi/speed.py` (과속카메라·방지턱·후면카메라·구간단속 감속, g_blinker 상수 그대로) →
 `longitudinal_planner.py` 의 크루즈 속도 상한 + 감속 한도 -(감속+0.2) [-2.5, -1.2] (`s20/navi/planner_hook.py`).
-설정 → 내비 (또는 APM 의 "내비" 그룹): `S20NaviSpeedCtrl`(기본 켬, 끄면 표시만; 예전 기본 꺼짐이던 폰은 업데이트 후
+설정 → 네비MAP (또는 APM 의 "내비" 그룹): `S20NaviSpeedCtrl`(기본 켬, 끄면 표시만; 예전 기본 꺼짐이던 폰은 업데이트 후
 한 번 켜짐 — `params_extra.DEFAULT_CHANGES`, `S20SettingsVersion`), `S20NaviApp`, `AutoNavi*`.
 설정값은 params 폴더의 일반 파일 (`s20/navi/params_extra.py`, params_keys.h 수정 없음). 주행 화면: 제한속도 표지판,
 카메라/방지턱/구간 + 거리 (감속 중 주황). tests: `s20/navi/test_*.py`.
@@ -529,7 +530,7 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 왼쪽 아래 HUD 상자 (CPU·GPU 온도·부하, 속도 + speed_bg, 설정속도 초록, 그 오른쪽 위에 감속 속도(황토색)·원인 — 카메라 cam / 방지턱 bump / 구간 section·boost / 커브 vturn / 경로 커브 route / NOO 회전 noo / 앞차 접근 lead, 설정속도보다 낮출 때만 (순정 SCC 는 설정속도가 이미 내려가 있으면 원인만; `planner_hook.py` apply_kph·apply_source), 기어, 갭 막대·주행 모드 ECO/SAFE/NORM/FAST,
 속도 기준 OFF/ACC/LEAD/E2E (오파가 실제 가감속할 때만, 0.5초 유지해 깜빡임 없음, `hud_extra.PlanSource`), LIMIT/CAM/구간/BUMP), 왼쪽 위 카메라·구간 표지판 / 방지턱 그림 + 거리 + 구간 평균, 맨 위 한 줄 (블링커처럼 왼쪽 IP·SCC 버스 배지·저장 공간, 오른쪽 끝 `LT(횡가속 계수/마찰)  SR(차량/학습)`),
 시계, 오른쪽 아래 내비 패널(안내문, 회전 그림 + 거리, 도착 예정·남은 거리, 도로명 / 안전 안내), 상자 없는 경고 문구.
-**설정 → 기기 → 주행 화면** (블링커 UI 패널): 왼쪽 HUD 박스 / 오른쪽 지도 그림 (`ShowMapboxMap`, 기본 켬) — 내비 앱이 보내는 지도 그림(허드 폰과 같은 것)을 내비 패널 위에 둥근 판으로, NOO 가 켜져 있으면 회전·분기 지점 160~350 m 앞(도로 제한속도 따라, 유턴 1 km)부터 끝나고 5 초까지 / 경로 지도 항상 표시 (`ShowRouteMapAlways`, 기본 끔) — 경로가 있는 동안 계속 / 기어 팝업 (`ShowGearAnimation`, 기본 켬) — 기어가 바뀌면 가운데에 크게 떴다가 기어 칸으로 줄어듦 (허드 폰에는 안 띄움, `gearAnim` 0). 지도 그림은 s20navid 가 /dev/shm 에 쓰고, 화면 앱은 chroot 의 /dev/shm 을 못 읽어서 보일 때만 s20uid 가 공유 폴더 `navi_map.jpg` 로 초당 3 번까지 복사 (`s20/ui/navi_map.py`). 지도 그림은 허드 연동이나 이 설정(+NOO 또는 항상)일 때만 내비 앱에 요청.
+**설정 → UI 설정 → 주행 화면** (블링커 UI 패널): 왼쪽 HUD 박스 / 오른쪽 지도 그림 (`ShowMapboxMap`, 기본 켬) — 내비 앱이 보내는 지도 그림(허드 폰과 같은 것)을 내비 패널 위에 둥근 판으로, NOO 가 켜져 있으면 회전·분기 지점 160~350 m 앞(도로 제한속도 따라, 유턴 1 km)부터 끝나고 5 초까지 / 경로 지도 항상 표시 (`ShowRouteMapAlways`, 기본 끔) — 경로가 있는 동안 계속 / 기어 팝업 (`ShowGearAnimation`, 기본 켬) — 기어가 바뀌면 가운데에 크게 떴다가 기어 칸으로 줄어듦 (허드 폰에는 안 띄움, `gearAnim` 0). 지도 그림은 s20navid 가 /dev/shm 에 쓰고, 화면 앱은 chroot 의 /dev/shm 을 못 읽어서 보일 때만 s20uid 가 공유 폴더 `navi_map.jpg` 로 초당 3 번까지 복사 (`s20/ui/navi_map.py`). 지도 그림은 허드 연동이나 이 설정(+NOO 또는 항상)일 때만 내비 앱에 요청.
 TPMS 는 `s20tpmsd` 가 CAN 의 TPMS11(0x593)에서 읽음 (psi, 31 미만 빨강). 없는 데이터: 지도 그림, NOO, B-CAN 깜빡이, 학습 문구.
 
 **경고 문구는 g_blinker 와 같게** (`s20/ui/glb_alerts.py present()`, `glb_alerts.json` = g_blinker `events.py` 에서
@@ -549,7 +550,7 @@ Remote HUD 앱(HUD 폰)과 티맵·네이버·카카오 LSPosed 모듈 소스, G
 GCpilot 릴리스 `remote-hud-auto` / `tmap-hud-auto` / `naver-hud-auto` / `kakao-hud-auto`. 앱의 업데이트·모듈 버전 확인도
 GCpilot 릴리스를 봄. 서명 키 시크릿 4개와 빌드 번호(+1000)는 `s20/apps/README.md`.
 
-### S20 허드 연동 (g_blinker remote HUD, 설정 → 허드 → "S20 허드 연동", 기본 꺼짐)
+### S20 허드 연동 (g_blinker remote HUD, 설정 → 네비MAP → S20 허드 → "S20 허드 연동", 기본 꺼짐)
 `s20/hud/remote_hud.py`: 이온이 S9 에 보내던 것과 같은 텔레메트리 v6 (UDP 7210 JSON 10 Hz, 앱이 "HUD1" 로 답하면 그
 주소로 유니캐스트, HUDNAV1 = 허드 앱의 내비 버튼 → S20NaviApp) 와 그림 서버 TCP 7211 (MAP1/TBT1/TBT2/TBT3/XRD1/LANE/SIG1).
 계기판 정보는 `s20/hud/cluster_can.py` 가 can 소켓에서 직접 읽음 (g_blinker DH carstate 와 같은 메시지·신호, 버스 0 + 버스 2 SCC12): 문·트렁크·후드(CGW1/2), 창문·안전벨트(CGW4), 전조등·상향등·안개등·와이퍼(CGW1/2, GW_IPM_PE_1), 주차브레이크·브레이크등(TCS13), ABS·에어백·엔진·배터리·유압 경고(TCS15/ACU11/EMS14/EMS19), 연료·주행가능거리·저연료(CLU13), 적산거리(CLU12), 외기온(DATC11), RPM(EMS_366/EMS11), 변속단(LVR11), 오일·냉각수 온도(EMS19/EMS12), 주차센서(PAS11, 1초 유지), BSD 고장(LCA11), AEB 고장(SCC12), 배터리 전압(peripheralState). 안 오는 메시지는 앱의 "모름" 값 그대로. NOO·차로수 등은 "모름". TPMS 는 s20tpmsd, 카메라·구간·방지턱은
@@ -557,7 +558,7 @@ GCpilot 릴리스를 봄. 서명 키 시크릿 4개와 빌드 번호(+1000)는 `
 EonClusterHudMapFps 기본 3, tbt/교차로/차로/신호 PNG)도 요청해 CNV2 바이너리·base64 를 /dev/shm/carrot_navi_* 로 저장
 (같은 그림은 건너뜀, 앱이 지우면 삭제, 내비 앱이 바뀌면 삭제) → remote_hud 가 그대로 전달. 연동이 꺼져 있으면 그림은 요청도
 저장도 안 함.
-설정 → 허드: g_blinker S20HUD 그룹 설정 전부(출력·배치·네비모드·앱별 지도 크기·화면 모드·정보 박스·앞차 정보·경로 선·
+설정 → 네비MAP → S20 허드: g_blinker S20HUD 그룹 설정 전부(출력·배치·네비모드·앱별 지도 크기·화면 모드·정보 박스·앞차 정보·경로 선·
 분기 실사·티맵 그림·언어 / 밝기·주야간·테마 / 가드레일·원경 흐림·오르막 강도·기울기 반영·수평선 보정 / 회전·미러·주행화면 반전 /
 FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이름, apilot.json S20HUD). 네비모드 자동은 길안내 중
 켜지고 끝난 뒤 5초에 꺼짐(NaviLayout → /dev/shm/hud_navi_layout), navid 가 탐색 방송에 hud_wide_map·hud_map_scale_* 를
@@ -587,20 +588,20 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
 - **경고 확인 도구** (`s20/tools/alerts.py [분=30]`, chroot): 최근 주행 로그(rlog/qlog)에서 뜬 경고와 이벤트 변화를 기어·속도·
   조향·핸들각·운전자 토크·MDPS 상태와 함께 출력. "방금 뜬 경고가 뭐였지?" 확인용
 - **오파 종방향(알파) 품질** (`s20/controls/long_tune.py`): 계기판 속도 비율 학습 (설정속도 = 계기판 기준), 덜 서는 브레이크 보정
-  (최대 0.5 m/s²), 멈춘 앞차 뒤 정지 유지·저속 접근 정지, 출발 보조 (1.0 m/s², 최대 1.5 초). 설정 → 가감속: **정지 거리**
+  (최대 0.5 m/s²), 멈춘 앞차 뒤 정지 유지·저속 접근 정지, 출발 보조 (1.0 m/s², 최대 1.5 초). 설정 → 롱컨 → 가감속: **정지 거리**
   (`S20StopDistance` 4.0~9.0 m, 기본 6.0), **감속 세기** (`S20ComfortBrake` 2.0~3.5, 기본 2.5) — MPC 장애물 위치를 옮겨 적용. tests `test_long_tune.py`
-- **앞차 접근 시 미리 감속** (`s20/controls/lead_speed.py`, 설정 → 가감속 `S20LeadSlowdown`, 기본 켬): 앞차가 1 m/s 넘게 가까워지고
+- **앞차 접근 시 미리 감속** (`s20/controls/lead_speed.py`, 설정 → 롱컨 `S20LeadSlowdown`, 기본 켬): 앞차가 1 m/s 넘게 가까워지고
   (거리 − 5 m) 가 접근속도 22 초 거리 안이면 크루즈 속도를 현재속도 − 1.2·접근속도²/(거리 − 5 m) (최저 30 km/h) 로 낮춤. 현재속도 +3 km/h
   에서 시작해 1 초 시정수로 따라가고, 크루즈 감속 한도는 그대로 -0.5 m/s² 라 MPC 가 앞차 때문에 세게 밟기 전에 미리 부드럽게 줄임.
   접근이 끝나면 같은 속도로 설정속도까지 돌아감. 화면 설정속도는 그대로, 계기판 속도 기준 (비율 보정 전). 오파 종방향(알파)에서만,
   가속페달·브레이크로 롱이 꺼지면 처음부터. tests `test_lead_speed.py`
 - **주행 모드** (`s20/controls/drive_mode.py`, `S20DriveMode` 1 연비 · 2 안전 · 3 일반(기본) · 4 고속): 갭(차간)과 따로 가감속 성격.
-  갭 버튼 1초 누르기로 차례로 바뀌고 (card → `s20Mad.driveModeSet`, "주행 모드: 안전" 알림), 설정 → 가감속 → 주행 모드로도 고름.
+  갭 버튼 1초 누르기로 차례로 바뀌고 (card → `s20Mad.driveModeSet`, "주행 모드: 안전" 알림), 설정 → 롱컨 → 주행 모드로도 고름.
   연비: 가속 0.9배·차간시간 1.1배 / 안전: 가속 0.8배·차간시간 1.2배·감속 세기 0.9배(앞차 감속에 일찍·부드럽게) / 일반: 그대로 /
   고속: 설정속도·모델 가속 1.2배 (앞차 MPC 계획은 그대로 한계), 신호 정지 끔 (아래). 양의 가속만 바뀌고 브레이크는 그대로.
   모드가 바뀌면 천천히 넘어감 (가속 배율 0.5초, 차간 늘 때 2초·줄 때 4초, 감속 세기 2초: 자동 전환이 정체에 다가갈 때 일어나도
   원하는 거리·브레이크가 계단처럼 튀지 않게). 화면 왼쪽 아래 칩 (ECO 초록 / SAFE 주황 / NORM 회색 / FAST 빨강), 허드 앱 drivingMode.
-  오파 종방향(알파)에서만. 갭 1.5초 누르기 내비 앱 전환은 없앰 (설정 → 내비 앱, 허드 앱 버튼으로).
+  오파 종방향(알파)에서만. 갭 1.5초 누르기 내비 앱 전환은 없앰 (설정 → 네비MAP → 내비 앱, 허드 앱 버튼으로).
   **자동 전환** (`S20DriveModeAuto`, 기본 켬, `AutoSafe`): 40 m 안 앞차가 서 있으면 0.3초, 30 km/h 미만으로 앞차를 8초 따라가면
   안전 모드 → 앞차가 0.5초 넘게 1 m/s² 넘게 가속, 나와 앞차 모두 40 km/h 이상 3초, 또는 앞차 없이 15 km/h 이상 4초면 고른 모드로
   (앞차가 바뀌면 타이머 다시). 자동 전환은 알림 없이 칩만 바뀌고 칩 위에 AUTO. 손으로 모드를 고르면 (갭 1초 / 설정) 이번 주행 동안
@@ -612,7 +613,7 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
 - **판다: 오파가 멈추면 순정 메시지 통과** (`hyundai.h`, SCC 하네스 legacy): 우리 LKAS11/LFAHDA 가 0.2 초 (SCC11/12/14 는 0.4 초)
   안 나가면 카메라·레이더 것을 다시 통과 (프로세스가 멈춰도 MDPS·SCC 가 메시지를 계속 받음), 우리 것이 다시 나가면 바로 막음.
   안전테스트 `S20StockFallback`. 판다 펌웨어 다시 쓰기 필요
-- **주행 영상 녹화** (설정 → 기기 → 녹화 `S20RoadVideo`, 기본 꺼짐): `s20roadvideo` (`s20/camerad/roadvideo.py`) 가 도로 카메라
+- **주행 영상 녹화** (설정 → 장치 → 녹화 `S20RoadVideo`, 기본 꺼짐): `s20roadvideo` (`s20/camerad/roadvideo.py`) 가 도로 카메라
   1920x1080 을 공유 메모리로 카메라 브리지에 넘기고 `s20cam.Recorder` 가 폰 하드웨어 인코더(MediaCodec, H.265 아니면 H.264,
   8 Mbps ≈ 분당 60 MB)로 1 분짜리 mp4 저장. **microSD 카드**가 있으면 카드의 `GCpilot` 폴더 (`/mnt/media_rw/<id>`, 암호화 안 됨,
   카드 5 % (최소 1 GB) 남기고 오래된 것부터 지움, 매 파일마다 카드 확인), 없으면 내부 `/root/videos/road` (최대 30 GB, 15 % (8 GB) 남김).
