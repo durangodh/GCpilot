@@ -37,8 +37,7 @@ param() {
 
 # openpilot is onroad: the manager's IsOffroad is 0 (1 offroad, missing before the manager's first round)
 onroad() { [ "$(param IsOffroad)" = 0 ]; }
-# the car is on: openpilot onroad, or the panda sees the ignition (the first seconds before onroad, or onroad blocked:
-# onroad alone would let an update restart openpilot with the car on, and the car chimes a warning)
+# the car is on: openpilot onroad, or the panda sees the ignition (the first seconds before onroad, or onroad blocked)
 car_on() {
   onroad && return 0
   grep -q '"ignition":true' $SHARE/ui.json 2>/dev/null && [ $(( $(date +%s) - $(stat -c %Y $SHARE/ui.json 2>/dev/null || echo 0) )) -lt 10 ]
@@ -310,7 +309,7 @@ cmdloop() {
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
         update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
-        # apply now even with the car on (the settings' "지금 적용"): an update waiting for the car to be off goes ahead
+        # apply now, also with the car on (the settings' "지금 적용"): an update downloading right now goes on to apply
         update_now) touch $RUN/update_now
           alive update || setsid sh $SELF update now >> $LOG/autostart.log 2>&1 & ;;
         # full rebuild: launch_s20.sh cleans (scons -c) and builds everything again at the next start
@@ -1033,18 +1032,19 @@ install() {
   say "installed. Reboot the phone to see it: adb reboot"
 }
 
-# update: check for new commits first; if there are none, say so and change nothing. Otherwise git pull, install
-# (app, boot logo, autostart) and restart. The result goes to share/update_result.txt for the app.
+# update: check for new commits first; if there are none, say so and change nothing. Otherwise download them, and with
+# "now" git pull, install (app, boot logo, autostart) and restart. The result goes to share/update_result.txt for the app.
 update_result() {
   echo "$(date +%s) $*" > $SHARE/update_result.tmp && chmod 644 $SHARE/update_result.tmp && mv -f $SHARE/update_result.tmp $SHARE/update_result.txt
   say "update: $*"
 }
 
 # Like comma's updater: the new version is downloaded beside the running one (git fetch, its lfs files
-# and submodule commits: s20/stage_update.sh; the checkout openpilot runs from is not touched), and applied (pull,
-# submodules, install, restart) only with the car off. Stopping openpilot while the car is on let the panda drop out
-# of its safety mode and switch the harness relay, and a new panda firmware was flashed at the start: the car's own
-# warning (chime, dash message) for a moment. "update auto" (updloop): quiet unless there is something new.
+# and submodule commits: s20/stage_update.sh; the checkout openpilot runs from is not touched). "update" (the
+# settings' 업데이트) and "update auto" (updloop, quiet unless there is something new) only download it; "update now"
+# (지금 적용) applies it (pull, submodules, install, restart). With the car on, stopping openpilot lets the panda drop
+# out of its safety mode and switch the harness relay, and a new panda firmware is flashed at the start: the car's own
+# warning (chime, dash message) for a moment.
 update() {
   update_run "$@"; r=$?
   [ $r = 2 ] || rm -f $RUN/update_now  # "apply now" holds only for this update
@@ -1081,17 +1081,15 @@ update_run() {
     update_result "업데이트 $cur → $new 받기 실패 (인터넷 확인 후 다시) — 기록: log/autostart.log"; return 1
   fi
   sync  # the downloaded commits on the flash (no battery: power lost while they were only in memory broke them)
-  if car_on && [ ! -f $RUN/update_now ]; then
-    update_result "업데이트 $cur → $new 받음 — 시동을 끄면 적용합니다 (바로 하려면 '지금 적용')"
-    say "update: car on, applying $new when it is off" >> $LOG/autostart.log
-    while car_on && [ ! -f $RUN/update_now ]; do sleep 5; done
-    if [ -f $RUN/update_now ]; then
-      update_result "지금 적용: 업데이트 $cur → $new 적용 중"
-    else
-      sleep 5  # openpilot going offroad
-      update_result "시동 꺼짐: 업데이트 $cur → $new 적용 중"
-    fi
+  # applied only when asked ("지금 적용"), never by itself once the car is off: the phone runs on the interior light's
+  # circuit, which the car cuts a while after it is off, and an update applied then (git writing, the build) was cut
+  # half way and left broken files (2026-12-06)
+  if [ ! -f $RUN/update_now ]; then
+    update_result "업데이트 $cur → $new 받음 — 적용하려면 '지금 적용'"
+    say "update: $new downloaded, applied with 지금 적용" >> $LOG/autostart.log
+    return 0
   fi
+  update_result "지금 적용: 업데이트 $cur → $new 적용 중"
   # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
   # made the pull run past its time limit and stop half way, 2026-11-30)
   # the branch's history written anew upstream (e.g. squashed): no fast-forward from here, and nothing on the phone
@@ -1128,8 +1126,8 @@ update_run() {
 }
 
 # new versions looked for in the background like comma's updater: 2 min after start, then every 30 min, while openpilot
-# is not engaged; downloaded beside the running version and applied with the
-# car off (update). openpilot's DisableUpdates param turns it off; the settings button works either way.
+# is not engaged; downloaded beside the running version only (applied with 지금 적용).
+# openpilot's DisableUpdates param turns it off; the settings button works either way.
 updloop() {
   sleep 120
   while true; do

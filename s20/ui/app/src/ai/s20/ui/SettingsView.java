@@ -967,7 +967,7 @@ final class SettingsView extends FrameLayout {
     final long[] asked = {0}, shownResult = {0};
     ub.setOnClickListener(v -> { asked[0] = System.currentTimeMillis() / 1000; root("업데이트 확인", "update"); });
     un.setOnClickListener(v -> confirm("지금 적용",
-        "시동이 켜져 있어도 새 버전을 바로 적용하고 openpilot 을 다시 시작합니다. 시동이 켜져 있으면 차 경고음이 잠깐 날 수 있습니다.",
+        "새 버전을 바로 적용하고 openpilot 을 다시 시작합니다. 시동이 켜져 있으면 차 경고음이 잠깐 날 수 있습니다.",
         "지금 적용", () -> { asked[0] = System.currentTimeMillis() / 1000; root("지금 적용", "update_now"); }));
     actions(u, ub, un);
     refreshers.add(() -> {
@@ -977,8 +977,8 @@ final class SettingsView extends FrameLayout {
       String msg = r;
       int sp = r.indexOf(' ');
       if (sp > 0) { try { ts = Long.parseLong(r.substring(0, sp)); msg = r.substring(sp + 1); } catch (Exception ignored) {} }
-      ud.setText("새 버전은 자동으로 (30 분마다) 미리 받아 두고 시동이 꺼지면 적용합니다 (주행 중 재시작 없음). "
-          + "'업데이트' 는 지금 확인, '지금 적용' 은 시동이 켜져 있어도 바로 적용. 다시 시작할 때 새 코드는 자동으로 빌드됩니다 (몇 분)."
+      ud.setText("새 버전은 자동으로 (30 분마다) 받아 두기만 합니다. '업데이트' 는 지금 확인하고 받기, "
+          + "'지금 적용' 을 눌러야 적용됩니다. 다시 시작할 때 새 코드는 자동으로 빌드됩니다 (몇 분)."
           + (msg.isEmpty() ? "" : "\n마지막: " + msg) + "\n빌드: " + buildState());
       // "확인 중..." is only the row text; the toast waits for the result
       if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0] && !msg.endsWith("...")) { shownResult[0] = ts; toast(msg); }
