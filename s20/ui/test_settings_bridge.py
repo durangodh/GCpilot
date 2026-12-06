@@ -75,9 +75,9 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertNotIn("GithubSshKeys", self.p.d)
 
   def test_navi_extra_settings(self):
-    self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 0)  # off by default
-    self.assertTrue(self.send({"op": "put_extra", "key": "S20NaviSpeedCtrl", "value": 1})["ok"])
-    self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 1)
+    self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 1)  # on by default
+    self.assertTrue(self.send({"op": "put_extra", "key": "S20NaviSpeedCtrl", "value": 0})["ok"])
+    self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 0)
     self.assertFalse(self.send({"op": "put_extra", "key": "AutoNaviSpeedBumpSpeed", "value": 200})["ok"])
     self.assertFalse(self.send({"op": "put_extra", "key": "DongleId", "value": 1})["ok"])
     self.assertTrue(self.send({"op": "put_extra", "key": "EonClusterHudTheme", "value": 2})["ok"])  # HUD panel

@@ -495,7 +495,8 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 메인폰의 g_blinker 내비 LSPosed 모듈 → `s20navid` (UDP 7705 로 S20 IP 방송, WebSocket 7714 수신, JSON 만 구독) →
 `/dev/shm/s20navi_guide.json` → `s20/navi/speed.py` (과속카메라·방지턱·후면카메라·구간단속 감속, g_blinker 상수 그대로) →
 `longitudinal_planner.py` 의 크루즈 속도 상한 + 감속 한도 -(감속+0.2) [-2.5, -1.2] (`s20/navi/planner_hook.py`).
-설정 → 내비 (또는 APM 의 "내비" 그룹): `S20NaviSpeedCtrl`(기본 꺼짐: 표시만), `S20NaviApp`, `AutoNavi*`.
+설정 → 내비 (또는 APM 의 "내비" 그룹): `S20NaviSpeedCtrl`(기본 켬, 끄면 표시만; 예전 기본 꺼짐이던 폰은 업데이트 후
+한 번 켜짐 — `params_extra.DEFAULT_CHANGES`, `S20SettingsVersion`), `S20NaviApp`, `AutoNavi*`.
 설정값은 params 폴더의 일반 파일 (`s20/navi/params_extra.py`, params_keys.h 수정 없음). 주행 화면: 제한속도 표지판,
 카메라/방지턱/구간 + 거리 (감속 중 주황). tests: `s20/navi/test_*.py`.
 
@@ -561,6 +562,11 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
 - **오파 종방향(알파) 품질** (`s20/controls/long_tune.py`): 계기판 속도 비율 학습 (설정속도 = 계기판 기준), 덜 서는 브레이크 보정
   (최대 0.5 m/s²), 멈춘 앞차 뒤 정지 유지·저속 접근 정지, 출발 보조 (1.0 m/s², 최대 1.5 초). 설정 → 가감속: **정지 거리**
   (`S20StopDistance` 4.0~9.0 m, 기본 6.0), **감속 세기** (`S20ComfortBrake` 2.0~3.5, 기본 2.5) — MPC 장애물 위치를 옮겨 적용. tests `test_long_tune.py`
+- **앞차 접근 시 미리 감속** (`s20/controls/lead_speed.py`, 설정 → 가감속 `S20LeadSlowdown`, 기본 켬): 앞차가 1 m/s 넘게 가까워지고
+  (거리 − 5 m) 가 접근속도 22 초 거리 안이면 크루즈 속도를 현재속도 − 1.2·접근속도²/(거리 − 5 m) (최저 30 km/h) 로 낮춤. 현재속도 +3 km/h
+  에서 시작해 1 초 시정수로 따라가고, 크루즈 감속 한도는 그대로 -0.5 m/s² 라 MPC 가 앞차 때문에 세게 밟기 전에 미리 부드럽게 줄임.
+  접근이 끝나면 같은 속도로 설정속도까지 돌아감. 화면 설정속도는 그대로, 계기판 속도 기준 (비율 보정 전). 오파 종방향(알파)에서만,
+  가속페달·브레이크로 롱이 꺼지면 처음부터. tests `test_lead_speed.py`
 - **주행 모드** (`s20/controls/drive_mode.py`, `S20DriveMode` 1 연비 · 2 안전 · 3 일반(기본) · 4 고속): 갭(차간)과 따로 가감속 성격.
   갭 버튼 1초 누르기로 차례로 바뀌고 (card → `s20Mad.driveModeSet`, "주행 모드: 안전" 알림), 설정 → 가감속 → 주행 모드로도 고름.
   연비: 가속 0.9배·차간시간 1.1배 / 안전: 가속 0.8배·차간시간 1.2배·감속 세기 0.9배(앞차 감속에 일찍·부드럽게) / 일반: 그대로 /

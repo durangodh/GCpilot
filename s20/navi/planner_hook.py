@@ -1,5 +1,5 @@
 """
-The navigation speed cap in openpilot's longitudinal planner (S20 only; S20NaviSpeedCtrl, off by default).
+The navigation speed cap in openpilot's longitudinal planner (S20 only; S20NaviSpeedCtrl, on by default).
 
 Every planner cycle (20 Hz): the guide file from s20navid -> speed_events -> NaviSpeed.cap. With the setting on and
 openpilot longitudinal control, the cruise speed is lowered to the cap and, while it is, the cruise deceleration
@@ -90,6 +90,10 @@ class NaviPlannerHook:
       except OSError:
         pass
     return v_cruise, a_cruise_min
+
+  def lead_slowdown(self) -> bool:
+    """S20LeadSlowdown: a lead closing in lowers the cruise speed early (s20/controls/lead_speed.py)"""
+    return bool(self.settings.get("S20LeadSlowdown", 1))
 
   def signal_stop_go(self) -> bool:
     """S20SignalStopGo: the model may decide the speed (stop at red lights, go at green ones; s20/controls/signal_stop.py)"""

@@ -5,7 +5,7 @@ import os
 
 DEFAULTS = {
   "S20NaviApp": 4,                   # nav app accepted: 0 none, 1 TMAP, 2 NAVER, 3 Kakao, 4 any (the one sending)
-  "S20NaviSpeedCtrl": 0,             # slow down for speed cameras / bumps / section enforcement (openpilot long only)
+  "S20NaviSpeedCtrl": 1,             # slow down for speed cameras / bumps / section enforcement (openpilot long only)
   "AutoNaviSpeedCtrlEnd": 7,         # s before a camera to be at its limit (3..20)
   "AutoNaviSpeedBumpTime": 1,        # s before a speed bump to be at the bump speed (>= 2 used)
   "AutoNaviSpeedBumpSpeed": 35,      # km/h over a speed bump
@@ -47,6 +47,7 @@ GLB_DEFAULTS = {
   "S20SignalStopGo": (1, 0, 1),     # openpilot long: the model stops at red / goes at green lights, shown on screen (signal_stop.py)
   "S20DriveMode": (3, 1, 4),        # openpilot long: 1 ECO, 2 SAFE, 3 NORM, 4 FAST, MAD GAP held 1 s steps it (drive_mode.py)
   "S20DriveModeAuto": (1, 0, 1),    # SAFE in stopping / slow traffic, the chosen mode again when it flows (drive_mode.py)
+  "S20LeadSlowdown": (1, 0, 1),     # openpilot long: a lead closing in lowers the cruise speed early (lead_speed.py)
   "S20McanLog": (0, 0, 1),          # record the M-CAN (panda bus 1) to /root/mcan_logs while onroad (s20/tools/mcan_logger.py)
   # pre-emptive overtake (s20/glb/auto_overtake.py): lead slower than the set speed by this many km/h (0 off),
   # start on the driver's nudge (0) or by itself (1), back to the right after passing, lowest speed (km/h)
@@ -141,10 +142,15 @@ def cruise_values(d: str | None = None) -> dict:
 
 
 RENAMED = {"S20GasSetSpeed": "SccSmootherSyncGasPressed"}  # old S20 name -> g_blinker's
+# settings whose default changed, in order: each is set once to its new default (the phone already has the old default
+# written by manager), S20SettingsVersion counts how many were applied. Append only.
+DEFAULT_CHANGES = (("S20NaviSpeedCtrl", 1),)
+VERSION_KEY = "S20SettingsVersion"
 
 
 def migrate(d: str | None = None) -> None:
-  """an S20 setting now under g_blinker's name keeps its value (once: the new file is written, the old one removed)"""
+  """an S20 setting now under g_blinker's name keeps its value (once: the new file is written, the old one removed);
+  a setting whose default changed gets the new default once (DEFAULT_CHANGES)"""
   d = d or params_dir()
   for old, new in RENAMED.items():
     o, n = os.path.join(d, old), os.path.join(d, new)
@@ -157,6 +163,26 @@ def migrate(d: str | None = None) -> None:
         os.remove(o)
     except (OSError, ValueError):
       pass
+  _apply_default_changes(d)
+
+
+def _apply_default_changes(d: str) -> None:
+  path = os.path.join(d, VERSION_KEY)
+  try:
+    with open(path) as f:
+      done = int(float(f.read().strip()))
+  except (OSError, ValueError):
+    done = 0
+  if done >= len(DEFAULT_CHANGES):
+    return
+  try:
+    for key, value in DEFAULT_CHANGES[max(done, 0):]:
+      put_int(key, value, d)
+    with open(path + ".tmp", "w") as f:
+      f.write(str(len(DEFAULT_CHANGES)))
+    os.replace(path + ".tmp", path)
+  except OSError:
+    pass
 
 
 def get_raw_int(key: str, default: int, lo: int, hi: int, d: str | None = None) -> int:

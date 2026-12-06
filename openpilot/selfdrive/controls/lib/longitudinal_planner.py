@@ -66,6 +66,11 @@ class LongitudinalPlanner:
     if S20 and CP.openpilotLongitudinalControl:
       from s20.controls.long_tune import ClusterRatio, Tuning
       self.s20_tune, self.s20_clu = Tuning(), ClusterRatio(dt)
+    # s20: a lead closing in lowers the cruise speed early (s20/controls/lead_speed.py, S20LeadSlowdown)
+    self.s20_lead = None
+    if S20 and CP.openpilotLongitudinalControl:
+      from s20.controls.lead_speed import LeadSlowdown
+      self.s20_lead = LeadSlowdown(dt)
     # s20: the driving mode ECO / SAFE / NORM / FAST around the gap (s20/controls/drive_mode.py)
     self.s20_mode = None
     if S20 and CP.openpilotLongitudinalControl:
@@ -151,6 +156,9 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
+    if self.s20_lead is not None:  # s20: eases off early for a lead closing in (cluster speeds, before the ratio)
+      v_cruise = self.s20_lead.update(v_cruise, sm['carState'].vEgoCluster, sm['radarState'].leadOne,
+                                      self.s20_navi.lead_slowdown() and not reset_state)
     if self.s20_clu is not None:  # s20: the set speed as the cluster shows it, like the stock SCC
       v_cruise *= self.s20_clu.update(v_ego, sm['carState'].vEgoCluster, sm['carState'].aEgo)
     if self.s20_navi is not None:  # a_cruise_min starts at the force decel min when the driver is unresponsive

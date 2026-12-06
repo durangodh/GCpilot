@@ -22,13 +22,28 @@ class TestPlannerHook(unittest.TestCase):
     h.guide = speed.GuideReader(self.guide)
     return h
 
-  def test_off_by_default(self):
+  def test_on_by_default(self):
+    v, a_min = self.hook().apply(100 / 3.6, 90 / 3.6, True, -0.5)
+    self.assertLess(v, 100 / 3.6)  # the camera's cap
+    self.assertLess(a_min, -0.5)
+    self.assertTrue(json.load(open(planner_hook.CTRL_FILE))["active"])
+
+  def test_off_shows_only(self):
+    params_extra.put_int("S20NaviSpeedCtrl", 0)
     v, a_min = self.hook().apply(100 / 3.6, 90 / 3.6, True, -0.5)
     self.assertAlmostEqual(v, 100 / 3.6)
     self.assertEqual(a_min, -0.5)
     info = json.load(open(planner_hook.CTRL_FILE))
     self.assertEqual(info["source"], "cam")  # still shown on the screen
     self.assertFalse(info["active"])
+
+  def test_lead_slowdown_setting(self):
+    h = self.hook()
+    self.assertTrue(h.lead_slowdown())  # on by default
+    params_extra.put_int("S20LeadSlowdown", 0)
+    h.last_settings = 0.0
+    h.apply(100 / 3.6, 90 / 3.6, True, -0.5)
+    self.assertFalse(h.lead_slowdown())
 
   def test_signal_stop_go_setting(self):
     h = self.hook()

@@ -146,7 +146,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // s20: settings the S20 screen app / APM write as plain param files (s20/navi/params_extra.py, s20/hud/remote_hud.py).
     // They must be listed here: manager's clear_all deletes every file that is not a key, at every start and onroad/offroad change.
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
-    {"S20NaviSpeedCtrl", {PERSISTENT, INT, "0"}},
+    {"S20NaviSpeedCtrl", {PERSISTENT, INT, "1"}},
+    {"S20SettingsVersion", {PERSISTENT, INT, "0"}},
     {"AutoNaviSpeedCtrlEnd", {PERSISTENT, INT, "7"}},
     {"AutoNaviSpeedBumpTime", {PERSISTENT, INT, "1"}},
     {"AutoNaviSpeedBumpSpeed", {PERSISTENT, INT, "35"}},
@@ -237,6 +238,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20SignalStopGo", {PERSISTENT, INT, "1"}},
     {"S20DriveMode", {PERSISTENT, INT, "3"}},
     {"S20DriveModeAuto", {PERSISTENT, INT, "1"}},
+    {"S20LeadSlowdown", {PERSISTENT, INT, "1"}},
     {"S20OvertakeSpeed", {PERSISTENT, INT, "0"}},  // s20: pre-emptive overtake (s20/glb/auto_overtake.py)
     {"S20OvertakeStart", {PERSISTENT, INT, "0"}},
     {"S20OvertakeReturn", {PERSISTENT, INT, "1"}},
