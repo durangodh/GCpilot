@@ -50,9 +50,12 @@ class LongitudinalPlanner:
 
     self.s20_navi = None
     self.s20_gap = None
+    self.s20_skip = None
     if S20:
       from s20.navi.planner_hook import NaviPlannerHook
+      from s20.controls.signal_stop import SignalSkip
       self.s20_navi = NaviPlannerHook()
+      self.s20_skip = SignalSkip(dt)  # signal stop off: the model's red-light stop left out (s20/controls/signal_stop.py)
       # s20: g_blinker's 4 cruise gaps (MAD with openpilot longitudinal, card's s20Mad.cruiseGap)
       from s20.controls.mad import mad_in_car_params
       if CP.openpilotLongitudinalControl and mad_in_car_params(CP):
@@ -166,9 +169,10 @@ class LongitudinalPlanner:
     candidates = [(a_mpc, self.mpc.source, output_should_stop_mpc),
                   (a_cruise_out, LongitudinalPlanSource.cruise, cruise_should_stop),
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
-    if self.s20_navi is not None and not self.s20_navi.signal_stop_go():
-      # s20: S20SignalStopGo off: the set speed and the lead only (chill), no stopping at red lights by the model
-      candidates = candidates[:2]
+    if self.s20_skip is not None and self.s20_signal_skip(sm, v_ego):
+      # s20: signal stop off (S20SignalStopGo off, or the FAST driving mode) and the model's plan stops at a red light:
+      # its speed is left out, its curve slowing stays (CurveSpeed on the set speed)
+      candidates[2] = (a_cruise_out + curve_offset, LongitudinalPlanSource.cruise, False)
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
@@ -180,6 +184,16 @@ class LongitudinalPlanner:
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
+
+  def s20_signal_skip(self, sm, v_ego) -> bool:
+    off = not self.s20_navi.signal_stop_go() or (self.s20_mode is not None and self.s20_mode.mode == 4)  # 4: FAST
+    md = sm['modelV2']
+    if not off or not (len(md.position.x) and len(md.velocity.x) and len(md.position.y)):
+      self.s20_skip.reset()
+      return False
+    lead = sm['radarState'].leadOne
+    return self.s20_skip.update(md.position.x[-1], md.velocity.x[-1], md.position.y[-1], md.velocity.x[0], v_ego,
+                                lead.dRel if lead.present else float('inf'))
 
   def publish(self, sm, pm):
     plan_send = messaging.new_message('longitudinalPlan')

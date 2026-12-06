@@ -47,6 +47,7 @@ GLB_DEFAULTS = {
   "S20RoadVideo": (0, 0, 1),        # record the road / wide camera video (hardware HEVC, ~300 MB/min)
   "S20SignalStopGo": (1, 0, 1),     # openpilot long: the model stops at red / goes at green lights, shown on screen (signal_stop.py)
   "S20DriveMode": (3, 1, 4),        # openpilot long: 1 ECO, 2 SAFE, 3 NORM, 4 FAST, MAD GAP held 1 s steps it (drive_mode.py)
+  "S20DriveModeAuto": (1, 0, 1),    # SAFE in stopping / slow traffic, the chosen mode again when it flows (drive_mode.py)
 }
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast

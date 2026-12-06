@@ -96,7 +96,7 @@ class SelfdriveD:
     if S20:
       # s20: no cabin camera and no driver monitoring on the phone (left out on purpose, see process_config)
       ignore += ['cabinCameraState', 'driverMonitoringState']
-    ignore += ['s20Mad']  # s20: card's MAD state, only for the gap alert
+    ignore += ['s20Mad']  # s20: card's MAD state: gap / driving mode alerts, FAST signal stop off
     self.sm = messaging.SubMaster(['deviceState', 'pandaStates', 'peripheralState', 'modelV2', 'extrinsicsCalibration',
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'deviceMotion', 'lateralDelay',
                                    'managerState', 'vehicleParameters', 'radarState', 'lateralTorqueParameters',
@@ -179,7 +179,9 @@ class SelfdriveD:
       except Exception:  # noqa: BLE001
         self.s20_signal_on = True
     md, lp = self.sm['modelV2'], self.sm['longitudinalPlan']
-    active = (self.s20_signal_on and self.enabled and self.sm['carControl'].longActive and
+    # FAST drives through lights (s20/controls/drive_mode.py): no signal stop, as with the setting off
+    fast = self.sm.alive['s20Mad'] and self.sm['s20Mad'].driveMode == 4
+    active = (self.s20_signal_on and not fast and self.enabled and self.sm['carControl'].longActive and
               self.sm.alive['modelV2'] and self.sm.alive['longitudinalPlan'] and len(md.position.x) > 0 and
               len(md.velocity.x) > 0 and len(md.position.y) > 0)
     if not active:
@@ -302,8 +304,9 @@ class SelfdriveD:
 
       if self.mad:  # s20: the GAP button is card's (s20Mad.cruiseGap, g_blinker 4 gaps)
         gap = self.sm['s20Mad'].cruiseGap if self.sm.alive['s20Mad'] else 0
-        mode = self.sm['s20Mad'].driveMode if self.sm.alive['s20Mad'] else 0
-        for e in self.mad_events.update(CS, self.CS_prev, self.enabled, gap, mode):
+        mode = self.sm['s20Mad'].driveModeSet if self.sm.alive['s20Mad'] else 0
+        auto = self.sm.alive['s20Mad'] and self.sm['s20Mad'].driveModeAuto
+        for e in self.mad_events.update(CS, self.CS_prev, self.enabled, gap, mode, auto):
           self.events.add(e)
         if gap:  # the driving personality follows the gap: 1 aggressive, 2-3 standard, 4 relaxed
           from s20.controls.cruise_gap import gap_personality

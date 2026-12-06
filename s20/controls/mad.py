@@ -19,7 +19,7 @@ AutoResumeFromBrakeRelease 0):
   steering off     -> longitudinal off (armed stays, as in g_blinker)
   GAP              -> short press: gap 1 -> 2 -> 3 -> 4 -> 1 (PrevCruiseGap, s20/controls/cruise_gap.py), held 1 s:
                       driving mode ECO -> SAFE -> NORM -> FAST -> ECO (S20DriveMode, s20/controls/drive_mode.py; then
-                      no gap change); also with MAIN off or steering off
+                      no gap change, auto mode off for this drive); also with MAIN off or steering off
 
 This class runs in card (100 Hz, it has the buttons and the set speed); controlsd only gates CC.longActive with
 `long_engaged` (sent as s20Mad). The panda (opendbc_s20.patch, HyundaiSafetyFlags.S20_MAD) checks the same: MAIN
@@ -28,7 +28,7 @@ allows steering, SET/RES longitudinal (armed), brake / CANCEL take longitudinal 
 from opendbc.car.structs import car
 from openpilot.common.constants import CV
 from s20.controls.cruise_gap import next_gap, read_gap, save_gap
-from s20.controls.drive_mode import clip_mode, next_mode, read_mode, save_mode
+from s20.controls.drive_mode import SAFE, AutoSafe, clip_mode, next_mode, read_auto, read_mode, save_mode
 
 ButtonType = car.CarState.ButtonEvent.Type
 
@@ -44,15 +44,19 @@ RESUME_MAX_STEER_DEG = 20.
 BRAKE_GAS_RESUME_FRAMES = 1500      # 15 s (BRAKE_GAS_RESUME_WINDOW)
 LEAD_RESUME_MAX_M = 60.
 GAP_LONG_PRESS = 100                # 1 s at 100 Hz: GAP held steps the driving mode
-MODE_READ_FRAMES = 100              # S20DriveMode read again once a second (the settings app sets it too)
+MODE_READ_FRAMES = 100              # S20DriveMode / S20DriveModeAuto read again once a second (the settings app)
+DT = 0.01
 
 
 class MadLong:
-  def __init__(self, is_metric=True, gas_resume=True, gap=None, save=True, drive_mode=None):
+  def __init__(self, is_metric=True, gas_resume=True, gap=None, save=True, drive_mode=None, auto=None):
     self.is_metric = is_metric
     self.gas_resume = gas_resume
     self.gap = read_gap() if gap is None else gap
-    self.drive_mode = read_mode() if drive_mode is None else clip_mode(drive_mode)
+    self.drive_mode = read_mode() if drive_mode is None else clip_mode(drive_mode)  # the chosen mode
+    self.auto_on = read_auto() if auto is None else bool(auto)  # S20DriveModeAuto
+    self.auto_held = False            # a mode chosen by hand this drive: auto stays off
+    self.auto = AutoSafe()
     self.save = save                  # read / write PrevCruiseGap and S20DriveMode (off in tests)
     self.gap_frames = 0               # GAP held (frames), 0: not pressed
     self.mode_switched = False
@@ -157,21 +161,51 @@ class MadLong:
       self.gap_frames += 1
       if self.gap_frames >= GAP_LONG_PRESS and not self.mode_switched:
         self.mode_switched = True
-        self.drive_mode = next_mode(self.drive_mode)
+        # auto in SAFE: the step starts from what the screen shows
+        self.drive_mode = next_mode(self.drive_mode_out)
+        self.auto_held = True
         if self.save:
           save_mode(self.drive_mode)
     elif self.save:
       self.mode_frames += 1
       if self.mode_frames >= MODE_READ_FRAMES:
         self.mode_frames = 0
-        self.drive_mode = read_mode()
+        mode = read_mode()
+        if mode != self.drive_mode:   # chosen in the settings app
+          self.drive_mode, self.auto_held = mode, True
+        self.set_auto(read_auto())
+
+  def set_auto(self, on: bool):
+    """S20DriveModeAuto; turning it on again ends a hand-chosen mode's hold"""
+    if on and not self.auto_on:
+      self.auto_held = False
+    if not on:
+      self.auto.reset()
+    self.auto_on = on
+
+  @property
+  def auto_active(self) -> bool:
+    return self.auto_on and not self.auto_held
+
+  @property
+  def drive_mode_out(self) -> int:
+    """the mode in effect: SAFE while auto finds stopping / slow traffic, else the chosen one"""
+    return SAFE if self.auto_active and self.auto.safe else self.drive_mode
+
+  def update_auto(self, v_ego: float, lead):
+    """lead: (dRel, vLead, aLeadK, radarTrackId) of radarState's lead, or None"""
+    if self.auto_active:
+      self.auto.update(v_ego, lead, DT)
+    elif self.auto.safe:
+      self.auto.reset()
 
   # ---- 100 Hz
-  def update(self, CS, lat_enabled: bool, lead=None):
-    """lead: (distance m, radar-matched) of radarState's lead, or None"""
+  def update(self, CS, lat_enabled: bool, lead=None, lead_mode=None):
+    """lead: (distance m, radar-matched) of radarState's lead, or None; lead_mode: update_auto's lead"""
     v_kph = (CS.vEgoCluster or CS.vEgo) * CV.MS_TO_KPH
     d_rel, lead_radar = (float(lead[0]), bool(lead[1])) if lead is not None else (0., False)
     self._update_gap(CS)
+    self.update_auto(CS.vEgo, lead_mode)
 
     if not CS.cruiseState.available:  # MAIN off: a new start
       self.long_engaged = False
@@ -320,12 +354,13 @@ class MadEvents:
     self.reverse_pending = False
     self.gap_prev = 0
     self.mode_prev = 0
+    self.auto_prev = False
 
   def filter_car_events(self, events):
     return [e for e in events if e.name.raw not in self.drop]
 
-  def update(self, CS, CS_prev, enabled: bool, gap: int = 0, mode: int = 0):
-    """-> events to add (gap / mode: card's cruise gap / driving mode, 0 when not known)"""
+  def update(self, CS, CS_prev, enabled: bool, gap: int = 0, mode: int = 0, auto: bool = False):
+    """-> events to add (gap / mode: card's cruise gap / chosen driving mode, 0 when not known; auto: auto mode on)"""
     from opendbc.car.structs import car
     GearShifter = car.CarState.GearShifter
     out = []
@@ -349,9 +384,10 @@ class MadEvents:
       out.append(self.E.personalityChanged)
     if gap:
       self.gap_prev = gap
-    if mode and self.mode_prev and mode != self.mode_prev:
+    # a mode chosen (also the same one again, which ends auto); auto's own switches are silent
+    if mode and self.mode_prev and (mode != self.mode_prev or (self.auto_prev and not auto)):
       out.append(self.E.s20DriveMode)
     if mode:
-      self.mode_prev = mode
+      self.mode_prev, self.auto_prev = mode, auto
     return out
 

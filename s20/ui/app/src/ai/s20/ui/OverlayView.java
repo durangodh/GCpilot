@@ -839,6 +839,7 @@ final class OverlayView extends View {
     int mi = Math.max(1, Math.min(4, hud.optInt("drive_mode", 3))) - 1;
     rrect(c, ex(55), ey(967), ex(110), ey(48), ey(15), modeCol[mi], Color.WHITE, ey(2));
     inBox(c, modes[mi], ex(55), ey(967), ex(110), ey(48), 32, Color.WHITE);
+    if (hud.optBoolean("drive_auto")) ct(c, "AUTO", ex(110), 960, 30, Color.WHITE, true);  // auto mode switching on
     // longitudinal source (g_blinker e2eReason): OFF / ACC / VIS (lead) / E2E
     String src = hud.optString("plan_src");
     String rs = !enabled || !hud.optBoolean("long") ? "OFF" : src.startsWith("lead") ? "VIS" : src.equals("e2e") ? "E2E" : "ACC";

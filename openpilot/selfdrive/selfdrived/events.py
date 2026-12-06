@@ -412,7 +412,7 @@ def personality_changed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging
 def s20_drive_mode_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   # s20: MAD's GAP held steps the driving mode (s20/controls/drive_mode.py NAMES)
   try:
-    mode = sm['s20Mad'].driveMode
+    mode = sm['s20Mad'].driveModeSet
   except (KeyError, AttributeError):
     mode = 0
   return NormalPermanentAlert(f"Drive Mode: {({1: 'ECO', 2: 'SAFE', 3: 'NORM', 4: 'FAST'}).get(mode, 'NORM')}", duration=1.5)

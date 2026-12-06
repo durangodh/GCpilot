@@ -1,6 +1,8 @@
 import unittest
 
-from s20.controls.drive_mode import ECO, SAFE, NORM, FAST, DriveMode, clip_mode, next_mode, FOLLOW_RELEASE
+from s20.controls.drive_mode import ECO, SAFE, NORM, FAST, AutoSafe, DriveMode, clip_mode, next_mode, FOLLOW_RELEASE
+
+DT = 0.01
 
 
 class TestDriveMode(unittest.TestCase):
@@ -41,6 +43,50 @@ class TestDriveMode(unittest.TestCase):
     self.assertEqual(d.accel(1.0, lead_plan=True), 1.0)         # FAST: the lead's plan as it is
     d.update(SAFE, 0.05)
     self.assertAlmostEqual(d.accel(1.0, lead_plan=True), 0.8)   # softer modes: the lead's plan too
+
+
+
+class TestAutoSafe(unittest.TestCase):
+  def run_for(self, a, seconds, v_ego, lead):
+    out = None
+    for _ in range(round(seconds / DT)):
+      out = a.update(v_ego, lead, DT)
+    return out
+
+  def test_stopped_lead_enters_quickly(self):
+    a = AutoSafe()
+    self.assertFalse(self.run_for(a, 0.2, 10., (30., 0., 0., 1)))
+    self.assertTrue(self.run_for(a, 0.15, 10., (30., 0., 0., 1)))
+    self.assertFalse(AutoSafe().update(10., (60., 0., 0., 1), DT))    # far away: not yet
+
+  def test_slow_traffic_enters_after_8s(self):
+    a = AutoSafe()
+    self.assertFalse(self.run_for(a, 7.5, 20 / 3.6, (15., 6., 0., 1)))
+    self.assertTrue(self.run_for(a, 0.6, 20 / 3.6, (15., 6., 0., 1)))
+    b = AutoSafe()
+    self.assertFalse(self.run_for(b, 20., 50 / 3.6, (25., 14., 0., 1)))  # flowing: never
+
+  def test_leaves_when_the_lead_pulls_away_or_traffic_flows(self):
+    a = AutoSafe()
+    self.run_for(a, 1., 0., (8., 0., 0., 1))
+    self.assertTrue(a.safe)
+    self.assertTrue(self.run_for(a, 0.3, 0.5, (9., 2., 1.5, 1)))      # short pull: stays
+    self.assertTrue(self.run_for(a, 0.2, 1., (10., 3., 0.5, 1)))
+    self.assertFalse(self.run_for(a, 0.6, 1., (10., 3., 1.5, 1)))     # 0.5 s of > 1 m/s^2: back
+    a = AutoSafe()
+    self.run_for(a, 1., 0., (8., 0., 0., 1))
+    self.assertTrue(self.run_for(a, 2.5, 45 / 3.6, (30., 45 / 3.6, 0., 1)))
+    self.assertFalse(self.run_for(a, 0.6, 45 / 3.6, (30., 45 / 3.6, 0., 1)))  # 3 s flowing
+
+  def test_new_lead_restarts_and_clear_road(self):
+    a = AutoSafe()
+    self.run_for(a, 1., 0., (8., 0., 0., 1))
+    self.run_for(a, 0.4, 1., (10., 3., 1.5, 1))
+    self.assertTrue(self.run_for(a, 0.3, 1., (10., 3., 1.5, 2)))      # another lead: its own 0.5 s
+    self.assertTrue(self.run_for(a, 3., 20 / 3.6, None))              # no lead: 4 s at 15 km/h or more
+    self.assertTrue(self.run_for(a, 3., 10 / 3.6, None))              # too slow: the clock stays at 0
+    self.assertFalse(self.run_for(a, 4.1, 20 / 3.6, None))
+    self.assertFalse(AutoSafe().update(10., (float("nan"), 0., 0., 1), DT))
 
 
 if __name__ == "__main__":

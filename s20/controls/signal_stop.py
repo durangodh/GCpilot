@@ -1,13 +1,13 @@
 """Signal stop / go (S20SignalStopGo, openpilot longitudinal only).
 
 comma's planner lets the driving model decide the speed (0.11.3 "Autospeed": it stops at red lights and goes at green
-lights). With the setting on (default) that stays and the driving screen says what it is doing, the way carrot shows
-its signal state, but without a sound:
+lights). With the setting on (default) that stays and the driving screen says what it is doing, without a sound:
   "신호 정지"  while the model brings the car to a stop with no lead to stop behind (a red light ahead), and while it
               then waits;
   "신호 출발"  for 2 s when it starts again from such a stop (the light turned green).
-With the setting off the planner leaves the model's own speed out (longitudinal_planner.py): the set speed and the
-lead only, as comma's chill mode was, so it neither stops at red lights nor goes at green ones.
+With the setting off, or in the FAST driving mode (drive_mode.py), the planner leaves the model's own speed out only
+while the model's plan is such a stop (SignalSkip, longitudinal_planner.py), and for OFF_S after: it does not stop at
+red lights, while the model's other slowing (curves, merging traffic) stays.
 
 A signal stop: the model's plan ends within STOP_X_MAX m (20 m at a standstill), slow, at least LEAD_GAP m short of a
 lead, roughly straight ahead, and the model's own speed is what the planner follows (longitudinalPlanSource e2e).
@@ -88,3 +88,24 @@ class SignalStopGo:
         return None
       return "stop"
     return "go" if self.show_go > 0.0 else None
+
+
+class SignalSkip:
+  """planner side, signal stop off: True while the model's plan stops short of the lead (a red light), and for OFF_S
+  after it no longer does; then the planner leaves the model's speed out (its curve slowing, CurveSpeed, stays)."""
+  def __init__(self, dt):
+    self.dt = dt
+    self.skip = False
+    self.off_t = 0.0
+
+  def reset(self):
+    self.skip, self.off_t = False, 0.0
+
+  def update(self, x_end, v_end, y_end, v0, v_ego, lead_x) -> bool:
+    if plan_stops(x_end, v_end, y_end, v0, v_ego, lead_x):
+      self.skip, self.off_t = True, 0.0
+    elif self.skip:
+      self.off_t += self.dt
+      if self.off_t >= OFF_S:
+        self.reset()
+    return self.skip

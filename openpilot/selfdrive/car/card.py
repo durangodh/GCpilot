@@ -236,8 +236,10 @@ class Car:
     if self.mad and self.CP.openpilotLongitudinalControl:
       # s20: g_blinker buttons: steering (selfdrived) and longitudinal (here, SET/RES) engage separately
       lead = self.sm['radarState'].leadOne
-      lead = (lead.dRel, lead.radar) if self.sm.alive['radarState'] and lead.present else None
-      self.mad_long.update(CS, self.sm['carControl'].enabled, lead)
+      has_lead = self.sm.alive['radarState'] and lead.present
+      lead_mode = (lead.dRel, lead.vLead, lead.aLeadK, lead.radarTrackId) if has_lead else None  # auto driving mode
+      lead = (lead.dRel, lead.radar) if has_lead else None
+      self.mad_long.update(CS, self.sm['carControl'].enabled, lead, lead_mode)
       CS.vCruise = CS.vCruiseCluster = float(self.mad_long.v_cruise_out)
     else:
       self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
@@ -284,7 +286,9 @@ class Car:
       m.longEngaged = self.mad_long.long_engaged
       m.autoResumeArmed = self.mad_long.armed
       m.cruiseGap = self.mad_long.gap
-      m.driveMode = self.mad_long.drive_mode
+      m.driveMode = self.mad_long.drive_mode_out
+      m.driveModeSet = self.mad_long.drive_mode
+      m.driveModeAuto = self.mad_long.auto_active
     else:  # stock SCC: it is engaged by itself
       m.longEngaged = CS.cruiseState.enabled
     m.vCruiseKph = float(CS.vCruise)

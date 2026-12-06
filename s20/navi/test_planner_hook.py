@@ -38,7 +38,7 @@ class TestPlannerHook(unittest.TestCase):
     h.apply(100 / 3.6, 90 / 3.6, True, -0.5)
     self.assertFalse(h.signal_stop_go())
 
-  def test_planner_leaves_the_model_out_when_off(self):
+  def test_planner_leaves_the_light_stop_out_when_off(self):
     try:
       import numpy as np
       from openpilot.cereal import messaging
@@ -66,6 +66,10 @@ class TestPlannerHook(unittest.TestCase):
     for f in ("position", "velocity", "acceleration", "orientation", "orientationRate"):
       getattr(md, f).x = getattr(md, f).y = getattr(md, f).z = np.linspace(0, 10, 33).tolist()
       getattr(md, f).t = np.linspace(0, 10, 33).tolist()
+    t = np.linspace(0, 10, 33)
+    md.position.x = (60. * (1 - (1 - t / 10) ** 2)).tolist()  # a stop 60 m ahead, no lead: a red light
+    md.position.y = np.zeros(33).tolist()
+    md.velocity.x = np.maximum(12. * (1 - t / 10), 0.5).tolist()
     md.init("leadsV3", 3)
 
     class SM(dict):
@@ -78,7 +82,12 @@ class TestPlannerHook(unittest.TestCase):
     planner.s20_navi.last_settings = 0.0
     for _ in range(20):
       planner.update(s)
-    self.assertGreater(planner.output_a_target, -0.6)
+    self.assertGreater(planner.output_a_target, -0.6)  # the light left out (the curve offset at most -0.5)
+    md.position.y = np.linspace(0, 30, 33).tolist()    # the same slowing into a turn: not a light, the model stays
+    planner.s20_skip.reset()
+    for _ in range(5):
+      planner.update(s)
+    self.assertLess(planner.output_a_target, -1.0)
 
   def test_on_caps_and_widens_decel(self):
     params_extra.put_int("S20NaviSpeedCtrl", 1)

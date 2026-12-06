@@ -1,6 +1,6 @@
 import unittest
 
-from s20.controls.signal_stop import GO_SHOW_S, SignalStopGo, plan_goes, plan_stops
+from s20.controls.signal_stop import GO_SHOW_S, OFF_S, SignalSkip, SignalStopGo, plan_goes, plan_stops
 
 DT = 0.01
 INF = float("inf")
@@ -67,6 +67,21 @@ class TestSignalStopGo(unittest.TestCase):
     self.assertFalse(s.stopping)
 
 
+class TestSignalSkip(unittest.TestCase):
+  def test_skips_the_light_stop_only(self):
+    s = SignalSkip(DT)
+    self.assertFalse(s.update(150., 12., 0.3, 12., 12., INF))         # cruising
+    self.assertFalse(s.update(80., 6., 12., 14., 14., INF))           # slowing for a curve: kept
+    self.assertFalse(s.update(60., 0.5, 0.3, 12., 12., 50.))          # stopping behind a lead: kept
+    self.assertTrue(s.update(60., 0.5, 0.3, 12., 12., INF))           # a red light: left out at once
+    held = [s.update(150., 12., 0.3, 12., 12., INF) for _ in range(round(OFF_S / DT) + 5)]
+    self.assertTrue(held[0])                                          # still for OFF_S
+    self.assertFalse(held[-1])
+    s.update(60., 0.5, 0.3, 12., 12., INF)
+    s.reset()
+    self.assertFalse(s.skip)
+
+
 class TestSelfdrived(unittest.TestCase):
   def test_events_from_the_model_and_plan(self):
     try:
@@ -87,7 +102,7 @@ class TestSelfdrived(unittest.TestCase):
 
     class SM(dict):
       frame = 1
-      alive = {"modelV2": True, "longitudinalPlan": True}
+      alive = {"modelV2": True, "longitudinalPlan": True, "s20Mad": False}
     fake = SimpleNamespace(sm=SM(msgs), enabled=True, s20_signal_on=True, s20_signal=SignalStopGo(0.01))
     CS = SimpleNamespace(vEgo=10., gasPressed=False)
     out = [SelfdriveD.s20_signal_update(fake, CS) for _ in range(50)]
@@ -95,6 +110,15 @@ class TestSelfdrived(unittest.TestCase):
     rs.leadOne.present, rs.leadOne.dRel = True, 40.  # stopping behind a lead: not a signal
     fake.s20_signal.reset()
     self.assertEqual({SelfdriveD.s20_signal_update(fake, CS) for _ in range(50)}, {None})
+    rs.leadOne.present = False
+    mad = messaging.new_message("s20Mad").s20Mad
+    mad.driveMode = 4
+    fake.sm["s20Mad"], SM.alive["s20Mad"] = mad, True    # FAST: no signal stop
+    fake.s20_signal.reset()
+    self.assertEqual({SelfdriveD.s20_signal_update(fake, CS) for _ in range(50)}, {None})
+    mad.driveMode = 3
+    self.assertEqual(SelfdriveD.s20_signal_update(fake, CS), None)
+    self.assertEqual([SelfdriveD.s20_signal_update(fake, CS) for _ in range(50)][-1], "stop")
     cc.longActive = False  # stock SCC / long paused: nothing
     self.assertIsNone(SelfdriveD.s20_signal_update(fake, CS))
     for e in (EventName.s20SignalStop, EventName.s20SignalGo):
