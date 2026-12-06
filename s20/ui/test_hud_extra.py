@@ -25,6 +25,25 @@ class TestSelfdriveWatch(unittest.TestCase):
     self.assertIsNone(w.alert(True, 131.0, True, 106.9, True))
 
 
+class TestPlanSource(unittest.TestCase):
+  def test_labels(self):
+    self.assertEqual([hx.plan_label(True, s) for s in ("cruise", "lead0", "lead1", "e2e", "")],
+                     ["ACC", "LEAD", "LEAD", "E2E", "ACC"])
+    self.assertEqual(hx.plan_label(False, "e2e"), "OFF")  # paused / gas / stock SCC / not engaged
+
+  def test_held_half_a_second(self):
+    p = hx.PlanSource()
+    self.assertEqual(p.update(True, "cruise", 0.0), "ACC")     # after OFF: at once
+    self.assertEqual(p.update(True, "e2e", 0.1), "ACC")        # a flip: held
+    self.assertEqual(p.update(True, "cruise", 0.2), "ACC")
+    self.assertEqual(p.update(True, "e2e", 0.3), "ACC")        # the hold starts again
+    self.assertEqual(p.update(True, "e2e", 0.7), "ACC")
+    self.assertEqual(p.update(True, "e2e", 0.8), "E2E")        # 0.5 s of E2E
+    self.assertEqual(p.update(True, "lead0", 0.9), "E2E")
+    self.assertEqual(p.update(False, "lead0", 1.0), "OFF")     # OFF at once
+    self.assertEqual(p.update(True, "lead0", 1.1), "LEAD")
+
+
 def genesis():
   from opendbc.car.hyundai.interface import CarInterface
   return CarInterface.get_non_essential_params("HYUNDAI_GENESIS")

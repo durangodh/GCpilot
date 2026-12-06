@@ -13,7 +13,7 @@ from s20.ui.settings_bridge import SettingsBridge
 from s20.ui.tune_view import applied_tune
 from s20.ui.alert_sound import alert_sound
 from s20.ui.glb_alerts import words, navi_alert
-from s20.ui.hud_extra import SelfdriveWatch, SteerTarget, CanChips, Latest, battery, traffic_light
+from s20.ui.hud_extra import SelfdriveWatch, SteerTarget, CanChips, Latest, PlanSource, battery, traffic_light
 from s20.thermal import cpu_display, read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -310,6 +310,7 @@ def run():
   write_settings_meta(settings)
   # selfdriveState timeout alerts, target steering angle, brake lights, phone battery (s20/ui/hud_extra.py)
   sd_watch, steer_target, chips, ctrl_state = SelfdriveWatch(), SteerTarget(), CanChips(), Latest("controlsState")
+  plan_source = PlanSource()  # the OFF / ACC / LEAD / E2E chip
   batt, t_batt, t_car = battery(), time.monotonic(), -1e9
   view_from_calib = view_frame_from_device_frame.copy()
   tmp = OUT + ".tmp"
@@ -409,6 +410,9 @@ def run():
       # g_blinker EON screen (selfdrive/ui/qt/onroad.cc): path colour, plan source, gear, blind spots, device row, top line
       "accel": float(lp.accels[0]) if sm.seen["longitudinalPlan"] and len(lp.accels) else 0.0,
       "plan_src": str(lp.longitudinalPlanSource) if sm.seen["longitudinalPlan"] else "",
+      # what the speed follows now, only while openpilot does the speed (carControl.longActive)
+      "plan": plan_source.update(bool(sm.seen["carControl"] and sm.alive["carControl"] and sm["carControl"].longActive),
+                                 str(lp.longitudinalPlanSource) if sm.seen["longitudinalPlan"] else "", time.monotonic()),
       "gear": str(cs.gearShifter), "bsm": [bool(cs.leftBlindspot), bool(cs.rightBlindspot)],
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
       # brake chip (pedal, or the brake lights from TCS13: also SCC braking), from openpilot's `can` (hud_extra.CanChips)

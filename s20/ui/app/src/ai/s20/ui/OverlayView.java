@@ -840,13 +840,13 @@ final class OverlayView extends View {
     rrect(c, ex(55), ey(967), ex(110), ey(48), ey(15), modeCol[mi], Color.WHITE, ey(2));
     inBox(c, modes[mi], ex(55), ey(967), ex(110), ey(48), 32, Color.WHITE);
     if (hud.optBoolean("drive_auto")) ct(c, "AUTO", ex(110), 960, 30, Color.WHITE, true);  // auto mode switching on
-    // longitudinal source (g_blinker e2eReason): OFF / ACC / VIS (lead) / E2E
-    String src = hud.optString("plan_src");
-    String rs = !enabled || !hud.optBoolean("long") ? "OFF" : src.startsWith("lead") ? "VIS" : src.equals("e2e") ? "E2E" : "ACC";
-    int rc = rs.equals("VIS") ? Color.rgb(0, 0, 255) : rs.equals("E2E") ? Color.rgb(255, 165, 0)
+    // what the speed follows (s20uid, hud_extra.PlanSource, held 0.5 s): OFF (openpilot is not doing the speed now) /
+    // ACC (set speed) / LEAD (the lead) / E2E (the driving model)
+    String rs = hud.optString("plan", "OFF");
+    int rc = rs.equals("LEAD") ? Color.rgb(0, 0, 255) : rs.equals("E2E") ? Color.rgb(255, 165, 0)
         : rs.equals("OFF") ? Color.argb(150, 128, 128, 128) : Color.rgb(128, 128, 128);
     rrect(c, ex(305), ey(967), ex(110), ey(48), ey(15), rc, Color.WHITE, ey(2));
-    inBox(c, rs, ex(305), ey(967), ex(110), ey(48), 40, Color.WHITE);
+    inBox(c, rs, ex(305), ey(967), ex(110), ey(48), rs.length() > 3 ? 32 : 40, Color.WHITE);
     // LIMIT / CAM / BUMP box with its label
     String label = "LIMIT"; int boxCol = Color.argb(210, 255, 255, 255), txtCol = Color.BLACK; String val = "";
     int road = navi != null ? navi.optInt("road_limit") : 0;

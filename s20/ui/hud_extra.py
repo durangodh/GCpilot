@@ -266,3 +266,31 @@ class Latest:
     except Exception:
       pass
     return self.msg if now - self.t < max_age else None
+
+
+PLAN_HOLD_S = 0.5
+
+
+def plan_label(long_active: bool, source: str) -> str:
+  """the longitudinal source chip: OFF (openpilot is not doing the speed now: not engaged, paused by the brake, the gas
+  held, the stock SCC), LEAD (the lead's plan), E2E (the driving model: curves, lights), ACC (the set speed)"""
+  if not long_active:
+    return "OFF"
+  return "LEAD" if source.startswith("lead") else "E2E" if source == "e2e" else "ACC"
+
+
+class PlanSource:
+  """the chip, held PLAN_HOLD_S before it changes (while cruising the planner's choice flips between near-equal
+  candidates); OFF, and the first label after OFF, at once"""
+  def __init__(self):
+    self.shown, self.pending, self.since = "OFF", None, 0.0
+
+  def update(self, long_active: bool, source: str, now: float) -> str:
+    want = plan_label(long_active, source)
+    if want == self.shown or want == "OFF" or self.shown == "OFF":
+      self.shown, self.pending = want, None
+    elif want != self.pending:
+      self.pending, self.since = want, now
+    elif now - self.since >= PLAN_HOLD_S:
+      self.shown, self.pending = want, None
+    return self.shown
