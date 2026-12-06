@@ -529,6 +529,7 @@ GPS 확인이 GPS 를 못 봐서 1.5 km 마다 noGps 기록). 안드로이드가
 왼쪽 아래 HUD 상자 (CPU·GPU 온도·부하, 속도 + speed_bg, 설정속도 초록, 그 오른쪽 위에 감속 속도(황토색)·원인 — 카메라 cam / 방지턱 bump / 구간 section·boost / 커브 vturn / 경로 커브 route / NOO 회전 noo / 앞차 접근 lead, 설정속도보다 낮출 때만 (순정 SCC 는 설정속도가 이미 내려가 있으면 원인만; `planner_hook.py` apply_kph·apply_source), 기어, 갭 막대·주행 모드 ECO/SAFE/NORM/FAST,
 속도 기준 OFF/ACC/LEAD/E2E (오파가 실제 가감속할 때만, 0.5초 유지해 깜빡임 없음, `hud_extra.PlanSource`), LIMIT/CAM/구간/BUMP), 왼쪽 위 카메라·구간 표지판 / 방지턱 그림 + 거리 + 구간 평균, 맨 위 한 줄 (블링커처럼 왼쪽 IP·SCC 버스 배지·저장 공간, 오른쪽 끝 `LT(횡가속 계수/마찰)  SR(차량/학습)`),
 시계, 오른쪽 아래 내비 패널(안내문, 회전 그림 + 거리, 도착 예정·남은 거리, 도로명 / 안전 안내), 상자 없는 경고 문구.
+**설정 → 기기 → 주행 화면** (블링커 UI 패널): 왼쪽 HUD 박스 / 오른쪽 지도 그림 (`ShowMapboxMap`, 기본 켬) — 내비 앱이 보내는 지도 그림(허드 폰과 같은 것)을 내비 패널 위에 둥근 판으로, NOO 가 켜져 있으면 회전·분기 지점 160~350 m 앞(도로 제한속도 따라, 유턴 1 km)부터 끝나고 5 초까지 / 경로 지도 항상 표시 (`ShowRouteMapAlways`, 기본 끔) — 경로가 있는 동안 계속 / 기어 팝업 (`ShowGearAnimation`, 기본 켬) — 기어가 바뀌면 가운데에 크게 떴다가 기어 칸으로 줄어듦 (허드 폰에는 안 띄움, `gearAnim` 0). 지도 그림은 s20navid 가 /dev/shm 에 쓰고, 화면 앱은 chroot 의 /dev/shm 을 못 읽어서 보일 때만 s20uid 가 공유 폴더 `navi_map.jpg` 로 초당 3 번까지 복사 (`s20/ui/navi_map.py`). 지도 그림은 허드 연동이나 이 설정(+NOO 또는 항상)일 때만 내비 앱에 요청.
 TPMS 는 `s20tpmsd` 가 CAN 의 TPMS11(0x593)에서 읽음 (psi, 31 미만 빨강). 없는 데이터: 지도 그림, NOO, B-CAN 깜빡이, 학습 문구.
 
 **경고 문구는 g_blinker 와 같게** (`s20/ui/glb_alerts.py present()`, `glb_alerts.json` = g_blinker `events.py` 에서

@@ -242,6 +242,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20PathFactor", {PERSISTENT, INT, "96"}},
     {"S20FrictionThreshold", {PERSISTENT, INT, "30"}},
     {"S20LaneLines", {PERSISTENT, INT, "0"}},
+    {"ShowMapboxMap", {PERSISTENT, INT, "1"}},
+    {"ShowRouteMapAlways", {PERSISTENT, INT, "0"}},
+    {"ShowGearAnimation", {PERSISTENT, INT, "1"}},
     {"S20OvertakeSpeed", {PERSISTENT, INT, "0"}},  // s20: pre-emptive overtake (s20/glb/auto_overtake.py)
     {"S20OvertakeStart", {PERSISTENT, INT, "0"}},
     {"S20OvertakeReturn", {PERSISTENT, INT, "1"}},

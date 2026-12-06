@@ -44,6 +44,9 @@ GLB_DEFAULTS = {
   # error for the full friction; master 0.2); s20/controls/carrot_lat.py, controlsd
   "S20PathFactor": (96, 90, 110), "S20FrictionThreshold": (30, 10, 50),
   "S20LaneLines": (0, 0, 1),  # lane line mode: the lateral MPC along the lane centre (s20/controls/lane_planner.py)
+  # g_blinker's UI panel: the nav app's map image on the right of the driving screen (near a NOO turn, or the whole
+  # route with ShowRouteMapAlways; s20/ui/navi_map.py), the gear popup when the gear changes (screen app only)
+  "ShowMapboxMap": (1, 0, 1), "ShowRouteMapAlways": (0, 0, 1), "ShowGearAnimation": (1, 0, 1),
   # longitudinal tuning / stock SCC set speed / recording / screen (s20/controls/long_tune.py, scc_speed.py)
   "S20StopDistance": (60, 40, 90),  # openpilot long: stop distance behind a stopped lead, 0.1 m (6.0 m)
   "S20ComfortBrake": (250, 200, 350),  # openpilot long: comfort braking, 0.01 m/s^2 (2.5)

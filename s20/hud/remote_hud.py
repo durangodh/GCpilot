@@ -399,7 +399,7 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "path": line_points(f(m, "position"), with_z=True),
     "lanes": lane_lines, "edges": model_lines(m, "roadEdges", "roadEdgeStds", 1.0, invert=True),
     "lead": lead(rs, "leadOne"), "lead2": lead(rs, "leadTwo"),
-    "layout": REMOTE_LAYOUT, "learn": [], "gearAnim": 1, "hudLateralFrame": "left",
+    "layout": REMOTE_LAYOUT, "learn": [], "gearAnim": 0, "hudLateralFrame": "left",
     "hudPathFlip": raw_int("EonClusterHudPathFlip", 0, 0, 1), "hudNavApp": nav_app,
   }
   pkt["system"] = {"cpu": pkt["cpu"], "temp": pkt["temp"], "engineTemp": None, "coolantTemp": None}

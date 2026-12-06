@@ -14,6 +14,7 @@ from s20.ui.tune_view import applied_tune
 from s20.ui.alert_sound import alert_sound
 from s20.ui.glb_alerts import present, navi_alert
 from s20.ui.hud_extra import SelfdriveWatch, SteerTarget, CanChips, Latest, PlanSource, battery, traffic_light
+from s20.ui.navi_map import NaviMap
 from s20.thermal import cpu_display, read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -179,9 +180,13 @@ def calib_info(params, live=None) -> dict:
   return out
 
 
+_guide: dict = {"root": None}  # the last guide file navi_status read, for the screen's map (s20/ui/navi_map.py)
+
+
 def navi_status() -> dict:
   """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
   out = {"conn": False, "source": "", "road_limit": 0, "cam": None, "hud": None, "remote": None, "blinker": None}
+  _guide["root"] = None
   try:  # g_blinker Bluetooth remote and DH B-CAN ESP32 blinker (s20/glb): link and last command / tap
     from s20.glb.hud_remote import hud_status as remote_status
     from s20.glb.bcan_blinker_core import hud_status as blinker_status
@@ -208,6 +213,7 @@ def navi_status() -> dict:
       with open(g) as f:
         root = json.load(f)
       out["conn"], out["source"] = True, root.get("source") or ""
+      _guide["root"] = root
       out["route"] = route_summary(root)
       out["signal"] = traffic_light(root)  # the traffic light panel (red / left arrow / green, seconds left)
   except (OSError, ValueError):
@@ -309,6 +315,7 @@ def run():
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
   navi, t_navi, tpms = navi_status(), 0.0, None
+  navi_map = NaviMap()  # g_blinker's map picture on the right (ShowMapboxMap / ShowRouteMapAlways)
   try:
     from s20.navi import params_extra
     params_extra.migrate()  # S20 settings now under g_blinker's names keep their values
@@ -349,6 +356,10 @@ def run():
     if time.monotonic() - t_navi > 0.5:
       navi, t_navi = navi_status(), time.monotonic()
       tpms = read_tpms()
+    try:
+      nmap = navi_map.update(_guide["root"], navi.get("road_limit", 0), settings_vals)
+    except Exception:
+      nmap = None
     if time.monotonic() - t_batt > 2.0:
       batt, t_batt = battery(), time.monotonic()
     cp = sm["carParams"]
@@ -389,7 +400,7 @@ def run():
            "mode": os.getenv("S20_MODE", "manager"), "started": ds.started, "onroad": bool(ds.started or model_alive),
            "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent if sm.seen["deviceState"] else -1,
            "free_space": round(ds.freeSpacePercent) if sm.seen["deviceState"] else -1, "panda": str(pandas[0].pandaType) if pandas else "",
-           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": navi, "battery": batt,
+           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": dict(navi, map=nmap) if nmap else navi, "battery": batt,
            "settings": {"values": settings_vals, "last": settings.last, "engaged": ss.enabled,
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
                         "alpha_avail": bool(sm.seen["carParams"] and cp.alphaLongitudinalAvailable),

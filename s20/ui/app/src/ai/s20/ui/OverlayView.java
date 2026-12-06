@@ -704,8 +704,12 @@ final class OverlayView extends View {
     JSONObject navi = u.optJSONObject("navi");
     // 8. navi panel (bottom right)
     naviPanel(c, navi != null ? navi.optJSONObject("route") : null);
+    // 8b. the nav app's map above it (g_blinker MAP mode: ShowMapboxMap / ShowRouteMapAlways, s20/ui/navi_map.py)
+    naviMap(c, navi != null ? navi.optJSONObject("map") : null);
     // 9. carrot HUD panel (bottom left)
+    showGearAnim = sv == null || sv.optInt("ShowGearAnimation", 1) != 0;
     if (sv == null || sv.optInt("ShowCarrotHud", 1) != 0) carrotHud(c, u, hud, navi, metric, kph, enabled);  // g_blinker ShowCarrotHud
+    gearAnim(c, W);
     // 10. camera / section limit sign or bump icon (top left)
     limitSign(c, navi, metric);
     // 11. top line like g_blinker: IP, SCC bus, storage on the left; the steering tune LT / SR on the right
@@ -819,6 +823,11 @@ final class OverlayView extends View {
     if (!gl.isEmpty()) {
       rrect(c, ex(430), ey(820), ex(70), ey(80), ey(10), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
       inBox(c, gl, ex(430), ey(820), ex(70), ey(80), 70, Color.WHITE);
+      // g_blinker: a new gear pops up big in the middle and shrinks into this box (ShowGearAnimation)
+      if (!gearLast.isEmpty() && !gearLast.equals(gl) && showGearAnim) {
+        gearAnimText = gl; gearAnimStart = android.os.SystemClock.uptimeMillis();
+      }
+      gearLast = gl;
     }
     // gap bars (g_blinker cruise gap 1..4 with MAD, else personality: aggressive 1, standard 2, relaxed 3)
     int pers = hud.optInt("personality", 1);
@@ -859,6 +868,61 @@ final class OverlayView extends View {
       rrect(c, ex(180), ey(967), ex(110), ey(48), ey(15), boxCol, Color.WHITE, ey(2));
       inBox(c, val, ex(180), ey(967), ex(110), ey(48), 40, txtCol);
     }
+  }
+
+  private String gearLast = "", gearAnimText = "";
+  private long gearAnimStart = 0;
+  private boolean showGearAnim = true;
+
+  /** g_blinker drawTextAnim: 130 -> 0 by 10 a frame at 20 Hz (0.65 s); from 100 down it moves from the screen's middle
+   *  (size 350) to the gear box (size 70), above 100 it holds big with a black outline */
+  private void gearAnim(Canvas c, int W) {
+    if (gearAnimStart == 0) return;
+    float at = 130f - (android.os.SystemClock.uptimeMillis() - gearAnimStart) * 0.2f;
+    if (at <= 0 || gearAnimText.isEmpty()) { gearAnimStart = 0; return; }
+    float t = Math.min(at, 100f) / 100f;
+    float x = W / 2f * t + ex(465) * (1 - t), y = (1080 - 400) * t + 900 * (1 - t), size = 350 * t + 70 * (1 - t);
+    if (at >= 100) {
+      text.setTextSize(size * S); text.setTextAlign(Paint.Align.CENTER); text.setColor(Color.BLACK);
+      text.setStyle(Paint.Style.STROKE); text.setStrokeWidth(12 * S);
+      c.drawText(gearAnimText, x, ey(y) - size * S * 0.33f, text);
+      text.setStyle(Paint.Style.FILL);
+    }
+    ct(c, gearAnimText, x, y, size, Color.WHITE, true);
+  }
+
+  private Bitmap mapBmp;
+  private long mapT = -1;
+  private final Path mapClip = new Path();
+  static final File NAVI_MAP = new File("/data/s20pilot/share/navi_map.jpg");
+
+  /** g_blinker MAP mode: the nav app's map above the navi panel, as wide as it, from under the top line, its status bar
+   *  cut off and centre-cropped to the panel, rounded */
+  private void naviMap(Canvas c, JSONObject m) {
+    if (m == null) { mapBmp = null; mapT = -1; return; }
+    long t = m.optLong("t", -1);
+    if (t != mapT) {
+      mapT = t;
+      Bitmap b = null;
+      try { b = BitmapFactory.decodeFile(NAVI_MAP.getPath()); } catch (Exception ignored) {}
+      if (b != null) mapBmp = b;
+    }
+    if (mapBmp == null) return;
+    float x0 = er(1649), w = ex(481), top = ey(80), h = ey(747 - 10) - top, r = ey(30);
+    if (h <= 0) return;
+    int bw = mapBmp.getWidth(), bh = mapBmp.getHeight();
+    float bar = Math.min(bh / 8f, bw * 0.05f), cw = bw, ch = bh - bar, aspect = w / h;
+    float sw = cw, sh = ch;
+    if (sw / sh > aspect) sw = sh * aspect; else sh = sw / aspect;
+    float sx = (cw - sw) / 2f, sy = bar + (ch - sh) / 2f;
+    RectF dst = new RectF(x0, top, x0 + w, top + h);
+    rrect(c, x0, top, w, h, r, Color.argb(150, 0, 0, 0), 0, 0);
+    mapClip.reset(); mapClip.addRoundRect(dst, r, r, Path.Direction.CW);
+    c.save(); c.clipPath(mapClip);
+    c.drawBitmap(mapBmp, new Rect((int) sx, (int) sy, (int) (sx + sw), (int) (sy + sh)), dst, bmp);
+    c.restore();
+    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(ey(2)); box.setColor(Color.argb(220, 255, 255, 255));
+    c.drawRoundRect(dst, r, r, box); box.setStyle(Paint.Style.FILL);
   }
 
   private void limitSign(Canvas c, JSONObject navi, boolean metric) {

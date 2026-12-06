@@ -9,7 +9,8 @@ carrot_navi_server.py so the same LSPosed modules on the main phone work unchang
     {"type":"item_update","name":<stream>,"present":true,"value":{...}} update the state.
   - the merged state goes to /dev/shm/s20navi_route.json (full) and s20navi_guide.json (no route polyline), at most
     5 times a second, with per-stream receive times; the speed control (s20/navi/speed.py) reads the guide file.
-Only the JSON streams are subscribed: the S20 draws no map, so the map / guidance pictures are not requested.
+The map picture is subscribed for the S20 HUD (S20Hud) and for the driving screen's map (ShowMapboxMap with NOO or
+ShowRouteMapAlways on, s20/ui/navi_map.py); the guidance pictures only for the S20 HUD.
 The accepted app is S20NaviApp (s20/navi/params_extra.py): 1 TMAP, 2 NAVER, 3 Kakao, 4 any (default), 0 none.
 """
 import base64, hashlib, json, os, socket, struct, threading, time, uuid
@@ -51,6 +52,14 @@ MAP_RENDER_WIDTH, MAP_RENDER_HEIGHT, MAP_WRITE_GATE_RATIO = 760, 720, 0.7
 
 def hud_pictures() -> bool:
   return params_extra.get_int("S20Hud") == 1
+
+
+def map_picture() -> bool:
+  """the map for the S20 HUD, or for the driving screen (g_blinker: near a NOO turn, or always on a route)"""
+  if hud_pictures():
+    return True
+  return params_extra.get_int("ShowMapboxMap") == 1 and (params_extra.get_int("ShowRouteMapAlways") == 1 or
+                                                          params_extra.get_int("NavigationOnOpenpilot") == 1)
 
 
 def map_fps() -> int:
@@ -120,7 +129,7 @@ def accept_json_envelope(message, name, session_id, revision, sequences, legacy_
   return True
 
 
-def manifest(session_id, revision, pictures=False):
+def manifest(session_id, revision, pictures=False, map_main=None):
   streams, handle = [], 1
   for kind, names in (("json", JSON_NAMES), ("image", IMAGE_NAMES), ("render", RENDER_NAMES)):
     for name in names:
@@ -129,7 +138,7 @@ def manifest(session_id, revision, pictures=False):
       elif kind == "image":
         enabled, params = pictures and name in OVERLAY_FILES, {"format": "png", "max_fps": 2}
       else:  # the map for the S20 HUD, as g_blinker asked for it
-        enabled, params = pictures and name == "map_main", {
+        enabled, params = (pictures if map_main is None else map_main) and name == "map_main", {
           "composition": "map_route_vehicle", "width": MAP_RENDER_WIDTH, "height": MAP_RENDER_HEIGHT, "dpi": 160,
           "fps": map_fps(), "codec": "jpeg", "jpeg_quality": 65, "camera_mode": "app_sync", "map_theme": "auto",
           "stale_timeout_ms": 3000}
@@ -230,7 +239,7 @@ class NaviState:
       self._write_json(GUIDE_FILE, out)
 
   def update_map(self, source, payload):
-    if not hud_pictures() or not self.accepts(source) or not payload or len(payload) > MAX_MAP_FRAME_BYTES:
+    if not map_picture() or not self.accepts(source) or not payload or len(payload) > MAX_MAP_FRAME_BYTES:
       return
     parsed = binary_payload(payload)
     if parsed is None:
@@ -398,7 +407,7 @@ def client_loop(conn, state: NaviState):
       if is_control and kind in ("requirements_query", "catalog_query"):
         with state.lock:
           sid, rev = state.session_id, state.manifest_revision
-        state.send_control(manifest(sid, rev, hud_pictures()))
+        state.send_control(manifest(sid, rev, hud_pictures(), map_picture()))
       elif not is_control and kind == "item_update":
         name = message.get("name", stream_name)
         value = message.get("value") if message.get("present", True) else None

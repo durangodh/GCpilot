@@ -132,6 +132,19 @@ class TestNavid(unittest.TestCase):
     self.assertEqual(on["map_main"]["params"]["codec"], "jpeg")
     self.assertIn("tbt_current_full", on)
 
+  def test_map_for_the_screen(self):
+    # the driving screen's map (ShowMapboxMap, on by default) with NOO or ShowRouteMapAlways: only the map, no overlays
+    self.assertFalse(navid.map_picture())
+    params_extra.put_int("NavigationOnOpenpilot", 1)
+    self.assertTrue(navid.map_picture())
+    on = {x["name"] for x in navid.manifest("s", 1, navid.hud_pictures(), navid.map_picture())["streams"]
+          if x["enabled"] and x["kind"] != "json"}
+    self.assertEqual(on, {"map_main"})
+    params_extra.put_int("ShowMapboxMap", 0)
+    self.assertFalse(navid.map_picture())
+    params_extra.put_int("S20Hud", 1)
+    self.assertTrue(navid.map_picture())
+
   def test_map_and_turn_pictures(self):
     jpeg = b"\xff\xd8" + b"map" * 10 + b"\xff\xd9"
     png = b"\x89PNG\r\n\x1a\n" + b"turn" * 10

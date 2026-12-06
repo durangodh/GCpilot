@@ -262,6 +262,15 @@ final class SettingsView extends FrameLayout {
             () -> root("전체 재빌드", "rebuild")));
     section("화면 밝기");
     brightness();
+    section("주행 화면");
+    extraToggle("ShowCarrotHud", "왼쪽 HUD 박스", "켜짐: 주행 화면 왼쪽 아래 정보 박스(속도·크루즈·GAP·기어·주행모드·온도)를 표시합니다. "
+        + "꺼짐: 숨김.");
+    extraToggle("ShowMapboxMap", "오른쪽 지도 그림", "켜짐: 길안내 중 내비 앱 지도 그림을 오른쪽 아래 안내판 위에 띄웁니다 "
+        + "(NOO 가 켜져 있으면 회전·분기 지점 가까이에서). 꺼짐: 지도 그림을 바로 숨깁니다. 카메라 감속·안내판은 그대로입니다.");
+    extraToggle("ShowRouteMapAlways", "경로 지도 항상 표시", "켜짐: 목적지 경로가 있는 동안 회전 지점이 아니어도 지도 그림을 계속 띄웁니다. "
+        + "꺼짐: NOO 회전·분기 지점 가까이에서만. '오른쪽 지도 그림'이 켜져 있어야 적용됩니다.");
+    extraToggle("ShowGearAnimation", "기어 팝업", "켜짐: 기어가 바뀌면 화면 가운데에 크게 띄웠다가 왼쪽 아래 기어 칸으로 줄어듭니다 "
+        + "(허드 폰에는 띄우지 않음).");
     section("녹화");
     extraToggle("S20RoadVideo", "주행 영상 녹화", "주행 중 도로 카메라 영상을 폰 하드웨어 인코더로 1분짜리 mp4 로 녹화합니다 (분당 약 60MB). "
         + "SD 카드가 있으면 SD 카드의 GCpilot 폴더 (꽉 차면 오래된 것부터 지움), 없으면 내부 /root/videos/road (최대 30GB).");
@@ -817,8 +826,6 @@ final class SettingsView extends FrameLayout {
   }
 
   private void developer() {
-    extraToggle("ShowCarrotHud", "왼쪽 HUD 박스", "켜짐: 주행 화면 왼쪽 아래 정보 박스(속도·크루즈·GAP·기어·주행모드·온도)를 표시합니다. "
-        + "꺼짐: 숨김.");
     toggleRow("SshEnabled", "SSH 사용", "EON 처럼 포트 8022 로 SSH 접속 (키로만, 비밀번호 없음). APM 과 콤마 기본 키로 접속됩니다. "
         + "접속 주소는 네트워크 메뉴에 나옵니다.", false);
     LinearLayout k = row("SSH 키 (GitHub)", " ");
