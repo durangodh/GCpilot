@@ -8,8 +8,13 @@
 //   s20halcam [road=0] [wide=2] [roadf=2648] [roadfx=1] [widef=608] [widec=974,599] [isp=1] [out=1928x1208]
 //
 // The same keys can be set in /data/s20pilot/share/camera.conf (key=value lines), read at each start; the command line
-// wins. Placement in the comma-like frame: plan.h (Plan.java). ISP: edge enhancement off, day/night exposure and noise
-// reduction (nightae.h, hal/NightAe.java); isp=0: as the HAL sets it.
+// wins. Placement in the comma-like frame: plan.h (Plan.java). ISP: edge enhancement off (edge=0..3), and exposure:
+//   ae=comma (the default): like a comma camera's (commaae.h, hal/CommaAe.java): the exposure time a comma camera would
+//     take, set as the HAL's exposure time priority, and darker frames at night (exposure compensation from the scene);
+//     noise reduction noise_reduction=0..4 (0 off); shutter_priority=0|1, min_exposure_us, max_exposure_us,
+//     flicker_hz (0: none), ae_compensation=-24..24 (a fixed compensation in place of the scene's)
+//   ae=night: the earlier day/night compensation and noise reduction (nightae.h, hal/NightAe.java)
+// isp=0: as the HAL sets it.
 //
 // Socket "@s20cam-hal-<cam>" (abstract unix, little endian), to the client, 64 bytes per frame:
 //   0 'S20F'  4 type (1 frame)  8 buffer index  12 fd attached (bit 0: first time for this buffer; bits 8-30 ISO)
@@ -50,6 +55,7 @@
 #include <aidl/android/hardware/camera/provider/ICameraProvider.h>
 #include <android/hardware_buffer.h>
 
+#include "commaae.h"
 #include "metadata.h"
 #include "nightae.h"
 #include "plan.h"
@@ -193,10 +199,38 @@ static std::string device_name(const std::string& cam) {
   return name;
 }
 
+// the Qualcomm HAL's exposure time priority (vendor tags org.codeaurora.qcamera3.iso_exp_priority: select_priority
+// int32, 1 = exposure time; use_iso_exp_priority int64, the time in ns): false when the HAL has none
+static bool exposure_priority_tags(uint32_t* select, uint32_t* time) {
+  static int found = -1;
+  static uint32_t sel = 0, tim = 0;
+  if (found < 0) {
+    found = 0;
+    std::vector<aidl::android::hardware::camera::common::VendorTagSection> sections;
+    auto st = provider()->getVendorTags(&sections);
+    if (!st.isOk()) LOGW("hal: vendor tags: %s", status_str(st).c_str());
+    size_t n = 0;
+    int sel_type = -1, tim_type = -1;
+    for (auto& sec : sections) {
+      n += sec.tags.size();
+      if (sec.sectionName != "org.codeaurora.qcamera3.iso_exp_priority") continue;
+      for (auto& t : sec.tags) {
+        if (t.tagName == "select_priority") { sel = (uint32_t)t.tagId; sel_type = (int)t.tagType; }
+        if (t.tagName == "use_iso_exp_priority") { tim = (uint32_t)t.tagId; tim_type = (int)t.tagType; }
+      }
+    }
+    found = sel_type == TYPE_INT32 && tim_type == TYPE_INT64;
+    LOGI("hal: %zu vendor tags, exposure time priority tags %#x %#x (types %d %d)", n, sel, tim, sel_type, tim_type);
+  }
+  *select = sel;
+  *time = tim;
+  return found == 1;
+}
+
 class HalCam {
  public:
-  HalCam(std::string cam, int w, int h, Geometry g, bool tune)
-      : cam_(std::move(cam)), width_(w), height_(h), geo_(g), tune_(tune), sock_name_("s20cam-hal-" + cam_) {}
+  HalCam(std::string cam, int w, int h, Geometry g, bool tune, std::map<std::string, std::string> conf)
+      : cam_(std::move(cam)), width_(w), height_(h), geo_(g), tune_(tune), conf_(std::move(conf)), sock_name_("s20cam-hal-" + cam_) {}
 
   // the HAL session, buffers and settings, and the socket for the client
   bool open(std::shared_ptr<ICameraDevice> dev, const Metadata& ch, const std::string& name);
@@ -219,6 +253,7 @@ class HalCam {
 
   bool submit(int b);
   void exposure(int64_t exp_ns, int sens);
+  void comma_request_locked(int fn);
   void deliver(int b, int fn, int64_t ts);
   int exposure_word();
   void release(int b);
@@ -231,6 +266,7 @@ class HalCam {
   const int width_, height_, fmt_ = 0x23, nbuf_wanted_ = 8;
   const Geometry geo_;
   const bool tune_;
+  const std::map<std::string, std::string> conf_;  // camera.conf and the command line
   const std::string sock_name_;
   float focus_ = 1.55f;
   std::string focus_want_;
@@ -256,7 +292,11 @@ class HalCam {
   bool first_result_ = true, crop_logged_ = false;
   std::atomic<int64_t> exposure_ns_{0};
   std::atomic<int> iso_{0};
-  std::unique_ptr<NightAe> night_;
+  std::atomic<int> night_milli_{0};  // 0 day .. 1000 night, for the frame message
+  std::unique_ptr<NightAe> night_;   // ae=night
+  std::unique_ptr<CommaAe> comma_;   // ae=comma
+  uint32_t tag_select_ = 0, tag_time_ = 0;  // exposure time priority
+  int comp_lo_ = 0, comp_hi_ = 0;           // the HAL's compensation range
 };
 
 class Callback : public BnCameraDeviceCallback {
@@ -364,14 +404,41 @@ bool HalCam::open(std::shared_ptr<ICameraDevice> dev, const Metadata& ch, const 
   }
   if (tune_) {
     // comma's frames are not sharpened: the S20 ISP's edge enhancement draws halos along lane lines and edges
-    m.set_byte(EDGE_MODE, 0)               // OFF
-        .set_byte(NOISE_REDUCTION_MODE, 1);  // FAST (off at night, NightAe)
+    long v;
+    int edge = CommaAe::number(conf_, "edge", &v) && (unsigned long)v < 4 ? (int)v : 0;  // 0 OFF
+    m.set_byte(EDGE_MODE, edge);
     const MetaEntry *cr = ch.get(CONTROL_AE_COMPENSATION_RANGE), *cs = ch.get(CONTROL_AE_COMPENSATION_STEP);  // step: a rational
     double step = cs && cs->count >= 1 && cs->i32(1) != 0 ? cs->i32(0) / (double)cs->i32(1) : 0;
     int lo = cr && cr->count >= 2 ? cr->i32(0) : 0, hi = cr && cr->count >= 2 ? cr->i32(1) : 0;
-    night_.reset(new NightAe(lo, hi, step));
-    m.set_int32(CONTROL_AE_EXPOSURE_COMPENSATION, {0});
-    LOGI("hal: camera %s: edge enhancement off, exposure compensation %d..%d steps of %.3f EV", cam_.c_str(), lo, hi, step);
+    comp_lo_ = lo;
+    comp_hi_ = hi;
+    auto ae = conf_.find("ae");
+    if (ae != conf_.end() && ae->second == "night") {
+      night_.reset(new NightAe(lo, hi, step));
+      m.set_byte(NOISE_REDUCTION_MODE, 1);  // FAST (off at night, NightAe)
+      m.set_int32(CONTROL_AE_EXPOSURE_COMPENSATION, {0});
+      LOGI("hal: camera %s: edge %d, day/night exposure: compensation %d..%d steps of %.3f EV", cam_.c_str(), edge, lo, hi, step);
+    } else {
+      const MetaEntry *si = ch.get(SENSOR_INFO_SENSITIVITY_RANGE), *se = ch.get(SENSOR_INFO_EXPOSURE_TIME_RANGE);
+      int iso_lo = si && si->count >= 2 ? si->i32(0) : 0, iso_hi = si && si->count >= 2 ? si->i32(1) : 0;
+      int64_t min_ns = se && se->count >= 2 ? se->i64(0) : 0;
+      CommaAe::Sensor sensor;
+      bool has = CommaAe::sensor_for(cam_, &sensor);
+      comma_.reset(new CommaAe(has ? &sensor : nullptr, CommaAe::config(conf_), iso_lo, iso_hi, min_ns, (float)step));
+      const CommaAe::Config& c = comma_->config();
+      if (comma_->shutter_on() && !exposure_priority_tags(&tag_select_, &tag_time_)) {
+        comma_->no_shutter();
+        LOGI("hal: camera %s: no exposure time priority tags: the HAL's auto exposure takes the time", cam_.c_str());
+      }
+      LOGI("hal: camera %s: comma-like exposure: shutter priority %s, %lld-%lld us, flicker period %lld us (ISO %d..%d, shortest %lld us)",
+           cam_.c_str(), comma_->shutter_on() ? "on" : (has ? "off" : "off (no comma camera model for it)"), (long long)(c.min_ns / 1000),
+           (long long)(c.max_ns / 1000), (long long)(c.flicker_ns / 1000), iso_lo, iso_hi, (long long)(min_ns / 1000));
+      int nr = CommaAe::number(conf_, "noise_reduction", &v) && (unsigned long)v < 5 ? (int)v : 0;  // 0 OFF
+      int comp = std::max(lo, std::min(hi, comma_->start_compensation()));
+      m.set_byte(NOISE_REDUCTION_MODE, nr).set_int32(CONTROL_AE_EXPOSURE_COMPENSATION, {comp});
+      LOGI("hal: camera %s: ae compensation %s %d (%d..%d steps of %.3f EV), noise reduction %d, edge %d", cam_.c_str(),
+           c.comp_fixed == CommaAe::FROM_SCENE ? "from the scene, now" : "fixed", comp, lo, hi, step, nr, edge);
+    }
   }
   settings_ = m.to_bytes();
 
@@ -402,6 +469,7 @@ bool HalCam::submit(int b) {
     std::lock_guard<std::mutex> l(mu_);
     r.frameNumber = frame_number_++;
     in_flight_[r.frameNumber] = b;
+    if (comma_) comma_request_locked(r.frameNumber);
     if (settings_dirty_) r.settings.metadata = settings_;
     settings_dirty_ = false;
   }
@@ -452,13 +520,36 @@ void HalCam::set_focus(const std::string& want) {
   settings_dirty_ = true;
 }
 
-// a result's exposure: day/night settings follow it (NightAe)
+// before a request (under the lock): the shutter time and compensation the comma-like exposure wants sent with it
+void HalCam::comma_request_locked(int fn) {
+  CommaAe::Change c = comma_->request((uint32_t)fn);
+  if ((!c.shutter && !c.compensation) || settings_.empty()) return;
+  Metadata m = Metadata::parse(settings_);
+  if (c.shutter) m.set_int32(tag_select_, {1}).set_int64(tag_time_, c.shutter_ns);  // 1: exposure time priority
+  if (c.compensation) m.set_int32(CONTROL_AE_EXPOSURE_COMPENSATION, {std::max(comp_lo_, std::min(comp_hi_, c.compensation_value))});
+  settings_ = m.to_bytes();
+  settings_dirty_ = true;
+  if (c.log)
+    LOGI("hal: camera %s: shutter priority %lld us (was %lld us, at %lld us ISO %d), compensation %d, night %.2f", cam_.c_str(),
+         (long long)(c.shutter_ns / 1000), (long long)(c.was_ns / 1000), (long long)(comma_->last_exposure_ns() / 1000), comma_->last_iso(),
+         comma_->compensation(), comma_->night());
+}
+
+// a result's exposure: the comma-like exposure (CommaAe) or the day/night settings (NightAe) follow it
 void HalCam::exposure(int64_t exp_ns, int sens) {
   exposure_ns_ = exp_ns;
   iso_ = sens;
+  if (comma_) {
+    std::lock_guard<std::mutex> l(mu_);
+    comma_->result(exp_ns, sens);
+    night_milli_ = (int)NightAe::java_round(comma_->night() * 1000);
+    return;
+  }
   if (!night_) return;
   std::lock_guard<std::mutex> l(mu_);
-  if (!night_->update(exp_ns, sens) || settings_.empty()) return;
+  bool changed = night_->update(exp_ns, sens);
+  night_milli_ = (int)NightAe::java_round(night_->night() * 1000);
+  if (!changed || settings_.empty()) return;
   Metadata m = Metadata::parse(settings_);
   m.set_int32(CONTROL_AE_EXPOSURE_COMPENSATION, {night_->compensation()}).set_byte(NOISE_REDUCTION_MODE, night_->noise_reduction_off() ? 0 : 1);
   settings_ = m.to_bytes();
@@ -491,7 +582,7 @@ std::string HalCam::stats() {
 // the frame message's exposure word: exposure time in us (bits 0-19) and night 0..1000 (bits 20-29)
 int HalCam::exposure_word() {
   int64_t us = std::max<int64_t>(0, std::min<int64_t>(exposure_ns_ / 1000, 0xfffff));
-  int n = night_ ? (int)NightAe::java_round(night_->night() * 1000) : 0;
+  int n = night_milli_;
   return (int)us | (std::min(n, 1000) << 20);
 }
 
@@ -851,8 +942,8 @@ static int run(const std::map<std::string, std::string>& args) {
   Opened ro, wo;
   if (!prepare(road, ow, oh, roadf, roadfx, ow / 2.f, oh / 2.f, &ro)) return 1;
   if (!prepare(wide, ow, oh, widef, 1.f, wcx, wcy, &wo)) return 1;
-  HalCam r(road, ro.plan.cap_w, ro.plan.cap_h, geometry(ro.plan), isp);
-  HalCam w(wide, wo.plan.cap_w, wo.plan.cap_h, geometry(wo.plan), isp);
+  HalCam r(road, ro.plan.cap_w, ro.plan.cap_h, geometry(ro.plan), isp, o);
+  HalCam w(wide, wo.plan.cap_w, wo.plan.cap_h, geometry(wo.plan), isp, o);
   if (!r.open(ro.dev, ro.ch, ro.name)) return 1;
   if (!w.open(wo.dev, wo.ch, wo.name)) { r.close(); return 1; }
   LOGI("streaming cameras %s (road) and %s (wide) from the HAL, 20 requests a second each", road.c_str(), wide.c_str());

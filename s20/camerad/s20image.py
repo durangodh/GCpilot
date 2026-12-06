@@ -3,9 +3,9 @@
 The S20 ISP makes pictures for people: bright shadows and strong colour. The comma 3's are darker in the mid tones
 and pale (the model learned those). Two lookup tables per camera do it in the copy s20camerad makes anyway: luma
 through a power curve (out = in^gamma, >1 darker mid tones, black and white stay), and chroma pulled toward grey by
-a factor, both between their day and night values by the bridge's night (hal/NightAe.java, 0 day .. 1 night).
+a factor, both between their day and night values by the bridge's night (hal/CommaAe.java or NightAe.java, 0 day .. 1 night).
 Each table works on two bytes at once (65536 uint16 entries), and the chroma table also turns the HAL's NV21 into
-NV12: no extra pass. Sharpening and noise are the ISP's (edge enhancement off, noise reduction off at night).
+NV12: no extra pass. Sharpening and noise are the ISP's (edge enhancement off, noise reduction off).
 
 Settings in /s20share/camera.conf (key=value; the camera bridge reads the same file):
   image=0                      off (a plain copy)

@@ -21,13 +21,16 @@ ANDROID = os.path.join(HERE, "..")
 CAM = os.path.join(ANDROID, "cam")
 BIN = os.path.join(CAM, "s20halcam")
 ANDROID_JAR = os.getenv("ANDROID_JAR", "/tmp/claude-0/sdk/android-35/android.jar")
-SOURCES = ("halcam.cc", "shim.cc", "shim.h", "metadata.h", "nightae.h", "plan.h", "include/android/binder_stability.h")
+SOURCES = ("halcam.cc", "shim.cc", "shim.h", "metadata.h", "nightae.h", "plan.h", "commaae.h", "include/android/binder_stability.h")
 
 DRIVER = r"""
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include "commaae.h"
 #include "metadata.h"
 #include "nightae.h"
 #include "plan.h"
@@ -107,6 +110,54 @@ int main() {
       std::string h;
       in >> h;
       out << " " << hex(Metadata::parse(unhex(h)).to_bytes());
+    } else if (cmd == "comma") {
+      std::string cam, cs, op;
+      int iso_min, iso_max;
+      long long min_ns, step;
+      in >> cam >> iso_min >> iso_max >> min_ns >> step >> cs;
+      std::map<std::string, std::string> conf;
+      if (cs != "-") {
+        std::istringstream kvs(cs);
+        std::string kv;
+        while (std::getline(kvs, kv, ';')) conf[kv.substr(0, kv.find('='))] = kv.substr(kv.find('=') + 1);
+      }
+      CommaAe::Sensor sensor;
+      bool has = CommaAe::sensor_for(cam, &sensor);
+      CommaAe ae(has ? &sensor : nullptr, CommaAe::config(conf), iso_min, iso_max, min_ns, fbits(step));
+      uint32_t sim_fn = 0;
+      while (in >> op) {
+        if (op == "s") {
+          std::string ls;
+          in >> ls;
+          double light = strtod(ls.c_str(), nullptr);
+          ae.request(++sim_fn);
+          // NativeCheck.simHal, the same arithmetic
+          double ev = light;  // 0.1 EV a step, multiplied out (the same rounding as Java's)
+          for (int c = ae.compensation(); c != 0; c += c < 0 ? 1 : -1) ev *= c < 0 ? 0.9330329915368074 : 1.0717734625362931;
+          if (ev < 1e-6) ev = 1e-6;
+          int64_t sh = ae.shutter_ns();
+          double exp_s = sh > 0 ? sh * 1e-9 : std::min(0.033, std::max(0.0001, ev * 100.0 / 400.0));
+          double iso = ev * 100.0 / exp_s;
+          if (iso < iso_min) { iso = iso_min; exp_s = std::max(0.0001, ev * 100.0 / iso_min); }
+          if (iso > iso_max) iso = iso_max;
+          int64_t exp = (int64_t)(exp_s * 1e9);
+          ae.result(exp, (int)iso);
+          out << " s " << ae.shutter_ns() << " " << ae.compensation() << " " << exp << " " << (int)iso << " " << ae.pending_ns() << " "
+              << bitsf(ae.grey()) << " " << bitsf((float)ae.night()) << " " << ae.desired_compensation();
+        } else if (op == "r") {
+          long long exp;
+          int iso;
+          in >> exp >> iso;
+          ae.result(exp, iso);
+          out << " r " << ae.pending_ns() << " " << bitsf(ae.grey()) << " " << bitsf((float)ae.night()) << " " << ae.desired_compensation();
+        } else {
+          long long fn;
+          in >> fn;
+          auto c = ae.request((uint32_t)fn);
+          out << " q " << (c.shutter ? 1 : 0) << " " << c.shutter_ns << " " << (c.compensation ? 1 : 0) << " " << c.compensation_value
+              << " " << (c.log ? 1 : 0) << " " << c.was_ns;
+        }
+      }
     } else if (cmd == "caminfo") {
       std::string h, err;
       in >> h;
@@ -301,6 +352,78 @@ class TestSameAsJava(unittest.TestCase):
         self.assertAlmostEqual(bits_d(int(c[i + 3])), bits_d(int(j[i + 3])), places=12)
         changes += c[i] == "1"
     self.assertGreater(changes, 20)
+
+  def test_comma_exposure(self):
+    """the comma-like exposure (cam/commaae.h, hal/CommaAe.java): a simulated HAL auto exposure through day, dusk,
+    night and tunnels, for each camera and camera.conf; and results / requests in any order"""
+    rnd = random.Random(42)
+    step = fbits(0.1)
+    confs = ["-", "flicker_hz=0", "flicker_hz=100", "max_exposure_us=20000", "min_exposure_us=5000;max_exposure_us=50000",
+             "ae_compensation=-6", "shutter_priority=0", "shutter_priority=7;flicker_hz=2000;max_exposure_us=x9",
+             "max_exposure_us=0", "min_exposure_us=60000", "ae_compensation=30"]
+    lines = []
+    for cam in ("0", "2", "1"):
+      for conf in confs:
+        light, ops = 0.0005, []
+        for i in range(900):
+          if i % 150 == 0:
+            light = rnd.choice((0.0004, 0.002, 0.02, 0.1, 0.3, 0.6, 1.5))  # day .. night, a tunnel
+          light = min(3.0, max(0.0001, light * rnd.uniform(0.93, 1.075)))
+          ops.append("s %r" % light)
+        lines.append("comma %s 50 3200 100000 %d %s %s" % (cam, step, conf, " ".join(ops)))
+    for _ in range(40):  # results and requests in any order, results the HAL bridge never asked for
+      ops, fn = [], rnd.randrange(0, 2**32)
+      for _ in range(400):
+        if rnd.random() < 0.6:
+          ops.append("r %d %d" % (rnd.choice((0, rnd.randrange(50_000, 66_000_000))), rnd.choice((0, rnd.randrange(40, 6400)))))
+        else:
+          fn = (fn + rnd.randint(0, 3)) % 2**32
+          ops.append("q %d" % fn)
+      lines.append("comma %s %d %d %d %d - %s" % (rnd.choice("012"), rnd.choice((50, 0, 25)), rnd.choice((3200, 0, 6400)),
+                                                rnd.choice((100000, 0, 20000)), rnd.choice((step, 0, fbits(1 / 6))), " ".join(ops)))
+    cpp, java = Bridges.run(lines)
+    floats = 0
+    for line, c, j in zip(lines, cpp, java, strict=True):
+      c, j = c.split(), j.split()
+      self.assertEqual(len(c), len(j), line[:60])
+      self.assertEqual((c[0], j[0]), ("comma", "comma"))
+      i = 1
+      while i < len(c):
+        kind, n = c[i], {"r": 4, "q": 6, "s": 8}[c[i]]
+        for pos in range(n + 1):
+          a, b = c[i + pos], j[i + pos]
+          if (kind, pos) in (("r", 2), ("r", 3), ("s", 6), ("s", 7)):  # grey and night: log2 / log may differ by an ulp
+            fa, fb = [struct.unpack("<f", struct.pack("<i", int(x)))[0] for x in (a, b)]
+            self.assertAlmostEqual(fa, fb, delta=1e-6 * max(1.0, abs(fa)))
+            floats += 1
+          else:
+            self.assertEqual(a, b, "%s: token %d (%s)" % (line[:60], i + pos, " ".join(c[max(0, i - 9):i + pos + 1])))
+        i += n + 1
+    self.assertGreater(floats, 10000)
+
+    def steps(cam, conf, light, n=300):
+      out = Bridges.cpp(["comma %s 50 3200 100000 %d %s %s" % (cam, step, conf, " ".join(["s %r" % light] * n))])[0].split()
+      return [tuple(int(x) for x in out[i + 1:i + 9]) for i in range(1, len(out), 9)]
+    # daylight: the shortest time allowed (a comma camera takes ~0.1 ms), at the ISO the HAL wants
+    day = steps("0", "-", 0.0005)
+    self.assertEqual(day[-1][0], 1_000_000)
+    self.assertEqual(day[-1][1], 0)
+    # dusk: a shorter time, less compensation
+    dusk = steps("0", "-", 0.3, 1200)
+    self.assertEqual(dusk[-1][:2], (16_666_666, -13))
+    # night (the "light" is the ISO-100 seconds the scene takes: more is darker): four flicker periods of 8.33 ms (33.3 ms), the frame darker by 1.5 EV (-15 steps of 0.1 EV)
+    night = steps("0", "-", 1.5, 1200)
+    self.assertEqual(night[-1][0], 33_333_332)
+    self.assertEqual(night[-1][1], -15)
+    self.assertEqual(steps("0", "flicker_hz=100", 1.5, 1200)[-1][0], 40_000_000)
+    self.assertEqual(steps("0", "max_exposure_us=20000", 1.5, 1200)[-1][0], 16_666_666)
+    # no shutter priority: the HAL's own time, the compensation still from the scene; or a fixed compensation
+    self.assertEqual(steps("0", "shutter_priority=0", 1.5, 1200)[-1][0], 0)
+    self.assertEqual(steps("1", "-", 1.5, 1200)[-1][:2], (0, -15))
+    self.assertEqual(steps("0", "ae_compensation=-6", 1.5, 200)[-1][1], -6)
+    # changes wait: the first shutter after 10 requests, the compensation at most every 10 requests
+    first = steps("0", "-", 0.0005, 12)
+    self.assertEqual([s[0] for s in first].index(1_000_000), 9)  # request 10
 
   def test_metadata(self):
     rnd = random.Random(3)

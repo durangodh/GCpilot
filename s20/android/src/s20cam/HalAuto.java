@@ -26,7 +26,10 @@ import s20cam.hal.HalCam;
  * S20 ultra-wide's picture there.
  * roadfx: the main camera's real focal length over its calibration's (1: the calibration is right; set it from
  * s20/tests/params_stat.sh when the camera's speed or yaw ratio stays off 1.0 after a calibration).
- * isp=0: the camera ISP as the HAL sets it (no edge enhancement off, no night exposure, hal/NightAe.java).
+ * Exposure (camera.conf): ae=comma (the default) like a comma camera's, hal/CommaAe.java (shutter_priority,
+ * min_exposure_us, max_exposure_us, flicker_hz, ae_compensation, noise_reduction); ae=night the earlier day/night
+ * compensation, hal/NightAe.java; edge=0..3 (0: edge enhancement off).
+ * isp=0: the camera ISP as the HAL sets it (edge enhancement and exposure untouched).
  */
 final class HalAuto {
   private HalAuto() {}
@@ -96,8 +99,8 @@ final class HalAuto {
     logPose(cm, road);
     logPose(cm, wide);
     boolean isp = !o.getOrDefault("isp", "1").equals("0");
-    HalCam r = new HalCam(road, rp.capW, rp.capH, geometry(rp), isp);
-    HalCam w = new HalCam(wide, wp.capW, wp.capH, geometry(wp), isp);
+    HalCam r = new HalCam(road, rp.capW, rp.capH, geometry(rp), isp, o);
+    HalCam w = new HalCam(wide, wp.capW, wp.capH, geometry(wp), isp, o);
     r.open();
     w.open();
     Log.i("streaming cameras " + road + " (road) and " + wide + " (wide) from the HAL, 20 requests a second each");

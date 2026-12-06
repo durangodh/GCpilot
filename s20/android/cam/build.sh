@@ -28,5 +28,5 @@ grep -L "intentionally left blank" $(find "$gen/src" -name '*.cpp') | \
 $CXX $FLAGS -Wall -Wextra -Werror -c halcam.cc -o "$gen/obj/halcam.o"
 $CXX $FLAGS -Wall -Wextra -Werror -c shim.cc -o "$gen/obj/shim.o"
 $CXX -fPIE -pie -static-libstdc++ -s -Wl,--gc-sections -Wl,--build-id=none -o s20halcam "$gen"/obj/*.o -lbinder_ndk -lnativewindow -ldl
-cat halcam.cc shim.cc shim.h metadata.h nightae.h plan.h include/android/binder_stability.h | sha256sum | cut -d' ' -f1 > s20halcam.src.sha256
+cat halcam.cc shim.cc shim.h metadata.h nightae.h plan.h commaae.h include/android/binder_stability.h | sha256sum | cut -d' ' -f1 > s20halcam.src.sha256
 ls -l s20halcam

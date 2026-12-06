@@ -54,7 +54,7 @@ import s20cam.Log;
  *   0 'S20F'  4 type (1 frame)  8 buffer index  12 fd attached (1: first time for this buffer)  16 width  20 height
  *  24 stride  28 scanlines (rows before the chroma)  32 gralloc format  36 buffer size  40 int64 frame number
  *  48 int64 sensor timestamp (ns, CLOCK_BOOTTIME)  56 int32 uv offset
- *  60 exposure: bits 0-19 exposure time (us), 20-29 night (0 day .. 1000, NightAe); 0 when not known yet
+ *  60 exposure: bits 0-19 exposure time (us), 20-29 night (0 day .. 1000, CommaAe / NightAe); 0 when not known yet
  *  (the word at 12 also carries the sensitivity: bits 8-30 ISO, bit 0 the fd flag)
  * back from the client, 8 bytes: 'S20R', buffer index (done with it).
  */
@@ -101,11 +101,17 @@ public final class HalCam {
   private long lastTs, sumGapNs, nGap, nShutters;
   private boolean firstResult = true;
   private boolean cropLogged;
-  // the latest result's exposure, and day/night (edge enhancement off, night: lower exposure, no noise reduction)
+  // the latest result's exposure, and the exposure for openpilot: comma-like (CommaAe, ae=comma) or day/night
+  // (NightAe, ae=night)
   private volatile long exposureNs;
   private volatile int iso;
+  private volatile int nightMilli;  // 0 day .. 1000 night, for the frame message
   private NightAe night;
+  private CommaAe comma;
+  private int tagSelect, tagTime;  // the HAL's exposure time priority
+  private int compLo, compHi;      // the HAL's compensation range
   private boolean tune = true;
+  private Map<String, String> conf = new HashMap<>();  // camera.conf and the command line
 
   public HalCam(Map<String, String> o) {
     cam = o.getOrDefault("cam", "0");
@@ -125,7 +131,12 @@ public final class HalCam {
     this(cam, w, h, g, true);
   }
 
-  /** tune: the ISP set for openpilot (edge enhancement off, night exposure and noise reduction, NightAe) */
+  /** tune: the ISP set for openpilot (edge enhancement off, the exposure as conf's ae= says: CommaAe or NightAe) */
+  public HalCam(String cam, int w, int h, Geometry g, boolean tune, Map<String, String> conf) {
+    this(cam, w, h, g, tune);
+    this.conf = conf;
+  }
+
   public HalCam(String cam, int w, int h, Geometry g, boolean tune) {
     this.tune = tune;
     this.cam = cam;
@@ -198,11 +209,56 @@ public final class HalCam {
     synchronized (this) { settings = m.toBytes(); settingsDirty = true; }
   }
 
-  /** a result's exposure: day/night settings follow it (NightAe) */
+  /** before a request (holding the lock): the shutter time and compensation the comma-like exposure wants sent with it */
+  private void commaRequestLocked(int fn) {
+    CommaAe.Change c = comma.request(fn);
+    if ((!c.shutter && !c.compensation) || settings == null) return;
+    Metadata m = Metadata.parse(settings);
+    if (c.shutter) m.setInt32(tagSelect, 1).setInt64(tagTime, c.shutterNs);  // 1: exposure time priority
+    if (c.compensation) m.setInt32(Metadata.CONTROL_AE_EXPOSURE_COMPENSATION, Math.max(compLo, Math.min(compHi, c.compensationValue)));
+    settings = m.toBytes();
+    settingsDirty = true;
+    if (c.log)
+      Log.i(String.format("hal: camera %s: shutter priority %d us (was %d us, at %d us ISO %d), compensation %d, night %.2f", cam,
+                          c.shutterNs / 1000, c.wasNs / 1000, comma.lastExposureNs() / 1000, comma.lastIso(), comma.compensation(), comma.night()));
+  }
+
+  /** the HAL's exposure time priority vendor tags (org.codeaurora.qcamera3.iso_exp_priority: select_priority int32,
+   * use_iso_exp_priority int64) -> {select, time}, null when it has none */
+  private static int[] exposurePriorityTags(ICameraProvider provider) {
+    int sel = 0, tim = 0, selType = -1, timType = -1, n = 0;
+    android.hardware.camera.common.VendorTagSection[] sections = null;
+    try { sections = provider.getVendorTags(); } catch (Exception e) { Log.w("hal: vendor tags: " + e); }
+    if (sections != null) for (android.hardware.camera.common.VendorTagSection sec : sections) {
+      n += sec.tags.length;
+      if (!"org.codeaurora.qcamera3.iso_exp_priority".equals(sec.sectionName)) continue;
+      for (android.hardware.camera.common.VendorTag t : sec.tags) {
+        if ("select_priority".equals(t.tagName)) { sel = t.tagId; selType = t.tagType; }
+        if ("use_iso_exp_priority".equals(t.tagName)) { tim = t.tagId; timType = t.tagType; }
+      }
+    }
+    Log.i(String.format("hal: %d vendor tags, exposure time priority tags %#x %#x (types %d %d)", n, sel, tim, selType, timType));
+    return selType == Metadata.TYPE_INT32 && timType == Metadata.TYPE_INT64 ? new int[] {sel, tim} : null;
+  }
+
+  /** strtol's number, as cam/commaae.h's CommaAe::number; null: none */
+  private static Long number(Map<String, String> o, String key) { return CommaAe.Config.leading(o.get(key)); }
+
+  /** a result's exposure: the comma-like exposure (CommaAe) or the day/night settings (NightAe) follow it */
   private void exposure(long expNs, int sens) {
     exposureNs = expNs;
     iso = sens;
-    if (night == null || !night.update(expNs, sens)) return;
+    if (comma != null) {
+      synchronized (this) {
+        comma.result(expNs, sens);
+        nightMilli = (int) Math.round(comma.night() * 1000);
+      }
+      return;
+    }
+    if (night == null) return;
+    boolean changed = night.update(expNs, sens);
+    nightMilli = (int) Math.round(night.night() * 1000);
+    if (!changed) return;
     synchronized (this) {
       if (settings == null) return;
       Metadata m = Metadata.parse(settings);
@@ -306,14 +362,44 @@ public final class HalCam {
     }
     if (tune) {
       // comma's frames are not sharpened: the S20 ISP's edge enhancement draws halos along lane lines and edges
-      m.setByte(Metadata.EDGE_MODE, 0)               // OFF
-       .setByte(Metadata.NOISE_REDUCTION_MODE, 1);   // FAST (off at night, NightAe)
+      Long v = number(conf, "edge");
+      int edge = v != null && Long.compareUnsigned(v, 4) < 0 ? (int) (long) v : 0;  // 0 OFF
+      m.setByte(Metadata.EDGE_MODE, edge);
       Metadata.Entry cr = ch.get(Metadata.CONTROL_AE_COMPENSATION_RANGE), cs = ch.get(Metadata.CONTROL_AE_COMPENSATION_STEP);
       double step = cs != null && cs.count >= 1 && cs.int32(1) != 0 ? cs.int32(0) / (double) cs.int32(1) : 0;
       int lo = cr != null && cr.count >= 2 ? cr.int32(0) : 0, hi = cr != null && cr.count >= 2 ? cr.int32(1) : 0;
-      night = new NightAe(lo, hi, step);
-      m.setInt32(Metadata.CONTROL_AE_EXPOSURE_COMPENSATION, 0);
-      Log.i(String.format("hal: camera %s: edge enhancement off, exposure compensation %d..%d steps of %.3f EV", cam, lo, hi, step));
+      compLo = lo;
+      compHi = hi;
+      if ("night".equals(conf.get("ae"))) {
+        night = new NightAe(lo, hi, step);
+        m.setByte(Metadata.NOISE_REDUCTION_MODE, 1);  // FAST (off at night, NightAe)
+        m.setInt32(Metadata.CONTROL_AE_EXPOSURE_COMPENSATION, 0);
+        Log.i(String.format("hal: camera %s: edge %d, day/night exposure: compensation %d..%d steps of %.3f EV", cam, edge, lo, hi, step));
+      } else {
+        Metadata.Entry si = ch.get(Metadata.SENSOR_INFO_SENSITIVITY_RANGE), se = ch.get(Metadata.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+        int isoLo = si != null && si.count >= 2 ? si.int32(0) : 0, isoHi = si != null && si.count >= 2 ? si.int32(1) : 0;
+        long minNs = se != null && se.count >= 2 ? se.int64(0) : 0;
+        CommaAe.Sensor sensor = CommaAe.sensorFor(cam);
+        comma = new CommaAe(sensor, CommaAe.Config.from(conf), isoLo, isoHi, minNs, (float) step);
+        CommaAe.Config c = comma.config();
+        if (comma.shutterOn()) {
+          int[] tags = exposurePriorityTags(provider);
+          if (tags != null) { tagSelect = tags[0]; tagTime = tags[1]; }
+          else {
+            comma.noShutter();
+            Log.i("hal: camera " + cam + ": no exposure time priority tags: the HAL's auto exposure takes the time");
+          }
+        }
+        Log.i(String.format("hal: camera %s: comma-like exposure: shutter priority %s, %d-%d us, flicker period %d us (ISO %d..%d, shortest %d us)",
+                            cam, comma.shutterOn() ? "on" : (sensor != null ? "off" : "off (no comma camera model for it)"), c.minNs / 1000,
+                            c.maxNs / 1000, c.flickerNs / 1000, isoLo, isoHi, minNs / 1000));
+        v = number(conf, "noise_reduction");
+        int nr = v != null && Long.compareUnsigned(v, 5) < 0 ? (int) (long) v : 0;  // 0 OFF
+        int comp = Math.max(lo, Math.min(hi, comma.startCompensation()));
+        m.setByte(Metadata.NOISE_REDUCTION_MODE, nr).setInt32(Metadata.CONTROL_AE_EXPOSURE_COMPENSATION, comp);
+        Log.i(String.format("hal: camera %s: ae compensation %s %d (%d..%d steps of %.3f EV), noise reduction %d, edge %d", cam,
+                            c.compFixed == CommaAe.FROM_SCENE ? "from the scene, now" : "fixed", comp, lo, hi, step, nr, edge));
+      }
     }
     settings = m.toBytes();
 
@@ -349,6 +435,7 @@ public final class HalCam {
     synchronized (this) {
       fn = frameNumber++;
       inFlight.put(fn, b);
+      if (comma != null) commaRequestLocked(fn);
     }
     r.frameNumber = fn;
     r.fmqSettingsSize = 0;
@@ -403,7 +490,7 @@ public final class HalCam {
   /** the frame message's exposure word: exposure time in us (bits 0-19) and night 0..1000 (bits 20-29) */
   private int exposureWord() {
     long us = Math.max(0, Math.min(exposureNs / 1000, 0xfffff));
-    int n = night != null ? (int) Math.round(night.night() * 1000) : 0;
+    int n = nightMilli;
     return (int) us | (Math.min(n, 1000) << 20);
   }
 

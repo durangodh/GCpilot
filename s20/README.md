@@ -339,9 +339,10 @@ Java 와 같은 값 (`tests/test_s20halcam.py` 가 PC 에서 C++ 와 Java 에 �
 `/s20share/camera.conf` (안드로이드 `/data/s20pilot/share/camera.conf`, `키=값` 한 줄씩, 없으면 기본값; 카메라·openpilot 다시 시작 때 읽음,
 `camera_offset_cm` 은 주행 중 2 초마다):
 - 샤프닝 끔 (ISP edge mode OFF): 콤마 영상은 샤프닝이 없음, S20 은 차선 가장자리에 테두리가 생김
-- 밤 (`hal/NightAe.java`): 노출시간 × ISO 로 밤 정도 0~1 (노출 보정은 빼고 계산), 밤이면 노출 -1 EV (짧은 노출, 덜 번짐; 콤마의
-  밤 영상도 어두움), ISP 노이즈 제거 끔 (흐린 차선이 뭉개짐). 2 초에 한 번만 바뀜. 프레임 메시지에 노출·ISO·밤 정도를 실어 보내고
-  카메라 상태 메시지의 integLines(노출 us)·gain(ISO/100)·exposureValPercent(밤 0~100) 에 기록. `isp=0` 이면 끔
+- 노출: 기본은 아래 **콤마식 노출** (`ae=comma`). `ae=night` 이면 예전 방식 (`hal/NightAe.java`): 노출시간 × ISO 로 밤 정도 0~1
+  (노출 보정은 빼고 계산), 밤이면 노출 -1 EV, ISP 노이즈 제거 끔, 2 초에 한 번만 바뀜. 어느 쪽이든 프레임 메시지에 노출·ISO·밤 정도를
+  실어 보내고 카메라 상태 메시지의 integLines(노출 us)·gain(ISO/100)·exposureValPercent(밤 0~100) 에 기록. `isp=0` 이면 둘 다 끔.
+  샤프닝은 `edge=0..3` (기본 0 끔)
 - 밝기·색 (`camerad/s20image.py`): s20camerad 가 어차피 하는 복사 안에서 표 두 개로 — 밝기 곡선 `ygamma_day=1.2` `ygamma_night=1.1`
   (1 보다 크면 중간 밝기를 어둡게, 검정·흰색은 그대로), 색을 회색 쪽으로 `chroma_day=0.8` `chroma_night=0.7` (콤마 영상은 색이 옅음).
   밤 정도로 사이 값. 한 표가 두 바이트씩 처리하고 색 표가 NV21→NV12 도 같이 함 (PC 측정 프레임당 +2 ms). `image=0` 이면 끔
@@ -352,8 +353,20 @@ Java 와 같은 값 (`tests/test_s20halcam.py` 가 PC 에서 C++ 와 Java 에 �
 - 카메라 좌우 위치 `camera_offset_cm` (+ 왼쪽, 기본 0, ±30): 차 가운데 선에서 카메라(폰 카메라 렌즈)까지. modeld 가 모델 입력을
   카메라가 가운데 있는 것처럼 바꿔 그림 (`s20/controls/camera_offset.py`: 노면에 대한 평면 변환, 먼 곳은 그대로, 가까운 노면은 그만큼
   옮김; 일반·광각 둘 다). `LatOffsetCm` (곡률 보정) 과 같은 문제라 둘 중 하나만
-- 노출 결과 확인: `/s20share/s20camerad.txt` 의 `road exposure ... ISO ... night ...`, s20cam.log 의 `hal: camera N: night ...`,
-  두 카메라 렌즈 위치(`lens pose`)도 로그에 남김 (두 카메라 각도 차 확인용)
+- 노출 결과 확인: `/s20share/s20camerad.txt` 의 `road exposure ... ISO ... night ...`, s20cam.log 의 `hal: camera N: shutter
+  priority ...` (`ae=night` 이면 `hal: camera N: night ...`), 두 카메라 렌즈 위치(`lens pose`)도 로그에 남김 (두 카메라 각도 차 확인용)
+
+**콤마식 노출 (2026-12-06, 기본 `ae=comma`)**: 드라이버 자동노출에 맡기던 노출시간을 **콤마 3 카메라가 이 장면에서 쓸 노출시간**으로
+정해 줌 (`cam/commaae.h` = `hal/CommaAe.java`, 네이티브·Java 브리지 같은 계산, 테스트가 숫자 비교). 카메라 결과의 노출시간 × ISO
+(장면 밝기) 로 콤마 3 센서 (AR0231: 18.75 us 줄 2~2133 개, 어두우면 DC 게인 켬, 목표 밝기) 의 노출을 계산해 퀄컴 드라이버의 노출시간
+우선 (벤더 태그 `org.codeaurora.qcamera3.iso_exp_priority`) 으로 보내면 드라이버는 ISO 만 고름. 낮엔 짧게 (1 ms, 덜 번짐),
+밤엔 길게 (형광등·LED 깜빡임 120 Hz 의 정수배 8.3 ms 단위, 최대 33 ms). 드라이버가 최저 ISO 에 붙으면 줄이고 ISO 가 바닥나면 늘림,
+20 % 넘게 달라질 때만, 10 요청(0.5 초)에 한 번만 바꿈. 노출 보정도 장면에서: 밤 정도 0~1 에 따라 최대 -15 단계 (콤마처럼 밤 영상이
+어두움). ISP 노이즈 제거 기본 끔. 벤더 태그가 없는 드라이버면 노출시간은 드라이버가 정하고 보정만 함 (로그에 남김).
+camera.conf 키: `shutter_priority=0|1` (기본 1), `min_exposure_us` (기본 1000), `max_exposure_us` (기본 40000), `flicker_hz`
+(기본 120, 50 Hz 지역은 100, 0 이면 맞추지 않음), `ae_compensation=-24..24` (고정 보정, 없으면 장면에서), `noise_reduction=0..4`
+(기본 0 끔), `ae=night` (예전 방식). 로그 `s20cam.log`: `vendor tags, exposure time priority tags ...`, `comma-like exposure:
+shutter priority on ...`, `shutter priority N us (was ..., at ... ISO ...)`
 
 ### IMU (센서 데이터 오류 대책)
 가속도·자이로는 안드로이드 쪽 `s20cam imu` (Java, `Sensors.java`) → `/s20share/imu.ring` → `s20sensord`. 안드로이드 센서 서비스가
