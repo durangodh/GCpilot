@@ -624,9 +624,9 @@ final class OverlayView extends View {
     SW = W; SH = H; S = H / 1080f;
     JSONObject hud = u.optJSONObject("hud") != null ? u.optJSONObject("hud") : new JSONObject();
     JSONObject sv = u.optJSONObject("settings") != null ? u.optJSONObject("settings").optJSONObject("values") : null;
-    boolean metric = sv == null || sv.optBoolean("IsMetric", true), debug = sv != null && sv.optBoolean("ShowDebugInfo");
+    boolean metric = sv == null || sv.optBoolean("IsMetric", true);
     boolean enabled = u.optBoolean("enabled");
-    String alertStatus = u.optString("alert_status"), state = u.optString("state");
+    String alertStatus = u.optString("alert_status");
     double kph = metric ? 3.6 : 2.23694;
 
     // 0. border (g_blinker bg_colors): disengaged grey, engaged / override sky blue, warning orange, alert red
@@ -711,12 +711,8 @@ final class OverlayView extends View {
     if (sv == null || sv.optInt("ShowCarrotHud", 1) != 0) carrotHud(c, u, hud, navi, metric, kph, enabled);  // g_blinker ShowCarrotHud
     // 10. camera / section limit sign or bump icon (top left)
     limitSign(c, navi, metric);
-    // 11. top info line: IP, SCC bus, storage, (13.) the debug line in UI debug mode
-    String st = debug ? String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state,
-        u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc) : null;
-    topLine(c, hud, st, u.optInt("free_space", -1));
-    // 12. bottom line: the steering tune controlsd uses (LT / TP / SR / AO / SAD / LAD)
-    tuneLine(c, hud);
+    // 11. top line like g_blinker: IP, SCC bus, storage on the left; the steering tune LT / SR on the right
+    topLine(c, hud, u.optInt("free_space", -1));
     if (onroad) recButton(c, W, H); else recBtn.setEmpty();
     // 14. top centre: traffic light (the steering wheel box, brake chip and battery were removed from the driving screen)
     trafficLight(c, navi != null ? navi.optJSONObject("signal") : null);
@@ -906,67 +902,48 @@ final class OverlayView extends View {
     return a == null ? v : v + " · " + a;
   }
 
-  /** bottom line between the HUD box and the navi panel: the steering tune controlsd uses now.
-   *  LT applied torque tune, TP torqued's filtered (green: valid and used), SR car / live, AO angle offset fast / average,
-   *  SAD steering delay (orange: the SteerActuatorDelay setting), LAD the car's longitudinal actuator delay */
-  private void tuneLine(Canvas c, JSONObject hud) {
-    java.util.List<String> keys = new java.util.ArrayList<>(), values = new java.util.ArrayList<>();
-    java.util.List<Integer> colors = new java.util.ArrayList<>();
-    int dim = Color.argb(170, 255, 255, 255);
-    JSONArray lt = hud.optJSONArray("lt"), tp = hud.optJSONArray("tp"), sr = hud.optJSONArray("sr"), ao = hud.optJSONArray("ao");
-    if (lt != null) { keys.add("LT"); values.add(String.format(Locale.US, "%.2f/%.3f", lt.optDouble(0), lt.optDouble(1))); colors.add(dim); }
-    if (tp != null) {
-      keys.add("TP"); values.add(String.format(Locale.US, "%.2f/%.3f", tp.optDouble(0), tp.optDouble(1)));
-      colors.add(tp.optBoolean(2) && tp.optBoolean(3) ? Color.rgb(120, 220, 120) : Color.argb(120, 255, 255, 255));
-    }
-    if (sr != null) { keys.add("SR"); values.add(String.format(Locale.US, "%.2f/%.2f", sr.optDouble(0), sr.optDouble(1))); colors.add(dim); }
-    if (ao != null) { keys.add("AO"); values.add(String.format(Locale.US, "%.2f/%.2f", ao.optDouble(0), ao.optDouble(1))); colors.add(dim); }
-    if (hud.has("sad") && !hud.isNull("sad")) {
-      keys.add("SAD"); values.add(String.format(Locale.US, "%.2f", hud.optDouble("sad")));
-      colors.add(hud.optBoolean("sad_custom") ? Color.rgb(255, 175, 3) : dim);
-    }
-    if (hud.has("lad") && !hud.isNull("lad")) { keys.add("LAD"); values.add(String.format(Locale.US, "%.2f", hud.optDouble("lad"))); colors.add(dim); }
-    if (keys.isEmpty()) return;
-    float left = ex(530), right = er(1630), size = 27 * S;
-    text.setTextAlign(Paint.Align.LEFT); text.setTextSize(size);
-    float total = 0;
-    for (int i = 0; i < keys.size(); i++) total += text.measureText(keys.get(i) + " " + values.get(i) + "   ");
-    if (total > right - left && right > left) { size *= (right - left) / total; total = right - left; text.setTextSize(size); }
-    float x = Math.max(left, (left + right) / 2 - total / 2), base = SH - ey(26);
-    text.setShadowLayer(5, 0, 0, Color.BLACK);
-    for (int i = 0; i < keys.size(); i++) {
-      text.setColor(Color.argb(230, 255, 255, 255)); c.drawText(keys.get(i) + " ", x, base, text); x += text.measureText(keys.get(i) + " ");
-      text.setColor(colors.get(i)); c.drawText(values.get(i) + "   ", x, base, text); x += text.measureText(values.get(i) + "   ");
-    }
-    text.clearShadowLayer();
-  }
-
-  private void topLine(Canvas c, JSONObject hud, String debugLine, int freeSpace) {
-    text.setTextSize(34 * S); text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.argb(200, 255, 255, 255));
-    float x = ex(55), base = ey(70);
+  /** g_blinker's top line (drawCarrotInfoContent): wifi IP, "SCC" and the bus in a red badge, storage left (s20) on the
+   *  left; "LT(lat accel factor / friction)  SR(car / live)" right-aligned: the steering tune controlsd uses now */
+  private void topLine(Canvas c, JSONObject hud, int freeSpace) {
+    float base = ey(70), size = 34 * S;
+    Typeface keep = text.getTypeface();  // the rest of the screen draws with what is set now
+    text.setTypeface(Typeface.DEFAULT);  // regular like g_blinker, "SCC" bold
+    text.setTextSize(size); text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.argb(200, 255, 255, 255));
+    float x = ex(55);
     String ip = net.optString("ip");
-    if (!ip.isEmpty()) { c.drawText(ip + "  ", x, base, text); x += text.measureText(ip + "  "); }
+    if (ip.isEmpty()) ip = "--";
+    c.drawText(ip + "  ", x, base, text); x += text.measureText(ip + "  ");
     int bus = hud.optInt("scc_bus", -1);
     if (bus >= 0) {
-      text.setColor(Color.WHITE); c.drawText("SCC ", x, base, text); x += text.measureText("SCC ");
-      rrect(c, x, ey(36), ey(36), ey(42), ey(8), Color.rgb(190, 0, 0), 0, 0);
-      inBox(c, Integer.toString(bus), x, ey(36), ey(36), ey(42), 34, Color.WHITE);
-      x += ey(36) + ex(20);
+      text.setColor(Color.WHITE); text.setTypeface(Typeface.DEFAULT_BOLD);
+      c.drawText("SCC ", x, base, text); x += text.measureText("SCC ");
+      String n = Integer.toString(bus);
+      float bw = text.measureText(n) + ey(22);
+      rrect(c, x, ey(36), bw, ey(42), ey(8), Color.rgb(190, 0, 0), 0, 0);
+      inBox(c, n, x, ey(36), bw, ey(42), 34, Color.WHITE);
+      x += bw + ex(20);
+      // inBox leaves the paint centred and bold: back to the line's own (the storage text was drawn over the badge)
+      text.setTypeface(Typeface.DEFAULT); text.setTextAlign(Paint.Align.LEFT); text.setTextSize(size);
     }
     if (freeSpace >= 0) {  // storage left: orange under 20 %, red under 10 %
-      String fs = "저장 " + freeSpace + "%  ";
+      String fs = "저장 " + freeSpace + "%";
       text.setColor(freeSpace < 10 ? Color.rgb(255, 90, 90) : freeSpace < 20 ? Color.rgb(255, 175, 3) : Color.argb(200, 255, 255, 255));
       c.drawText(fs, x, base, text); x += text.measureText(fs);
-      text.setColor(Color.argb(200, 255, 255, 255));
     }
-    if (debugLine != null) {  // next to the IP / SCC (it was at the bottom, over the HUD panel)
-      float right = SW - ex(40) - ex(30);
-      fill.setColor(Color.rgb(43, 140, 245)); c.drawCircle(x + ey(9), base - ey(11), ey(9), fill);
-      x += ey(30);
-      text.setTextSize(30 * S); text.setTextAlign(Paint.Align.LEFT);
-      if (right > x) c.drawText(TextUtils.ellipsize(debugLine, new android.text.TextPaint(text), right - x,
-          TextUtils.TruncateAt.END).toString(), x, base, text);
-    }
+    JSONArray lt = hud.optJSONArray("lt"), sr = hud.optJSONArray("sr");
+    if (lt != null || sr != null) topRight(c, lt, sr, x, base, size);
+    text.setTypeface(keep); text.setTextAlign(Paint.Align.LEFT); text.setTextSize(size);
+  }
+
+  private void topRight(Canvas c, JSONArray lt, JSONArray sr, float x, float base, float size) {
+    StringBuilder r = new StringBuilder();
+    if (lt != null) r.append(String.format(Locale.US, "LT(%.2f/%.3f)", lt.optDouble(0), lt.optDouble(1)));
+    if (sr != null) r.append(r.length() > 0 ? "  " : "").append(String.format(Locale.US, "SR(%.2f/%.2f)", sr.optDouble(0), sr.optDouble(1)));
+    float right = SW - ex(35), room = right - (x + ex(30));
+    if (room <= 0) return;
+    text.setTextAlign(Paint.Align.RIGHT); text.setColor(Color.argb(200, 255, 255, 255));
+    if (text.measureText(r.toString()) > room) text.setTextSize(size * room / text.measureText(r.toString()));
+    c.drawText(r.toString(), right, base, text);
   }
 
   /** g_blinker bottom-right navi panel: instruction, turn card (icon + distance), ETA / remaining, road or safety text */
