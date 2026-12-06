@@ -5,27 +5,28 @@ import unittest
 
 import numpy as np
 
-from s20.sensord.s20sensord import HDR, MAGIC, REC, TYPE_ACCEL, ImuRing, mount_from_gravity, sensor_frame
+from s20.sensord.s20sensord import (HDR, MAGIC, REC, TYPE_ACCEL, ImuRing, load_or_find_mount, mount_from_gravity,
+                                    read_mount, save_mount, sensor_frame)
 
 CAP = 64
 
 
 class Writer:
   """the Android side (Sensors.java): a new ring starts at count 0 in the same file"""
-  def __init__(self, path):
-    self.path = path
+  def __init__(self, path, cap=CAP, v=(0.0, 0.0, -9.8)):
+    self.path, self.cap, self.v = path, cap, v
     self.reset()
 
   def reset(self):
     with open(self.path, "wb") as f:
-      f.write(struct.pack("<4IQ", MAGIC, 1, REC, CAP, 0).ljust(HDR, b"\0") + b"\0" * (CAP * REC))
+      f.write(struct.pack("<4IQ", MAGIC, 1, REC, self.cap, 0).ljust(HDR, b"\0") + b"\0" * (self.cap * REC))
     self.n = 0
 
   def write(self, k):
     with open(self.path, "r+b") as f:
       for _ in range(k):
-        f.seek(HDR + (self.n % CAP) * REC)
-        f.write(struct.pack("<QI3fq", self.n + 1, TYPE_ACCEL, 0.0, 0.0, -9.8, self.n).ljust(REC, b"\0"))
+        f.seek(HDR + (self.n % self.cap) * REC)
+        f.write(struct.pack("<QI3fq", self.n + 1, TYPE_ACCEL, *self.v, self.n).ljust(REC, b"\0"))
         self.n += 1
       f.seek(16)
       f.write(struct.pack("<Q", self.n))
@@ -51,6 +52,30 @@ class TestImuRing(unittest.TestCase):
     self.assertEqual(len(list(r.read_new())), 10)
     self.w.write(3)
     self.assertEqual(len(list(r.read_new())), 3)
+
+
+class TestMount(unittest.TestCase):
+  """the saved mount: a broken file (0 bytes after a power loss) is found from gravity again, not a crash"""
+  def setUp(self):
+    d = tempfile.mkdtemp()
+    self.path = os.path.join(d, "imu_mount.json")
+    self.w = Writer(os.path.join(d, "imu.ring"), cap=256, v=(0.0, 9.8, 0.0))  # landscape: gravity on Android Y
+    self.R = mount_from_gravity(np.array([0.0, 9.8, 0.0]))
+
+  def test_saved_mount_read_back(self):
+    save_mount(self.path, self.R, np.array([0.0, 9.8, 0.0]))
+    np.testing.assert_allclose(read_mount(self.path), self.R)
+
+  def test_broken_mount_found_again(self):
+    for bad in (b"\0" * 120, b"", b'{"R": [[1, 0], [0, 1]]}', b'{"R": [[2, 0, 0], [0, 2, 0], [0, 0, 2]]}', b"{not json"):
+      with open(self.path, "wb") as f:
+        f.write(bad)
+      self.assertIsNone(read_mount(self.path), bad)
+    ring = ImuRing(self.w.path)
+    self.w.write(120)
+    R = load_or_find_mount(ring, self.path)
+    np.testing.assert_allclose(R, self.R)
+    np.testing.assert_allclose(read_mount(self.path), R)
 
 
 class TestSensorFrame(unittest.TestCase):

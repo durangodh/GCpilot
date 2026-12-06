@@ -64,10 +64,34 @@ def sensor_frame(dev) -> list[float]:
   return [-dev[2], -dev[1], -dev[0]]
 
 
-def load_or_find_mount(ring: ImuRing) -> np.ndarray:
-  if os.path.exists(MOUNT) and not os.getenv("S20_IMU_RECAL"):
-    with open(MOUNT) as f:
-      return np.array(json.load(f)["R"])
+def read_mount(path: str):
+  """The saved mount (3x3 rotation), or None when it is missing or broken (e.g. full of 0 bytes after a power loss: the
+  phone has no battery; json.load then raised at every start and no IMU data went out, 'sensor data error')."""
+  try:
+    with open(path) as f:
+      R = np.array(json.load(f)["R"], dtype=np.float64)
+  except (OSError, ValueError, KeyError, TypeError):
+    return None
+  if R.shape != (3, 3) or not np.isfinite(R).all() or not np.allclose(R @ R.T, np.eye(3), atol=1e-3):
+    return None
+  return R
+
+
+def save_mount(path: str, R: np.ndarray, g: np.ndarray):
+  tmp = path + ".tmp"
+  with open(tmp, "w") as f:
+    json.dump({"R": R.tolist(), "gravity_android": g.tolist()}, f)
+    f.flush()
+    os.fsync(f.fileno())  # on the flash before it replaces the old one (no battery)
+  os.replace(tmp, path)
+
+
+def load_or_find_mount(ring: ImuRing, path: str = MOUNT) -> np.ndarray:
+  if os.path.exists(path) and not os.getenv("S20_IMU_RECAL"):
+    R = read_mount(path)
+    if R is not None:
+      return R
+    print(f"s20sensord: {path} broken, finding the mount from gravity again (keep the phone still)", flush=True)
   # the IMU bridge may be (re)starting: wait for it rather than exit (the manager does not start a process again)
   samples, waited = [], 0
   while len(samples) < 100:
@@ -78,16 +102,21 @@ def load_or_find_mount(ring: ImuRing) -> np.ndarray:
       print("s20sensord: no accelerometer data yet; is the IMU bridge (s20cam imu) running?", flush=True)
   g = np.mean(samples, axis=0)
   R = mount_from_gravity(g)
-  with open(MOUNT, "w") as f:
-    json.dump({"R": R.tolist(), "gravity_android": g.tolist()}, f)
-  print(f"s20sensord: gravity {np.round(g, 2)} in Android frame -> mount saved to {MOUNT}")
+  save_mount(path, R, g)
+  print(f"s20sensord: gravity {np.round(g, 2)} in Android frame -> mount saved to {path}")
   return R
 
 
 def main():
-  while not os.path.exists(RING):
-    time.sleep(0.5)
-  ring = ImuRing(RING)
+  # the ring from the IMU bridge; a stale or broken one (no header yet) is waited out, not a crash at every start
+  while True:
+    try:
+      ring = ImuRing(RING)
+      break
+    except (OSError, ValueError, AssertionError, struct.error) as e:
+      if os.path.exists(RING):
+        print(f"s20sensord: {RING} not ready ({e}), waiting for the IMU bridge", flush=True)
+      time.sleep(1)
   R = load_or_find_mount(ring)
   # like comma's sensord: a small core of its own at real time priority, so busy big cores (modeld, controls) do not
   # delay the samples (locationd drops sensor messages whose timestamps are far from when they arrive)
