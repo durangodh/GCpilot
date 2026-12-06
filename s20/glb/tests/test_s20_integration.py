@@ -14,7 +14,7 @@ from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper as Maste
 LCS, D = log.LaneChangeState, log.Desire
 
 
-def model(lane_half_width=1.8):
+def model(lane_half_width=1.8, edge=4 * 3.6):
   m = log.Event.new_message().init("modelV2")
   xs = [float(i * 3) for i in range(33)]
   lines = m.init("laneLines", 4)
@@ -23,7 +23,7 @@ def model(lane_half_width=1.8):
   m.laneLineProbs = [0.9] * 4
   m.laneLineStds = [0.1] * 4
   edges = m.init("roadEdges", 2)
-  for e, y in zip(edges, (-4 * 3.6, 4 * 3.6), strict=True):  # wide road: lanes on both sides
+  for e, y in zip(edges, (-edge, edge), strict=True):  # wide road: lanes on both sides
     e.x, e.y, e.z, e.t = xs, [y] * 33, [0.0] * 33, [x / 20 for x in xs]
   m.roadEdgeStds = [0.2, 0.2]
   m.meta.desireState = [0.0] * 8
@@ -106,6 +106,42 @@ class TestS20Wiring(unittest.TestCase):
     dh.update(cs, True, 0.0, model())
     self.assertTrue(dh.use_glb)
     self.assertEqual(dh.lane_change_state, LCS.off)  # g_blinker: lane change assist off -> no lever lane change
+
+  def test_overtake_slow_lead_on_highway(self):
+    dh = self._dh(LaneChangeEnabled=1, S20OvertakeSpeed=20, S20OvertakeStart=1)
+    guide = os.path.join(self.tmp.name, "guide.json")
+    now_ms = time.time() * 1000  # noqa: TID251  (the navi stream's wall clock)
+    with open(guide, "w") as f:
+      json.dump({"updated_at_ms": now_ms, "stream_updated_at_ms": {"speed": now_ms},
+                 "speed": {"road_limit_kph": 100}}, f)
+    radar = log.Event.new_message().init("radarState")
+    radar.leadOne.present, radar.leadOne.radar = True, True
+    radar.leadOne.dRel, radar.leadOne.vLead = 50.0, 70 / 3.6
+    cs = carstate(75)
+    cs.vCruise = 100.0
+    road = model(edge=5.6)  # three lanes, in the middle one
+    dh.update(cs, True, 0.0, road, radar)
+    dh.glb.navigation_route.state_file = guide
+    dh.glb.navigation_route.last_read = float("-inf")  # read the guide now (it is read 5 times a second)
+    states = []
+    for _ in range(100):
+      dh.update(cs, True, 0.0, road, radar)
+      states.append(dh.lane_change_state)
+    msg = log.Event.new_message().init("s20Noo")
+    dh.fill_noo(msg)
+    self.assertEqual(states[25], LCS.off)                  # the lead has to stay slow for 1.5 s
+    i = states.index(LCS.preLaneChange)
+    j = states.index(LCS.laneChangeStarting)
+    self.assertGreaterEqual(j - i, 59)                      # signals 3 s first
+    self.assertEqual(dh.lane_change_direction, log.LaneChangeDirection.left)
+    self.assertEqual(msg.nooLaneChangeDirection, -1)       # the ESP32 blinker follows it
+    self.assertEqual((msg.overtakeState, msg.overtakeReason), (2, "changing"))
+    radar.leadOne.vLead = 95 / 3.6
+    for _ in range(40):
+      dh.update(cs, True, 0.0, road, radar)
+    self.assertEqual(dh.lane_change_state, LCS.off)
+    dh.fill_noo(msg)
+    self.assertEqual((msg.overtakeState, msg.overtakeReason), (3, "passing"))
 
   def test_bcan_blinker_reads_master_messages(self):
     try:

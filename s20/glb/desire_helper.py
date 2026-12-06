@@ -9,6 +9,7 @@ from s20.glb import lane_count
 from s20.glb.navigation_route import GUIDE_FILE, NavigationRouteData, NavigationPoseTrust
 from s20.glb.navigation_noo import NavigationLaneChangeController
 from s20.glb.hud_remote import RemoteLaneChangeSource
+from s20.glb import auto_overtake
 
 AUTO_LCA_START_TIME = 1.0
 ROAD_EDGE_OPEN_CONFIRM_FRAMES = max(1, int(round(0.2 / DT_MDL)))
@@ -133,6 +134,8 @@ class DesireHelper:
     # mismatch here is why a lane change never starts.
     self.noo_camera_lane_count = 0
     self.noo_route_lane_count = 0
+    # s20: pre-emptive overtake (S20Overtake*, auto_overtake.py), riding the NOO virtual blinker.
+    self.overtake = auto_overtake.AutoOvertake()
 
   @staticmethod
   def _road_edge_detected(model_data, direction):
@@ -325,6 +328,13 @@ class DesireHelper:
     else:
       self.turn_disable_count = max(0, self.turn_disable_count - 1)
 
+  def _int_param(self, name, default, lo, hi):
+    try:
+      value = int(self.params.get(name, encoding='utf8') or default)
+    except (TypeError, ValueError):
+      value = default
+    return max(lo, min(hi, value))
+
   def _lane_wait_param(self, name, default_s):
     try:
       tenths = int(self.params.get(name, encoding='utf8') or round(default_s * 10))
@@ -369,7 +379,7 @@ class DesireHelper:
     self.remote_started = self.remote_started or in_change
     return direction
 
-  def update(self, carstate, lateral_active, lane_change_prob, model_data=None):
+  def update(self, carstate, lateral_active, lane_change_prob, model_data=None, radar_state=None):
     t = time.monotonic()
     if t - self.last_params_update > 1.0:
       self.lane_change_enabled = self.params.get_bool('LaneChangeEnabled')
@@ -415,6 +425,10 @@ class DesireHelper:
           self.params.get("AutoLaneChangeTimer", encoding="utf8") or "0")
       except (TypeError, ValueError):
         self.auto_lane_change_timer_setting = 0
+      self.overtake.speed_diff_kph = self._int_param('S20OvertakeSpeed', 0, 0, 40)
+      self.overtake.min_speed_kph = self._int_param('S20OvertakeMinSpeed', 60, 30, 100)
+      self.overtake.return_right = self._int_param('S20OvertakeReturn', 1, 0, 1) == 1
+      self.overtake.nudge = self._int_param('S20OvertakeStart', 0, 0, 1) == 0
       self.last_params_update = t
 
     # AutoLaneChangeTimer 파라미터 읽기 및 대기 시간 계산
@@ -439,6 +453,10 @@ class DesireHelper:
     # torque, the opposite blinker and lateral disengagement still do.
     noo_steering = noo_available and self.noo_mode in (0, 1)
     navigation_state = self.navigation_route.update() if noo_available else self.empty_navigation_state
+    # Overtake: the navi's road limit and the guidance ahead (read here too while NOO is off).
+    overtake_on = self.overtake.speed_diff_kph > 0 and lateral_active and self.lane_change_enabled
+    overtake_nav = navigation_state if noo_available else \
+      (self.navigation_route.update() if overtake_on else self.empty_navigation_state)
     # Turn steering, the map path and lane preparation all use the app's
     # vehicle position. Hold them while that position does not follow the car
     # (no GPS, e.g. leaving an underground car park).
@@ -473,7 +491,7 @@ class DesireHelper:
                                 (turn_direction > 0 and carstate.rightBlinker)))
     # One estimate per model frame; its reason is reused for HUD diagnostics.
     ego_lane, camera_reason = (self.navigation_route.camera_lane_estimate(model_data)
-                               if noo_lane_change_available else (None, ""))
+                               if noo_lane_change_available or overtake_on else (None, ""))
     self.noo_camera_lane_count = int(ego_lane['count']) if isinstance(ego_lane, dict) else 0
     route_lane = navigation_state.get('lane_current')
     try:
@@ -533,6 +551,18 @@ class DesireHelper:
     if pocket_direction and not noo_direction and not self.noo_controller.canceled and \
        not (noo_opposite_torque or noo_conflicting_blinker or carstate.brakePressed):
       noo_direction = pocket_direction
+    # Pre-emptive overtake: yields to NOO and the remote before it moves, keeps its own
+    # lane change once moving. Published like a NOO request (the ESP32 blinker follows it).
+    overtake_direction = self.overtake.update(
+      overtake_on, carstate, getattr(carstate, 'vCruise', float('nan')),
+      radar_state.leadOne if radar_state is not None else None, overtake_nav, ego_lane,
+      not left_road_edge, not right_road_edge,
+      busy=noo_direction != 0 or self.remote_direction != 0,
+      starting=self.lane_change_state == LaneChangeState.laneChangeStarting,
+      finishing=self.lane_change_state == LaneChangeState.laneChangeFinishing)
+    overtake_request = overtake_direction != 0 and (noo_direction == 0 or self.overtake.changing)
+    if overtake_request:
+      noo_direction = overtake_direction
     self.noo_direction = noo_direction
     # Diagnostics only: keep every lane-change gate and request unchanged.
     self.noo_reason = self.noo_controller.reason if noo_lane_change_available else ""
@@ -552,7 +582,7 @@ class DesireHelper:
     if turn_window and not noo_direction and noo_lane_change_available:
       self.noo_reason = "too_close"
     noo_lane_change_speed_min = self.noo_lane_change_speed_min
-    pocket_waiting = bool(pocket_direction and noo_direction == pocket_direction)
+    pocket_waiting = bool(pocket_direction and noo_direction == pocket_direction and not overtake_request)
     if pocket_waiting and not pocket_move_direction:
       self.noo_reason = "pocket_wait"
     if noo_direction and v_ego < (NOO_TURN_POCKET_MIN_SPEED if pocket_waiting else noo_lane_change_speed_min):
@@ -614,7 +644,8 @@ class DesireHelper:
       # 토크(opposite_torque, turn_direction 계산부에서 이미 처리됨)는 여전히 취소로
       # 작동한다.
       if noo_auto_request and (self.lane_change_need_torque > 0 or
-                               (pocket_waiting and direction < 0)):
+                               (pocket_waiting and direction < 0) or
+                               (overtake_request and self.overtake.nudge)):
         # carrot "토크필요": NOO가 깜빡이만 세워 준비하고, 운전자가 같은 방향으로
         # 핸들을 살짝 밀어야(steeringPressed + 방향 일치) 차선변경을 시작한다.
         noo_nudge = carstate.steeringPressed and (
@@ -625,10 +656,15 @@ class DesireHelper:
       elif noo_auto_request:
         # Remote / NOO: signal first (exterior blinker via the B-CAN tap), move after its own delay
         # (RemoteLaneChangeDelay / NooLaneChangeDelay). The lever's AutoLaneChangeTimer does not apply.
-        wait = self.remote_lane_wait if remote_request else self.noo_lane_wait
+        # An overtake signals at least auto_overtake.SIGNAL_S (a highway lane change is signalled early).
+        wait = self.remote_lane_wait if remote_request else \
+          max(self.noo_lane_wait, auto_overtake.SIGNAL_S) if overtake_request else self.noo_lane_wait
         torque_applied = self.lane_change_wait_timer >= wait
       else:
         torque_applied = noo_auto_request or (manual_or_auto_torque and not noo_turn_matches_blinker)
+      if overtake_request and not self.overtake.can_move:
+        # Overtake: the camera lost the lane on that side (or BSD): signal on, wait.
+        torque_applied = False
 
       blindspot_detected = ((carstate.leftBlindspot and self.lane_change_direction == LaneChangeDirection.left) or
                             (carstate.rightBlindspot and self.lane_change_direction == LaneChangeDirection.right))

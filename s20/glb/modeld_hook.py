@@ -1,8 +1,8 @@
 """
 modeld's DesireHelper on the S20: master's (lever + nudge) by default, g_blinker's (s20/glb/desire_helper.py: lane
-change assist and auto lane change, remote / NOO virtual blinker, NOO lane preparation and turn steering desire) while
-LaneChangeEnabled, NavigationOnOpenpilot or BtRemoteEnabled is on (checked every second, like g_blinker's params).
-Also fills s20Noo, the NOO fields g_blinker published on lateralPlan.
+change assist and auto lane change, remote / NOO virtual blinker, NOO lane preparation and turn steering desire,
+pre-emptive overtake) while LaneChangeEnabled, NavigationOnOpenpilot or BtRemoteEnabled is on (checked every second,
+like g_blinker's params). Also fills s20Noo, the NOO fields g_blinker published on lateralPlan, and the overtake state.
 """
 import time
 
@@ -50,10 +50,10 @@ class S20DesireHelper:
   def lane_change_direction(self):
     return self.active.lane_change_direction
 
-  def update(self, carstate, lateral_active, lane_change_prob, model_data=None):
+  def update(self, carstate, lateral_active, lane_change_prob, model_data=None, radar_state=None):
     self._check()
     if self.use_glb:
-      self.glb.update(carstate, lateral_active, lane_change_prob, model_data)
+      self.glb.update(carstate, lateral_active, lane_change_prob, model_data, radar_state)
     else:
       self.stock.update(carstate, lateral_active, lane_change_prob)
 
@@ -74,3 +74,5 @@ class S20DesireHelper:
     msg.remoteDirection = int(dh.remote_direction)
     msg.poseTrusted = bool(getattr(dh, "noo_pose_trusted", False))
     msg.nooDriverCancel = bool(dh.noo_driver_cancel)
+    msg.overtakeState = int(dh.overtake.state)
+    msg.overtakeReason = str(dh.overtake.reason or "")

@@ -37,6 +37,9 @@ struct S20Noo @0xaedffd8f31e7b55d {
   desire @9 :UInt8;
   poseTrusted @10 :Bool;              # the nav app's position follows the car (NavigationPoseTrust)
   nooDriverCancel @11 :Bool;          # opposite torque / blinker, hard cancel or stale guidance
+  overtakeState @12 :Int8;            # pre-emptive overtake (s20/glb/auto_overtake.py): 0 idle, 1 left wait,
+                                      # 2 left change, 3 passing, 4 right wait, 5 right change
+  overtakeReason @13 :Text;
 }
 
 struct CustomReserved2 @0xf35cc4560bbf6ec2 {

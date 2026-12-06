@@ -213,6 +213,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20SignalStopGo", {PERSISTENT, INT, "1"}},
     {"S20DriveMode", {PERSISTENT, INT, "3"}},
     {"S20DriveModeAuto", {PERSISTENT, INT, "1"}},
+    {"S20OvertakeSpeed", {PERSISTENT, INT, "0"}},  // s20: pre-emptive overtake (s20/glb/auto_overtake.py)
+    {"S20OvertakeStart", {PERSISTENT, INT, "0"}},
+    {"S20OvertakeReturn", {PERSISTENT, INT, "1"}},
+    {"S20OvertakeMinSpeed", {PERSISTENT, INT, "60"}},
     {"BtRemoteDevice", {PERSISTENT, STRING}},
     {"BtRemoteMapping", {PERSISTENT, STRING}},
     {"BtRemoteStatus", {PERSISTENT, STRING}},
