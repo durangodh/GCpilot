@@ -604,8 +604,9 @@ final class SettingsView extends FrameLayout {
     extraToggle("EonClusterHudPathFlip", "주행화면 좌우반전", "주행 장면만(경로·차선·차량·배경·가드레일) 뒤집고 글자는 그대로 둡니다.");
 
     section("순정 HUD (M-CAN)");
-    extraToggle("McanHudTbt", "순정 HUD 회전 안내",
-        "내비 회전 안내(화살표·거리·방면)·과속카메라·톨게이트를 차의 순정 HUD 에 M-CAN(판다 버스 1)으로 보냅니다. "
+    extraToggle("McanHudTbt", "순정 HUD 사용 (M-CAN)",
+        "M-CAN 켜기/끄기. 내비 회전 안내(화살표·거리·방면)·과속카메라·톨게이트를 차의 순정 HUD 에 M-CAN(판다 버스 1)으로 보냅니다. "
+            + "아래 표시 항목(시계·도착 시각 등)은 이게 켜져 있을 때만 동작합니다 (M-CAN 기록은 따로). "
             + "판다와 차 M-CAN 사이에 저속(내결함)↔고속 CAN 변환기가 있어야 합니다. 변환기 없이 켜지 마세요. "
             + "순정 내비는 목적지 없이 두세요. 판다 펌웨어(S20 패치) 필요, 다음 시동부터 적용.");
     extraToggle("McanHudCameraText", "카메라 거리 글자", "카메라350m, 후면단속300m, 구간3.2km 89 처럼 남은 거리(구간은 평균속도). 끄면 후면단속·구간단속 글자만.");

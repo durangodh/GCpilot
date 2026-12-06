@@ -199,7 +199,7 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   `git submodule update --init rednose_repo teleoprtc_repo`, `bash s20/apply_patches.sh`,
   `scons -j16 msgq_repo/ openpilot/common/ openpilot/cereal/ openpilot/selfdrive/controls/ openpilot/selfdrive/locationd/ openpilot/selfdrive/pandad/`,
   `PYTHONPATH=.:opendbc_repo:msgq_repo:rednose_repo:tinygrad_repo pytest s20` (144 개 + 콤마 selfdrived/controls 테스트 통과)
-- **순정 HUD 회전 안내 (M-CAN)**, 설정 → 허드 → "순정 HUD 회전 안내" (기본 꺼짐, g_blinker McanHudTbt): `s20/hud/mcan_hud.py` =
+- **순정 HUD 회전 안내 (M-CAN)**, 설정 → 허드 → "순정 HUD 사용 (M-CAN)" (기본 꺼짐, g_blinker McanHudTbt): `s20/hud/mcan_hud.py` =
   g_blinker mcan_hud.py 그대로 (AVN 로그로 맞춘 0x115 회전·거리·교차로 모양, 0x123 거리 막대, 0x1E5 과속카메라 원, 0x4A9 방면 글자
   ISO-TP, 톨게이트·지하차도·회전교차로·유턴·고속도로 출구·도착, 시계·도착시각·신호시간·앞차출발·카메라 거리 글자). 내비 상태는
   `s20/hud/navi_route.py` (g_blinker NavigationRouteData, s20navid 가이드 파일). card 가 100 Hz 로 버스 1 에 보냄. g_blinker 테스트
