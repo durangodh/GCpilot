@@ -335,7 +335,7 @@ cmdloop() {
       case "$a" in
         # Android's own reboot / power off (saves data itself); without the old "sync" first, which could take ~20 s
         reboot) svc power reboot 2>/dev/null || reboot ;;
-        landscape) landscape_lock >> $LOG/autostart.log 2>&1 ;;  # the app opens Android's screens
+        landscape) landscape_lock open >> $LOG/autostart.log 2>&1 ;;  # the app opens Android's screens
         poweroff) svc power shutdown 2>/dev/null || reboot -p ;;
         restart) setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
@@ -968,6 +968,9 @@ landscape_lock() {
   cmd window user-rotation lock $r 2>/dev/null
   cmd window fixed-to-user-rotation enabled 2>/dev/null  # apps' own orientation requests no longer turn the display
   say "landscape: rotation $r ($(cmd window user-rotation 2>/dev/null | tr '\n' ' '))"
+  # Android's home screen asks for portrait (NOSENSOR, which the lock does not cover) until its "allow home screen
+  # rotation" is on: turned on once (open: the app is opening it right now, so it is opened again after the change)
+  sh $S20/android/launcher_rotation.sh $1
 }
 
 # the screen app needs Android up (package manager, activity manager); openpilot is already starting meanwhile
@@ -1000,6 +1003,7 @@ start_screen() {
     fi
   fi
   pm enable $PKG > /dev/null 2>&1  # a disabled app does not show either
+  sh $S20/android/launcher_rotation.sh >> $LOG/autostart.log 2>&1  # Android's home screen in landscape too (before it is shown)
   # GNSS for openpilot (the app's GpsBridge -> gps.json -> s20gpsd): location on, permission for the app
   cmd location set-location-enabled true 2>/dev/null
   pm grant $PKG android.permission.ACCESS_FINE_LOCATION 2>/dev/null; pm grant $PKG android.permission.ACCESS_COARSE_LOCATION 2>/dev/null

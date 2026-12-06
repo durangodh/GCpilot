@@ -279,6 +279,11 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
 
 ### 안드로이드 화면 가로 고정
 화면 앱이 뜬 뒤 `autostart.sh landscape_lock` 이 화면 앱의 가로 방향(없으면 `/data/s20pilot/rotation`, 기본 1 = 폰 위쪽이 왼쪽)으로 회전을 잠그고 `cmd window fixed-to-user-rotation enabled` → 런처·설정 등 안드로이드 화면도 가로. '안드로이드 화면' 열 때도 다시 적용.
+런처(LineageOS Launcher3)는 '홈 화면 회전 허용'이 꺼져 있으면 폰의 기본 방향(세로)을 요구해서 (NOSENSOR, 회전 잠금이 적용
+안 됨) 혼자 세로로 뜸 → `s20/android/launcher_rotation.sh` 가 부팅 때 (화면 앱 띄우기 전) 그 설정(`pref_allowRotation`,
+`/data/user/0/com.android.launcher3/shared_prefs/com.android.launcher3.prefs.xml`)을 한 번 켜고 런처 프로세스를 끝냄 (안드로이드가
+다시 띄우면서 읽음). 이미 켜져 있으면 아무것도 안 함. '안드로이드 화면' 열 때 아직 꺼져 있었으면 켜고 런처를 다시 엶. tests
+`s20/android/tests/test_launcher_rotation.py`.
 
 ### 언락 경고 건너뛰기 (항상 켜짐, 설정 없음)
 부팅마다 `autostart.sh` 가 켬 (misc 앞이 전부 0 일 때만 씀, 다른 명령이 있으면 그대로 둠 → 리커버리로 덮여도 다음 부팅에 다시 켜짐).
