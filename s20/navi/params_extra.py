@@ -148,13 +148,17 @@ def cruise_values(d: str | None = None) -> dict:
 RENAMED = {"S20GasSetSpeed": "SccSmootherSyncGasPressed"}  # old S20 name -> g_blinker's
 # settings whose default changed, in order: each is set once to its new default (the phone already has the old default
 # written by manager), S20SettingsVersion counts how many were applied. Append only.
-DEFAULT_CHANGES = (("S20NaviSpeedCtrl", 1),)
+# (key, new value or a function of the saved value), each applied once in order (VERSION_KEY counts them)
+DEFAULT_CHANGES = (
+  ("S20NaviSpeedCtrl", 1),
+  ("LatOffsetCm", lambda v: -v),  # 2026-12-06: + is left now (it moved the car right): the car keeps where it was
+)
 VERSION_KEY = "S20SettingsVersion"
 
 
 def migrate(d: str | None = None) -> None:
   """an S20 setting now under g_blinker's name keeps its value (once: the new file is written, the old one removed);
-  a setting whose default changed gets the new default once (DEFAULT_CHANGES)"""
+  a setting whose default (or meaning) changed gets the new default / its value converted once (DEFAULT_CHANGES)"""
   d = d or params_dir()
   for old, new in RENAMED.items():
     o, n = os.path.join(d, old), os.path.join(d, new)
@@ -181,7 +185,7 @@ def _apply_default_changes(d: str) -> None:
     return
   try:
     for key, value in DEFAULT_CHANGES[max(done, 0):]:
-      put_int(key, value, d)
+      put_int(key, value(get_int(key, d)) if callable(value) else value, d)
     with open(path + ".tmp", "w") as f:
       f.write(str(len(DEFAULT_CHANGES)))
     os.replace(path + ".tmp", path)

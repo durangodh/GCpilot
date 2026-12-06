@@ -82,7 +82,7 @@ class TestLanePath(unittest.TestCase):
     self.assertEqual(lp.lane_change_ll_prob, 1.0)
 
   def test_offset(self):
-    self.assertTrue(np.allclose(path(LanePath(), model(), offset=0.1), -0.4, atol=1e-3))
+    self.assertTrue(np.allclose(path(LanePath(), model(), offset=0.1), -0.6, atol=1e-3))  # 10 cm left (y + = right)
 
 
 class TestLagAdjusted(unittest.TestCase):

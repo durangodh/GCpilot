@@ -6,8 +6,8 @@ how sure the lines are; controlsd then steers by the MPC's plan instead of the m
   LanePath     the lane centre: both lines' probabilities, cut when a line is unsure (std > 0.15..0.3 m) or the lane
                looks too wide (4..5 m, a merge or an exit), a learned lane width (30 readings of both lines, 2.5..4 m)
                for a single line; faded out during a lane change (the model's laneChangeState) like the desire
-               helper's lane line probability; LatOffsetCm shifts the path to the side modeld's curvature bias moves the
-               car to (that bias is not used here). The model's frame: x forward, y right; curvature + = right
+               helper's lane line probability; LatOffsetCm (+ = left) shifts the path (modeld's curvature bias for it is
+               not used here). The model's frame: x forward, y right; curvature + = right
   LanePlanner  plannerd: the MPC on that path at 20 Hz while the setting is on, s20LanePlan for controlsd
   lag_adjusted_curvature  controlsd: the curvature the plan wants after the steering delay
 
@@ -83,8 +83,7 @@ class LanePath:
       self.rll_prob *= self.lane_change_ll_prob
 
   def get_d_path(self, v_ego, path_t, path_xyz, offset_m=0.0):
-    """path_xyz with its y moved toward the lane centre (by d_prob), plus offset_m (y + = right, as modeld's
-    LatOffsetCm curvature bias: + curvature = toward + y)"""
+    """path_xyz with its y moved toward the lane centre (by d_prob), then offset_m to the left (y + = right)"""
     l_prob, r_prob = self.lll_prob, self.rll_prob
     width_pts = self.rll_y - self.lll_y
     mod = min(float(np.interp(np.interp(t * (v_ego + 7), self.ll_x, width_pts), *WIDE_LANE)) for t in (0.0, 1.5, 3.0))
@@ -117,7 +116,7 @@ class LanePath:
     if safe_idxs[0]:
       lane_path_y_interp = np.interp(path_t, self.ll_t[safe_idxs], lane_path_y[safe_idxs])
       path_xyz[:, 1] = self.d_prob * lane_path_y_interp + (1.0 - self.d_prob) * path_xyz[:, 1]
-    path_xyz[:, 1] += offset_m
+    path_xyz[:, 1] -= offset_m
     return path_xyz
 
 

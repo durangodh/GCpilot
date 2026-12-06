@@ -220,7 +220,9 @@ pandad 시작 후 첫 연결에서 **시동이 꺼져 있으면** 판다 리셋 
   0 으로 깨진 git 색인 ("index file corrupt", "bad signature 0x00000000") 도 HEAD 에서 다시 만듦
 - **좌우 오프셋** (설정 → 차로 → 차로 안 위치, `LatOffsetCm` -15~15 cm, + 왼쪽, 기본 0): 드래곤파일럿 dp_lat_offset_cm 과 같은
   곡률 보정 2×오프셋/900 (30 m 앞에서 그 거리만큼) 을 modeld 의 모델 곡률에 더함 (`s20/controls/lat_offset.py`). 폰이 가운데가
-  아니게 달려 차가 치우칠 때. 드래곤파일럿은 평활화·정차 유지 뒤에 더해 정차 중 쌓이는데, 여기선 그 전에 더함
+  아니게 달려 차가 치우칠 때. 드래곤파일럿은 평활화·정차 유지 뒤에 더해 정차 중 쌓이는데, 여기선 그 전에 더함.
+  2026-12-06 방향 수정: openpilot 곡률은 + 가 오른쪽이라 (controlsd 의 곡률 = -차량 모델 곡률) 전에는 + 가 오른쪽으로 갔음.
+  이제 + 왼쪽, 저장돼 있던 값은 한 번 부호를 바꿔 (`params_extra.DEFAULT_CHANGES`) 차 위치는 업데이트 전과 같음
 - **카메라 좌우 위치** (`openpilot/selfdrive/modeld/modeld.py` 의 모델 입력 변환): `get_warp_matrix` 대신
   `s20/controls/camera_offset.py warp_matrix` (camera.conf `camera_offset_cm`, 0 이면 콤마와 같음). 바뀌면 다음 프레임부터 반영
 - **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,
@@ -448,7 +450,7 @@ ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 �
 (`s20LanePlan`), controlsd 는 모델 곡률 대신 그 계획의 조향 지연 뒤 곡률로 조향 (그 뒤 곡률 배율·NOO 경로 조향·곡률 제한은
 그대로). 차선 확률은 선이 흐리면 (std 0.15~0.3 m) 줄이고, 차로가 4~5 m 넘게 넓어지면 (합류·출구) 안 씀, 한쪽 선만 보이면 학습한
 차로 폭 (2.5~4 m, 두 선이 확실할 때 30 번 평균) 의 반만큼 떨어져 감. 차선이 확실한 만큼만 차선 가운데, 나머지는 모델 경로. 차로변경
-중에는 차선을 빼고 (초당 2 씩, 끝날 때 초당 1 씩 다시), 좌우 오프셋은 modeld 의 곡률 보정과 같은 쪽으로 경로를 옮김. MPC 가
+중에는 차선을 빼고 (초당 2 씩, 끝날 때 초당 1 씩 다시), 좌우 오프셋은 경로를 그만큼 옮김 (+ 왼쪽). MPC 가
 풀리지 않으면 (NaN·비용 폭주 2 번) 그 계획은 안 쓰고 모델 곡률로. 1 초 안에 반영. tests `controls/test_lane_planner.py`,
 `tests/test_path_factor_controlsd.py`.
 

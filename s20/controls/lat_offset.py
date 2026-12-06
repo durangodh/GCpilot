@@ -4,6 +4,11 @@ mounted in the middle of the windshield, and calibration corrects the angle but 
 keep that much to one side. LatOffsetCm adds dragonpilot's constant curvature bias 2 * offset / 900 (the offset is
 reached about 30 m ahead) to the model's curvature in modeld. Added before the smoothing / standstill hold, so it does
 not build up (dragonpilot adds it after them).
+
+openpilot's curvature is in the calibrated frame (x forward, y right): + curvature turns right (controlsd's measured
+curvature is minus the vehicle model's, the angle controller steers by -desiredCurvature), so a + (left) offset is a
+- bias. Until 2026-12-06 it was added the other way (+ moved the car right); params_extra.DEFAULT_CHANGES flips a
+saved value once, so the car keeps where it was.
 """
 import os
 import time
@@ -12,7 +17,8 @@ LIMIT_CM = 15
 
 
 def curvature_bias(offset_cm: float) -> float:
-  return 2.0 * (offset_cm / 100.0) / 900.0
+  """offset_cm + = left -> the curvature to add (+ = right)"""
+  return -2.0 * (offset_cm / 100.0) / 900.0
 
 
 class LatOffset:

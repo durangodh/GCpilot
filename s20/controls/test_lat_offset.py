@@ -9,8 +9,30 @@ from s20.controls.lat_offset import LatOffset, curvature_bias
 class TestLatOffset(unittest.TestCase):
   def test_bias_reaches_the_offset_30m_ahead(self):
     k = curvature_bias(10)  # 10 cm left
-    self.assertAlmostEqual(k * 30.0 ** 2 / 2, 0.10, places=6)  # y = k x^2 / 2 at 30 m
-    self.assertLess(curvature_bias(-10), 0)
+    self.assertAlmostEqual(-k * 30.0 ** 2 / 2, 0.10, places=6)  # y (+ right) = k x^2 / 2 at 30 m: 10 cm left
+    self.assertGreater(curvature_bias(-10), 0)  # right: + curvature
+
+  def test_left_is_minus_curvature_like_the_controls(self):
+    # controlsd: curvature = -VehicleModel curvature (ISO, + = left wheel angle); a left offset steers left
+    from opendbc.car.hyundai.interface import CarInterface
+    from opendbc.car.vehicle_model import VehicleModel
+    import math
+    VM = VehicleModel(CarInterface.get_non_essential_params("HYUNDAI_GENESIS"))
+    controls_curvature_left_wheel = -VM.calc_curvature(math.radians(10), 20.0, 0.0)
+    self.assertEqual(np.sign(curvature_bias(10)), np.sign(controls_curvature_left_wheel))
+
+  def test_saved_value_flipped_once(self):
+    with tempfile.TemporaryDirectory() as d:
+      with open(f"{d}/{params_extra.VERSION_KEY}", "w") as f:
+        f.write("1")  # the first change was done already
+      params_extra.put_int("LatOffsetCm", 5, d)  # set when + moved the car right
+      params_extra.migrate(d)
+      self.assertEqual(params_extra.get_int("LatOffsetCm", d), -5)  # still right
+      params_extra.migrate(d)
+      self.assertEqual(params_extra.get_int("LatOffsetCm", d), -5)  # once
+    with tempfile.TemporaryDirectory() as d:
+      params_extra.migrate(d)  # a fresh install: nothing saved, stays 0
+      self.assertEqual(params_extra.get_int("LatOffsetCm", d), 0)
 
   def test_setting_clamped_and_off_without_s20(self):
     with tempfile.TemporaryDirectory() as d:
