@@ -531,6 +531,11 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
 - **저속 조향**: 90° 넘어 조향 요청을 한 프레임 끊은 뒤 MDPS 가 다시 안 잡으면 잡을 때까지 (최대 1 초) 0 토크로 요청
   (`carcontroller.py MdpsRearm`, 토크가 몰래 쌓였다 한 번에 들어가지 않게), 조향 지연을 43 km/h(12 m/s) 아래부터 줄여 18 km/h(5 m/s) 이하 0 (`carrot_lat.py`), 모델 곡률 평활화를 5 m/s 이하
   +0.16 s (8 m/s 에서 0, `modeld.py`). tests `test_mdps_rearm.py`
+- **MDPS 경고 "조향 보조 일시 사용불가"** (`interface.py`, `s20MdpsNotSteering`): 요청을 보내는데 MDPS 가 0.5 초 안 잡으면
+  경고만 (해제 안 함, g_blinker 는 경고 자체가 없음). 새로 잡을 때(인게이지, 후진 뒤 D 에서 자동 재인게이지 — 요청이 0.5 초 넘게
+  꺼져 있다 다시 켜질 때)는 MDPS 가 처음 잡을 때까지 3 초 기다림 (R→D 때 잠깐 뜨던 경고). tests `test_mdps_fault.py`
+- **경고 확인 도구** (`s20/tools/alerts.py [분=30]`, chroot): 최근 주행 로그(rlog/qlog)에서 뜬 경고와 이벤트 변화를 기어·속도·
+  조향·핸들각·운전자 토크·MDPS 상태와 함께 출력. "방금 뜬 경고가 뭐였지?" 확인용
 - **오파 종방향(알파) 품질** (`s20/controls/long_tune.py`): 계기판 속도 비율 학습 (설정속도 = 계기판 기준), 덜 서는 브레이크 보정
   (최대 0.5 m/s²), 멈춘 앞차 뒤 정지 유지·저속 접근 정지, 출발 보조 (1.0 m/s², 최대 1.5 초). 설정 → 가감속: **정지 거리**
   (`S20StopDistance` 4.0~9.0 m, 기본 6.0), **감속 세기** (`S20ComfortBrake` 2.0~3.5, 기본 2.5) — MPC 장애물 위치를 옮겨 적용. tests `test_long_tune.py`

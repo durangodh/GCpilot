@@ -38,11 +38,35 @@ class TestMdpsFault(unittest.TestCase):
     self.assertFalse(CS.s20MdpsNotSteering)  # the MDPS is still steering
 
   def test_not_steering_for_half_a_second(self):
+    for _ in range(10):
+      self.step(toi_active=1)  # steering
     states = [self.step(toi_active=0).s20MdpsNotSteering for _ in range(60)]
     first = states.index(True)
-    self.assertTrue(49 <= first <= 51, first)  # 50 frames at 100 Hz (the very first frame only sets the speed up)
+    self.assertTrue(49 <= first <= 51, first)  # then not: 50 frames at 100 Hz
     self.assertTrue(all(states[first:]))
     self.assertFalse(self.step(toi_active=1).s20MdpsNotSteering)  # it took the request again
+
+  def test_new_request_gets_3_s_to_arm(self):
+    # engaging (here: the first request; also back in D after reverse, when the request was off): the MDPS takes a
+    # while to take it. No warning in the first 3 s (g_blinker has none), then the same warning
+    states = [self.step(toi_active=0).s20MdpsNotSteering for _ in range(320)]
+    first = states.index(True)
+    self.assertTrue(299 <= first <= 301, first)
+    for _ in range(10):
+      self.step(toi_active=1)
+    for _ in range(100):
+      self.step(toi_active=0, request=False)  # disengaged (reverse)
+    states = [self.step(toi_active=0).s20MdpsNotSteering for _ in range(250)]
+    self.assertFalse(any(states))  # re-engaged in D: the MDPS arms again
+    self.assertFalse(self.step(toi_active=1).s20MdpsNotSteering)
+
+  def test_high_angle_release_is_not_a_new_request(self):
+    for _ in range(10):
+      self.step(toi_active=1)
+    for _ in range(2):
+      self.step(toi_active=0, request=False)  # the >90 degree release frames
+    states = [self.step(toi_active=0).s20MdpsNotSteering for _ in range(60)]
+    self.assertTrue(49 <= states.index(True) <= 51)
 
   def test_no_warning_without_request_or_while_driver_steers_or_stopped(self):
     for kw in ({"request": False}, {"driver_torque": 400}, {"kph": 0.0}):

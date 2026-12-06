@@ -237,20 +237,22 @@ index 237a2fce..5889a255 100644
    commands = []
  
 diff --git a/opendbc/car/hyundai/interface.py b/opendbc/car/hyundai/interface.py
-index 25503f38..73c9d810 100644
+index 25503f38..59387fc4 100644
 --- a/opendbc/car/hyundai/interface.py
 +++ b/opendbc/car/hyundai/interface.py
-@@ -15,6 +15,9 @@ Ecu = structs.CarParams.Ecu
+@@ -15,6 +15,11 @@ Ecu = structs.CarParams.Ecu
  ENABLE_BUTTONS = (ButtonType.accelCruise, ButtonType.decelCruise, ButtonType.cancel, ButtonType.mainCruise)
  
  
 +MDPS_NOT_STEERING_FRAMES = 50  # s20: 0.5 s at 100 Hz, as g_blinker
++MDPS_ARM_FRAMES = 300  # s20: 3 s for the MDPS to take a new request (engaging, back in D after R)
++REQUEST_OFF_FRAMES = 50  # s20: the request off this long (not the 2-frame high-angle release) = a new engagement
 +
 +
  class CarInterface(CarInterfaceBase):
    CarState = CarState
    CarController = CarController
-@@ -86,6 +89,12 @@ class CarInterface(CarInterfaceBase):
+@@ -86,6 +91,12 @@ class CarInterface(CarInterfaceBase):
      else:
        # Shared configuration for non CAN-FD cars
        ret.alphaLongitudinalAvailable = not (ret.flags & (HyundaiFlags.LEGACY | HyundaiFlags.UNSUPPORTED_LONGITUDINAL))
@@ -263,7 +265,7 @@ index 25503f38..73c9d810 100644
        if 0x58b in fingerprint[0]:
          ret.flags |= HyundaiFlags.HAS_BSM.value
  
-@@ -120,6 +129,10 @@ class CarInterface(CarInterfaceBase):
+@@ -120,6 +131,10 @@ class CarInterface(CarInterfaceBase):
      if ret.flags & HyundaiFlags.ALT_LIMITS:
        ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.ALT_LIMITS.value
  
@@ -274,7 +276,7 @@ index 25503f38..73c9d810 100644
      if ret.flags & HyundaiFlags.ALT_LIMITS_2:
        ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.ALT_LIMITS_2.value
  
-@@ -129,6 +142,8 @@ class CarInterface(CarInterfaceBase):
+@@ -129,6 +144,8 @@ class CarInterface(CarInterfaceBase):
      # Common longitudinal control setup
  
      ret.radarUnavailable = RADAR_START_ADDR not in fingerprint[1] or Bus.radar not in DBC[ret.carFingerprint]
@@ -283,7 +285,7 @@ index 25503f38..73c9d810 100644
      ret.openpilotLongitudinalControl = alpha_long and ret.alphaLongitudinalAvailable
      ret.pcmCruise = not ret.openpilotLongitudinalControl
      ret.longitudinalActuatorDelay = 0.5
-@@ -174,3 +189,16 @@ class CarInterface(CarInterfaceBase):
+@@ -174,3 +191,27 @@ class CarInterface(CarInterfaceBase):
    def deinit(CP, can_recv, can_send):
      communication_control = bytes([uds.SERVICE_TYPE.COMMUNICATION_CONTROL, 0x80 | uds.CONTROL_TYPE.ENABLE_RX_ENABLE_TX, uds.MESSAGE_TYPE.NORMAL])
      CarInterface.init(CP, can_recv, can_send, communication_control)
@@ -291,14 +293,25 @@ index 25503f38..73c9d810 100644
 +  def update(self, can_packets):
 +    """s20: g_blinker's MDPS fault display. steerFaultTemporary stays False (carstate.py); warn only when steering really
 +    stopped: the request was sent (last frame) but the MDPS has not taken it (CF_Mdps_ToiActive 0) for 0.5 s, not while
-+    the driver turns the wheel or at standstill"""
++    the driver turns the wheel or at standstill. A new request (engaging, or steering back in D after reverse) gets 3 s
++    until the MDPS first takes it (g_blinker shows no MDPS warning at all, so none while it arms)"""
 +    ret = super().update(can_packets)
-+    if getattr(self.CC, "lkas_request_sent", False) and not getattr(self.CS, "steer_state", 1) \
-+        and not ret.standstill and not ret.steeringPressed:
++    sent = getattr(self.CC, "lkas_request_sent", False)
++    active = bool(getattr(self.CS, "steer_state", 1))
++    if not sent:
++      self.s20_request_off = getattr(self, "s20_request_off", 0) + 1
++      if self.s20_request_off >= REQUEST_OFF_FRAMES:
++        self.s20_mdps_armed = False
++    else:
++      self.s20_request_off = 0
++      if active:
++        self.s20_mdps_armed = True
++    if sent and not active and not ret.standstill and not ret.steeringPressed:
 +      self.s20_mdps_frames = getattr(self, "s20_mdps_frames", 0) + 1
 +    else:
 +      self.s20_mdps_frames = 0
-+    ret.s20MdpsNotSteering = self.s20_mdps_frames >= MDPS_NOT_STEERING_FRAMES
++    limit = MDPS_NOT_STEERING_FRAMES if getattr(self, "s20_mdps_armed", False) else MDPS_ARM_FRAMES
++    ret.s20MdpsNotSteering = self.s20_mdps_frames >= limit
 +    return ret
 diff --git a/opendbc/car/hyundai/radar_interface.py b/opendbc/car/hyundai/radar_interface.py
 index adc6b864..536d4034 100644
