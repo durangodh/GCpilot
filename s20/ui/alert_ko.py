@@ -191,6 +191,10 @@ PATTERNS = [
   (r"^Driving Personality: Standard$", "주행 성향: 표준"),
   (r"^Driving Personality: Relaxed$", "주행 성향: 편안함"),
   (r"^Cruise Gap: (\d)$", r"차간 거리 \1단계"),
+  (r"^Drive Mode: ECO$", "주행 모드: 연비"),
+  (r"^Drive Mode: SAFE$", "주행 모드: 안전"),
+  (r"^Drive Mode: NORM$", "주행 모드: 일반"),
+  (r"^Drive Mode: FAST$", "주행 모드: 고속"),
 ]
 _PATTERNS = [(re.compile(p), r) for p, r in PATTERNS]
 

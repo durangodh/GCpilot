@@ -343,10 +343,11 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   enabled = bool(f(ss, "enabled", default=False))
   set_kph = fin(f(cs, "vCruiseCluster"))
   personality = int(fin(f(ss, "personality", "raw", default=1), 1))
-  try:  # g_blinker cruise gap 1..4 with MAD (card's s20Mad)
+  try:  # g_blinker cruise gap 1..4 / the driving mode 1..4 with MAD (card's s20Mad)
     mad_gap = int(sm["s20Mad"].cruiseGap) if sm.alive["s20Mad"] else 0
+    mad_mode = int(sm["s20Mad"].driveMode) if sm.alive["s20Mad"] else 0
   except Exception:  # noqa: BLE001
-    mad_gap = 0
+    mad_gap = mad_mode = 0
   lane_lines = model_lines(m, "laneLines", "laneLineProbs", 0.0, preserve=True)
   lane_w = 3.5
   ll = list(f(m, "laneLines", default=[]) or [])
@@ -358,7 +359,8 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "t": int(time.time() * 1000),
     "drivingValid": model_ok, "speedValid": car_ok or model_ok, "worldValid": model_ok,
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
-    "enabled": enabled, "gear": gear(cs), "gearStep": 0, "gap": mad_gap or max(1, min(4, personality + 1)), "drivingMode": 3,
+    "enabled": enabled, "gear": gear(cs), "gearStep": 0, "gap": mad_gap or max(1, min(4, personality + 1)),
+    "drivingMode": mad_mode or raw_int("S20DriveMode", 3, 1, 4),  # 1 ECO, 2 SAFE, 3 NORM, 4 FAST (drive_mode.py)
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
     "latAccelFactor": round(fin(tune["laf"], -1), 3),

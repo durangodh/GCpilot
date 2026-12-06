@@ -827,16 +827,18 @@ final class OverlayView extends View {
       rrect(c, ex(430), ey(820), ex(70), ey(80), ey(10), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
       inBox(c, gl, ex(430), ey(820), ex(70), ey(80), 70, Color.WHITE);
     }
-    // gap bars (g_blinker cruise gap 1..4 with MAD, else personality: aggressive 1, standard 2, relaxed 3) and drive mode box
+    // gap bars (g_blinker cruise gap 1..4 with MAD, else personality: aggressive 1, standard 2, relaxed 3)
     int pers = hud.optInt("personality", 1);
     int bars = hud.optInt("gap", 0) > 0 ? Math.min(4, hud.optInt("gap", 0)) : pers + 1;
     for (int i = 0; i < bars; i++)
       rrect(c, ex(430), ey(997 - 20 * i), ex(70), ey(18), ey(4), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
-    String[] modes = {"FAST", "NORM", "SAFE"};
-    int[] modeCol = {Color.argb(210, 201, 34, 49), Color.argb(210, 191, 191, 191), Color.argb(210, 255, 175, 3)};
-    int pi = Math.max(0, Math.min(2, pers));
-    rrect(c, ex(55), ey(967), ex(110), ey(48), ey(15), modeCol[pi], Color.WHITE, ey(2));
-    inBox(c, modes[pi], ex(55), ey(967), ex(110), ey(48), 32, Color.WHITE);
+    // driving mode 1 ECO, 2 SAFE, 3 NORM, 4 FAST (s20/controls/drive_mode.py, GAP held 1 s), apart from the gap
+    String[] modes = {"ECO", "SAFE", "NORM", "FAST"};
+    int[] modeCol = {Color.argb(210, 0, 153, 0), Color.argb(210, 255, 175, 3), Color.argb(210, 191, 191, 191),
+        Color.argb(210, 201, 34, 49)};
+    int mi = Math.max(1, Math.min(4, hud.optInt("drive_mode", 3))) - 1;
+    rrect(c, ex(55), ey(967), ex(110), ey(48), ey(15), modeCol[mi], Color.WHITE, ey(2));
+    inBox(c, modes[mi], ex(55), ey(967), ex(110), ey(48), 32, Color.WHITE);
     // longitudinal source (g_blinker e2eReason): OFF / ACC / VIS (lead) / E2E
     String src = hud.optString("plan_src");
     String rs = !enabled || !hud.optBoolean("long") ? "OFF" : src.startsWith("lead") ? "VIS" : src.equals("e2e") ? "E2E" : "ACC";

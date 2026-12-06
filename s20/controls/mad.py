@@ -17,8 +17,9 @@ AutoResumeFromBrakeRelease 0):
   brake -> gas     -> longitudinal was on before the brake: when the gas is released within 15 s with a radar lead
                       between max(5 m, 0.8 s) and 60 m (wheel < 20 deg, no blinker) it resumes at the set speed
   steering off     -> longitudinal off (armed stays, as in g_blinker)
-  GAP              -> short press: gap 1 -> 2 -> 3 -> 4 -> 1 (PrevCruiseGap, s20/controls/cruise_gap.py), held 1.5 s:
-                      nav app TMAP <-> NAVER (then no gap change); also with MAIN off or steering off
+  GAP              -> short press: gap 1 -> 2 -> 3 -> 4 -> 1 (PrevCruiseGap, s20/controls/cruise_gap.py), held 1 s:
+                      driving mode ECO -> SAFE -> NORM -> FAST -> ECO (S20DriveMode, s20/controls/drive_mode.py; then
+                      no gap change); also with MAIN off or steering off
 
 This class runs in card (100 Hz, it has the buttons and the set speed); controlsd only gates CC.longActive with
 `long_engaged` (sent as s20Mad). The panda (opendbc_s20.patch, HyundaiSafetyFlags.S20_MAD) checks the same: MAIN
@@ -27,6 +28,7 @@ allows steering, SET/RES longitudinal (armed), brake / CANCEL take longitudinal 
 from opendbc.car.structs import car
 from openpilot.common.constants import CV
 from s20.controls.cruise_gap import next_gap, read_gap, save_gap
+from s20.controls.drive_mode import clip_mode, next_mode, read_mode, save_mode
 
 ButtonType = car.CarState.ButtonEvent.Type
 
@@ -41,17 +43,20 @@ GAS_TAP_INCREMENT = 5               # AutoGasTapSpeedIncrement
 RESUME_MAX_STEER_DEG = 20.
 BRAKE_GAS_RESUME_FRAMES = 1500      # 15 s (BRAKE_GAS_RESUME_WINDOW)
 LEAD_RESUME_MAX_M = 60.
-GAP_LONG_PRESS = 150                # 1.5 s at 100 Hz: GAP held switches the nav app TMAP <-> NAVER (g_blinker)
+GAP_LONG_PRESS = 100                # 1 s at 100 Hz: GAP held steps the driving mode
+MODE_READ_FRAMES = 100              # S20DriveMode read again once a second (the settings app sets it too)
 
 
 class MadLong:
-  def __init__(self, is_metric=True, gas_resume=True, gap=None, save=True):
+  def __init__(self, is_metric=True, gas_resume=True, gap=None, save=True, drive_mode=None):
     self.is_metric = is_metric
     self.gas_resume = gas_resume
     self.gap = read_gap() if gap is None else gap
-    self.save = save                  # write PrevCruiseGap / the nav app (off in tests)
+    self.drive_mode = read_mode() if drive_mode is None else clip_mode(drive_mode)
+    self.save = save                  # read / write PrevCruiseGap and S20DriveMode (off in tests)
     self.gap_frames = 0               # GAP held (frames), 0: not pressed
-    self.nav_switched = False
+    self.mode_switched = False
+    self.mode_frames = 0
     self.long_engaged = False
     self.armed = False                # auto-resume allowed (first SET/RES arms it, CANCEL / MAIN off disarm)
     self.v_cruise_kph = float(V_CRUISE_UNSET)
@@ -141,19 +146,25 @@ class MadLong:
       if getattr(be.type, "raw", be.type) != ButtonType.gapAdjustCruise:
         continue
       if be.pressed:
-        self.gap_frames, self.nav_switched = 1, False
+        self.gap_frames, self.mode_switched = 1, False
       elif self.gap_frames > 0:
-        if not self.nav_switched:
+        if not self.mode_switched:
           self.gap = next_gap(self.gap)
           if self.save:
             save_gap(self.gap)
-        self.gap_frames, self.nav_switched = 0, False
+        self.gap_frames, self.mode_switched = 0, False
     if self.gap_frames > 0:
       self.gap_frames += 1
-      if self.gap_frames >= GAP_LONG_PRESS and not self.nav_switched:
-        self.nav_switched = True
+      if self.gap_frames >= GAP_LONG_PRESS and not self.mode_switched:
+        self.mode_switched = True
+        self.drive_mode = next_mode(self.drive_mode)
         if self.save:
-          switch_nav_app()
+          save_mode(self.drive_mode)
+    elif self.save:
+      self.mode_frames += 1
+      if self.mode_frames >= MODE_READ_FRAMES:
+        self.mode_frames = 0
+        self.drive_mode = read_mode()
 
   # ---- 100 Hz
   def update(self, CS, lat_enabled: bool, lead=None):
@@ -297,7 +308,7 @@ class MadEvents:
   - steering engages and stays with any gear but R, the seatbelt off, a door open, or the brake held at a stop
     (g_blinker's car events have none of these: no "gear not D", no "release the brake first"); reverse, the
     parking brake, ESC off, MAIN off and the steering faults still act as in g_blinker
-  - the GAP button is card's (MadLong); a new gap from card shows the gap alert
+  - the GAP button is card's (MadLong); a new gap from card shows the gap alert, a new driving mode its alert
   - engaged before reverse: steering re-engages once back in D at 5 km/h with MAIN on"""
   def __init__(self):
     from openpilot.cereal import log
@@ -308,12 +319,13 @@ class MadEvents:
                  E.doorOpen, E.seatbeltNotLatched, E.wrongGear, E.preEnableStandstill, E.brakeHold}
     self.reverse_pending = False
     self.gap_prev = 0
+    self.mode_prev = 0
 
   def filter_car_events(self, events):
     return [e for e in events if e.name.raw not in self.drop]
 
-  def update(self, CS, CS_prev, enabled: bool, gap: int = 0):
-    """-> events to add (gap: card's cruise gap, 0 when not known)"""
+  def update(self, CS, CS_prev, enabled: bool, gap: int = 0, mode: int = 0):
+    """-> events to add (gap / mode: card's cruise gap / driving mode, 0 when not known)"""
     from opendbc.car.structs import car
     GearShifter = car.CarState.GearShifter
     out = []
@@ -337,12 +349,9 @@ class MadEvents:
       out.append(self.E.personalityChanged)
     if gap:
       self.gap_prev = gap
+    if mode and self.mode_prev and mode != self.mode_prev:
+      out.append(self.E.s20DriveMode)
+    if mode:
+      self.mode_prev = mode
     return out
 
-
-def switch_nav_app() -> int:
-  """GAP held 1.5 s: TMAP (1) <-> NAVER (2) for the nav link (and the HUD's app), like EonClusterHudNavApp"""
-  from s20.navi import params_extra
-  new = 2 if params_extra.get_int("S20NaviApp") == 1 else 1
-  params_extra.put_int("S20NaviApp", new)
-  return new

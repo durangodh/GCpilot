@@ -11,7 +11,7 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -63,6 +63,11 @@ class LongitudinalPlanner:
     if S20 and CP.openpilotLongitudinalControl:
       from s20.controls.long_tune import ClusterRatio, Tuning
       self.s20_tune, self.s20_clu = Tuning(), ClusterRatio(dt)
+    # s20: the driving mode ECO / SAFE / NORM / FAST around the gap (s20/controls/drive_mode.py)
+    self.s20_mode = None
+    if S20 and CP.openpilotLongitudinalControl:
+      from s20.controls.drive_mode import DriveMode
+      self.s20_mode = DriveMode()
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -103,8 +108,18 @@ class LongitudinalPlanner:
     if self.s20_gap is not None and sm.alive['s20Mad'] and sm['s20Mad'].cruiseGap:
       t_follow = self.s20_gap.update(sm['s20Mad'].cruiseGap, v_ego, self.dt)
 
+    if self.s20_mode is not None:
+      try:
+        card_mode = sm['s20Mad'].driveMode if sm.alive['s20Mad'] else 0
+      except (KeyError, AttributeError):  # no s20Mad (tests' plain dict)
+        card_mode = 0
+      self.s20_mode.update(card_mode, self.dt)
+      t_follow = self.s20_mode.t_follow(get_T_FOLLOW(personality) if t_follow is None else t_follow)
+
     if self.s20_tune is not None:
       self.mpc.s20_tuning = self.s20_tune.update()
+      if self.s20_mode is not None:
+        self.mpc.s20_tuning = (self.mpc.s20_tuning[0], self.s20_mode.comfort_brake(self.mpc.s20_tuning[1]))
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
@@ -143,8 +158,13 @@ class LongitudinalPlanner:
 
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
 
-    candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
-                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
+    a_mpc, a_cruise_out = output_a_target_mpc, self.a_cruise
+    if self.s20_mode is not None:  # s20: the driving mode scales positive accelerations (FAST: not the lead's plan)
+      a_mpc = self.s20_mode.accel(a_mpc, lead_plan=True)
+      a_cruise_out = self.s20_mode.accel(a_cruise_out)
+      output_a_target_e2e = self.s20_mode.accel(output_a_target_e2e)
+    candidates = [(a_mpc, self.mpc.source, output_should_stop_mpc),
+                  (a_cruise_out, LongitudinalPlanSource.cruise, cruise_should_stop),
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
     if self.s20_navi is not None and not self.s20_navi.signal_stop_go():
       # s20: S20SignalStopGo off: the set speed and the lead only (chill), no stopping at red lights by the model

@@ -105,6 +105,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     sleepWarning @106;
     s20SignalStop @107;  # s20: stopping / waiting at a red light (s20/controls/signal_stop.py), no sound
     s20SignalGo @108;    # s20: going again at the green light
+    s20DriveMode @109;   # s20: the driving mode changed (GAP held, s20/controls/drive_mode.py)
     steerSaturated @66;
     belowEngageSpeed @67;
     noGps @68;

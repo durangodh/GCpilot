@@ -409,6 +409,15 @@ def personality_changed_alert(CP: car.CarParams, CS: car.CarState, sm: messaging
   return NormalPermanentAlert(f"Driving Personality: {personality}", duration=1.5)
 
 
+def s20_drive_mode_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # s20: MAD's GAP held steps the driving mode (s20/controls/drive_mode.py NAMES)
+  try:
+    mode = sm['s20Mad'].driveMode
+  except (KeyError, AttributeError):
+    mode = 0
+  return NormalPermanentAlert(f"Drive Mode: {({1: 'ECO', 2: 'SAFE', 3: 'NORM', 4: 'FAST'}).get(mode, 'NORM')}", duration=1.5)
+
+
 def invalid_lkas_setting_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   text = "Toggle stock LKAS on or off to engage"
   if CP.brand == "tesla":
@@ -1060,6 +1069,10 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventName.personalityChanged: {
     ET.WARNING: personality_changed_alert,
+  },
+
+  EventName.s20DriveMode: {
+    ET.WARNING: s20_drive_mode_alert,
   },
 
   EventName.userBookmark: {

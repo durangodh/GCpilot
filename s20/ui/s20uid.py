@@ -418,6 +418,9 @@ def run():
       "alert_size": alert_size, "personality": ss.personality.raw,
       # g_blinker cruise gap 1..4 (MAD, card), 0: the personality's bars
       "gap": int(sm["s20Mad"].cruiseGap) if sm.seen["s20Mad"] and sm.alive["s20Mad"] else 0,
+      # driving mode 1 ECO, 2 SAFE, 3 NORM, 4 FAST (s20/controls/drive_mode.py): card's, else the setting
+      "drive_mode": int(sm["s20Mad"].driveMode) if sm.seen["s20Mad"] and sm.alive["s20Mad"] and sm["s20Mad"].driveMode
+                    else int(settings_vals.get("S20DriveMode", 3)),
       # what controlsd applies (s20/ui/tune_view.py), like g_blinker's top right
       "lt": [round(tune["laf"], 2), round(tune["friction"], 3)] if tune["laf"] > 0 else None,
       "sr": [round(tune["sr_base"], 2), round(max(tune["sr_live"], 0.0), 2)] if tune["sr_base"] > 0 else None,

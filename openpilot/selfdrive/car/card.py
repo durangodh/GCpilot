@@ -284,6 +284,7 @@ class Car:
       m.longEngaged = self.mad_long.long_engaged
       m.autoResumeArmed = self.mad_long.armed
       m.cruiseGap = self.mad_long.gap
+      m.driveMode = self.mad_long.drive_mode
     else:  # stock SCC: it is engaged by itself
       m.longEngaged = CS.cruiseState.enabled
     m.vCruiseKph = float(CS.vCruise)

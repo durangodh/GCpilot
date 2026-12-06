@@ -302,7 +302,8 @@ class SelfdriveD:
 
       if self.mad:  # s20: the GAP button is card's (s20Mad.cruiseGap, g_blinker 4 gaps)
         gap = self.sm['s20Mad'].cruiseGap if self.sm.alive['s20Mad'] else 0
-        for e in self.mad_events.update(CS, self.CS_prev, self.enabled, gap):
+        mode = self.sm['s20Mad'].driveMode if self.sm.alive['s20Mad'] else 0
+        for e in self.mad_events.update(CS, self.CS_prev, self.enabled, gap, mode):
           self.events.add(e)
         if gap:  # the driving personality follows the gap: 1 aggressive, 2-3 standard, 4 relaxed
           from s20.controls.cruise_gap import gap_personality

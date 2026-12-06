@@ -201,9 +201,9 @@ class TestMadBlinkerCruise(unittest.TestCase):
 
 
 class TestMadGap(unittest.TestCase):
-  """g_blinker GAP: 1 -> 2 -> 3 -> 4 -> 1, held 1.5 s switches the nav app instead"""
+  """g_blinker GAP: 1 -> 2 -> 3 -> 4 -> 1, held 1 s steps the driving mode instead"""
   def test_cycle_and_hold(self):
-    m = MadLong(gap=4, save=False)
+    m = MadLong(gap=4, save=False, drive_mode=3)
     def gap_press(hold=1, main=True, lat=True):
       m.update(cs(main=main, buttons=[(BT.gapAdjustCruise, True)]), lat)
       for _ in range(hold - 1):
@@ -214,11 +214,19 @@ class TestMadGap(unittest.TestCase):
       gap_press()
       seen.append(m.gap)
     self.assertEqual(seen, [1, 2, 3, 4, 1])
+    gap_press(hold=90)
+    self.assertEqual((m.gap, m.drive_mode), (2, 3))  # under 1 s: still a gap press
     gap_press(hold=160)
-    self.assertEqual(m.gap, 1)            # long hold: nav app, no gap change
-    self.assertTrue(m.gap_frames == 0 and not m.nav_switched)
-    gap_press(main=False, lat=False)      # works with MAIN off / steering off too (g_blinker)
+    self.assertEqual((m.gap, m.drive_mode), (2, 4))  # long hold: NORM -> FAST once, no gap change
+    self.assertTrue(m.gap_frames == 0 and not m.mode_switched)
+    modes = []
+    for _ in range(4):
+      gap_press(hold=100)
+      modes.append(m.drive_mode)
+    self.assertEqual(modes, [1, 2, 3, 4])            # FAST -> ECO -> SAFE -> NORM -> FAST
     self.assertEqual(m.gap, 2)
+    gap_press(main=False, lat=False)      # works with MAIN off / steering off too (g_blinker)
+    self.assertEqual(m.gap, 3)
 
   def test_t_follow(self):
     from s20.controls.cruise_gap import GapTFollow, gap_target, next_gap, clip_gap
@@ -249,8 +257,8 @@ class TestMadEvents(unittest.TestCase):
     self.E = log.OnroadEvent.EventName
     self.me = MadEvents()
 
-  def ev(self, c, prev, enabled, gap=0):
-    return [self.me.update(c, prev, enabled, gap)]
+  def ev(self, c, prev, enabled, gap=0, mode=0):
+    return [self.me.update(c, prev, enabled, gap, mode)]
 
   def test_main_rising_edge_engages_steering(self):
     self.assertEqual(self.ev(cs(main=True), cs(main=False), False)[0], [self.E.buttonEnable])
@@ -275,6 +283,12 @@ class TestMadEvents(unittest.TestCase):
     self.assertEqual(self.ev(cs(), cs(), True, gap=1)[0], [self.E.personalityChanged])
     self.assertEqual(self.ev(cs(), cs(), True, gap=1)[0], [])
     self.assertEqual(self.ev(cs(), cs(), True, gap=0)[0], [])  # card not heard: nothing
+
+  def test_mode_change_shows_the_mode_alert(self):
+    self.assertEqual(self.ev(cs(), cs(), True, gap=4, mode=3)[0], [])
+    self.assertEqual(self.ev(cs(), cs(), True, gap=4, mode=4)[0], [self.E.s20DriveMode])
+    self.assertEqual(self.ev(cs(), cs(), True, gap=1, mode=4)[0], [self.E.personalityChanged])
+    self.assertEqual(self.ev(cs(), cs(), True, gap=1, mode=0)[0], [])  # card not heard: nothing
 
   def test_reverse_reengage(self):
     G = car.CarState.GearShifter

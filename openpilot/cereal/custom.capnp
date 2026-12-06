@@ -18,6 +18,7 @@ struct S20Mad @0x81c2f05a394cf4af {
   mainOn @3 :Bool;           # cruise MAIN
   vCruiseKph @4 :Float32;    # set speed (255 when not engaged)
   cruiseGap @5 :UInt8;       # g_blinker GAP 1 (closest) .. 4 (PrevCruiseGap); 0: not MAD
+  driveMode @6 :UInt8;       # 1 ECO, 2 SAFE, 3 NORM, 4 FAST (S20DriveMode, s20/controls/drive_mode.py); 0: not MAD
 }
 
 # s20: g_blinker's lane change / NOO state (s20/glb/desire_helper.py in modeld), the fields g_blinker put on lateralPlan
