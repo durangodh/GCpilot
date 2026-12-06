@@ -149,6 +149,9 @@ class Controls:
           new_desired_curvature, CS.vEgo, CC.latActive, CS.steeringPressed,
           self.sm['s20Noo'] if self.sm.alive['s20Noo'] else None,
           self.s20_lat_delay() + LAT_SMOOTH_SECONDS)
+      if self.carrot_lat is not None and CC.latActive:  # s20: S20PathFactor, a share of the model's curvature
+        from s20.controls.carrot_lat import path_factor
+        new_desired_curvature *= path_factor(self.carrot_lat.get()["S20PathFactor"])
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
     lat_delay = self.s20_lat_delay() + LAT_SMOOTH_SECONDS
     if self.carrot_lat is not None and hasattr(self.LaC, "model_data"):  # s20: NNFF reads the plan and the pitch

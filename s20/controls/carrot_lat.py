@@ -14,6 +14,13 @@ no-op by default; read every second, live):
                            the car's model from nnff_models/, HYUNDAI_GENESIS.json for the DH; trained 2023 on
                            other DHs with the stock torque limit). Switches only while steering is off; a car
                            without a model keeps master's controller.
+
+and GC pilot's own (on by default):
+
+  S20PathFactor %          the share of the model's desired curvature steered (96: 4 % less, less cutting into
+                           curves; 100 = as the model asks), controlsd before its curvature limits
+  S20FrictionThreshold x0.01  the lateral accel error (m/s^2) where the friction feedforward is full (30: 0.3, master
+                           0.2): less friction push for small errors, less weaving on straights
 """
 import json
 import math
@@ -35,7 +42,10 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 MODELS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nnff_models")
 DEFAULTS = {"LateralTorqueCustom": 0, "LateralTorqueAccelFactor": 2780, "LateralTorqueFriction": 98,
             "LateralTorqueKpV": 80, "LateralTorqueKiV": 15, "LateralTorqueKf": 100,
-            "SteerRatioRate": 100, "CustomSR": 0, "SteerActuatorDelay": 0, "NNFF": 0}
+            "SteerRatioRate": 100, "CustomSR": 0, "SteerActuatorDelay": 0, "NNFF": 0,
+            "S20PathFactor": 96, "S20FrictionThreshold": 30}
+PATH_FACTOR_RANGE = (90, 110)
+FRICTION_THRESHOLD_RANGE = (10, 50)
 
 # steer ratio (carrot's openpilot/selfdrive/controls/lib/steer_ratio.py)
 DEFAULT_STEER_RATIO_RATE, MIN_STEER_RATIO_RATE, MAX_STEER_RATIO_RATE, MIN_STEER_RATIO = 100.0, 30.0, 200.0, 0.1
@@ -49,6 +59,18 @@ def steer_ratio(live_sr: float, rate: float, custom: float) -> float:
   if not math.isfinite(rate) or not MIN_STEER_RATIO_RATE <= rate <= MAX_STEER_RATIO_RATE:
     rate = DEFAULT_STEER_RATIO_RATE
   return max(live_sr * rate * 0.01, MIN_STEER_RATIO)
+
+
+def path_factor(setting: float) -> float:
+  """S20PathFactor % -> the factor on the model's desired curvature (out of range: as the model asks)"""
+  lo, hi = PATH_FACTOR_RANGE
+  return setting * 0.01 if math.isfinite(setting) and lo <= setting <= hi else 1.0
+
+
+def friction_threshold(setting: float) -> float:
+  """S20FrictionThreshold x0.01 -> m/s^2 (out of range: master's)"""
+  lo, hi = FRICTION_THRESHOLD_RANGE
+  return setting * 0.01 if math.isfinite(setting) and lo <= setting <= hi else FRICTION_THRESHOLD
 
 
 def lat_delay(learned: float, setting: float) -> float:
@@ -176,6 +198,7 @@ class LatControlTorqueS20(LatControlTorque):
       self.update_limits()
     self.custom = custom
     self.kf = s["LateralTorqueKf"] * 0.01 if custom else 1.0
+    self.friction_threshold = friction_threshold(s["S20FrictionThreshold"])
     want_nn = s["NNFF"] > 0 and self.nn is not None
     if want_nn != self.use_nnff and not active:  # switch only while not steering
       self.use_nnff = want_nn
@@ -256,7 +279,7 @@ class LatControlTorqueS20(LatControlTorque):
     ff = self.nn.evaluate([CS.vEgo, desired_lateral_accel, friction_input, roll] + past_desired + future_planned + past_rolls + future_rolls)
     if self.nn.friction_override:  # a model with little friction response: the tune's friction on top
       error_torque += self.torque_from_lateral_accel(
-        get_friction(friction_input, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params), self.torque_params)
+        get_friction(friction_input, lateral_accel_deadzone, self.friction_threshold, self.torque_params), self.torque_params)
 
     freeze = steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5
     output_torque = self.nn_pid.update(error_torque, speed=CS.vEgo, feedforward=ff * self.kf, freeze_integrator=freeze)

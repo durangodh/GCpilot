@@ -40,6 +40,9 @@ GLB_DEFAULTS = {
   "TurnVisionControl": (0, 0, 1), "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
   "AutoCurveSpeedDecelRate": (0, 0, 300), "AutoCurveSpeedFactor": (120, 50, 300),
   "LatOffsetCm": (0, -15, 15),  # dragonpilot dp_lat_offset_cm: + left (s20/controls/lat_offset.py)
+  # steering: % of the model's curvature steered, the torque controller's friction ramp (0.01 m/s^2 of lateral accel
+  # error for the full friction; master 0.2); s20/controls/carrot_lat.py, controlsd
+  "S20PathFactor": (96, 90, 110), "S20FrictionThreshold": (30, 10, 50),
   # longitudinal tuning / stock SCC set speed / recording / screen (s20/controls/long_tune.py, scc_speed.py)
   "S20StopDistance": (60, 40, 90),  # openpilot long: stop distance behind a stopped lead, 0.1 m (6.0 m)
   "S20ComfortBrake": (250, 200, 350),  # openpilot long: comfort braking, 0.01 m/s^2 (2.5)

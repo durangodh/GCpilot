@@ -437,6 +437,12 @@ ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 �
 모델 `controls/nnff_models/HYUNDAI_GENESIS.json` = 캐럿 저장소의 DH 모델, 2023 다른 DH 데이터·순정 토크 한도; 조향이 꺼져 있을 때만
 전환). 화면의 LT / SR 표시는 실제로 쓰는 값 (직접 설정·SR 배율 반영). `controls/test_carrot_lat.py`.
 
+같은 화면의 GC pilot 설정 (기본 켜짐): **커브 곡률 배율** `S20PathFactor` (기본 96 %, 90~110) — 조향 중 모델이 원하는 곡률에
+곱함 (controlsd, 곡률 제한 전; 조향이 꺼져 있을 때는 핸들 각 그대로). 커브 안쪽으로 파고들면 낮추고 바깥으로 밀리면 올림, 100 = 모델
+그대로. **마찰 보정 기준** `S20FrictionThreshold` (기본 30 = 0.3 m/s², 10~50; master 0.2) — 횡가속도 오차가 이만큼일 때 마찰
+피드포워드를 다 씀 (master 토크 제어기와 NNFF 둘 다). 크면 작은 오차에 덜 밀어 직진에서 덜 꿈틀댐. tests `test_carrot_lat.py`,
+`tests/test_path_factor_controlsd.py`.
+
 ### GPS (`s20gpsd`)
 화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
 (출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.
@@ -559,6 +565,10 @@ FPS·지도 FPS·JPEG). 값은 `params_extra.HUD_DEFAULTS` (APM 도 같은 이�
 - **저속 조향**: 90° 넘어 조향 요청을 한 프레임 끊은 뒤 MDPS 가 다시 안 잡으면 잡을 때까지 (최대 1 초) 0 토크로 요청
   (`carcontroller.py MdpsRearm`, 토크가 몰래 쌓였다 한 번에 들어가지 않게), 조향 지연을 43 km/h(12 m/s) 아래부터 줄여 18 km/h(5 m/s) 이하 0 (`carrot_lat.py`), 모델 곡률 평활화를 5 m/s 이하
   +0.16 s (8 m/s 에서 0, `modeld.py`). tests `test_mdps_rearm.py`
+- **부드러운 토크 해제** (`carcontroller.py apply_driver_steer_torque_limits_float`, DH `values.py`): 조향 토크를 소수로 제한하고
+  보낼 때만 반올림, DH 는 줄일 때 프레임당 5.5 (보내는 값 5 또는 6, 전에는 7; 늘릴 때 3 그대로). 300 에서 0 까지 0.43 초 → 0.55 초.
+  운전자가 핸들을 반대로 돌려 운전자 토크 한도를 넘었을 때는 판다가 프레임당 7 이상 줄이기를 요구해서 그때만 7. 보내는 값은 판다의
+  DH 한도 (409, 3 / 7) 안 — 판다 안전 코드로 무작위 2 만 프레임 확인. tests `controls/test_torque_float.py`
 - **MDPS 경고 "조향 보조 일시 사용불가"** (`interface.py`, `s20MdpsNotSteering`): 요청을 보내는데 MDPS 가 0.5 초 안 잡으면
   경고만 (해제 안 함, g_blinker 는 경고 자체가 없음). 새로 잡을 때(인게이지, 후진 뒤 D 에서 자동 재인게이지 — 요청이 0.5 초 넘게
   꺼져 있다 다시 켜질 때)는 MDPS 가 처음 잡을 때까지 3 초 기다림 (R→D 때 잠깐 뜨던 경고). tests `test_mdps_fault.py`

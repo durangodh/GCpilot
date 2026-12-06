@@ -11,10 +11,19 @@ index 66b8eb87..28f54a87 100644
    # cruise state
    cruiseState @10 :CruiseState;
 diff --git a/opendbc/car/hyundai/carcontroller.py b/opendbc/car/hyundai/carcontroller.py
-index 16abe2e2..92b3ae55 100644
+index 16abe2e2..1bb798d4 100644
 --- a/opendbc/car/hyundai/carcontroller.py
 +++ b/opendbc/car/hyundai/carcontroller.py
-@@ -24,6 +24,43 @@ MAX_ANGLE_CONSECUTIVE_FRAMES = 2
+@@ -1,7 +1,7 @@
+ import numpy as np
+ from opendbc.can import CANPacker
+ from opendbc.car import Bus, DT_CTRL, make_tester_present_msg, structs
+-from opendbc.car.lateral import apply_driver_steer_torque_limits, common_fault_avoidance
++from opendbc.car.lateral import common_fault_avoidance
+ from opendbc.car.common.conversions import Conversions as CV
+ from opendbc.car.hyundai import hyundaicanfd, hyundaican
+ from opendbc.car.hyundai.hyundaicanfd import CanBus
+@@ -24,6 +24,73 @@ MAX_ANGLE_CONSECUTIVE_FRAMES = 2
  CANCEL_BUTTON_DELAY_FRAMES = 10
  
  
@@ -55,10 +64,40 @@ index 16abe2e2..92b3ae55 100644
 +    return False
 +
 +
++def apply_driver_steer_torque_limits_float(apply_torque: float, apply_torque_last: float, driver_torque: float, LIMITS) -> float:
++  """s20: opendbc.car.lateral.apply_driver_steer_torque_limits in fractions: the last value stays fractional so a
++  fractional rate (STEER_DELTA_DOWN 5.5) can be used; rounded only for the CAN message (send_torque). The sent values
++  still keep the panda's integer limits (a 5.5 step sends 5 or 6, the panda allows 7). Past the driver's torque limit
++  (the driver steering against it) the panda wants at least its full rate toward 0, STEER_DELTA_DOWN_DRIVER (7)."""
++  steer_max = LIMITS.STEER_MAX
++  driver_max_torque = steer_max + (LIMITS.STEER_DRIVER_ALLOWANCE + driver_torque * LIMITS.STEER_DRIVER_FACTOR) * LIMITS.STEER_DRIVER_MULTIPLIER
++  driver_min_torque = -steer_max + (-LIMITS.STEER_DRIVER_ALLOWANCE + driver_torque * LIMITS.STEER_DRIVER_FACTOR) * LIMITS.STEER_DRIVER_MULTIPLIER
++  max_steer_allowed = max(min(steer_max, driver_max_torque), 0)
++  min_steer_allowed = min(max(-steer_max, driver_min_torque), 0)
++  apply_torque = float(np.clip(apply_torque, min_steer_allowed, max_steer_allowed))
++  down = LIMITS.STEER_DELTA_DOWN
++  if not min_steer_allowed <= apply_torque_last <= max_steer_allowed:
++    down = max(down, getattr(LIMITS, "STEER_DELTA_DOWN_DRIVER", down))
++
++  # slow rate if steer torque increases in magnitude
++  if apply_torque_last > 0:
++    apply_torque = float(np.clip(apply_torque, max(apply_torque_last - down, -LIMITS.STEER_DELTA_UP),
++                                 apply_torque_last + LIMITS.STEER_DELTA_UP))
++  else:
++    apply_torque = float(np.clip(apply_torque, apply_torque_last - LIMITS.STEER_DELTA_UP,
++                                 min(apply_torque_last + down, LIMITS.STEER_DELTA_UP)))
++  return apply_torque
++
++
++def send_torque(apply_torque: float) -> int:
++  """s20: the fractional torque as sent, rounded half up (0.5 -> 1, -0.5 -> 0)"""
++  return int(np.floor(apply_torque + 0.5))
++
++
  def process_hud_alert(enabled, fingerprint, hud_control):
    sys_warning = (hud_control.visualAlert in (VisualAlert.steerRequired, VisualAlert.ldw))
  
-@@ -61,6 +98,7 @@ class CarController(CarControllerBase):
+@@ -61,14 +128,16 @@ class CarController(CarControllerBase):
      self.car_fingerprint = CP.carFingerprint
      self.last_button_frame = 0
      self.cancel_counter = 0
@@ -66,7 +105,18 @@ index 16abe2e2..92b3ae55 100644
  
    def update(self, CC, CS, now_nanos):
      actuators = CC.actuators
-@@ -77,8 +115,15 @@ class CarController(CarControllerBase):
+     hud_control = CC.hudControl
+ 
+     # steering torque
+-    new_torque = int(round(actuators.torque * self.params.STEER_MAX))
+-    apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, CS.out.steeringTorque, self.params)
++    # s20: limited in fractions, rounded when sent (apply_driver_steer_torque_limits_float)
++    new_torque = actuators.torque * self.params.STEER_MAX
++    apply_torque = apply_driver_steer_torque_limits_float(new_torque, self.apply_torque_last, CS.out.steeringTorque, self.params)
+ 
+     # >90 degree steering fault prevention
+     self.angle_limit_counter, apply_steer_req = common_fault_avoidance(abs(CS.out.steeringAngleDeg) >= MAX_ANGLE, CC.latActive,
+@@ -77,8 +146,16 @@ class CarController(CarControllerBase):
  
      if not CC.latActive:
        apply_torque = 0
@@ -76,13 +126,14 @@ index 16abe2e2..92b3ae55 100644
 +      apply_torque = 0
  
      self.apply_torque_last = apply_torque
++    apply_torque = send_torque(apply_torque)
 +    # s20: the steering request really sent to the MDPS this frame (interface.py: MDPS not steering warning); the
 +    # high-angle release above does not count
 +    self.lkas_request_sent = bool(apply_steer_req) and not (self.CP.flags & HyundaiFlags.CANFD)
  
      # accel + longitudinal
      accel = float(np.clip(actuators.accel, CarControllerParams.ACCEL_MIN, CarControllerParams.ACCEL_MAX))
-@@ -149,24 +194,36 @@ class CarController(CarControllerBase):
+@@ -149,24 +226,36 @@ class CarController(CarControllerBase):
            if (self.frame - self.last_button_frame) * DT_CTRL >= 0.15:
              self.last_button_frame = self.frame
  
@@ -398,21 +449,25 @@ index adc6b864..536d4034 100644
      if not rcp.can_valid:
        ret.errors.canError = True
 diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
-index bcc185b8..baf5cf38 100644
+index bcc185b8..4e78a4f6 100644
 --- a/opendbc/car/hyundai/values.py
 +++ b/opendbc/car/hyundai/values.py
-@@ -50,6 +50,10 @@ class CarControllerParams:
+@@ -50,6 +50,14 @@ class CarControllerParams:
        self.STEER_DELTA_UP = 2
        self.STEER_DELTA_DOWN = 3
  
-+    # s20: Genesis DH: 409, as g_blinker (the panda allows it with S20_TORQUE_409)
++    # s20: Genesis DH: 409, as g_blinker (the panda allows it with S20_TORQUE_409); a fractional release rate, the
++    # carcontroller limits in fractions and sends 5 or 6 per frame (the panda allows 7): a softer release. While the
++    # driver's torque pulls it down the panda's full 7 (it wants at least that then).
 +    elif CP.carFingerprint == CAR.HYUNDAI_GENESIS:
 +      self.STEER_MAX = 409
++      self.STEER_DELTA_DOWN = 5.5
++      self.STEER_DELTA_DOWN_DRIVER = 7
 +
      # Default for most HKG
      else:
        self.STEER_MAX = 384
-@@ -66,6 +70,10 @@ class HyundaiSafetyFlags(IntFlag):
+@@ -66,6 +74,10 @@ class HyundaiSafetyFlags(IntFlag):
    CANFD_LKA_STEER_MSG_ALT = 128
    FCEV_GAS = 256
    ALT_LIMITS_2 = 512
@@ -423,7 +478,7 @@ index bcc185b8..baf5cf38 100644
  
  
  # Hyundai/Kia/Genesis SCC (Smart Cruise Control) and steering architecture:
-@@ -224,7 +232,8 @@ class CAR(Platforms):
+@@ -224,7 +236,8 @@ class CAR(Platforms):
        HyundaiCarDocs("Hyundai Genesis 2015-16", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
        HyundaiCarDocs("Genesis G80 2017", "All", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
      ],

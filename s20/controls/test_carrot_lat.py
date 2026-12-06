@@ -12,8 +12,8 @@ from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.controls.lib import latcontrol_torque as lct
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
-from s20.controls.carrot_lat import (DEFAULTS, FluxModel, LatControlTorqueS20, Settings, lat_delay, nn_model_path,
-                                     steer_ratio)
+from s20.controls.carrot_lat import (DEFAULTS, FluxModel, LatControlTorqueS20, Settings, friction_threshold, lat_delay,
+                                     nn_model_path, path_factor, steer_ratio)
 
 CAR = "HYUNDAI_GENESIS"
 
@@ -63,6 +63,19 @@ class TestSettingsMath(unittest.TestCase):
     self.assertAlmostEqual(lat_delay(0.25, 0), 0.25)
     self.assertAlmostEqual(lat_delay(0.25, 40), 0.40)
 
+  def test_path_factor(self):
+    self.assertEqual(DEFAULTS["S20PathFactor"], 96)
+    self.assertAlmostEqual(path_factor(96), 0.96)
+    self.assertAlmostEqual(path_factor(110), 1.10)
+    self.assertEqual(path_factor(100), 1.0)
+    self.assertEqual(path_factor(50), 1.0)  # out of range: as the model asks
+    self.assertEqual(path_factor(float("nan")), 1.0)
+
+  def test_friction_threshold(self):
+    self.assertEqual(DEFAULTS["S20FrictionThreshold"], 30)
+    self.assertAlmostEqual(friction_threshold(30), 0.3)
+    self.assertAlmostEqual(friction_threshold(5), lct.FRICTION_THRESHOLD)  # out of range: master's 0.2
+
 
 class TestNNModel(unittest.TestCase):
   def test_dh_model(self):
@@ -81,13 +94,24 @@ class TestNNModel(unittest.TestCase):
 
 class TestController(unittest.TestCase):
   def test_defaults_are_master(self):
-    lac, _, VM = setup()
+    lac, _, VM = setup(S20FrictionThreshold=20)  # master's friction threshold, the rest as by default
     ref_cls = interfaces[CAR]
     CP = ref_cls.get_non_essential_params(CAR)
     ref = lct.LatControlTorque(CP.as_reader(), ref_cls(CP), DT_CTRL)
     a = drive(lac, VM, 0.002)
     b = drive(ref, VM, 0.002)
     self.assertAlmostEqual(a[0], b[0], places=6)
+
+  def test_friction_threshold_softens_small_errors(self):
+    # 0.125 m/s^2 asked, the wheel straight: the friction share is 0.125 / threshold of the full friction
+    v, lat = 25.0, 0.125
+    out = {}
+    for th in (20, 30):
+      lac, _, VM = setup(S20FrictionThreshold=th)
+      out[th] = drive(lac, VM, lat / v ** 2, v=v)[2].f
+    full = lac.torque_params.friction * lac.torque_params.latAccelFactor
+    self.assertAlmostEqual(lac.friction_threshold, 0.3)
+    self.assertAlmostEqual(out[20] - out[30], full * (lat / 0.2 - lat / 0.3), places=4)
 
   def test_custom_tune_and_back(self):
     lac, s, VM = setup(LateralTorqueCustom=1, LateralTorqueAccelFactor=2000, LateralTorqueFriction=50)
