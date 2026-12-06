@@ -130,6 +130,27 @@ class TestRepairCheckout(unittest.TestCase):
     git(self.repo, "submodule", "status")
     self.assertEqual(self.run_repair().returncode, 0)
 
+  def test_lock_left_behind_removed(self):
+    # a git stopped half way (power lost, or killed by a restart): its index.lock blocks every later git command there
+    write(os.path.join(self.repo, ".git", "modules", "panda", "index.lock"), b"\0" * 64)
+    zero_fill(os.path.join(self.repo, "panda", "SConscript"))
+    r = self.run_repair()
+    self.assertEqual(r.returncode, 3, r.stdout)
+    self.assertIn("index.lock (left by a git that stopped half way)", r.stdout)
+    self.assertEqual(read(os.path.join(self.repo, "panda", "SConscript")), b"Import('env')\n")
+    self.assertFalse(os.path.exists(os.path.join(self.repo, ".git", "modules", "panda", "index.lock")))
+
+  def test_gone_file_put_back(self):
+    # an earlier repair removed it and its checkout failed (a git lock): written again; a gone lfs file is not
+    os.remove(os.path.join(self.repo, "panda", "SConscript"))
+    os.remove(os.path.join(self.repo, "model.bin"))
+    os.remove(os.path.join(self.repo, "models/big.onnx"))
+    r = self.run_repair()
+    self.assertEqual(r.returncode, 3, r.stdout)
+    self.assertEqual(read(os.path.join(self.repo, "panda", "SConscript")), b"Import('env')\n")
+    self.assertEqual(read(os.path.join(self.repo, "model.bin")), self.files["model.bin"])
+    self.assertFalse(os.path.exists(os.path.join(self.repo, "models/big.onnx")))
+
   def test_partly_zeroed_file(self):
     path = os.path.join(self.repo, "SConstruct")
     data = bytearray(read(path))
