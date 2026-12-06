@@ -19,7 +19,7 @@ done 2>/dev/null | head -20
 echo "==== open two cameras at once (camera bridge stopped meanwhile)"
 pkill -f "s20cam.Main auto" 2>/dev/null; sleep 1
 [ -f /data/s20pilot/run/camloop.pid ] && kill "$(cat /data/s20pilot/run/camloop.pid)" 2>/dev/null
-pkill -f "s20cam.Main" 2>/dev/null; sleep 2
+pkill -f "s20cam.Main" 2>/dev/null; pkill -f "android/cam/s20halcam" 2>/dev/null; sleep 2
 logcat -c 2>/dev/null
 for pair in "a=0 b=2" "a=2 b=0" "a=0 b=2 fps=20" "a=0 b=2 fps=20 w=1920" "a=0 b=2 fps=20 w=4000"; do
   echo "---- $pair"

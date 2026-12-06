@@ -7,7 +7,7 @@ REPO=/data/s20pilot/rootfs/root/openpilot
 CAM="sh $REPO/s20/android/s20cam.sh"
 LOG=/data/s20pilot/share/cam.log
 OUT=/sdcard/Download
-pkill -f s20cam.Main 2>/dev/null
+pkill -f s20cam.Main 2>/dev/null; pkill -f android/cam/s20halcam 2>/dev/null
 
 n=0
 for opts in "ctrl=off" "ctrl=off tmpl=manual" "ctrl=off aerange=7-30" "ctrl=off tmpl=manual aerange=7-30"; do

@@ -325,6 +325,16 @@ CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (
 176 % (카메라 드라이버 74 → 49 %, 브리지 58 → 4 %, cameraserver 13 → 0 %), CPU 72 °C (충전 중). 시험: `s20halprobe main|wide`.
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
+**네이티브 카메라 브리지 (2026-12-06, 기본)**: `android/cam/s20halcam` (C++, 안드로이드 NDK) 이 위의 `s20cam halauto` 와 똑같은
+일을 Java 런타임 없이 함 (메모리·발열 적음, 바로 시작, GC 멈춤 없음). 드라이버 AIDL 은 Java 와 같은 정의·버전에서 NDK 용으로 생성,
+gralloc 버퍼는 AHardwareBuffer, 소켓·프레임 메시지·화각 계산(`plan.h`)·밤 노출(`nightae.h`)·camera_metadata(`metadata.h`)는
+Java 와 같은 값 (`tests/test_s20halcam.py` 가 PC 에서 C++ 와 Java 에 같은 입력을 무작위로 넣어 숫자 하나하나 비교). 카메라 값은
+드라이버의 정적 메타데이터에서 읽음 (Java 는 카메라 서비스의 CameraCharacteristics): 로그의 `plan camera 0: ...` 줄이 예전 Java
+로그와 같아야 함. 1 분 안에 두 번 연달아 끝나면 (이 폰 라이브러리에 없는 호출, 15 초간 프레임 없음, 오류) 그 부팅 동안 Java 로
+(`run/halcam_failed`). `share/cam_bridge` 에 `java` 라고 쓰면 처음부터 Java. 로그 `s20cam.log`: `camera bridge: native|java`,
+`[s20halcam] ...`. 빌드: `NDK=.../android-ndk-r27c AIDL=.../build-tools/aidl bash s20/android/cam/build.sh`
+(테스트가 소스와 바이너리가 맞는지 확인).
+
 **영상을 콤마 3 에 가깝게 (2026-12-05)**: 모델은 콤마 3 의 영상으로 배웠으므로 S20 영상을 그쪽에 맞춤. 설정은 모두
 `/s20share/camera.conf` (안드로이드 `/data/s20pilot/share/camera.conf`, `키=값` 한 줄씩, 없으면 기본값; 카메라·openpilot 다시 시작 때 읽음,
 `camera_offset_cm` 은 주행 중 2 초마다):

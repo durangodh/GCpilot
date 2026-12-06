@@ -40,36 +40,49 @@ final class Plan {
   static Plan make(String id, CameraCharacteristics c, int outW, int outH, float wantFocal, float fxScale, float tcx, float tcy) {
     Rect act = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
     float[] in = intrinsics(c);
-    float fx = in[0] * fxScale, cx = in[1], cy = in[2];
     StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
     Size[] sizes = map.getOutputSizes(ImageFormat.YUV_420_888);
+    int[] wh = new int[2 * sizes.length];
+    for (int i = 0; i < sizes.length; i++) { wh[2 * i] = sizes[i].getWidth(); wh[2 * i + 1] = sizes[i].getHeight(); }
+    int[] p = solve(act.left, act.top, act.width(), act.height(), in[0], in[1], in[2], wh, outW, outH, wantFocal, fxScale, tcx, tcy);
+    if (p == null) throw new IllegalStateException("camera " + id + ": no YUV size fits " + outW + "x" + outH);
+    return new Plan(id, p[0], p[1], new Rect(p[2], p[3], p[4], p[5]), outW, outH, p[6], p[7], Float.intBitsToFloat(p[12]), p[8], p[9], p[10], p[11]);
+  }
 
+  /**
+   * make()'s arithmetic on the camera's numbers alone (no Android classes, so a PC test runs it next to the native
+   * bridge's plan.h, which must give the same numbers): {capW, capH, crop left, top, right, bottom, offX, offY, cutX,
+   * cutY, cutW, cutH, focal's float bits}, or null when no size fits. sizes: YUV_420_888 output sizes, w,h pairs.
+   */
+  static int[] solve(int actLeft, int actTop, int actW, int actH, float fx0, float cx, float cy, int[] sizes, int outW, int outH,
+                     float wantFocal, float fxScale, float tcx, float tcy) {
+    float fx = fx0 * fxScale;
     // sensor pixels per output pixel that gives the wanted focal length; capture as much of the frame as fits
     float scale = fx / wantFocal;
-    Size best = null; float bestCover = -1;
-    for (Size s : sizes) {
+    int bestW = -1, bestH = -1; float bestCover = -1;
+    for (int i = 0; i + 1 < sizes.length; i += 2) {
+      int sw = sizes[i], sh = sizes[i + 1];
       // up to twice the frame: a larger (4:3) capture is cut to the frame instead of leaving bands
-      if (s.getWidth() > 2 * outW || s.getHeight() > 2 * outH || s.getWidth() % 2 != 0 || s.getHeight() % 2 != 0) continue;
-      float cropW = s.getWidth() * scale, cropH = s.getHeight() * scale;
-      float fit = Math.min(1f, Math.min(act.width() / cropW, act.height() / cropH));  // <1: sensor too small, must shrink
+      if (sw > 2 * outW || sh > 2 * outH || sw % 2 != 0 || sh % 2 != 0) continue;
+      float cropW = sw * scale, cropH = sh * scale;
+      float fit = Math.min(1f, Math.min(actW / cropW, actH / cropH));  // <1: sensor too small, must shrink
       // the part of the frame it fills (exact focal first), then the smaller capture
-      float filled = Math.min(s.getWidth() * fit, outW) * Math.min(s.getHeight() * fit, outH);
-      float cover = filled - Math.abs(fit - 1f) * 1e5f - s.getWidth() * (float) s.getHeight() * 1e-4f;
-      if (cover > bestCover) { bestCover = cover; best = s; }
+      float filled = Math.min(sw * fit, outW) * Math.min(sh * fit, outH);
+      float cover = filled - Math.abs(fit - 1f) * 1e5f - sw * (float) sh * 1e-4f;
+      if (cover > bestCover) { bestCover = cover; bestW = sw; bestH = sh; }
     }
-    if (best == null) throw new IllegalStateException("camera " + id + ": no YUV size fits " + outW + "x" + outH);
-    float cropW = best.getWidth() * scale, cropH = best.getHeight() * scale;
-    float fit = Math.min(1f, Math.min(act.width() / cropW, act.height() / cropH));
+    if (bestW < 0) return null;
+    float cropW = bestW * scale, cropH = bestH * scale;
+    float fit = Math.min(1f, Math.min(actW / cropW, actH / cropH));
     cropW *= fit; cropH *= fit;
     // center the crop on the optical center, kept inside the sensor
-    int x0 = Math.round(Math.max(0, Math.min(act.width() - cropW, cx - cropW / 2)));
-    int y0 = Math.round(Math.max(0, Math.min(act.height() - cropH, cy - cropH / 2)));
-    Rect crop = new Rect(act.left + x0, act.top + y0, act.left + x0 + Math.round(cropW), act.top + y0 + Math.round(cropH));
-    float outPerSensor = best.getWidth() / cropW;
+    int x0 = Math.round(Math.max(0, Math.min(actW - cropW, cx - cropW / 2)));
+    int y0 = Math.round(Math.max(0, Math.min(actH - cropH, cy - cropH / 2)));
+    float outPerSensor = bestW / cropW;
     float focal = fx * outPerSensor;
-    // place the image so the optical center lands in the middle of the frame
+    // place the image so the optical center lands at (tcx, tcy)
     float ocx = (cx - x0) * outPerSensor, ocy = (cy - y0) * outPerSensor;
-    int capW = best.getWidth(), capH = best.getHeight();
+    int capW = bestW, capH = bestH;
     // the part of the capture in the frame: all of it, or the frame's size around the optical center (even offsets)
     int cutW = Math.min(capW, outW) & ~1, cutH = Math.min(capH, outH) & ~1;
     int cutX = Math.max(0, Math.min(capW - cutW, Math.round(ocx - tcx))) & ~1;
@@ -78,7 +91,8 @@ final class Plan {
     // even, like the cut: the chroma's U,V pairs and rows stay whole
     int offX = Math.max(0, Math.min(outW - cutW, Math.round(tcx - ocxCut))) & ~1;
     int offY = Math.max(0, Math.min(outH - cutH, Math.round(tcy - ocyCut))) & ~1;
-    return new Plan(id, capW, capH, crop, outW, outH, offX, offY, focal, cutX, cutY, cutW, cutH);
+    return new int[] {capW, capH, actLeft + x0, actTop + y0, actLeft + x0 + Math.round(cropW), actTop + y0 + Math.round(cropH),
+                      offX, offY, cutX, cutY, cutW, cutH, Float.floatToIntBits(focal)};
   }
 
   /** fx, cx, cy in active-array pixels (the calibration when the camera has one, else from the lens and sensor size) */

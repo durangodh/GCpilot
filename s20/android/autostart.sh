@@ -157,6 +157,9 @@ IMU_USER_FILE=/dev/s20imu_user
 IMU_BIN=$S20/android/imu/s20imu
 imu_running() { pgrep -f "s20cam.Main imu" > /dev/null || pgrep -f "android/imu/s20imu" > /dev/null; }
 imu_kill() { pkill -f "s20cam.Main imu" 2>/dev/null; pkill -f "android/imu/s20imu" 2>/dev/null; }
+# a camera bridge: the Java one (s20cam auto / halauto; not the IMU's) or the native one (android/cam/s20halcam)
+cam_bridge_running() { pgrep -f "s20cam.Main [ah]" > /dev/null || pgrep -f "android/cam/s20halcam" > /dev/null; }
+cam_bridge_kill() { pkill -f "s20cam.Main halauto" 2>/dev/null; pkill -f "s20cam.Main auto" 2>/dev/null; pkill -f "android/cam/s20halcam" 2>/dev/null; }
 imu_next() { if [ "$1" = native ]; then echo root; else echo shell; fi; }
 imuloop() {
   trap 'imu_kill; exit 0' TERM
@@ -223,7 +226,7 @@ imu_stop() {
 }
 
 camloop() {
-  quick=0
+  quick=0; nfail=0
   while true; do
     rotate $LOG/s20cam.log
     c=$(cammode); args=""
@@ -250,9 +253,29 @@ camloop() {
       imu_start
       # the screen app's camera view while openpilot's s20camerad does not run (manager mode preview)
       sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/camerad/halpreview.sh" >> $LOG/s20cam.log 2>&1 &
-      CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main halauto >> $LOG/s20cam.log 2>&1
+      # the native bridge (android/cam/s20halcam: halauto in C++, no Java VM: less memory and heat, starts at once);
+      # the Java one when share/cam_bridge says java, or for the rest of the boot once the native one could not run
+      # (halcam_failed holds the boot's id)
+      bridge=native
+      [ "$(cat $SHARE/cam_bridge 2>/dev/null)" = java ] && bridge=java
+      [ -x $S20/android/cam/s20halcam ] || bridge=java
+      [ "$(cat $RUN/halcam_failed 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id)" ] && bridge=java
+      say "camera bridge: $bridge" >> $LOG/s20cam.log
+      if [ $bridge = native ]; then
+        $S20/android/cam/s20halcam >> $LOG/s20cam.log 2>&1
+      else
+        CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main halauto >> $LOG/s20cam.log 2>&1
+      fi
       r=$?; pkill -f "halpreview" 2>/dev/null
       say "camera bridge exited ($r), restarting in 3 s" >> $LOG/s20cam.log
+      # the native bridge ended within a minute (a call this phone's libraries lack, no frames, a crash) twice in a
+      # row: the Java bridge until the next boot
+      if [ $bridge = native ] && [ $(( $(cut -d. -f1 /proc/uptime) - t0 )) -lt 60 ]; then nfail=$((nfail + 1)); else nfail=0; fi
+      if [ $nfail -ge 2 ]; then
+        cat /proc/sys/kernel/random/boot_id > $RUN/halcam_failed
+        say "camera bridge: the native one failed twice in a row, the Java one until reboot" >> $LOG/s20cam.log
+        nfail=0
+      fi
       sleep 3; continue
     fi
     sh $S20/android/s20cam.sh auto ctrl=off $args >> $LOG/s20cam.log 2>&1
@@ -338,7 +361,7 @@ cmdloop() {
           mv -f $SHARE/campatch.tmp $SHARE/campatch.txt ;;
         halprobe_main|halprobe_wide)  # direct camera HAL bridge test for `s20halprobe` (25 s, camera must be free)
           c=0; [ "$a" = halprobe_wide ] && c=2
-          if pgrep -f "s20cam.Main [ah]" > /dev/null; then  # a camera bridge (auto / halauto; not the IMU's)
+          if cam_bridge_running; then
             echo "camera in use by the camera bridge: switch to manager mode (offroad) first" > $SHARE/halprobe.txt
           else
             ( CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main hal cam=$c w=1920 h=1440 rate=20 secs=25 > $SHARE/halprobe.txt 2>&1
@@ -695,7 +718,7 @@ powerloop() {
       say "camera on" >> $LOG/autostart.log
     elif [ $cam = 0 ] && alive camloop; then
       kill -TERM "$(cat $RUN/camloop.pid)" 2>/dev/null; rm -f $RUN/camloop.pid
-      pkill -f "s20cam.Main halauto" 2>/dev/null; pkill -f "s20cam.Main auto" 2>/dev/null; pkill -f halpreview 2>/dev/null
+      cam_bridge_kill; pkill -f halpreview 2>/dev/null
       say "camera off (offroad)" >> $LOG/autostart.log
     fi
     # the IMU (HAL camera mode) from the ignition on, before openpilot goes onroad and its camera starts (the bridge
@@ -940,13 +963,15 @@ stop() {
   sleep 1
   for l in pilotloop powerloop camloop; do pkill -KILL -f "autostart.sh $l" 2>/dev/null; done
   stop_child
-  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f s20cam.Main 2>/dev/null; imu_kill; pkill -f halpreview 2>/dev/null
+  pkill -f "autostart.sh imuloop" 2>/dev/null; pkill -f s20cam.Main 2>/dev/null; cam_bridge_kill; imu_kill; pkill -f halpreview 2>/dev/null
   say "stopped"
 }
 
 status() {
   for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop usbloop; do alive $l && say "$l running" || say "$l NOT running"; done
-  pgrep -f "s20cam.Main [ah]" > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
+  if pgrep -f "android/cam/s20halcam" > /dev/null; then say "camera bridge (native) running"
+  elif pgrep -f "s20cam.Main [ah]" > /dev/null; then say "camera bridge (Java) running"
+  else say "camera bridge NOT running"; fi
   imu_running && say "IMU bridge running ($(cat $IMU_USER_FILE 2>/dev/null))" || say "IMU bridge NOT running"
   say "mode: $(mode), camera: $(cammode)"
   say "unlock warning skip: $(bootwarn_state), this boot: ro.bootmode=$(getprop ro.bootmode), reason $(getprop sys.boot.reason)"
