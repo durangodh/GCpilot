@@ -1,6 +1,7 @@
 import unittest
 
-from s20.controls.drive_mode import ECO, SAFE, NORM, FAST, AutoSafe, DriveMode, clip_mode, next_mode, FOLLOW_RELEASE
+from s20.controls.drive_mode import (ECO, SAFE, NORM, FAST, AutoSafe, DriveMode, clip_mode, next_mode, ACCEL_RATE, BRAKE_RATE,
+                                     FOLLOW_RAISE, FOLLOW_RELEASE)
 
 DT = 0.01
 
@@ -23,27 +24,34 @@ class TestDriveMode(unittest.TestCase):
 
   def test_follow_brake_accel(self):
     d = DriveMode(get_int=lambda k: NORM)
+    def settle(mode, seconds=5.):
+      for _ in range(round(seconds / 0.05)):
+        d.update(mode, 0.05)
     d.update(NORM, 0.05)
     self.assertEqual((d.t_follow(1.4), d.comfort_brake(2.5), d.accel(1.0), d.accel(-1.0)), (1.4, 2.5, 1.0, -1.0))
-    d.update(SAFE, 0.05)
-    self.assertAlmostEqual(d.t_follow(1.4), 1.4 * 1.2)          # longer: at once
+    d.update(SAFE, 0.05)                                         # eased in, no step
+    self.assertAlmostEqual(d.follow, 1.0 + FOLLOW_RAISE * 0.05)
+    self.assertAlmostEqual(d.brake_f, 1.0 - BRAKE_RATE * 0.05)
+    self.assertAlmostEqual(d.accel_f, 1.0 - ACCEL_RATE * 0.05)
+    settle(SAFE, 1.)
+    self.assertAlmostEqual(d.accel(1.0), 0.8)                    # 0.5 s
+    self.assertLess(d.follow, 1.2)
+    settle(SAFE, 1.1)
+    self.assertAlmostEqual(d.t_follow(1.4), 1.4 * 1.2)           # 2 s
     self.assertAlmostEqual(d.comfort_brake(2.5), 2.25)
-    self.assertAlmostEqual(d.accel(1.0), 0.8)
-    self.assertEqual(d.accel(-2.0), -2.0)                       # braking never scaled
+    self.assertEqual(d.accel(-2.0), -2.0)                        # braking never scaled
     d.update(NORM, 0.05)
-    self.assertAlmostEqual(d.follow, 1.2 - FOLLOW_RELEASE * 0.05)  # shorter: eased in
-    for _ in range(200):
-      d.update(NORM, 0.05)
-    self.assertEqual(d.follow, 1.0)
-    d.update(ECO, 0.05)
+    self.assertAlmostEqual(d.follow, 1.2 - FOLLOW_RELEASE * 0.05)  # shorter: slower still
+    settle(NORM)
+    self.assertEqual((d.follow, d.accel_f, d.brake_f), (1.0, 1.0, 1.0))
+    settle(ECO)
     self.assertAlmostEqual(d.t_follow(1.0), 1.1)
     self.assertAlmostEqual(d.accel(1.0), 0.9)
-    d.update(FAST, 0.05)
+    settle(FAST)
     self.assertAlmostEqual(d.accel(1.0), 1.2)
-    self.assertEqual(d.accel(1.0, lead_plan=True), 1.0)         # FAST: the lead's plan as it is
-    d.update(SAFE, 0.05)
-    self.assertAlmostEqual(d.accel(1.0, lead_plan=True), 0.8)   # softer modes: the lead's plan too
-
+    self.assertEqual(d.accel(1.0, lead_plan=True), 1.0)          # FAST: the lead's plan as it is
+    settle(SAFE)
+    self.assertAlmostEqual(d.accel(1.0, lead_plan=True), 0.8)    # softer modes: the lead's plan too
 
 
 class TestAutoSafe(unittest.TestCase):

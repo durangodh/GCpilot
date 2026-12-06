@@ -80,6 +80,9 @@ class TestSignalSkip(unittest.TestCase):
     s.update(60., 0.5, 0.3, 12., 12., INF)
     s.reset()
     self.assertFalse(s.skip)
+    self.assertTrue(s.update(60., 0.5, 0.3, 12., 12., INF))
+    self.assertFalse(s.update(8., 0.0, 0.0, 0.0, 0.0, INF))           # standing at it: the model decides (no start)
+    self.assertFalse(s.skip)
 
 
 class TestSelfdrived(unittest.TestCase):

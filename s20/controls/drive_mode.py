@@ -7,8 +7,10 @@ app sets it too. The gap keeps choosing the following distance, the mode shapes 
   NORM  as is
   FAST  acceleration x1.2 toward the set speed and from the model; the lead's plan (MPC) stays the limit. No signal
         stop: the model's plan to stop at a red light is left out, its other slowing (curves) stays (signal_stop.py)
-Only positive accelerations are scaled. A longer following time applies at once, a shorter one eases in
-(FOLLOW_RELEASE per s). The stock SCC keeps its own behaviour.
+Only positive accelerations are scaled. A mode change eases in (auto picks SAFE while closing in on stopped traffic,
+so no step in the wanted distance or the braking): the acceleration factor at ACCEL_RATE per s, the following time
+factor at FOLLOW_RAISE up / FOLLOW_RELEASE down per s, the comfort brake factor at BRAKE_RATE per s. The stock SCC
+keeps its own behaviour.
 
 Auto (S20DriveModeAuto, AutoSafe): SAFE in stopping or slow traffic, back to the chosen mode when it flows again; the
 switch is silent (the screen chip shows it, with AUTO over it). Choosing a mode by hand (GAP held, the settings app)
@@ -25,7 +27,10 @@ AUTO_PARAM = "S20DriveModeAuto"
 ACCEL = {ECO: 0.9, SAFE: 0.8, NORM: 1.0, FAST: 1.2}
 FOLLOW = {ECO: 1.1, SAFE: 1.2, NORM: 1.0, FAST: 1.0}
 BRAKE = {ECO: 1.0, SAFE: 0.9, NORM: 1.0, FAST: 1.0}
-FOLLOW_RELEASE = 0.05  # following time factor per s while it comes down (SAFE -> NORM: 4 s)
+FOLLOW_RAISE = 0.1     # following time factor per s going up (NORM -> SAFE: 2 s)
+FOLLOW_RELEASE = 0.05  # following time factor per s coming down (SAFE -> NORM: 4 s)
+ACCEL_RATE = 0.4       # acceleration factor per s (SAFE -> NORM: 0.5 s)
+BRAKE_RATE = 0.05      # comfort brake factor per s (NORM -> SAFE: 2 s)
 
 
 def clip_mode(mode) -> int:
@@ -65,9 +70,8 @@ def read_auto() -> bool:
     return False
 
 
-def signal_stop_off(mode: int) -> bool:
-  """FAST drives through: no signal stop"""
-  return mode == FAST
+def _toward(x: float, target: float, up: float, down: float) -> float:
+  return min(target, x + up) if target >= x else max(target, x - down)
 
 
 class DriveMode:
@@ -79,7 +83,7 @@ class DriveMode:
       get_int = params_extra.get_int
     self.get_int = get_int
     self.mode = DEFAULT
-    self.follow = 1.0
+    self.follow = self.accel_f = self.brake_f = 1.0  # the factors in effect, eased toward the mode's
     self.last = -1e9
 
   def update(self, card_mode: int, dt: float, now: float | None = None) -> int:
@@ -93,19 +97,20 @@ class DriveMode:
           self.mode = clip_mode(self.get_int(PARAM))
         except Exception:
           pass
-    target = FOLLOW[self.mode]
-    self.follow = target if target >= self.follow else max(target, self.follow - FOLLOW_RELEASE * dt)
+    self.follow = _toward(self.follow, FOLLOW[self.mode], FOLLOW_RAISE * dt, FOLLOW_RELEASE * dt)
+    self.accel_f = _toward(self.accel_f, ACCEL[self.mode], ACCEL_RATE * dt, ACCEL_RATE * dt)
+    self.brake_f = _toward(self.brake_f, BRAKE[self.mode], BRAKE_RATE * dt, BRAKE_RATE * dt)
     return self.mode
 
   def t_follow(self, t_follow: float) -> float:
     return t_follow * self.follow
 
   def comfort_brake(self, brake: float) -> float:
-    return brake * BRAKE[self.mode]
+    return brake * self.brake_f
 
   def accel(self, a: float, lead_plan: bool = False) -> float:
     """a positive acceleration x the mode's factor; FAST leaves the lead's plan (lead_plan) as it is"""
-    f = ACCEL[self.mode]
+    f = self.accel_f
     if a <= 0. or (lead_plan and f > 1.):
       return a
     return a * f

@@ -7,7 +7,8 @@ lights). With the setting on (default) that stays and the driving screen says wh
   "신호 출발"  for 2 s when it starts again from such a stop (the light turned green).
 With the setting off, or in the FAST driving mode (drive_mode.py), the planner leaves the model's own speed out only
 while the model's plan is such a stop (SignalSkip, longitudinal_planner.py), and for OFF_S after: it does not stop at
-red lights, while the model's other slowing (curves, merging traffic) stays.
+red lights, while the model's other slowing (curves, merging traffic) stays. Standing still, the model keeps deciding
+(it never starts into a red light, e.g. after the lead drove off on amber).
 
 A signal stop: the model's plan ends within STOP_X_MAX m (20 m at a standstill), slow, at least LEAD_GAP m short of a
 lead, roughly straight ahead, and the model's own speed is what the planner follows (longitudinalPlanSource e2e).
@@ -102,6 +103,9 @@ class SignalSkip:
     self.skip, self.off_t = False, 0.0
 
   def update(self, x_end, v_end, y_end, v0, v_ego, lead_x) -> bool:
+    if v_ego < STANDSTILL_V:  # standing: the model decides when to go
+      self.reset()
+      return False
     if plan_stops(x_end, v_end, y_end, v0, v_ego, lead_x):
       self.skip, self.off_t = True, 0.0
     elif self.skip:

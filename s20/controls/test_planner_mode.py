@@ -30,7 +30,7 @@ class TestPlannerSignal(unittest.TestCase):
     p.s20_navi.last_settings = float("inf")  # keep it
     return p
 
-  def msgs(self, stop=True, curve=False):
+  def msgs(self, stop=True, curve=False, waiting=False):
     log = self.log
     md = log.ModelDataV2()
     t = [0., 2., 4., 6., 8., 10.]
@@ -40,6 +40,9 @@ class TestPlannerSignal(unittest.TestCase):
     md.velocity.x = [12., 8., 5., 2., 0.5, 0.5] if stop else [12.] * 6
     md.orientationRate.z = [0.3] * 6 if curve else [0.] * 6   # 12 m/s x 0.3 rad/s: 3.6 m/s^2 sideways
     md.action.desiredAcceleration = -2.0 if stop else 0.5
+    if waiting:  # standing at the light
+      md.position.x, md.velocity.x = [0., 1., 2., 3., 4., 5.], [0.] * 6
+      md.action.desiredAcceleration, md.action.shouldStop = -0.5, True
     from openpilot.selfdrive.modeld.constants import ModelConstants as MC
     for j, ld in enumerate(md.init('leadsV3', len(MC.LEAD_T_OFFSETS))):  # no lead
       ld.prob, ld.probTime, ld.t = 0., MC.LEAD_T_OFFSETS[j], MC.LEAD_T_IDXS
@@ -47,7 +50,7 @@ class TestPlannerSignal(unittest.TestCase):
     return {
       'radarState': log.RadarState(),
       'modelV2': md,
-      'carState': self.structs.CarState(vEgo=12., vCruise=80.),
+      'carState': self.structs.CarState(vEgo=0. if waiting else 12., vCruise=80., standstill=waiting),
       'controlsState': log.ControlsState(longControlState=self.pid),
       'selfdriveState': log.SelfdriveState(personality=1),
       'vehicleParameters': log.VehicleParameters(),
@@ -63,6 +66,11 @@ class TestPlannerSignal(unittest.TestCase):
     self.assertLess(self.run_for(self.planner(3), 10), -1.0)         # NORM: the model stops for it
     self.assertGreater(self.run_for(self.planner(4), 10), 0.)        # FAST: the set speed
     self.assertGreater(self.run_for(self.planner(3, signal_on=0), 10), 0.)  # the setting off: the same
+
+  def test_fast_never_starts_into_the_light(self):
+    p = self.planner(4)
+    self.assertLessEqual(self.run_for(p, 40, waiting=True), 0.)       # standing: the model holds it
+    self.assertTrue(p.output_should_stop)
 
   def test_curve_slowing_stays(self):
     p = self.planner(4)
