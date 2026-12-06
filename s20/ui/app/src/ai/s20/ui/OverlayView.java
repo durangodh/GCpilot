@@ -670,7 +670,7 @@ final class OverlayView extends View {
     for (String k : new String[]{"path_l", "path_r"}) if (polygon(hud.optJSONArray(k))) { c.drawPath(path, fill); bands = true; }
     if (!bands && polygon(u.optJSONArray("path"))) c.drawPath(path, fill);
 
-    // 6-7. lead frames and distance tags like g_blinker drawCarrotLead: frames without a fill, the second lead only a
+    // 6-7. lead frames and distance tags like g_blinker: frames without a fill, the second lead only a
     //     thin frame (no tag), under the first lead's frame its radar distance (orange, left) and vision distance
     //     (blue, right)
     JSONObject lead2 = hud.optJSONObject("lead2");
