@@ -56,6 +56,9 @@ def always_run(started: bool, params: Params, CP: car.CarParams) -> bool:
 def s20_road_video(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and params.get_bool("S20RoadVideo")
 
+def s20_mcan_log(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and params.get_bool("S20McanLog")
+
 def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started
 
@@ -88,6 +91,8 @@ procs = [
   PythonProcess("s20camerad", "s20.camerad.s20camerad", or_(driverview, livestream), enabled=S20),
   # the road camera to the phone's hardware video encoder (S20RoadVideo, off by default; s20/camerad/roadvideo.py)
   PythonProcess("s20roadvideo", "s20.camerad.roadvideo", s20_road_video, enabled=S20),
+  # the M-CAN (panda bus 1) to /root/mcan_logs (S20McanLog, off by default; s20/tools/mcan_logger.py)
+  PythonProcess("s20mcanlog", "s20.tools.mcan_logger", s20_mcan_log, enabled=S20),
   PythonProcess("webcamerad", "openpilot.system.camerad.webcam.camerad", driverview, enabled=WEBCAM),
   PythonProcess("proclogd", "openpilot.system.proclogd", only_onroad, enabled=platform.system() != "Darwin"),
   PythonProcess("journald", "openpilot.system.journald", only_onroad, platform.system() != "Darwin"),

@@ -615,6 +615,9 @@ final class SettingsView extends FrameLayout {
     extraToggle("McanHudLeadGo", "앞차 출발", "정차 중 앞차가 출발했는데 내 차가 서 있으면 '앞차 출발' (최대 10초).");
     extraToggle("McanHudSignalStopGo", "신호 정지·출발", "가감속의 '신호 정지·출발'이 켜져 있을 때 '신호 정지'·'신호 출발'. "
         + "달리는 중에는 직진 안내일 때만(회전 이름 유지), 정차 중에는 신호 남은 시간이 있으면 그쪽을 먼저.");
+    extraToggle("S20McanLog", "M-CAN 기록", "주행 중 M-CAN(판다 버스 1) 프레임을 /root/mcan_logs 에 candump 형식으로 저장합니다 "
+        + "(순정 HUD·내비 분석용, 우리가 보낸 프레임 포함). 50MB마다 새 파일, 합쳐서 300MB를 넘으면 오래된 것부터 지움. "
+        + "SFTP(포트 8022)로 가져갑니다.");
 
     section("성능");
     extraStepper("EonClusterHudFps", "허드 FPS", "주행정보 송신·허드 렌더링 속도. 권장 10, 0 = 화면 정지(연결 유지)", 1, "", 0, 15);

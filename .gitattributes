@@ -25,3 +25,6 @@ s20/ui/charger/*.png -filter -diff -merge binary
 
 # the screen app's voice prompts: plain git files (no LFS objects are pushed from here; the phone could not fetch them)
 s20/ui/app/sounds/*.wav -filter -diff -merge binary
+
+# the M-CAN gateway board's firmware image (s20/tools/dh_mcan_gateway): a plain git file
+s20/tools/dh_mcan_gateway/bin/*.bin -filter -diff -merge binary

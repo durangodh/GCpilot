@@ -209,6 +209,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20StopDistance", {PERSISTENT, INT, "60"}},
     {"S20ComfortBrake", {PERSISTENT, INT, "250"}},
     {"S20RoadVideo", {PERSISTENT, INT, "0"}},
+    {"S20McanLog", {PERSISTENT, INT, "0"}},
     {"S20SignalStopGo", {PERSISTENT, INT, "1"}},
     {"S20DriveMode", {PERSISTENT, INT, "3"}},
     {"S20DriveModeAuto", {PERSISTENT, INT, "1"}},
