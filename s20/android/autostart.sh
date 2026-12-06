@@ -309,7 +309,7 @@ cmdloop() {
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
         update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
-        # apply now, also with the car on (the settings' "지금 적용"): an update downloading right now goes on to apply
+        # apply now, also with the car on (the settings' "업데이트 적용"): an update downloading right now goes on to apply
         update_now) touch $RUN/update_now
           alive update || setsid sh $SELF update now >> $LOG/autostart.log 2>&1 & ;;
         # full rebuild: launch_s20.sh cleans (scons -c) and builds everything again at the next start
@@ -1040,9 +1040,9 @@ update_result() {
 }
 
 # Like comma's updater: the new version is downloaded beside the running one (git fetch, its lfs files
-# and submodule commits: s20/stage_update.sh; the checkout openpilot runs from is not touched). "update" (the
-# settings' 업데이트) only downloads it; "update now"
-# (지금 적용) applies it (pull, submodules, install, restart). With the car on, stopping openpilot lets the panda drop
+# and submodule commits: s20/stage_update.sh; the checkout openpilot runs from is not touched). "update now" (the
+# settings' and the web page's 업데이트 적용) then applies it (pull, submodules, install, restart); "update" alone (an
+# older screen app's 업데이트) only downloads it. With the car on, stopping openpilot lets the panda drop
 # out of its safety mode and switch the harness relay, and a new panda firmware is flashed at the start: the car's own
 # warning (chime, dash message) for a moment.
 update() {
@@ -1078,15 +1078,15 @@ update_run() {
     update_result "업데이트 $cur → $new 받기 실패 (인터넷 확인 후 다시) — 기록: log/autostart.log"; return 1
   fi
   sync  # the downloaded commits on the flash (no battery: power lost while they were only in memory broke them)
-  # applied only when asked ("지금 적용"), never by itself once the car is off: the phone runs on the interior light's
+  # applied only when asked ("업데이트 적용"), never by itself once the car is off: the phone runs on the interior light's
   # circuit, which the car cuts a while after it is off, and an update applied then (git writing, the build) was cut
   # half way and left broken files (2026-12-06)
   if [ ! -f $RUN/update_now ]; then
-    update_result "업데이트 $cur → $new 받음 — 적용하려면 '지금 적용'"
-    say "update: $new downloaded, applied with 지금 적용" >> $LOG/autostart.log
+    update_result "업데이트 $cur → $new 받음 — 적용하려면 '업데이트 적용'"
+    say "update: $new downloaded, applied with 업데이트 적용" >> $LOG/autostart.log
     return 0
   fi
-  update_result "지금 적용: 업데이트 $cur → $new 적용 중"
+  update_result "업데이트 $cur → $new 적용 중"
   # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
   # made the pull run past its time limit and stop half way, 2026-11-30)
   # the branch's history written anew upstream (e.g. squashed): no fast-forward from here, and nothing on the phone
@@ -1122,7 +1122,7 @@ update_run() {
   say "update: done"
 }
 
-# no background update check: new versions only when asked (업데이트 / 지금 적용, or git pull over SSH). A fetch
+# no background update check: new versions only when asked (업데이트 적용, or git pull over SSH). A fetch
 # writes git's files too, and the phone has no battery (2026-12-06)
 
 uninstall() {

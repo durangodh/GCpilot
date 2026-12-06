@@ -5,7 +5,7 @@ http://<S20 address>:7000 (user gc, the password the S20 screen shows under 설�
   주행     live road camera (only while someone looks), device state, drive replay with the dashcam video
   설정     every setting of the S20 screen app, with its names, descriptions and ranges (s20/web/catalog.py), changed
            through the same rules (s20/ui/settings_bridge.py); JSON backup and restore
-  도구     update (autostart.sh's, as the screen's 업데이트 / 지금 적용), reboot / openpilot restart / full rebuild,
+  도구     update (autostart.sh's, as the screen's 업데이트 적용), reboot / openpilot restart / full rebuild,
            the Bluetooth remote's buttons
   기록     drive logs (rlog / qlog) with replay, dashcam and screen recordings, M-CAN logs: play, save, delete
   터미널   the tmux session "comma" (APM's tmux log)
@@ -740,7 +740,7 @@ class Handler(BaseHTTPRequestHandler):
         if reason:
           return 409, reason
       root_command("update_now" if now else "update")
-      return 200, {"output": "업데이트 확인 후 바로 적용합니다..." if now else "업데이트 확인 중...", "asked": int(wall())}
+      return 200, {"output": "새 버전 확인 후 바로 적용합니다..." if now else "업데이트 확인 중...", "asked": int(wall())}
     if action == "system":
       what = p.get("action")
       if what not in SYSTEM_ACTIONS:

@@ -93,8 +93,8 @@ dialog select{display:block;width:100%;margin-top:8px}
 
 <section id="tools" hidden><h2>도구</h2>
 <div class="card"><h3>소프트웨어</h3><p id="swInfo"></p><p id="swUpdate" class="hint"></p><p id="swBuild" class="hint"></p>
-<div class="actions"><button id="update">업데이트 확인</button><button id="updateNow">지금 적용</button><button id="swRefresh">새로고침</button></div>
-<p class="hint">자동 업데이트는 없습니다. '업데이트 확인'은 받기만, '지금 적용'을 눌러야 차를 세운 상태에서 적용하고 openpilot 을 다시 시작합니다 (새 코드는 몇 분 빌드).</p>
+<div class="actions"><button id="update">업데이트 적용</button><button id="swRefresh">새로고침</button></div>
+<p class="hint">자동 업데이트는 없습니다. '업데이트 적용'을 누르면 새 버전을 받아 바로 적용하고 openpilot 을 다시 시작합니다 (인게이지 해제·정차 상태에서, 새 코드는 몇 분 빌드).</p>
 <p id="swStatus" role="status"></p></div>
 <div class="card"><h3>장치</h3><div class="actions">
 <button data-system="restart">openpilot 다시 시작</button><button data-system="reboot">폰 재부팅</button>
@@ -364,21 +364,18 @@ async function loadSoftware() {
     if (updateAsked) setTimeout(() => !$('#tools').hidden && loadSoftware(), 3000);
   } catch (_) { $('#swInfo').textContent = '소프트웨어 정보를 읽지 못했습니다.'; }
 }
-for (const [id, now, question] of [['#update', false, null],
-  ['#updateNow', true, '새 버전이 있으면 바로 적용하고 openpilot 을 다시 시작할까요? (인게이지 해제·정차 상태에서)']]) {
-  $(id).addEventListener('click', async event => {
-    if (question && !confirm(question)) return;
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      const j = await post('/api/update', 'update', {now});
-      $('#swStatus').textContent = j.output;
-      updateAsked = j.asked;
-      setTimeout(loadSoftware, 3000);
-    } catch (e) { $('#swStatus').textContent = e.message; }
-    finally { button.disabled = false; }
-  });
-}
+$('#update').addEventListener('click', async event => {
+  if (!confirm('새 버전이 있으면 받아서 바로 적용하고 openpilot 을 다시 시작할까요? (인게이지 해제·정차 상태에서)')) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const j = await post('/api/update', 'update', {now: true});
+    $('#swStatus').textContent = j.output;
+    updateAsked = j.asked;
+    setTimeout(loadSoftware, 3000);
+  } catch (e) { $('#swStatus').textContent = e.message; }
+  finally { button.disabled = false; }
+});
 $('#swRefresh').addEventListener('click', loadSoftware);
 const systemQuestions = {restart: 'openpilot 을 다시 시작할까요?', reboot: '폰을 재부팅할까요?',
   rebuild: '다음 시작 때 전체를 처음부터 다시 빌드합니다 (수십 분 걸릴 수 있음). 진행할까요?'};

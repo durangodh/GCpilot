@@ -1,7 +1,7 @@
 #!/bin/bash
 # Download everything a new commit needs, without touching the checkout openpilot runs from (like comma's updater,
 # which stages the update beside the running one): the commit's git lfs files and the submodule commits it records.
-# The later pull and submodule checkout (autostart.sh update now: the settings' 지금 적용) then need no network.
+# The later pull and submodule checkout (autostart.sh update now: the settings' 업데이트 적용) then need no network.
 #   bash s20/stage_update.sh <commit>       (after git fetch)
 cd "$(dirname "$0")/.." || exit 1
 new=${1:?commit}
