@@ -1064,6 +1064,7 @@ update_run() {
   if sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git status --porcelain > /dev/null" 2>&1 | grep -q "index file"; then
     say "update: git index corrupt (power lost while writing?), rebuilding it from HEAD" >> $LOG/autostart.log
     sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && rm -f .git/index .git/index.lock && git reset -q" >> $LOG/autostart.log 2>&1
+    sync
   fi
   out=$(sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 90 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q origin && echo CUR \$(git rev-parse --short HEAD) && echo NEW \$(git rev-parse --short @{u})" 2>&1)
   cur=$(echo "$out" | sed -n 's/^CUR //p'); new=$(echo "$out" | sed -n 's/^NEW //p')
@@ -1079,6 +1080,7 @@ update_run() {
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && bash s20/stage_update.sh \$(git rev-parse @{u})" >> $LOG/autostart.log 2>&1; then
     update_result "업데이트 $cur → $new 받기 실패 (인터넷 확인 후 다시) — 기록: log/autostart.log"; return 1
   fi
+  sync  # the downloaded commits on the flash (no battery: power lost while they were only in memory broke them)
   if car_on && [ ! -f $RUN/update_now ]; then
     update_result "업데이트 $cur → $new 받음 — 시동을 끄면 적용합니다 (바로 하려면 '지금 적용')"
     say "update: car on, applying $new when it is off" >> $LOG/autostart.log
@@ -1113,8 +1115,12 @@ update_run() {
   fi
   # submodules (opendbc, panda, ...) follow the pulled commit; the S20 patches are put back by launch_s20.sh
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && bash s20/submodules.sh" >> $LOG/autostart.log 2>&1; then
+    sync
     update_result "업데이트 $cur → $new, 하위 저장소 받기 실패 (인터넷 확인 후 다시 업데이트)"; return 1
   fi
+  # the phone has no battery: what git just wrote stays in memory for a while, and power lost before it reached the
+  # flash left files full of 0 bytes (sources, git's indexes: the build failed, 2026-12-06). Written out now
+  sync
   update_result "업데이트 $cur → $new, 적용하고 다시 시작합니다"
   install
   stop; stop_helpers; sleep 2; start

@@ -196,6 +196,8 @@ def main():
       print(f"repair_checkout: FAIL {os.path.normpath(os.path.join(name, path))}: still broken {err}")
     any_fixed |= bool(fixed)
     any_failed |= bool(failed)
+  if any_fixed:
+    os.sync()  # what was put back on the flash now (no battery: it could be lost again otherwise)
   if any_fixed and len(sys.argv) < 2:
     # a patched submodule file put back as committed: the S20 patches go in again at the next start (launch_s20.sh),
     # also when this was run by hand

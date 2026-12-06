@@ -9,6 +9,11 @@ source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh firs
 # every boot. /root/.s20_prepared holds the commit both were last done for.
 PREP=/root/.s20_prepared
 BUILT=/root/.s20_built
+# the phone has no battery: what is written stays in memory for a while before it reaches the flash, and power lost
+# then left files full of 0 bytes (git's indexes, sources, scons' record, 2026-12-06). git writes its own files (index,
+# objects, refs) out to the flash itself (core.fsync, git 2.36+), and the checkout is written out (sync) after each
+# step that changes it. Set once (a config written at every boot could be hit the same way)
+[ "$(git config --global core.fsync)" = all ] || { git config --global core.fsync all; sync; }
 # the S20 has no battery: power lost while an update wrote the checkout leaves committed files full of 0 bytes, which
 # git still takes as unchanged (the build stopped at "source code string cannot contain null bytes", 2026-12-06). Put
 # back from git whenever this commit is not prepared or built yet (after an update, or after a failed build), ~1 s
@@ -22,6 +27,7 @@ if [ "$(cat $PREP 2>/dev/null)" != "$(git rev-parse HEAD 2>/dev/null)" ]; then
   ok=1
   bash s20/submodules.sh || { ok=0; echo "launch_s20: WARN submodules not at this commit (no internet?)"; }  # after a git pull
   bash s20/apply_patches.sh > /dev/null || { ok=0; echo "launch_s20: WARN s20 patches did not apply"; }
+  sync  # the submodule checkouts and patched files on the flash before they count as done
   [ $ok = 1 ] && git rev-parse HEAD > $PREP
 fi
 export S20=1 PYTHONPATH=$PWD S20_MODE=${1:-manager}
@@ -84,7 +90,9 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
       sleep 30
     done
   fi
+  sync  # the build's outputs and scons' record on the flash before the commit counts as built
   echo "$head" > $BUILT
+  sync
   echo "launch_s20: build done"
 fi
 # for the app (settings -> S20 -> 업데이트): "<epoch> <commit>" of the last good build; the chroot's /root is not readable there
