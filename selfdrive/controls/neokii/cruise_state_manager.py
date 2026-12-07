@@ -9,7 +9,7 @@ from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import V_CRUISE_ENABLE_MIN, V_CRUISE_MAX
 from openpilot.selfdrive.controls.neokii.navi_controller import SpeedLimiter
 
-V_CRUISE_MIN_CRUISE_STATE = 30  # GC pilot: set speed 30..145 as g_blinker (cruise_helper _clip_set_speed)
+V_CRUISE_MIN_CRUISE_STATE = 5  # GC pilot: set speed from 5 km/h (SET, -, RES, at a stop too)
 
 V_CRUISE_DELTA_MI = 5 * CV.MPH_TO_KPH
 V_CRUISE_DELTA_KM = 10
@@ -51,7 +51,7 @@ class CruiseStateManager:
 
     self.available = False
     self.enabled = False
-    self.speed = V_CRUISE_ENABLE_MIN * CV.KPH_TO_MS
+    self.speed = V_CRUISE_MIN_CRUISE_STATE * CV.KPH_TO_MS
     gap = self.params.get('SccGapAdjust')
     self.leadDistanceBars = int(gap) if gap is not None else 4
     if self.leadDistanceBars < 1 or self.leadDistanceBars > 4:
@@ -193,12 +193,12 @@ class CruiseStateManager:
           self.enabled = True
           v_cruise_kph = CS.vEgoCluster * CV.MS_TO_KPH
           if CS.vEgoCluster < 0.1:
-            v_cruise_kph = clip(round(v_cruise_kph, 1), V_CRUISE_ENABLE_MIN, V_CRUISE_MAX)
+            v_cruise_kph = clip(round(v_cruise_kph, 1), V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX)
           else:
             v_cruise_kph = clip(round(v_cruise_kph, 1), V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX)
         elif btn == ButtonType.accelCruise and not self.enabled:
           self.enabled = True
-          v_cruise_kph = clip(round(self.speed * CV.MS_TO_KPH, 1), V_CRUISE_ENABLE_MIN, V_CRUISE_MAX)
+          v_cruise_kph = clip(round(self.speed * CV.MS_TO_KPH, 1), V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX)
           v_cruise_kph = clip(v_cruise_kph, round(CS.vEgoCluster * CV.MS_TO_KPH, 1), V_CRUISE_MAX)
           road_limit_speed = SpeedLimiter.instance().get_road_limit_speed()
           if V_CRUISE_ENABLE_MIN < road_limit_speed < V_CRUISE_MAX:

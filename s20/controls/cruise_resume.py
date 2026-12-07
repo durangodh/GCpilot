@@ -23,7 +23,7 @@ from s20.navi import params_extra
 
 KEYS = ("AutoResumeFromGas", "AutoResumeFromGasSpeedMode", "AutoGasTokSpeed", "AutoGasResumeGuard",
         "AutoResumeFromBrakeRelease", "AutoResumeFromBrakeCarSpeed", "AutoResumeFromBrakeReleaseDist")
-SPEED_MIN, SPEED_MAX = 30., 145.  # km/h (g_blinker CruiseSpeedMin default, V_CRUISE_MAX)
+SPEED_MIN, SPEED_MAX = 5., 145.  # km/h, the set speed range (cruise_state_manager V_CRUISE_MIN_CRUISE_STATE .. V_CRUISE_MAX)
 RESUME_MAX_STEER_DEG = 20.
 GAS_TAP_S = 0.6
 BRAKE_GAS_RESUME_S = 15.
