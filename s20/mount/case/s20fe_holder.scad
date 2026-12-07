@@ -52,7 +52,10 @@ cover_cam = 20; cover_usb = 80;   // the top edge is covered this far from the c
 /* USB-C / speaker / mic opening in the USB end wall, vents for the fan's air */
 usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
-joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12; bolt_chan = 17;   // head channel: bolt + head (3) + 2 mm
+joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12; bolt_chan = 23;   // head channel: head (3) + 20 mm for the hex key
+// the head channel is also open to the outside (the outer wall cut away along it, up to its top): a 2.5 mm L key's short
+// arm (18 mm) goes into the head and its long arm swings through the back and the side (about 120 deg per grip)
+key_open = 3.1;   // the side opening from the bolt's axis up to its top (z bolt_z + key_open)
 m3 = 3.4; m3_nut = 5.7;   // nut pockets: M3 nut 5.5 across flats + 0.2 (a wider one lets the nut turn)
 /* box on the back at the USB end, one piece with the back plate: inside 26 (along) x 60 (across), 24 deep from the
    phone's back, open to the space behind the phone, closed outside (2.5 mm walls and bottom) */
@@ -146,8 +149,9 @@ module body_cuts() {
   translate([ph_w / 2 - cam_from_top - cam_h - cam_margin, ph_l / 2 - cam_from_end - cam_len - cam_margin, -1])
     cube([cam_h + 2 * cam_margin, cam_len + 2 * cam_margin, lens_z + 1]);
   // joints: the nuts in hex slots in the middle piece, open to the back, flats against the slot's sides (they cannot
-  // turn). The end pieces have a bolt channel as long as bolt + head + 2 mm, open to the back: the bolt is laid in it and
-  // slid towards the joint into its hole, the head ending in the channel; tightened with a 2.5 mm hex key.
+  // turn). The end pieces have a bolt channel (head + 20 mm), open to the back and to the outside: the bolt is laid in
+  // it and slid towards the joint into its hole, the head ending in the channel; tightened with a 2.5 mm hex key (short
+  // arm in the head, the long arm swinging out through the back and the side).
   bx = hx - ledge / 2 + wall / 2;   // middle of the wall + ledge
   for (sx = [-1, 1]) translate([sx * bx, 0, 0]) {
     for (j = joints_y) translate([0, j - bolt_l / 2 - 1, bolt_z]) rotate([-90, 0, 0]) cylinder(d = m3, h = bolt_l + 2);
@@ -156,10 +160,12 @@ module body_cuts() {
     j1 = joints_y[1];
     hull() for (z = [bolt_z, -1]) translate([0, j1 - bolt_l / 2 + 0.2, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);
     hull() for (z = [bolt_z, -1]) translate([0, j1 + bolt_l / 2, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
+    translate([sx > 0 ? 0 : -(ox_out - bx + 1), j1 + bolt_l / 2, -1]) cube([ox_out - bx + 1, bolt_chan, bolt_z + key_open + 1]);
     // y = -27.5: nut in the middle piece's hex slot (j+3.2 .. j+6), bolt head 6 mm into the USB-end piece
     j0 = joints_y[0];
     hull() for (z = [bolt_z, -1]) translate([0, j0 + bolt_l / 2 - 3, z]) rotate([-90, 0, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 2.8, $fn = 6);
     hull() for (z = [bolt_z, -1]) translate([0, j0 - bolt_l / 2 - bolt_chan, z]) rotate([-90, 0, 0]) cylinder(d = 6.2, h = bolt_chan);
+    translate([sx > 0 ? 0 : -(ox_out - bx + 1), j0 - bolt_l / 2 - bolt_chan, -1]) cube([ox_out - bx + 1, bolt_chan, bolt_z + key_open + 1]);
   }
 }
 module cone(ly, kx, ky) {
