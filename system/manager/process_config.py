@@ -153,6 +153,8 @@ procs = [
   PythonProcess("s20hud", "s20.hud.remote_hud", always_run),
   # the phone ROM's panel stays dim at any Android brightness: set the backlight itself (s20/brightnessd.py)
   PythonProcess("s20brightnessd", "s20.brightnessd", always_run),
+  # the bootloader's unlock warning skipped (misc starts with "qmmi"), checked once per start (s20/bootwarn.py)
+  PythonProcess("s20bootwarn", "s20.bootwarn", always_run),
   # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
   PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
   # the tyre pressures (TPMS11) for the HUD app, as g_blinker's carstate read them (s20/sensord/s20tpmsd.py)
