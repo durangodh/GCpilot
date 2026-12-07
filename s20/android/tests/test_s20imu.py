@@ -114,7 +114,7 @@ class TestBinary(unittest.TestCase):
 
   def test_built_from_these_sources(self):
     h = hashlib.sha256()
-    for name in ("s20imu.c", "ring.h"):
+    for name in ("s20imu.c", "ring.h", "stream.h"):
       with open(os.path.join(IMU, name), "rb") as f:
         h.update(f.read())
     with open(BIN + ".src.sha256") as f:
@@ -123,3 +123,56 @@ class TestBinary(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+STREAM_DRIVER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include "stream.h"
+int main(int argc, char **argv) {
+  if (argc < 3) return 1;
+  int lfd = s20_stream_listen(argv[1]);
+  if (lfd < 0) return 1;
+  printf("ready\n");
+  fflush(stdout);
+  int fd = s20_stream_accept(lfd);
+  if (fd < 0) return 2;
+  int n = atoi(argv[2]);
+  for (int i = 0; i < n; i++) {
+    s20_event e = {.type = i % 2 ? 16 : 1, .timestamp = 1000000000LL + i, .v = {(float)i, (float)-i, i * 0.5f},
+                   .bias = {0.25f, 0.f, 0.f}};
+    if (s20_stream_send(fd, &e) < 0) return 3;
+  }
+  close(fd);
+  return 0;
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class TestStream(unittest.TestCase):
+  """stream.h (the sensor stream s20imu serves) read by s20sensord's SensorStream"""
+  def test_events_in_order(self):
+    from s20.sensord.s20sensord import SensorStream
+    with tempfile.TemporaryDirectory() as tmp:
+      src, exe = os.path.join(tmp, "stream.c"), os.path.join(tmp, "stream")
+      with open(src, "w") as f:
+        f.write(STREAM_DRIVER)
+      subprocess.run(["gcc", "-std=c11", "-D_GNU_SOURCE", "-O2", "-Wall", "-Wextra", "-Werror", "-I", IMU, "-o", exe, src],
+                     check=True)
+      name = f"s20-sensors-test-{os.getpid()}"
+      p = subprocess.Popen([exe, name, "500"], stdout=subprocess.PIPE, text=True)
+      try:
+        self.assertEqual(p.stdout.readline().strip(), "ready")
+        s = SensorStream(b"\0" + name.encode())
+        self.assertTrue(s.connect())
+        got = list(s.events())
+      finally:
+        self.assertEqual(p.wait(timeout=10), 0)
+    self.assertEqual(len(got), 500)
+    self.assertEqual(got[0], (1, (0.0, -0.0, 0.0), 1000000000))
+    self.assertEqual(got[499], (16, (499.0, -499.0, 249.5), 1000000499))
+
+  def test_no_stream(self):
+    from s20.sensord.s20sensord import SensorStream
+    self.assertFalse(SensorStream(b"\0s20-sensors-none-" + str(os.getpid()).encode()).connect())

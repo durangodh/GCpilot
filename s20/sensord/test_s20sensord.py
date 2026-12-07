@@ -155,3 +155,37 @@ class TestSensorFrame(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestSensorStream(unittest.TestCase):
+  """the sensor stream (s20/android/imu/stream.h): header, then 40-byte events; a bad header is refused"""
+  def serve(self, payload: bytes) -> bytes:
+    import socket
+    import threading
+    name = b"\0s20-sensors-py-" + str(os.getpid()).encode() + str(id(payload)).encode()
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(name)
+    srv.listen(1)
+
+    def run():
+      c, _ = srv.accept()
+      c.sendall(payload)
+      c.close()
+      srv.close()
+    threading.Thread(target=run, daemon=True).start()
+    return name
+
+  def test_events(self):
+    from s20.sensord.s20sensord import STREAM_EVENT, STREAM_HEADER, STREAM_MAGIC, STREAM_VERSION, SensorStream
+    payload = STREAM_HEADER.pack(STREAM_MAGIC, STREAM_VERSION) + b"".join(
+      STREAM_EVENT.pack(1 if i % 2 == 0 else 16, 0, 100 + i, float(i), 0.0, -9.5, 0.0, 0.0, 0.0) for i in range(10))
+    s = SensorStream(self.serve(payload))
+    self.assertTrue(s.connect())
+    got = list(s.events())
+    self.assertEqual(len(got), 10)
+    self.assertEqual(got[3], (16, (3.0, 0.0, -9.5), 103))
+
+  def test_bad_header(self):
+    from s20.sensord.s20sensord import STREAM_HEADER, SensorStream
+    s = SensorStream(self.serve(STREAM_HEADER.pack(0x1234, 1)))
+    self.assertFalse(s.connect())
