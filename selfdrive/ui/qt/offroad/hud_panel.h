@@ -62,7 +62,6 @@ private:
   void updateStatus();
 
   LabelControl *status = nullptr;
-  LabelControl *blinkerStatus = nullptr;
   QTimer *timer;
   Params params;
 };
@@ -73,4 +72,22 @@ class CruisePanel : public ListWidget {
   Q_OBJECT
 public:
   explicit CruisePanel(QWidget *parent = nullptr);
+};
+
+// GC pilot: NOO panel (g_blinker's NOO tab): navigation lane change / turns and the ESP32 blinker with its link status
+class NooPanel : public ListWidget {
+  Q_OBJECT
+public:
+  explicit NooPanel(QWidget *parent = nullptr);
+
+protected:
+  void showEvent(QShowEvent *e) override;
+  void hideEvent(QHideEvent *e) override;
+
+private:
+  void updateStatus();
+
+  LabelControl *blinkerStatus = nullptr;
+  QTimer *timer;
+  Params params;
 };

@@ -141,13 +141,6 @@ HudPanel::HudPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("McanHudEta", tr("Arrival time"), tr("On straights with 1 km or more to the next guidance, the arrival time (도착 오후 3:40) instead of the direction name. Off: as the clock setting."), "", this));
   addItem(new ParamControl("McanHudSignalTime", tr("Signal time left"), tr("While stopped at a red light with signal data (C-ITS) from the nav app, the time left (신호 23초)."), "", this));
   addItem(new ParamControl("McanHudLeadGo", tr("Lead car departed"), tr("While stopped, 앞차 출발 when the car ahead moves off and this car stays (up to 10 s)."), "", this));
-  // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
-  addHeader(tr("ESP32 blinker (B-CAN)"));
-  addItem(new ParamControl("DhBcanBlinker", tr("ESP32 blinker"), tr("When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone's hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone."), "", this));
-  addItem(new ParamControl("DhBcanBlinkerCancel", tr("Stop after the lane change"), tr("Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later."), "", this));
-  addItem(new ParamControl("DhBcanBlinkerHold", tr("Hold the blinker"), tr("A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later."), "", this));
-  blinkerStatus = new LabelControl(tr("ESP32 link"), "");
-  addItem(blinkerStatus);
 
   timer = new QTimer(this);
   QObject::connect(timer, &QTimer::timeout, this, &HudPanel::updateStatus);
@@ -166,30 +159,6 @@ void HudPanel::hideEvent(QHideEvent *e) {
 }
 
 void HudPanel::updateStatus() {
-  if (blinkerStatus) {
-    if (!params.getBool("DhBcanBlinker")) {
-      blinkerStatus->setText(tr("Off"));
-    } else {
-      QFile bf("/dev/shm/dh_bcan_blinker.json");
-      QJsonObject bt;
-      if (bf.open(QIODevice::ReadOnly)) {
-        bt = QJsonDocument::fromJson(bf.readAll()).object();
-      }
-      const double bage = QDateTime::currentMSecsSinceEpoch() / 1000.0 - bt.value("wall").toDouble(0);
-      const int link = bt.value("link").toInt(0);
-      if (bt.isEmpty() || bage > 5.0) {
-        blinkerStatus->setText(tr("Not running"));
-      } else if (link == 2) {
-        blinkerStatus->setText(tr("Ready: %1 (%2 dBm)").arg(bt.value("ip").toString()).arg(bt.value("rssi").toInt()));
-      } else if (link == 1) {
-        blinkerStatus->setText(tr("ESP32 found, no B-CAN"));
-      } else if (link == 3) {
-        blinkerStatus->setText(tr("B-CAN error"));
-      } else {
-        blinkerStatus->setText(tr("Looking for the ESP32 (on the phone's hotspot?)"));
-      }
-    }
-  }
   if (!status) return;
   if (!params.getBool("S20Hud")) {
     status->setText(tr("Off"));
@@ -232,9 +201,12 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("AutoLaneChangeSpeed", tr("Lane change from"), tr("Below this speed the blinker does not start a lane change. Default 50"), 10, " km/h", 0, 100));
   addItem(new HudChoice("AutoLaneChangeTimer", tr("Lane change delay"), tr("Starts the lane change by itself this long after the blinker, without a nudge, once per blinker: only with room on that side and no car in the blind spot (and for 2 s after it), else as soon as that clears. Off: only a nudge starts it."), {tr("Off"), "0.1s", "0.5s", "1.0s", "1.5s", "2.0s"}, {0, 1, 2, 3, 4, 5}));
   addItem(new ParamControl("AutoLaneChangeEnabled", tr("Auto lane change"), tr("Starts the lane change by itself 1 s after the blinker, without a nudge. Check the lane yourself."), "", this));
+}
 
+// GC pilot: NOO panel, like g_blinker's NOO tab: navigation lane change / turns (s20/glb, modeld) and the ESP32 blinker
+NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   addHeader(tr("Navigation lane change and turns"));
-  addItem(new ParamControl("NavigationOnOpenpilot", tr("Follow the nav route"), tr("With the nav app's route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera's current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the settings above but use this mode's lane checks. With the ESP32 blinker on, the car's blinker shows these turns and lane changes."), "", this));
+  addItem(new ParamControl("NavigationOnOpenpilot", tr("Follow the nav route"), tr("With the nav app's route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera's current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Cruise panel but use this mode's lane checks. With the ESP32 blinker on, the car's blinker shows these turns and lane changes."), "", this));
   addItem(new HudChoice("NooMode", tr("What it does"), tr("All: turn steering, early lane preparation and turn slowdown / No slowdown: turn steering and lane preparation / Lanes: lane preparation only / Slowdown: turn slowdown only (no lane changes)"), {tr("All"), tr("No slowdown"), tr("Lanes"), tr("Slowdown")}, {0, 1, 2, 3}));
   addItem(new HudChoice("LaneChangeNeedTorque", tr("Lane change start"), tr("How a route lane change starts. Off: no route lane changes / Auto: as soon as it is clear / Nudge: the blinker comes on and a nudge of the wheel that way starts it. Lever lane changes are not affected."), {tr("Off"), tr("Auto"), tr("Nudge")}, {-1, 0, 1}));
   addItem(new HudChoice("NooLaneChangeDelay", tr("Route lane change delay"), tr("Time from the blinker to the start of a route lane change. Default 1.0s"), {"0", "0.5s", "1.0s", "1.5s", "2.0s", "3.0s"}, {0, 5, 10, 15, 20, 30}));
@@ -246,4 +218,54 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("TurnVisionControl", tr("Route curve slowdown"), tr("Slows down before curves of the nav route while following it (openpilot longitudinal only)."), "", this));
   addItem(new HudStepper("MapTurnSpeedFactor", tr("Route curve speed"), tr("% of the speed worked out from the route's curve. Higher: faster through curves. Default 90"), 5, " %", 50, 150));
   addItem(new HudStepper("AutoCurveSpeedLowerLimit", tr("Lowest curve speed"), tr("The curve slowdown does not go below this. Default 30"), 5, " km/h", 5, 80));
+
+  // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
+  addHeader(tr("ESP32 blinker (B-CAN)"));
+  addItem(new ParamControl("DhBcanBlinker", tr("ESP32 blinker"), tr("When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone's hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone."), "", this));
+  addItem(new ParamControl("DhBcanBlinkerCancel", tr("Stop after the lane change"), tr("Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later."), "", this));
+  addItem(new ParamControl("DhBcanBlinkerHold", tr("Hold the blinker"), tr("A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later."), "", this));
+  blinkerStatus = new LabelControl(tr("ESP32 link"), "");
+  addItem(blinkerStatus);
+
+  timer = new QTimer(this);
+  QObject::connect(timer, &QTimer::timeout, this, &NooPanel::updateStatus);
+  updateStatus();
+}
+
+void NooPanel::showEvent(QShowEvent *e) {
+  ListWidget::showEvent(e);
+  updateStatus();
+  timer->start(1000);
+}
+
+void NooPanel::hideEvent(QHideEvent *e) {
+  ListWidget::hideEvent(e);
+  timer->stop();
+}
+
+void NooPanel::updateStatus() {
+  if (blinkerStatus) {
+    if (!params.getBool("DhBcanBlinker")) {
+      blinkerStatus->setText(tr("Off"));
+    } else {
+      QFile bf("/dev/shm/dh_bcan_blinker.json");
+      QJsonObject bt;
+      if (bf.open(QIODevice::ReadOnly)) {
+        bt = QJsonDocument::fromJson(bf.readAll()).object();
+      }
+      const double bage = QDateTime::currentMSecsSinceEpoch() / 1000.0 - bt.value("wall").toDouble(0);
+      const int link = bt.value("link").toInt(0);
+      if (bt.isEmpty() || bage > 5.0) {
+        blinkerStatus->setText(tr("Not running"));
+      } else if (link == 2) {
+        blinkerStatus->setText(tr("Ready: %1 (%2 dBm)").arg(bt.value("ip").toString()).arg(bt.value("rssi").toInt()));
+      } else if (link == 1) {
+        blinkerStatus->setText(tr("ESP32 found, no B-CAN"));
+      } else if (link == 3) {
+        blinkerStatus->setText(tr("B-CAN error"));
+      } else {
+        blinkerStatus->setText(tr("Looking for the ESP32 (on the phone's hotspot?)"));
+      }
+    }
+  }
 }

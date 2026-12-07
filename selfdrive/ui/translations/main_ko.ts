@@ -1594,6 +1594,10 @@ This may take up to a minute.</source>
         <source>Developer</source>
         <translation>개발자</translation>
     </message>
+    <message>
+        <source>NOO</source>
+        <translation>NOO</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -2779,6 +2783,17 @@ This may take up to a minute.</source>
         <translation> 초</translation>
     </message>
     <message>
+        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the settings above but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
+        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 위 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+</context>
+<context>
+    <name>NooPanel</name>
+    <message>
         <source>Navigation lane change and turns</source>
         <translation>내비 연동 차선변경·회전</translation>
     </message>
@@ -2787,8 +2802,8 @@ This may take up to a minute.</source>
         <translation>내비 경로 따라가기</translation>
     </message>
     <message>
-        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the settings above but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
-        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 위 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
+        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Cruise panel but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
+        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 크루즈 메뉴의 차선변경 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
     </message>
     <message>
         <source>What it does</source>
@@ -2821,6 +2836,10 @@ This may take up to a minute.</source>
     <message>
         <source>How a route lane change starts. Off: no route lane changes / Auto: as soon as it is clear / Nudge: the blinker comes on and a nudge of the wheel that way starts it. Lever lane changes are not affected.</source>
         <translation>경로 차선변경을 시작하는 방법입니다. 끔: 경로 차선변경 안 함 / 자동: 조건이 맞으면 바로 시작 / 핸들: 깜빡이만 켜고 그쪽으로 핸들을 살짝 밀면 시작. 레버 차선변경에는 영향 없음.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
     </message>
     <message>
         <source>Auto</source>
@@ -2871,6 +2890,10 @@ This may take up to a minute.</source>
         <translation>회전 몇 초 전에 회전 속도가 될지입니다. 높을수록 일찍 감속합니다. 기본 6</translation>
     </message>
     <message>
+        <source> s</source>
+        <translation> 초</translation>
+    </message>
+    <message>
         <source>Highway exit preparation</source>
         <translation>고속도로 출구 차로 준비</translation>
     </message>
@@ -2902,16 +2925,41 @@ This may take up to a minute.</source>
         <source>The curve slowdown does not go below this. Default 30</source>
         <translation>커브 감속은 이 속도 아래로 내려가지 않습니다. 기본 30</translation>
     </message>
-</context>
-<context>
-    <name>HudPanel</name>
     <message>
         <source>ESP32 blinker (B-CAN)</source>
         <translation>ESP32 깜빡이 (B-CAN)</translation>
     </message>
     <message>
+        <source>ESP32 blinker</source>
+        <translation>ESP32 깜빡이</translation>
+    </message>
+    <message>
+        <source>When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone&apos;s hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone.</source>
+        <translation>오파가 스스로 차로를 바꿀 때(레버로 시작한 게 아닐 때) B-CAN의 ESP32(폰 핫스팟 2.4GHz로 연결)에 순정 원터치를 요청해 외부 깜빡이를 5번 켜요. 레버로 시작한 차로 변경에는 보내지 않아요.</translation>
+    </message>
+    <message>
+        <source>Stop after the lane change</source>
+        <translation>차로 변경 끝나면 끄기</translation>
+    </message>
+    <message>
+        <source>Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later.</source>
+        <translation>차가 차선을 넘으면(차선 인식, 없으면 시작 2초 뒤) ESP32가 반대쪽으로 짧게 쳐서 남은 원터치 점멸을 꺼요. ESP32 펌웨어 2026-11-15 이후가 필요해요.</translation>
+    </message>
+    <message>
+        <source>Hold the blinker</source>
+        <translation>깜빡이 계속 켜기</translation>
+    </message>
+    <message>
+        <source>A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later.</source>
+        <translation>깜빡이 요청이 오면 반대쪽 요청, 운전자 레버, 차로 변경 끝(위 설정이 켜져 있을 때), 3분 중 먼저 오는 때까지 계속 깜빡여요. 끄면 원터치 5번이에요. ESP32 펌웨어 2026-11-16 이후가 필요해요.</translation>
+    </message>
+    <message>
         <source>ESP32 link</source>
         <translation>ESP32 연결</translation>
+    </message>
+    <message>
+        <source>Not running</source>
+        <translation>실행 안 됨</translation>
     </message>
     <message>
         <source>Ready: %1 (%2 dBm)</source>
@@ -2929,30 +2977,9 @@ This may take up to a minute.</source>
         <source>Looking for the ESP32 (on the phone&apos;s hotspot?)</source>
         <translation>ESP32 찾는 중 (폰 핫스팟에 연결됐나요?)</translation>
     </message>
-    <message>
-        <source>ESP32 blinker</source>
-        <translation>ESP32 깜빡이</translation>
-    </message>
-    <message>
-        <source>Stop after the lane change</source>
-        <translation>차로 변경 끝나면 끄기</translation>
-    </message>
-    <message>
-        <source>Hold the blinker</source>
-        <translation>깜빡이 계속 켜기</translation>
-    </message>
-    <message>
-        <source>When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone&apos;s hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone.</source>
-        <translation>오파가 스스로 차로를 바꿀 때(레버로 시작한 게 아닐 때) B-CAN의 ESP32(폰 핫스팟 2.4GHz로 연결)에 순정 원터치를 요청해 외부 깜빡이를 5번 켜요. 레버로 시작한 차로 변경에는 보내지 않아요.</translation>
-    </message>
-    <message>
-        <source>Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later.</source>
-        <translation>차가 차선을 넘으면(차선 인식, 없으면 시작 2초 뒤) ESP32가 반대쪽으로 짧게 쳐서 남은 원터치 점멸을 꺼요. ESP32 펌웨어 2026-11-15 이후가 필요해요.</translation>
-    </message>
-    <message>
-        <source>A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later.</source>
-        <translation>깜빡이 요청이 오면 반대쪽 요청, 운전자 레버, 차로 변경 끝(위 설정이 켜져 있을 때), 3분 중 먼저 오는 때까지 계속 깜빡여요. 끄면 원터치 5번이에요. ESP32 펌웨어 2026-11-16 이후가 필요해요.</translation>
-    </message>
+</context>
+<context>
+    <name>HudPanel</name>
     <message>
         <source>Stock HUD (M-CAN)</source>
         <translation>순정 HUD (엠캔)</translation>
