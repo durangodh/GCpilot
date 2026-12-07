@@ -146,6 +146,11 @@ procs = [
   # neokii
   PythonProcess("navi_controller", "selfdrive.controls.neokii.navi_controller", always_run),
   #PythonProcess("navi_route", "selfdrive.controls.neokii.navi_route", only_onroad, enabled=Params().get_bool('UseExternalNaviRoutes')),
+
+  # GC pilot: the nav apps' guidance / map pictures (UDP 7705 discovery, WebSocket 7714) and the HUD phone link
+  # (UDP 7210 telemetry, TCP 7211 pictures, idle until S20Hud is on)
+  PythonProcess("s20navid", "s20.navi.navid", always_run),
+  PythonProcess("s20hud", "s20.hud.remote_hud", always_run),
 ]
 
 managed_processes = {p.name: p for p in procs}

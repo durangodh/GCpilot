@@ -137,6 +137,62 @@
 <context>
     <name>CommunityPanel</name>
     <message>
+        <source>HUD phone</source>
+        <translation>허드 폰</translation>
+    </message>
+    <message>
+        <source>HUD phone link</source>
+        <translation>허드 폰 연결</translation>
+    </message>
+    <message>
+        <source>Sends the driving data to the Remote HUD app on the HUD phone (same Wi-Fi or hotspot), with the nav app&apos;s map and guidance pictures.</source>
+        <translation>주행 정보를 허드 폰의 Remote HUD 앱으로 보내요 (같은 와이파이·핫스팟). 내비 앱의 지도와 안내 그림도 같이 보내요.</translation>
+    </message>
+    <message>
+        <source>Nav app</source>
+        <translation>내비 앱</translation>
+    </message>
+    <message>
+        <source>The nav app whose guidance is used. Auto: the one that is sending.</source>
+        <translation>안내를 받을 내비 앱이에요. 자동: 지금 보내고 있는 앱</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>NAVER</source>
+        <translation>네이버</translation>
+    </message>
+    <message>
+        <source>Kakao</source>
+        <translation>카카오</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>HUD map layout</source>
+        <translation>허드 지도 화면</translation>
+    </message>
+    <message>
+        <source>Driving: the driving view. Map: the map large. While guiding: the map large only while a route is guided.</source>
+        <translation>주행: 주행 화면. 지도: 지도를 크게. 안내 중: 경로 안내 중에만 지도를 크게</translation>
+    </message>
+    <message>
+        <source>Driving</source>
+        <translation>주행</translation>
+    </message>
+    <message>
+        <source>Map</source>
+        <translation>지도</translation>
+    </message>
+    <message>
+        <source>While guiding</source>
+        <translation>안내 중</translation>
+    </message>
+    <message>
         <source>Vehicle</source>
         <translation>차량</translation>
     </message>
