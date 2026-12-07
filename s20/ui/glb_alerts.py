@@ -27,6 +27,7 @@ RENAME = {
   "paramsdTemporaryError": "vehicleModelInvalid",
   "s20SignalStop": "trafficStopping",
   "s20SignalGo": "trafficSignGreen",
+  "slowingDownCamera": "slowingDownSpeed",
   "driverDistracted1": "preDriverDistracted", "driverDistracted2": "promptDriverDistracted",
   "driverDistracted3": "driverDistracted",
   "driverUnresponsive1": "preDriverUnresponsive", "driverUnresponsive2": "promptDriverUnresponsive",

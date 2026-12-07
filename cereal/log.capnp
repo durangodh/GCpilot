@@ -139,6 +139,13 @@ struct OnroadEvent @0xc4fa6047f024e718 {
 
     updateInProgress @102;
 
+    speedBump @103;
+    slowingDownSpeedSound @104;
+    speedBumpSound @105;
+    slowingDownSpeedNotice @106;
+    speedBumpNotice @107;
+    slowingDownCamera @108;
+
     soundsUnavailableDEPRECATED @47;
   }
 }

@@ -306,12 +306,16 @@ class TripReport:
 
 
 def add_blinker(pkt):
-  """g_blinker: the ESP32 blinker's link / last tap (s20/glb/bcan_blinker.py) for the HUD app"""
+  """g_blinker: the Bluetooth remote's link / last command (s20/glb/bt_remote.py) and the ESP32 blinker's link / last
+  tap (s20/glb/bcan_blinker.py) for the HUD app"""
   try:
+    from s20.glb.hud_remote import hud_status as remote_status
     from s20.glb.bcan_blinker_core import hud_status
-    blinker = hud_status()
+    remote, blinker = remote_status(), hud_status()
   except Exception:
     return
+  if remote is not None:
+    pkt["remote"] = remote
   if blinker is not None:
     pkt["blinker"] = blinker
 

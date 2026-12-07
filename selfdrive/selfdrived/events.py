@@ -1034,6 +1034,37 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
                         Priority.MID, VisualAlert.none, AudibleAlert.slowingDownSpeed, 2.),
   },
 
+  # speed camera / bump zone, as g_blinker (no sound): s20/navi/navi_events.py
+  EventName.slowingDownCamera: {
+    ET.PERMANENT: Alert("과속카메라감지 감속중", "", AlertStatus.normal, AlertSize.small,
+                        Priority.MID, VisualAlert.none, AudibleAlert.none, .1),
+  },
+
+  EventName.slowingDownSpeedSound: {
+    ET.PERMANENT: Alert("과속카메라감지 감속중", "", AlertStatus.normal, AlertSize.small,
+                        Priority.HIGH, VisualAlert.none, AudibleAlert.none, 2.),
+  },
+
+  EventName.speedBump: {
+    ET.PERMANENT: Alert("과속방지턱감지 감속중", "", AlertStatus.normal, AlertSize.small,
+                        Priority.MID, VisualAlert.none, AudibleAlert.none, .1),
+  },
+
+  EventName.speedBumpSound: {
+    ET.PERMANENT: Alert("과속방지턱감지 감속중", "", AlertStatus.normal, AlertSize.small,
+                        Priority.HIGH, VisualAlert.none, AudibleAlert.none, 2.),
+  },
+
+  EventName.slowingDownSpeedNotice: {
+    ET.PERMANENT: Alert("과속카메라감지", "", AlertStatus.normal, AlertSize.small,
+                        Priority.MID, VisualAlert.none, AudibleAlert.none, .1),
+  },
+
+  EventName.speedBumpNotice: {
+    ET.PERMANENT: Alert("과속방지턱감지", "", AlertStatus.normal, AlertSize.small,
+                        Priority.MID, VisualAlert.none, AudibleAlert.none, .1),
+  },
+
   EventName.cruiseOn: {
     ET.PERMANENT: Alert("", "", AlertStatus.normal, AlertSize.none,
                         Priority.MID, VisualAlert.none, AudibleAlert.cruiseOn, 1.),

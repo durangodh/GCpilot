@@ -117,6 +117,8 @@ class SelfdriveD:
     self.CS_prev = car.CarState.new_message()
     self.AM = AlertManager()
     self.events = Events()
+    from s20.navi.navi_events import NaviEvents
+    self.navi_events = NaviEvents()  # speed camera / bump zone alerts, as g_blinker
 
     self.initialized = False
     self.enabled = False
@@ -193,6 +195,12 @@ class SelfdriveD:
     # Don't add any more events while in dashcam mode
     if self.CP.passive:
       return
+
+    # speed camera / bump zone, as g_blinker
+    v_kph = (CS.vEgoCluster if CS.vEgoCluster > 0 else CS.vEgo) * 3.6
+    navi_event = self.navi_events.update(v_kph, self.enabled and self.CP.openpilotLongitudinalControl)
+    if navi_event:
+      self.events.add(getattr(EventName, navi_event))
 
     # Block resume if cruise never previously enabled
     resume_pressed = any(be.type in (ButtonType.accelCruise, ButtonType.resumeCruise) for be in CS.buttonEvents)
