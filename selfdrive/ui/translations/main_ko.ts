@@ -1708,6 +1708,10 @@ This may take up to a minute.</source>
 <context>
     <name>Sidebar</name>
     <message>
+        <source>No address</source>
+        <translation>주소 없음</translation>
+    </message>
+    <message>
         <source>CONNECT</source>
         <translation type="vanished">연결</translation>
     </message>

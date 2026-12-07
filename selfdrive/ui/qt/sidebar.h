@@ -66,5 +66,6 @@ private:
 
   std::unique_ptr<PubMaster> pm;
   uint64_t battery_read_ns = 0;
+  QString ip_text;  // GC pilot: the phone's address under the settings button (SSH, HUD), instead of "Wi-Fi"
   Networking *networking = nullptr;
 };

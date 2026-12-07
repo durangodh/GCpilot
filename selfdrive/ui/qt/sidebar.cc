@@ -1,9 +1,34 @@
 #include "selfdrive/ui/qt/sidebar.h"
 
 #include <QFile>
+#include <QNetworkInterface>
 #include <QMouseEvent>
 
 #include "selfdrive/ui/qt/util.h"
+
+// GC pilot: the phone's IPv4 address on the car's network: Wi-Fi first, then its own hotspot, then USB; never the
+// mobile data one (nothing in the car can reach it)
+static QString phoneAddress() {
+  QString best;
+  int best_rank = 99;
+  for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+    const auto flags = iface.flags();
+    if (!(flags & QNetworkInterface::IsUp) || (flags & QNetworkInterface::IsLoopBack)) continue;
+    const QString n = iface.name();
+    int rank = 3;
+    if (n == "wlan0") rank = 0;
+    else if (n.startsWith("wlan") || n.startsWith("swlan") || n.startsWith("ap")) rank = 1;
+    else if (n.startsWith("rndis") || n.startsWith("usb") || n.startsWith("eth")) rank = 2;
+    else if (n.startsWith("rmnet") || n.startsWith("ccmni") || n.startsWith("dummy") || n.startsWith("tun")) continue;
+    for (const QNetworkAddressEntry &e : iface.addressEntries()) {
+      if (e.ip().protocol() == QAbstractSocket::IPv4Protocol && rank < best_rank) {
+        best = e.ip().toString();
+        best_rank = rank;
+      }
+    }
+  }
+  return best;
+}
 
 void Sidebar::drawMetric(QPainter &p, const QPair<QString, QString> &label, QColor c, int y) {
   const QRect rect = {36, y, 228, 128};
@@ -117,6 +142,11 @@ void Sidebar::updateState(const UIState &s) {
   if (nanos_since_boot() - battery_read_ns >= 1e9) {
     battery_read_ns = nanos_since_boot();
     updateBattery();
+    const QString ip = phoneAddress();
+    if (ip != ip_text) {
+      ip_text = ip;
+      update();
+    }
   }
 }
 
@@ -166,10 +196,10 @@ void Sidebar::paintEvent(QPaintEvent *event) {
   p.drawPixmap(settings_btn.x() + (settings_btn.width() - settings_img.width()) / 2,
                settings_btn.y() + (settings_btn.height() - settings_img.height()) / 2, settings_img);
   p.setOpacity(onroad && flag_pressed ? 0.65 : 1.0);
-  // nPilotOS: 노란 NPILOT 글자(주행 중에는 북마크 버튼 자리)
+  // 노란 GCPILOT 글자(주행 중에는 북마크 버튼 자리)
   p.setPen(QColor(0xf4, 0xc2, 0x1b));
   p.setFont(InterFont(37, QFont::Bold));
-  p.drawText(QRect(0, home_btn.y(), width(), home_btn.height()), Qt::AlignCenter, "NPILOT");
+  p.drawText(QRect(0, home_btn.y(), width(), home_btn.height()), Qt::AlignCenter, "GCPILOT");
   p.setPen(Qt::NoPen);
   if (recording_audio) {
     p.setBrush(danger_color);
@@ -190,15 +220,16 @@ void Sidebar::paintEvent(QPaintEvent *event) {
     x += 32;
   }
 
-  p.setFont(InterFont(37));
+  // GC pilot: the phone's address instead of the network type (shrunk to fit the sidebar)
   p.setPen(QColor(0x9a, 0xa4, 0xb0));
   const QRect r = QRect(0, 230, width(), 48);
-
-  if (net_type == "Hotspot") {
-    p.drawPixmap(r.x() + (r.width() - link_img.width()) / 2, r.y() + (r.height() - link_img.height()) / 2, link_img);
-  } else {
-    p.drawText(r, Qt::AlignCenter, net_type);
+  const QString addr = ip_text.isEmpty() ? tr("No address") : ip_text;
+  int font_size = 37;
+  p.setFont(InterFont(font_size));
+  while (font_size > 22 && p.fontMetrics().horizontalAdvance(addr) > width() - 24) {
+    p.setFont(InterFont(--font_size));
   }
+  p.drawText(r, Qt::AlignCenter, addr);
 
   // metrics
   drawMetric(p, temp_status.first, temp_status.second, 338);
