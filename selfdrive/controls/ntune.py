@@ -172,7 +172,7 @@ class nTune():
     try:
       if self.CP is not None:
         tune = self.CP.lateralTuning.torque
-        self._car_torque = (float(tune.latAccelFactor), round(float(tune.friction), 3))
+        self._car_torque = (round(float(tune.latAccelFactor), 3), round(float(tune.friction), 3))
       else:
         from cereal import car
         from openpilot.common.params import Params
@@ -180,7 +180,7 @@ class nTune():
         if b:
           with car.CarParams.from_bytes(b) as cp:
             if cp.lateralTuning.which() == "torque":
-              self._car_torque = (float(cp.lateralTuning.torque.latAccelFactor), round(float(cp.lateralTuning.torque.friction), 3))
+              self._car_torque = (round(float(cp.lateralTuning.torque.latAccelFactor), 3), round(float(cp.lateralTuning.torque.friction), 3))
     except Exception:
       pass
     return getattr(self, "_car_torque", None)
