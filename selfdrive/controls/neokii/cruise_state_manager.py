@@ -9,7 +9,7 @@ from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import V_CRUISE_ENABLE_MIN, V_CRUISE_MAX
 from openpilot.selfdrive.controls.neokii.navi_controller import SpeedLimiter
 
-V_CRUISE_MIN_CRUISE_STATE = 10
+V_CRUISE_MIN_CRUISE_STATE = 30  # GC pilot: set speed 30..145 as g_blinker (cruise_helper _clip_set_speed)
 
 V_CRUISE_DELTA_MI = 5 * CV.MPH_TO_KPH
 V_CRUISE_DELTA_KM = 10

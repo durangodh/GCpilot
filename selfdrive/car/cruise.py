@@ -8,7 +8,7 @@ from openpilot.common.constants import CV
 # WARNING: this value was determined based on the model's training distribution,
 #          model predictions above this speed can be unpredictable
 # V_CRUISE's are in kph
-V_CRUISE_MIN = 10  # kph
+V_CRUISE_MIN = 30  # kph, GC pilot: as g_blinker (drive_helpers V_CRUISE_MIN, cruise_helper _clip_set_speed)
 V_CRUISE_ENABLE_MIN = 30
 V_CRUISE_MAX = 145
 V_CRUISE_UNSET = 255
