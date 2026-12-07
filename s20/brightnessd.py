@@ -86,6 +86,34 @@ def read_int(sh: RootShell, path: str) -> int | None:
     return None
 
 
+class ScreenKeep:
+  """stay_on_while_plugged_in keeps the screen on only while the phone has power: on a red panda the phone gets none
+  over USB (it timed out to the lock screen there, while it stayed on with the black panda). So while onroad Android's
+  screen timeout is made the longest and the screen is woken; offroad the timeout it had is put back."""
+  KEEP = 2147483647
+  DEFAULT_MS = 60000
+
+  def __init__(self, sh):
+    self.sh = sh
+    self.started = None
+    self.saved = None
+
+  def step(self, started: bool) -> bool:
+    if started == self.started:
+      return False
+    self.started = started
+    get = "/system/bin/cmd settings get system screen_off_timeout"
+    put = "/system/bin/cmd settings put system screen_off_timeout"
+    if started:
+      out = (self.sh.run(get) or "").strip()
+      if out.isdigit() and int(out) != self.KEEP:
+        self.saved = int(out)
+      self.sh.run(f"{put} {self.KEEP}; /system/bin/input keyevent KEYCODE_WAKEUP")
+    else:
+      self.sh.run(f"{put} {self.saved or self.DEFAULT_MS}")
+    return True
+
+
 class Brightness:
   def __init__(self, sh: RootShell, params):
     self.sh, self.params = sh, params
@@ -134,11 +162,13 @@ def main():
   # screen timed out to Android's lock screen / charging clock (screensaver) over the driving screen
   sh.run("/system/bin/cmd settings put global stay_on_while_plugged_in 15; /system/bin/cmd settings put secure screensaver_enabled 0")
   b = Brightness(sh, Params())
+  keep = ScreenKeep(sh)
   while True:
     sm.update(0)
     started = bool(sm.alive["deviceState"] and sm["deviceState"].started)
     sensor = light_sensor(sm["wideRoadCameraState"]) if sm.alive["wideRoadCameraState"] else None
     b.step(started, sensor)
+    keep.step(started)
     time.sleep(DT)
 
 

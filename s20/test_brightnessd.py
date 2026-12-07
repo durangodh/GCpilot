@@ -76,5 +76,40 @@ class TestBrightness(unittest.TestCase):
     self.assertIsNone(b.step(False, None))
 
 
+class FakeShell:
+  def __init__(self, timeout="30000"):
+    self.timeout, self.cmds = timeout, []
+
+  def run(self, cmd):
+    self.cmds.append(cmd)
+    if "settings get system screen_off_timeout" in cmd:
+      return self.timeout + "\n"
+    if "settings put system screen_off_timeout" in cmd:
+      self.timeout = cmd.split("screen_off_timeout ")[1].split(";")[0]
+    return ""
+
+
+class TestScreenKeep(unittest.TestCase):
+  def test_onroad_keeps_and_offroad_restores(self):
+    sh = FakeShell("30000")
+    k = bd.ScreenKeep(sh)
+    self.assertTrue(k.step(False))
+    self.assertEqual(sh.timeout, str(k.DEFAULT_MS))  # first offroad: nothing saved yet
+    sh.timeout = "30000"
+    self.assertTrue(k.step(True))
+    self.assertEqual(sh.timeout, str(k.KEEP))
+    self.assertIn("KEYCODE_WAKEUP", sh.cmds[-1])
+    self.assertFalse(k.step(True))  # only on changes
+    self.assertTrue(k.step(False))
+    self.assertEqual(sh.timeout, "30000")
+
+  def test_restart_onroad_does_not_save_keep(self):
+    sh = FakeShell(str(bd.ScreenKeep.KEEP))
+    k = bd.ScreenKeep(sh)
+    k.step(True)
+    k.step(False)
+    self.assertEqual(sh.timeout, str(k.DEFAULT_MS))
+
+
 if __name__ == "__main__":
   unittest.main()
