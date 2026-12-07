@@ -429,7 +429,7 @@ class TestCatalog(unittest.TestCase):
     with open(catalog.SOURCE, encoding="utf-8") as f:
       src = f.read()
     order = catalog.panel_order(src)
-    self.assertEqual(list(order)[:3], ["장치", "네트워크", "토글"])
+    self.assertEqual(list(order)[:3], ["장치", "네트워크", "UI 설정"])
     methods = set(re.findall(r"private void (\w+)\(\)\s*\{", src))
     for method, panel in catalog.PANELS.items():
       self.assertIn(method, methods)
@@ -438,7 +438,12 @@ class TestCatalog(unittest.TestCase):
     self.assertNotIn("기타", panels)  # every row sits in one of the screen's panels
     places = [order[p] for p in panels]
     self.assertEqual(places, sorted(places))  # the web lists the panels in the screen's order
-    self.assertEqual({r["key"]: r["group"] for r in catalog.screen_rows()}["ShowMapboxMap"], "UI 설정 · 주행 화면")
+    groups = {r["key"]: r["group"] for r in catalog.screen_rows()}
+    self.assertEqual(groups["ShowMapboxMap"], "UI 설정 · 주행 화면")
+    self.assertEqual(groups["LongitudinalPersonality"], "롱컨")
+    self.assertEqual(groups["IsLdwEnabled"], "조향")
+    self.assertNotIn("OpenpilotEnabledToggle", groups)  # always on (launch_s20.sh), not a setting any more
+    self.assertNotIn("IsMetric", groups)
 
   def test_every_row_changeable_with_a_title(self):
     rows = catalog.catalog({})

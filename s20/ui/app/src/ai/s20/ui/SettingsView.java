@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49), ORANGE = Color.rgb(230, 140, 40);
-  private static final String[] PANELS = {"장치", "네트워크", "토글", "소프트웨어", "UI 설정", "조향", "크루즈", "롱컨", "네비MAP", "NOO", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "UI 설정", "조향", "크루즈", "롱컨", "네비MAP", "NOO", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
   // the numeric settings' defaults (s20uid writes s20/navi/params_extra.py's DEFAULTS here at its start):
   // each stepper shows its default, "변경됨" and a "기본값으로" button when it differs
@@ -222,7 +222,7 @@ final class SettingsView extends FrameLayout {
     panelList.addView(close, clp);
     for (int i = 0; i < PANELS.length; i++) {
       final int idx = i;
-      // 11 panels: a bit smaller, like g_blinker's sidebar with 10 (it scrolls when they still do not fit)
+      // 9 panels: a bit smaller, like g_blinker's sidebar with 10 (it scrolls when they still do not fit)
       TextView t = text(c, PANELS[i], 19, GREY, true);
       t.setPadding(dp(8), dp(8), dp(8), dp(8));
       t.setOnClickListener(v -> show(idx));
@@ -237,18 +237,17 @@ final class SettingsView extends FrameLayout {
     content.removeAllViews();
     refreshers.clear();
     switch (idx) {
-      // g_blinker's settings sidebar order (Device, Network, Toggles, Software, UI, steering, Cruise, long, navi map,
-      // NOO), then the S20 panel (Android settings, updates)
+      // g_blinker's settings sidebar order (Device, Network, UI, steering, Cruise, long, navi map, NOO), then the S20
+      // panel (Android settings, updates). No Toggles panel: openpilot 사용 and 미터법 are always on (launch_s20.sh),
+      // 주행 성향 is in 롱컨, 차선 이탈 경고 in 조향; Software is under Network
       case 0: device(); break;
-      case 1: network(); break;
-      case 2: toggles(); break;
-      case 3: software(); break;  // with the developer rows
-      case 4: uiSettings(); break;
-      case 5: steering(); break;
-      case 6: cruise(); break;
-      case 7: longitudinal(); break;
-      case 8: naviMap(); break;
-      case 9: noo(); break;
+      case 1: network(); software(); break;  // with the software and developer rows
+      case 2: uiSettings(); break;
+      case 3: steering(); break;
+      case 4: cruise(); break;
+      case 5: longitudinal(); break;
+      case 6: naviMap(); break;
+      case 7: noo(); break;
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -350,19 +349,6 @@ final class SettingsView extends FrameLayout {
     return d.toString();
   }
 
-  private void toggles() {
-    toggleRow("OpenpilotEnabledToggle", "openpilot 사용",
-        "openpilot 으로 차간거리 크루즈와 차로 유지 보조를 사용합니다. 운전자는 항상 주의를 기울여야 합니다. "
-            + "바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
-    choiceRow("LongitudinalPersonality", "주행 성향",
-        "표준을 추천합니다. 공격적은 앞차를 더 가깝게 따라가고 가감속이 강합니다. 편안함은 앞차와 더 멀리 떨어집니다. "
-            + "핸들의 갭 버튼과 연동 (1단계 공격적, 2·3단계 표준, 4단계 편안함).", new String[]{"공격적", "표준", "편안함"});
-    // s20: no 초기 최대 속도 row (MAD sets the speed from SET / RES, g_blinker); speedRow() stays for a revert
-    toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
-    toggleRow("IsMetric", "미터법 사용", "속도를 mph 대신 km/h 로 표시합니다.", false);
-    note("운전자 모니터링(실내 카메라)과 마이크 녹음은 S20 에서 쓰지 않아 뺐습니다.");
-  }
-
   /** g_blinker's UI 설정 panel (UISettingsPanel): what the driving screen shows */
   private void uiSettings() {
     section("주행 화면");
@@ -442,6 +428,10 @@ final class SettingsView extends FrameLayout {
               + "레이더가 AEB 를 거는 동안은 레이더 신호가 그대로 차로 갑니다. 바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
       refreshers.add(() -> alpha.setVisibility(st.optBoolean("alpha_avail") || vals.optBoolean("AlphaLongitudinalEnabled") ? VISIBLE : GONE));
     }
+    choiceRow("LongitudinalPersonality", "주행 성향",
+        "표준을 추천합니다. 공격적은 앞차를 더 가깝게 따라가고 가감속이 강합니다. 편안함은 앞차와 더 멀리 떨어집니다. "
+            + "핸들의 갭 버튼과 연동 (1단계 공격적, 2·3단계 표준, 4단계 편안함).", new String[]{"공격적", "표준", "편안함"});
+    // s20: no 초기 최대 속도 row (MAD sets the speed from SET / RES, g_blinker); speedRow() stays for a revert
     section("가감속");
     note("크루즈 버튼·가속페달·브레이크 재개 설정은 '크루즈' 메뉴에 있습니다.");
     extraStepper("S20StopDistance", "정지 거리", "멈춘 앞차 뒤에 서는 거리 (콤마 기본 6.0 m). openpilot 종방향(알파)에서만.",
@@ -517,6 +507,7 @@ final class SettingsView extends FrameLayout {
 
   /** g_blinker's 조향 panel (VIPPanel): where in the lane, the steering tune, lane change assist */
   private void steering() {
+    toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
     section("차로 안 위치");
     extraStepper("LatOffsetCm", "좌우 오프셋", "차로 안에서 달리는 위치 (+ 왼쪽, - 오른쪽, 드래곤파일럿과 같은 방식). 폰이 앞유리 가운데가 "
         + "아니게 달려 차가 한쪽으로 치우치면 그 반대로 맞추세요. ±5 cm 부터 조금씩. 1초 안에 반영.", 1, " cm", -15, 15);
@@ -846,6 +837,7 @@ final class SettingsView extends FrameLayout {
   }
 
   private void software() {
+    section("소프트웨어");
     textRow("버전", () -> or(vals.optString("Version"), "–"));
     textRow("브랜치", () -> or(vals.optString("GitBranch"), "–"));
     textRow("커밋", () -> {
@@ -859,7 +851,7 @@ final class SettingsView extends FrameLayout {
 
   private void developer() {
     toggleRow("SshEnabled", "SSH 사용", "EON 처럼 포트 8022 로 SSH 접속 (키로만, 비밀번호 없음). APM 과 콤마 기본 키로 접속됩니다. "
-        + "접속 주소는 네트워크 메뉴에 나옵니다.", false);
+        + "접속 주소는 위 'SSH 접속'에 나옵니다.", false);
     LinearLayout k = row("SSH 키 (GitHub)", " ");
     TextView kd = (TextView) k.getTag();
     Button kb = button("설정", BTN);
@@ -924,7 +916,7 @@ final class SettingsView extends FrameLayout {
       JSONObject n = readJson(new File(SHARE, "net.json"));
       if (!n.has("t") || System.currentTimeMillis() / 1000 - n.optLong("t") > 20)
         return "상태 모름 (폰 쪽 스크립트가 안 돎: PC 에서 autostart.sh restart)";
-      if (!n.optBoolean("ssh")) return "꺼짐 (소프트웨어 → SSH 사용)";
+      if (!n.optBoolean("ssh")) return "꺼짐 (아래 개발자 → SSH 사용)";
       if (!n.optBoolean("ssh_up")) return "켜는 중... (처음엔 설치로 1분, 로그 share/log/ssh.log)";
       String ip = n.optString("ip").isEmpty() ? n.optString("hotspot_ip") : n.optString("ip");
       return "root@" + (ip.isEmpty() ? "127.0.0.1" : ip) + "  포트 8022";

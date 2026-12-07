@@ -125,8 +125,9 @@ from openpilot.common.params import Params
 p = Params()
 if p.get('DongleId') is None:
   p.put('DongleId', 'UnregisteredDevice')
-if p.get('IsMetric') is None:  # km/h unless changed in the settings
-  p.put_bool('IsMetric', True)
+# no Toggles panel in the settings (2026-12-07): openpilot 사용 and km/h always on, also where they were turned off before
+p.put_bool('OpenpilotEnabledToggle', True)
+p.put_bool('IsMetric', True)
 # comma's first-boot setup screens (terms, training) store these; the S20 has no such screens, and hardwared does not
 # go onroad without them (home stuck on 'driving soon' with ignition on)
 from openpilot.common.version import terms_version, training_version

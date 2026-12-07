@@ -10,9 +10,9 @@ import re
 SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                       "ui", "app", "src", "ai", "s20", "ui", "SettingsView.java")
 # the screen app's panels (SettingsView.PANELS) by the method that fills them
-PANELS = {"device": "장치", "brightness": "장치", "network": "네트워크", "toggles": "토글", "software": "소프트웨어",
-          "developer": "소프트웨어", "uiSettings": "UI 설정", "steering": "조향", "cruise": "크루즈", "longitudinal": "롱컨",
-          "naviMap": "네비MAP", "navi": "네비MAP", "curve": "네비MAP", "hud": "네비MAP", "noo": "NOO", "s20": "S20"}
+PANELS = {"device": "장치", "brightness": "장치", "network": "네트워크", "software": "네트워크", "developer": "네트워크",
+          "uiSettings": "UI 설정", "steering": "조향", "cruise": "크루즈", "longitudinal": "롱컨", "naviMap": "네비MAP",
+          "navi": "네비MAP", "curve": "네비MAP", "hud": "네비MAP", "noo": "NOO", "s20": "S20"}
 CALLS = ("section", "toggleRow", "choiceRow", "extraToggle", "extraChoice", "extraStepper")
 TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[(){}\[\],]|[^"\'(){}\[\],]+', re.S)
 ESCAPES = {"n": "\n", "t": "\t", '"': '"', "'": "'", "\\": "\\"}
