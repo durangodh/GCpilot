@@ -54,6 +54,12 @@ class CarControllerParams:
       self.STEER_DELTA_UP = 2
       self.STEER_DELTA_DOWN = 3
 
+    # Genesis DH: 409 like g_blinker (the panda's HYUNDAI_STEERING_LIMITS already allow 409)
+    elif CP.carFingerprint == CAR.HYUNDAI_GENESIS:
+      self.STEER_MAX = 409
+      self.STEER_DELTA_UP = 3
+      self.STEER_DELTA_DOWN = 5.5
+
     # Default for most HKG
     else:
       self.STEER_MAX = 384
@@ -249,7 +255,8 @@ class CAR(Platforms):
       HyundaiCarDocs("Genesis 2015-16", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
       HyundaiCarDocs("Genesis G80 2017", "All", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
     ],
-    CarSpecs(wheelbase=3.01, steerRatio=16.5, minSteerSpeed=60 * CV.KPH_TO_MS),
+    # smart MDPS installed (it lifts the MDPS low-speed lockout), so openpilot steers at any speed, like g_blinker
+    CarSpecs(wheelbase=3.01, steerRatio=16.5, minSteerSpeed=0.),
     flags=HyundaiFlags.CHECKSUM_6B | HyundaiFlags.LEGACY,
   )
   HYUNDAI_IONIQ = HyundaiPlatformConfig(
