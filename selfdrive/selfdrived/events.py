@@ -904,6 +904,10 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.NO_ENTRY: NoEntryAlert("Car Not Ready"),
   },
 
+  EventName.updateInProgress: {
+    ET.NO_ENTRY: NoEntryAlert("Software Update in Progress"),
+  },
+
   EventName.accFaulted: {
     ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("Cruise Fault: Restart the Car"),
     ET.PERMANENT: NormalPermanentAlert("Cruise Fault: Restart the car to engage"),

@@ -417,6 +417,14 @@ bool SettingsWindow::keepForAndroidSettings() {
   return true;
 }
 
+bool SettingsWindow::keepForUpdate() {
+  if (!uiState()->scene.started || uiState()->engaged() || !software_panel->isVisible()) return false;
+  const std::string state = Params().get("UpdaterState");
+  if (state.empty() || state == "idle") return false;
+  device()->resetInteractiveTimeout();
+  return true;
+}
+
 void SettingsWindow::setCurrentPanel(int index, const QString &param) {
   if (!param.isEmpty()) {
     // Check if param ends with "Panel" to determine if it's a panel name
@@ -489,10 +497,11 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     networking = nm;
   }
 
+  software_panel = new SoftwarePanel(this);
   QList<QPair<QString, QWidget *>> panels = {
     {tr("Device"), device},
     {tr("Network"), networking},
-    {tr("Software"), new SoftwarePanel(this)},
+    {tr("Software"), software_panel},
     //{tr("Firehose"), new FirehosePanel(this)},
   };
   if (!isNpilot()) {

@@ -59,19 +59,11 @@ def create_acc_commands(packer, enabled, accel, upper_jerk, idx, hud_control,
   commands.append(packer.make_can_msg("SCC12", 0, values))
 
   if CS.scc14 is not None:
-    obj_gap = 2 if hud_control.leadVisible else 0
-
-    # TODO
-    #lead = self.scc_smoother.get_lead(controls.sm)
-    #if lead is not None:
-    #  d = lead.dRel
-    #  obj_gap = 1 if d < 25 else 2 if d < 40 else 3 if d < 60 else 4 if d < 80 else 5
-
     values = CS.scc14
 
     if enabled:
-      values["ACCMode"] = 2 if CS.out.gasPressed and (accel > -0.2) else 1
-      values["ObjGap"] = obj_gap
+      if cruise_enabled:
+        values["ACCMode"] = 2 if CS.out.gasPressed and (accel > -0.2) else 1
       if stopping:
         values["JerkUpperLimit"] = 0.5
         values["JerkLowerLimit"] = 10.

@@ -155,7 +155,7 @@ def create_lfahda_cluster(packer, CAN, enabled):
   return packer.make_can_msg("LFAHDA_CLUSTER", CAN.ECAN, values)
 
 
-def create_acc_control(packer, CAN, enabled, accel_last, accel, stopping, gas_override, set_speed, hud_control):
+def create_acc_control(packer, CAN, enabled, accel_last, accel, stopping, gas_override, set_speed, hud_control, lead_visible):
   jerk = 5
   jn = jerk / 50
   if not enabled or gas_override:
@@ -176,6 +176,7 @@ def create_acc_control(packer, CAN, enabled, accel_last, accel, stopping, gas_ov
 
     "ACC_ObjDist": 1,
     "ObjValid": 0,
+    "SCC_ObjSta": 0 if not (enabled and lead_visible) else (1 if gas_override else 2),
     "OBJ_STATUS": 2,
     "SET_ME_2": 0x4,
     "SET_ME_TMP_64": 0x64,
@@ -309,7 +310,7 @@ def create_ccnc_mdps(packer, CAN, mdps):
 
 
 def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, long_enabled, main_cruise_enabled, gas_override,
-                      hud_control, set_speed, v_ego, show_distance_bars):
+                      hud_control, set_speed, v_ego, lead_visible, show_distance_bars):
   values = copy.copy(msg_161)
 
   values.update({
@@ -331,7 +332,6 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, long_ena
     })
 
   if long_enabled:
-    lead_visible = hud_control.leadVisible
     override_blink = gas_override and frame % CCNC_OVERRIDE_BLINK_FRAMES < CCNC_OVERRIDE_BLINK_ON_FRAMES
     long_active = enabled and not gas_override
     hud_state = 2 if long_active else (3 if override_blink else 0) if enabled else 1 if main_cruise_enabled else 0
@@ -362,10 +362,17 @@ def create_ccnc_0x161(packer, CAN, frame, msg_161, enabled, lat_active, long_ena
   return packer.make_can_msg("CCNC_0x161", CAN.ECAN, values)
 
 
-def create_ccnc_0x162(packer, CAN, msg_162):
-  # 카메라가 보낸 내용 그대로 보낸다.
-  # sunnypilot은 종방향 제어 중 선행차 표시(LEAD, LEAD_DISTANCE)를 자체 선행차 거리로 채우지만 npilot은 그 값이 차량 제어 쪽으로 오지 않아 넣지 않았다
-  return packer.make_can_msg("CCNC_0x162", CAN.ECAN, copy.copy(msg_162))
+def create_ccnc_0x162(packer, CAN, msg_162, enabled, long_enabled, main_cruise_enabled, gas_override, lead_visible, lead_distance):
+  values = copy.copy(msg_162)
+
+  if long_enabled:
+    values.update({
+      "LEAD": (2 if enabled and not gas_override else 1 if main_cruise_enabled else 0) if lead_visible else 0,
+      "LEAD_DISTANCE": min(CCNC_TARGET_DISTANCE_MAX, max(0.0, lead_distance)) if lead_visible else CCNC_TARGET_DISTANCE_MAX,
+      "LEAD_LATERAL": 0,
+    })
+
+  return packer.make_can_msg("CCNC_0x162", CAN.ECAN, values)
 
 
 def create_ccnc_buttons(packer, CAN, cruise_buttons_msg, main_btn):

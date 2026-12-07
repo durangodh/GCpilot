@@ -131,6 +131,7 @@ KO = {
   "Selfdrive Process Lagging: Reboot Your Device": "제어 프로세스 지연: 장치를 재부팅하세요",
   "Sensor Data Invalid": "센서 데이터 오류",
   "Slow down to engage": "속도를 줄여야 인게이지됩니다",
+  "Software Update in Progress": "소프트웨어 업데이트 중",
   "Speaker not found": "스피커 없음",
   "Speed Too High": "속도가 너무 높습니다",
   "Speed too low": "속도가 너무 낮습니다",

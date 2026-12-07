@@ -25,6 +25,7 @@ public:
   explicit SettingsWindow(QWidget *parent = 0);
   void setCurrentPanel(int index, const QString &param = "");
   bool keepForAndroidSettings();
+  bool keepForUpdate();
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -41,6 +42,7 @@ private:
   QWidget *sidebar_widget;
   QButtonGroup *nav_btns;
   QStackedWidget *panel_widget;
+  QWidget *software_panel;
   QProcess *focus_proc = nullptr;
   bool android_settings_open = false;
 };

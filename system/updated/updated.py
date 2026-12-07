@@ -46,27 +46,34 @@ class UserRequest:
   INSTALL = 3  # npilot: the Software panel's UPDATE (after CHECK): download, then reboot into it while the car is off
 
 class WaitTimeHelper:
-  def __init__(self):
+  def __init__(self, params: Params):
+    self.params = params
     self.ready_event = threading.Event()
     self.user_request = UserRequest.NONE
     signal.signal(signal.SIGHUP, self.update_now)
     signal.signal(signal.SIGUSR1, self.check_now)
     signal.signal(signal.SIGUSR2, self.install_now)
 
+  def request(self, user_request: int) -> None:
+    self.user_request = user_request
+    self.ready_event.set()
+    self.params.put("UpdaterState", "checking...")
+
+  def set_idle(self) -> None:
+    if self.user_request == UserRequest.NONE or not self.ready_event.is_set():
+      self.params.put("UpdaterState", "idle")
+
   def update_now(self, signum: int, frame) -> None:
     cloudlog.info("caught SIGHUP, attempting to downloading update")
-    self.user_request = UserRequest.FETCH
-    self.ready_event.set()
+    self.request(UserRequest.FETCH)
 
   def check_now(self, signum: int, frame) -> None:
     cloudlog.info("caught SIGUSR1, checking for updates")
-    self.user_request = UserRequest.CHECK
-    self.ready_event.set()
+    self.request(UserRequest.CHECK)
 
   def install_now(self, signum: int, frame) -> None:
     cloudlog.info("caught SIGUSR2, downloading and installing update")
-    self.user_request = UserRequest.INSTALL
-    self.ready_event.set()
+    self.request(UserRequest.INSTALL)
 
   def sleep(self, t: float) -> None:
     self.ready_event.wait(timeout=t)
@@ -120,6 +127,8 @@ def setup_git_options(cwd: str) -> None:
     ("protocol.version", "2"),
     ("gc.auto", "0"),
     ("gc.autoDetach", "false"),
+    ("http.lowSpeedLimit", "1000"),
+    ("http.lowSpeedTime", "60"),
   ]
   for option, value in git_cfg:
     run(["git", "config", option, value], cwd)
@@ -257,8 +266,11 @@ class Updater:
   @property
   def update_ready(self) -> bool:
     consistent_file = Path(os.path.join(FINALIZED, ".overlay_consistent"))
-    if consistent_file.is_file():
-      hash_mismatch = self.get_commit_hash(BASEDIR) != self.branches[self.target_branch]
+    if consistent_file.is_file() and OVERLAY_INIT.is_file():
+      base_commit = self.get_commit_hash(BASEDIR)
+      finalized_commit = self.get_commit_hash(FINALIZED)
+      target_commit = self.branches.get(self.target_branch) or finalized_commit
+      hash_mismatch = base_commit not in (target_commit, finalized_commit)
       branch_mismatch = self.get_branch(BASEDIR) != self.target_branch
       on_target_branch = self.get_branch(FINALIZED) == self.target_branch
       return ((hash_mismatch or branch_mismatch) and on_target_branch)
@@ -267,9 +279,10 @@ class Updater:
   @property
   def update_available(self) -> bool:
     if os.path.isdir(OVERLAY_MERGED) and len(self.branches) > 0:
-      hash_mismatch = self.get_commit_hash(OVERLAY_MERGED) != self.branches[self.target_branch]
-      branch_mismatch = self.get_branch(OVERLAY_MERGED) != self.target_branch
-      return hash_mismatch or branch_mismatch
+      target = (self.target_branch, self.branches[self.target_branch])
+      if (self.get_branch(OVERLAY_MERGED), self.get_commit_hash(OVERLAY_MERGED)) != target:
+        return True
+      return (self.get_branch(BASEDIR), self.get_commit_hash(BASEDIR)) != target and not self.update_ready
     return False
 
   def get_branch(self, path: str) -> str:
@@ -354,13 +367,13 @@ class Updater:
     excluded_branches = ('release2', 'release2-staging')
 
     try:
-      run(["git", "ls-remote", "origin", "HEAD"], OVERLAY_MERGED)
+      run(["timeout", "60", "git", "ls-remote", "origin", "HEAD"], OVERLAY_MERGED)
       self._has_internet = True
     except subprocess.CalledProcessError:
       self._has_internet = False
 
     setup_git_options(OVERLAY_MERGED)
-    output = run(["git", "ls-remote", "--heads"], OVERLAY_MERGED)
+    output = run(["timeout", "60", "git", "ls-remote", "--heads"], OVERLAY_MERGED)
 
     self.branches = defaultdict(lambda: None)
     for line in output.split('\n'):
@@ -415,8 +428,10 @@ class Updater:
     cloudlog.info("finalize success!")
 
 
-def main() -> None:
+def update_loop() -> None:
+  os.environ["GIT_TERMINAL_PROMPT"] = "0"
   params = Params()
+  wait_helper = WaitTimeHelper(params)
 
   if params.get_bool("DisableUpdates"):
     cloudlog.warning("updates are disabled by the DisableUpdates param")
@@ -443,13 +458,9 @@ def main() -> None:
 
     updater = Updater()
     update_failed_count = 0 # TODO: Load from param?
-    wait_helper = WaitTimeHelper()
-
-    # invalidate old finalized update
-    set_consistent_flag(False)
 
     # set initial state
-    params.put("UpdaterState", "idle")
+    wait_helper.set_idle()
 
     # Run the update loop
     first_run = True
@@ -475,9 +486,13 @@ def main() -> None:
         # ensure we have some params written soon after startup
         updater.set_params(False, update_failed_count, exception)
 
-        if not system_time_valid() or first_run:
+        time_valid = system_time_valid()
+        if not time_valid or first_run:
           first_run = False
-          wait_helper.sleep(60)
+          if not time_valid:
+            params.put("UpdaterState", "idle")
+          if not time_valid or wait_helper.user_request == UserRequest.NONE:
+            wait_helper.sleep(60)
           continue
 
         # npilot: take the request for this pass here, so a button pressed while it runs is kept for the next pass
@@ -518,7 +533,7 @@ def main() -> None:
         OVERLAY_INIT.unlink(missing_ok=True)
 
       try:
-        params.put("UpdaterState", "idle")
+        wait_helper.set_idle()
         update_successful = (update_failed_count == 0)
         updater.set_params(update_successful, update_failed_count, exception)
         # npilot: install now (reboot, launch_chffrplus.sh swaps in the finalized update) when asked to and the car is off.
@@ -531,6 +546,13 @@ def main() -> None:
 
       # infrequent attempts if we successfully updated recently
       wait_helper.sleep(5*60 if update_failed_count > 0 else 1.5*60*60)
+
+
+def main() -> None:
+  try:
+    update_loop()
+  finally:
+    Params().put("UpdaterState", "idle")
 
 
 if __name__ == "__main__":

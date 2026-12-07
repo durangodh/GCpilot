@@ -32,6 +32,28 @@ MDPS_REARM_DETECT_FRAMES = 3    # ToiActive가 이만큼 연속 꺼져 있으면
 MDPS_REARM_TIMEOUT_FRAMES = 100  # 이만큼 0을 보내도 안 켜지면 포기(지금과 같은 동작), 다음 끊김부터 다시
 MDPS_REARM_ON_START_CARS = {CAR.KIA_SELTOS}
 
+LEAD_HYSTERESIS_FRAMES = 50
+LEAD_FILTER_RC = 0.5
+
+
+def hysteresis_update(current, new_value, counter):
+  if new_value == current:
+    return current, 0
+  counter += 1
+  return (new_value, 0) if counter >= LEAD_HYSTERESIS_FRAMES else (current, counter)
+
+
+def lead_obj_gap(lead_distance):
+  if lead_distance <= 0:
+    return 0
+  if lead_distance < 20:
+    return 2
+  if lead_distance < 25:
+    return 3
+  if lead_distance < 30:
+    return 4
+  return 5
+
 
 def compute_torque_reduction_gain(steering_torque, v_ego, lat_active, last_gain):
   # CAN-FD angle steering: how much the MDPS gives in to the driver, lower while the driver steers (from sunnypilot)
@@ -116,6 +138,11 @@ class CarController(CarControllerBase):
     self.angle_torque_gain_last = 0.
 
     self.accel_last = 0
+    self.obj_gap = 0
+    self.obj_gap_counter = 0
+    self.lead_visible = False
+    self.lead_visible_counter = 0
+    self.ccnc_lead_distance_filter = FirstOrderFilter(hyundaicanfd.CCNC_TARGET_DISTANCE_MAX, LEAD_FILTER_RC, 5 * DT_CTRL, initialized=False)
     self.apply_torque_last = 0
     self.car_fingerprint = CP.carFingerprint
     self.last_button_frame = 0
@@ -132,6 +159,10 @@ class CarController(CarControllerBase):
   def update(self, CC, CS, now_nanos):
     actuators = CC.actuators
     hud_control = CC.hudControl
+
+    self.lead_visible, self.lead_visible_counter = hysteresis_update(self.lead_visible, hud_control.leadDistance > 0,
+                                                                     self.lead_visible_counter)
+    self.obj_gap, self.obj_gap_counter = hysteresis_update(self.obj_gap, lead_obj_gap(hud_control.leadDistance), self.obj_gap_counter)
 
     # steering torque
     new_torque = actuators.torque * self.params.STEER_MAX
@@ -260,6 +291,8 @@ class CarController(CarControllerBase):
   def create_can_msgs(self, apply_steer_req, apply_torque, torque_fault, set_speed_in_units, accel, stopping, hud_control, actuators, CS, CC):
     can_sends = []
 
+    obj_dist_stat = 0 if hud_control.leadDistance <= 0 else 2 if hud_control.leadRelSpeed < -0.2 else 1
+
     # HUD messages
     sys_warning, sys_state, left_lane_warning, right_lane_warning = process_hud_alert(CC.enabled, self.car_fingerprint,
                                                                                       hud_control)
@@ -298,7 +331,8 @@ class CarController(CarControllerBase):
         use_fca = self.CP.flags & HyundaiFlags.USE_FCA.value
         can_sends.extend(hyundaican.create_acc_commands(self.packer, CC.enabled, accel, jerk, int(self.frame / 2),
                                                         hud_control, set_speed_in_units, stopping,
-                                                        CC.cruiseControl.override, use_fca, self.CP, CS, stock_cam))
+                                                        CC.cruiseControl.override, use_fca, self.CP, CS, stock_cam,
+                                                        self.obj_gap, obj_dist_stat))
       else:
         can_sends.extend(hyundaican_community.create_acc_commands(self.packer, CC.enabled, accel, jerk, int(self.frame / 2),
                                                    hud_control, set_speed_in_units, stopping,
@@ -359,7 +393,7 @@ class CarController(CarControllerBase):
         can_sends.extend(hyundaicanfd.create_fca_warning_light(self.packer, self.CAN, self.frame))
       if self.frame % 2 == 0:
         can_sends.append(hyundaicanfd.create_acc_control(self.packer, self.CAN, CC.enabled, self.accel_last, accel, stopping, CC.cruiseControl.override,
-                                                         set_speed_in_units, hud_control))
+                                                         set_speed_in_units, hud_control, self.lead_visible))
         self.accel_last = accel
     else:
       # button presses
@@ -402,6 +436,12 @@ class CarController(CarControllerBase):
         press_main = CS.ccnc_cam_main_on and self.frame % (2 * hyundaicanfd.CCNC_MAIN_PRESS_FRAMES) < hyundaicanfd.CCNC_MAIN_PRESS_FRAMES
         can_sends.append(hyundaicanfd.create_ccnc_buttons(self.packer, self.CAN, CS.canfd_buttons, press_main))
 
+      if self.frame % 5 == 0:
+        if not self.lead_visible:
+          self.ccnc_lead_distance_filter.initialized = False
+        elif hud_control.leadDistance > 0:
+          self.ccnc_lead_distance_filter.update(hud_control.leadDistance)
+
     if self.frame % 5 == 0:
       # 설정 속도 표시: 범위를 넘는 값(크루즈 미설정 255 등)은 최저 속도로 표시
       max_speed, min_speed = (145, 40) if CS.is_metric else (90, 25)
@@ -412,8 +452,11 @@ class CarController(CarControllerBase):
       can_sends.append(hyundaicanfd.create_ccnc_0x161(self.packer, self.CAN, self.frame, CS.ccnc_161, CC.enabled, CC.latActive,
                                                       self.CP.openpilotLongitudinalControl, CS.out.cruiseState.available,
                                                       CC.cruiseControl.override, hud_control, set_speed, CS.out.vEgo,
-                                                      self.frame - self.ccnc_distance_bar_frame < 400))
-      can_sends.append(hyundaicanfd.create_ccnc_0x162(self.packer, self.CAN, CS.ccnc_162))
+                                                      self.lead_visible, self.frame - self.ccnc_distance_bar_frame < 400))
+      can_sends.append(hyundaicanfd.create_ccnc_0x162(self.packer, self.CAN, CS.ccnc_162, CC.enabled,
+                                                      self.CP.openpilotLongitudinalControl, CS.out.cruiseState.available,
+                                                      CC.cruiseControl.override, self.lead_visible,
+                                                      self.ccnc_lead_distance_filter.x))
 
     return can_sends
 

@@ -72,6 +72,8 @@ def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 
 def not_engaged(started: bool, params: Params, CP: car.CarParams) -> bool:
   # npilot: 운전 중이라도 인게이지가 아니면 켠다(IsEngaged는 hardwared가 selfdriveState로 기록). 인게이지하면 끈다.
+  if params.get_bool("DisableUpdates"):
+    return False
   return not started or not params.get_bool("IsEngaged")
 
 def or_(*fns):

@@ -184,6 +184,10 @@ class Controls:
     hudControl.speedVisible = CC.enabled
     hudControl.lanesVisible = CC.enabled
     hudControl.leadVisible = self.sm['longitudinalPlan'].hasLead
+    lead_one = self.sm['radarState'].leadOne
+    if lead_one.status:
+      hudControl.leadDistance = lead_one.dRel
+      hudControl.leadRelSpeed = lead_one.vRel
     #hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.leadDistanceBars = CS.cruiseState.leadDistanceBars
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual

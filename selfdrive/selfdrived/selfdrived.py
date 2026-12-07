@@ -133,6 +133,7 @@ class SelfdriveD:
     self.recalibrating_seen = False
     self.phone_battery_low = False
     self.npilot_onroad_test = False
+    self.updater_busy = False
     self.state_machine = StateMachine()
     self.reverse_reengage = ReverseReengage()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
@@ -237,6 +238,10 @@ class SelfdriveD:
                                  not (current is not None and current > 0)
       if self.phone_battery_low:
         self.events.add(EventName.lowBattery)
+
+    if not self.enabled and self.updater_busy and any(p.name == "updated" and p.running and p.shouldBeRunning
+                                                      for p in self.sm['managerState'].processes):
+      self.events.add(EventName.updateInProgress)
 
     # Alert if fan isn't spinning for 5 seconds
     if self.sm['peripheralState'].pandaType != log.PandaState.PandaType.unknown:
@@ -546,6 +551,7 @@ class SelfdriveD:
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
       self.personality = self.params.get("LongitudinalPersonality", return_default=True)
       self.npilot_onroad_test = NPILOT and self.params.get_bool("NpilotOnroadTest")
+      self.updater_busy = self.params.get("UpdaterState") not in (None, "", "idle")
       time.sleep(0.1)
 
   def run(self):

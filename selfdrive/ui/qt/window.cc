@@ -50,7 +50,7 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent) {
     }
   });
   QObject::connect(device(), &Device::interactiveTimeout, [=]() {
-    if (main_layout->currentWidget() == settingsWindow && !settingsWindow->keepForAndroidSettings()) {
+    if (main_layout->currentWidget() == settingsWindow && !settingsWindow->keepForAndroidSettings() && !settingsWindow->keepForUpdate()) {
       closeSettings();
     }
   });
