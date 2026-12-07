@@ -25,7 +25,11 @@ static void red_enable_can_transceiver(uint8_t transceiver, bool enabled) {
   }
 }
 
-static void red_set_can_mode(uint8_t mode) {
+static void red_set_can_mode(uint8_t mode_in) {
+  // GC pilot (Genesis DH, like g_blinker's panda): bus 1 always on the OBD CAN pins (harness box 8-pin 8/7),
+  // where the M-CAN tap is wired, in either OBD-C orientation
+  UNUSED(mode_in);
+  uint8_t mode = CAN_MODE_OBD_CAN2;
   red_enable_can_transceiver(2U, false);
   red_enable_can_transceiver(4U, false);
   switch (mode) {

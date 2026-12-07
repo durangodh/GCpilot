@@ -53,6 +53,8 @@ const CanMsg HYUNDAI_TX_MSGS[] = {
 };
 
 static bool hyundai_legacy = false;
+// GC pilot: the stock HUD's turn-by-turn on the Genesis DH M-CAN tap (panda bus 1), legacy mode only
+static bool hyundai_mcan_hud_tx = false;
 
 static uint8_t hyundai_get_counter(const CANPacket_t *msg) {
 
@@ -182,6 +184,11 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT_2 = HYUNDAI_LIMITS(270, 2, 3);
 
   bool tx = true;
+
+  // GC pilot: nothing goes out on the M-CAN tap (bus 1) unless the stock HUD output is on
+  if ((msg->bus == 1U) && !hyundai_mcan_hud_tx) {
+    tx = false;
+  }
 
   // FCA11: Block any potential actuation
   if (msg->addr == 0x38DU) {
@@ -324,6 +331,7 @@ static safety_config hyundai_init(uint16_t param) {
 
   hyundai_common_init(param);
   hyundai_legacy = false;
+  hyundai_mcan_hud_tx = false;
 
   safety_config ret;
   if (hyundai_longitudinal) {
@@ -359,11 +367,39 @@ static safety_config hyundai_legacy_init(uint16_t param) {
     //HYUNDAI_SCC12_ADDR_CHECK(0)
   };
 
+  // GC pilot: HYUNDAI_TX_MSGS plus the stock HUD messages on the Genesis DH M-CAN tap (bus 1):
+  // 0x115 HU_CLU_PE_02 (turn), 0x123 HU_CLU_PE_07 (bar), 0x1E5 HU_CLU_PE_11 (speed cameras), 0x4A9 HUD text (ISO-TP)
+  static const CanMsg HYUNDAI_LEGACY_MCAN_HUD_TX_MSGS[] = {
+    {593, 2, 8, .check_relay = false},                              // MDPS12, Bus 2
+    {832, 0, 8, .check_relay = true, .disable_static_blocking = true},  // LKAS11, Bus 0
+    {1056, 0, 8, .check_relay = false},                             // SCC11, Bus 0
+    {1057, 0, 8, .check_relay = false},                             // SCC12, Bus 0
+    {1290, 0, 8, .check_relay = false},                             // SCC13, Bus 0
+    {905, 0, 8, .check_relay = false},                              // SCC14, Bus 0
+    {909, 0, 8, .check_relay = false},                              // FCA11 Bus 0
+    {1155, 0, 8, .check_relay = false},                             // FCA12 Bus 0
+    {1157, 0, 4, .check_relay = false},                             // LFAHDA_MFC, Bus 0
+    {1186, 0, 8, .check_relay = false},                             // FRT_RADAR11, Bus 0
+    {1265, 0, 4, .check_relay = false}, {1265, 2, 4, .check_relay = false},  // CLU11, Bus 0, 2
+    {0x115, 1, 8, .check_relay = false},                            // HU_CLU_PE_02, Bus 1 (M-CAN)
+    {0x123, 1, 8, .check_relay = false},                            // HU_CLU_PE_07, Bus 1
+    {0x1E5, 1, 8, .check_relay = false},                            // HU_CLU_PE_11, Bus 1
+    {0x4A9, 1, 8, .check_relay = false},                            // HUD text, Bus 1
+  };
+  const uint16_t HYUNDAI_PARAM_MCAN_HUD = 2048;
+
   hyundai_common_init(param);
   hyundai_legacy = true;
   hyundai_longitudinal = false;
   hyundai_camera_scc = false;
-  return BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
+  hyundai_mcan_hud_tx = GET_FLAG(param, HYUNDAI_PARAM_MCAN_HUD);
+  safety_config ret;
+  if (hyundai_mcan_hud_tx) {
+    ret = BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_LEGACY_MCAN_HUD_TX_MSGS);
+  } else {
+    ret = BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
+  }
+  return ret;
 }
 
 const safety_hooks hyundai_hooks = {

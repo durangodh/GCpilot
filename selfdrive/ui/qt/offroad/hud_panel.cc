@@ -133,6 +133,14 @@ HudPanel::HudPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("EonClusterHudFps", tr("HUD FPS"), tr("Driving data send and HUD render rate. 10 recommended, 0 = screen paused (link kept)"), 1, "", 0, 15));
   addItem(new HudStepper("EonClusterHudMapFps", tr("Map FPS"), tr("Nav map receive and send rate. 3 recommended, 2 lightest, 5 smoothest"), 1, "", 2, 5));
   addItem(new HudStepper("EonClusterHudJpegQuality", tr("JPEG quality"), tr("Quality of the screen the HUD app makes. 55 recommended, 60 sharper"), 5, "", 20, 95));
+  // GC pilot: g_blinker's stock HUD turn-by-turn on the Genesis DH M-CAN (s20/hud/mcan_hud.py)
+  addHeader(tr("Stock HUD (M-CAN)"));
+  addItem(new ParamControl("McanHudTbt", tr("Stock HUD turn-by-turn (M-CAN)"), tr("Sends the nav app's turn-by-turn (arrow, distance, direction), speed cameras and the distance bar to the car's own HUD. Needs a low-speed (fault-tolerant) to high-speed CAN converter between the panda and the car's M-CAN: do not turn it on without one. Leave the car's own navigation without a destination. Applies from the next drive start."), "", this));
+  addItem(new ParamControl("McanHudCameraText", tr("Camera distance text"), tr("Shows the distance left, like 카메라350m, 후면단속300m, 구간3.2km 89 (the section's average speed). Off: only the rear and section enforcement text."), "", this));
+  addItem(new ParamControl("McanHudClock", tr("Clock"), tr("A clock (오후 3:25) in place of the direction text, only on straights with 1 km or more to the next guidance and while stopped."), "", this));
+  addItem(new ParamControl("McanHudEta", tr("Arrival time"), tr("On straights with 1 km or more to the next guidance, the arrival time (도착 오후 3:40) instead of the direction name. Off: as the clock setting."), "", this));
+  addItem(new ParamControl("McanHudSignalTime", tr("Signal time left"), tr("While stopped at a red light with signal data (C-ITS) from the nav app, the time left (신호 23초)."), "", this));
+  addItem(new ParamControl("McanHudLeadGo", tr("Lead car departed"), tr("While stopped, 앞차 출발 when the car ahead moves off and this car stays (up to 10 s)."), "", this));
 
   timer = new QTimer(this);
   QObject::connect(timer, &QTimer::timeout, this, &HudPanel::updateStatus);

@@ -21,6 +21,7 @@ from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from openpilot.selfdrive.car.car_specific import MockCarState
+from s20.hud.mcan_hud import McanHudSender, mcan_hud_enabled, set_mcan_safety_flag  # GC pilot: stock HUD (M-CAN)
 
 REPLAY = "REPLAY" in os.environ
 
@@ -117,6 +118,11 @@ class Car:
       safety_config = structs.CarParams.SafetyConfig()
       safety_config.safetyModel = structs.CarParams.SafetyModel.noOutput
       self.CP.safetyConfigs = [safety_config]
+
+    # GC pilot: g_blinker's stock HUD turn-by-turn on the M-CAN (McanHudTbt): the panda makes bus 1 live for it
+    self.mcan_hud = McanHudSender() if mcan_hud_enabled(self.CP) else None
+    if self.mcan_hud is not None:
+      set_mcan_safety_flag(self.CP)
 
     if self.CP.secOcRequired and not is_release:
       # Copy user key if available
@@ -245,6 +251,10 @@ class Car:
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
       self.speed_controller.spam_message(CS, can_sends)
+      if self.mcan_hud is not None:  # GC pilot: stock HUD turn-by-turn frames on bus 1
+        lead = self.sm['radarState'].leadOne
+        lead_d = lead.dRel if self.sm.alive['radarState'] and lead.status else None
+        can_sends = list(can_sends) + self.mcan_hud.update(CS.vEgo, lead_d)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
       self.CC_prev = CC

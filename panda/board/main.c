@@ -89,6 +89,8 @@ void set_safety_mode(uint16_t mode, uint16_t param) {
       can_silent = ALL_CAN_LIVE;
       break;
   }
+  // GC pilot: the M-CAN tap (bus 1) sends only for the stock HUD output, else it only listens (fdcan.h)
+  mcan_hud_set((mode_copy == SAFETY_HYUNDAI_LEGACY) && ((param & MCAN_HUD_TX_PARAM) != 0U));
   can_init_all();
 }
 

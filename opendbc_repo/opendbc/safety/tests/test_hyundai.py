@@ -251,3 +251,30 @@ class TestHyundaiSafetyFCEVLong(TestHyundaiLongitudinalSafety, TestHyundaiSafety
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestHyundaiLegacyMcanHud(unittest.TestCase):
+  """GC pilot: the stock HUD's turn-by-turn on the Genesis DH M-CAN tap (bus 1): only the HUD IDs, only with
+  safety param 2048, only in the legacy mode."""
+  HUD_IDS = (0x115, 0x123, 0x1E5, 0x4A9)
+
+  def _tx(self, model, param, addr, bus):
+    from opendbc.safety.tests.libsafety import libsafety_py
+    safety = libsafety_py.libsafety
+    safety.set_safety_hooks(model, int(param))
+    safety.init_tests()
+    return safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, b"\x00" * 8))
+
+  def test_hud_ids_only_with_flag(self):
+    legacy = CarParams.SafetyModel.hyundaiLegacy
+    for long in (0, HyundaiSafetyFlags.LONG):
+      for addr in self.HUD_IDS:
+        self.assertTrue(self._tx(legacy, long | 2048, addr, 1), hex(addr))
+        self.assertFalse(self._tx(legacy, long, addr, 1), hex(addr))  # HUD output off
+        self.assertFalse(self._tx(legacy, long | 2048, addr, 0), hex(addr))  # never on the car bus
+      for addr in (0x340, 0x420, 0x421, 0x100, 0x4F1):  # nothing else on the M-CAN
+        self.assertFalse(self._tx(legacy, long | 2048, addr, 1), hex(addr))
+
+  def test_not_in_other_modes(self):
+    for addr in self.HUD_IDS:
+      self.assertFalse(self._tx(CarParams.SafetyModel.hyundai, HyundaiSafetyFlags.CAMERA_SCC | 2048, addr, 1), hex(addr))

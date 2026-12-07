@@ -20,7 +20,7 @@ bool can_set_speed(uint8_t can_number) {
     CANx,
     bus_config[bus_number].can_speed,
     can_loopback,
-    (unsigned int)(can_silent) & (1U << can_number)
+    ((unsigned int)(can_silent) & (1U << can_number)) || ((bus_number == MCAN_BUS) && !mcan_hud_live)  // GC pilot: M-CAN tap
   );
   return ret;
 }
@@ -155,6 +155,10 @@ void can_rx(uint8_t can_number) {
     WORD_TO_BYTE_ARRAY(&to_push.data[0], CANx->sFIFOMailBox[0].RDLR);
     WORD_TO_BYTE_ARRAY(&to_push.data[4], CANx->sFIFOMailBox[0].RDHR);
     can_set_checksum(&to_push);
+
+    if ((bus_number == MCAN_BUS) && mcan_hud_live) {
+      mcan_hud_answer(to_push.addr);  // GC pilot: re-send our HUD frame right after the AVN's
+    }
 
     // forwarding (panda only)
     int bus_fwd_num = safety_fwd_hook(bus_number, to_push.addr);

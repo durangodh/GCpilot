@@ -156,6 +156,13 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
     {"S20BrightnessAuto", {PERSISTENT, BOOL, "0"}},
     {"S20Brightness", {PERSISTENT, INT, "100"}},
+    // GC pilot: the stock HUD's turn-by-turn on the M-CAN (s20/hud/mcan_hud.py, as g_blinker)
+    {"McanHudTbt", {PERSISTENT, BOOL, "0"}},
+    {"McanHudClock", {PERSISTENT, BOOL, "1"}},
+    {"McanHudEta", {PERSISTENT, BOOL, "1"}},
+    {"McanHudSignalTime", {PERSISTENT, BOOL, "1"}},
+    {"McanHudLeadGo", {PERSISTENT, BOOL, "1"}},
+    {"McanHudCameraText", {PERSISTENT, BOOL, "1"}},
     {"EonClusterHudFps", {PERSISTENT, INT, "10"}},
     {"EonClusterHudMapFps", {PERSISTENT, INT, "3"}},
     {"EonClusterHudBrightness", {PERSISTENT, INT, "0"}},

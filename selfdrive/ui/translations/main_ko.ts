@@ -2595,6 +2595,58 @@ This may take up to a minute.</source>
 <context>
     <name>HudPanel</name>
     <message>
+        <source>Stock HUD (M-CAN)</source>
+        <translation>순정 HUD (엠캔)</translation>
+    </message>
+    <message>
+        <source>Stock HUD turn-by-turn (M-CAN)</source>
+        <translation>엠캔으로 순정 HUD 회전 안내</translation>
+    </message>
+    <message>
+        <source>Camera distance text</source>
+        <translation>카메라 거리 글자</translation>
+    </message>
+    <message>
+        <source>Clock</source>
+        <translation>시계</translation>
+    </message>
+    <message>
+        <source>Arrival time</source>
+        <translation>도착 시각</translation>
+    </message>
+    <message>
+        <source>Signal time left</source>
+        <translation>신호 남은 시간</translation>
+    </message>
+    <message>
+        <source>Lead car departed</source>
+        <translation>앞차 출발</translation>
+    </message>
+    <message>
+        <source>Sends the nav app&apos;s turn-by-turn (arrow, distance, direction), speed cameras and the distance bar to the car&apos;s own HUD. Needs a low-speed (fault-tolerant) to high-speed CAN converter between the panda and the car&apos;s M-CAN: do not turn it on without one. Leave the car&apos;s own navigation without a destination. Applies from the next drive start.</source>
+        <translation>내비 앱의 회전 안내(화살표, 거리, 방면), 과속 카메라, 거리 막대를 차량 순정 HUD에 보내요. 판다와 차량 M-CAN 사이에 저속(내결함)↔고속 CAN 변환기가 있어야 해요. 변환기 없이 켜지 마세요. 순정 내비는 목적지 없이 두세요. 다음 시동부터 적용돼요.</translation>
+    </message>
+    <message>
+        <source>Shows the distance left, like 카메라350m, 후면단속300m, 구간3.2km 89 (the section&apos;s average speed). Off: only the rear and section enforcement text.</source>
+        <translation>카메라350m, 후면단속300m, 구간3.2km 89처럼 남은 거리(구간은 평균속도)를 보여 줘요. 끄면 후면단속·구간단속 글자만 나와요.</translation>
+    </message>
+    <message>
+        <source>A clock (오후 3:25) in place of the direction text, only on straights with 1 km or more to the next guidance and while stopped.</source>
+        <translation>방향 글자 자리에 시계(오후 3:25)를 보여 줘요. 다음 안내까지 1km 이상 직진할 때와 정차 중에만 나와요.</translation>
+    </message>
+    <message>
+        <source>On straights with 1 km or more to the next guidance, the arrival time (도착 오후 3:40) instead of the direction name. Off: as the clock setting.</source>
+        <translation>다음 안내까지 1km 이상 직진할 때 방향 이름 대신 도착 예정 시각(도착 오후 3:40)을 보여 줘요. 끄면 시계 설정을 따라요.</translation>
+    </message>
+    <message>
+        <source>While stopped at a red light with signal data (C-ITS) from the nav app, the time left (신호 23초).</source>
+        <translation>정차 중 앞 신호가 빨간불이고 내비 앱에 신호 정보(C-ITS)가 있으면 남은 시간(신호 23초)을 보여 줘요.</translation>
+    </message>
+    <message>
+        <source>While stopped, 앞차 출발 when the car ahead moves off and this car stays (up to 10 s).</source>
+        <translation>정차 중 앞차가 출발했는데 내 차가 서 있으면 &apos;앞차 출발&apos;을 보여 줘요 (최대 10초).</translation>
+    </message>
+    <message>
         <source>Connection</source>
         <translation>연결</translation>
     </message>

@@ -34,6 +34,14 @@ extern uint32_t ignition_can_cnt;
 #define ALL_CAN_SILENT 0xFF
 #define ALL_CAN_LIVE 0
 
+// GC pilot (Genesis DH): panda bus 1 is a tap on the low-speed M-CAN, 100 kbps, listen-only unless the stock HUD
+// output is on (hyundai legacy safety param 2048, opendbc safety/modes/hyundai.h)
+#define MCAN_BUS 1U
+#define MCAN_SPEED 1000U  // 100 kbps
+#define MCAN_HUD_TX_PARAM 2048U
+extern bool mcan_hud_live;
+void mcan_hud_set(bool live);
+
 extern int can_live;
 extern int pending_can_live;
 extern int can_silent;

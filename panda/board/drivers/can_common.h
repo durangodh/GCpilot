@@ -16,6 +16,50 @@ int pending_can_live = 0;
 int can_silent = ALL_CAN_SILENT;
 bool can_loopback = false;
 
+// ******************* GC pilot: stock HUD on the M-CAN tap *******************
+// The AVN keeps sending its own 0x115/0x123/0x1E5 ("no guidance", "no camera") at 5 Hz, which made the HUD flicker
+// between it and ours (g_blinker, 2026-10-31). Keep the host's last frame of each and send it again right after every
+// AVN frame, so the AVN value lasts only one frame time on the bus; only while the host keeps them fresh (it stops when
+// the navi guidance ends, and then the AVN frames go through untouched). As g_blinker's panda.
+bool mcan_hud_live = false;
+#define MCAN_ECHO_FRESH_US 300000U
+#define MCAN_ECHO_CNT 3
+static CANPacket_t mcan_echo[MCAN_ECHO_CNT];
+static uint32_t mcan_echo_ts[MCAN_ECHO_CNT] = {0U, 0U, 0U};
+static bool mcan_echo_valid[MCAN_ECHO_CNT] = {false, false, false};
+
+static int mcan_echo_index(uint32_t addr) {
+  int index = -1;
+  if (addr == 0x115U) {
+    index = 0;
+  } else if (addr == 0x123U) {
+    index = 1;
+  } else if (addr == 0x1E5U) {
+    index = 2;
+  } else {
+  }
+  return index;
+}
+
+void mcan_hud_set(bool live) {
+  mcan_hud_live = live;
+  for (int i = 0; i < MCAN_ECHO_CNT; i++) {
+    mcan_echo_valid[i] = false;
+  }
+}
+
+static void mcan_hud_remember(const CANPacket_t *to_send) {
+  int index = mcan_echo_index(to_send->addr);
+  if (mcan_hud_live && (index >= 0)) {
+    // the CAN RX interrupt reads it (mcan_hud_answer)
+    ENTER_CRITICAL();
+    (void)memcpy(&mcan_echo[index], to_send, sizeof(CANPacket_t));
+    mcan_echo_ts[index] = microsecond_timer_get();
+    mcan_echo_valid[index] = true;
+    EXIT_CRITICAL();
+  }
+}
+
 // ********************* instantiate queues *********************
 #define can_buffer(x, size) \
   static CANPacket_t elems_##x[size]; \
@@ -132,7 +176,8 @@ void can_clear(can_ring *q) {
 // Panda:       Bus 0=CAN1   Bus 1=CAN2   Bus 2=CAN3
 bus_config_t bus_config[BUS_CONFIG_ARRAY_SIZE] = {
   { .bus_lookup = 0U, .can_num_lookup = 0U, .forwarding_bus = -1, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
-  { .bus_lookup = 1U, .can_num_lookup = 1U, .forwarding_bus = -1, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
+  // GC pilot (Genesis DH): bus 1 is the M-CAN tap, 100 kbps
+  { .bus_lookup = 1U, .can_num_lookup = 1U, .forwarding_bus = -1, .can_speed = MCAN_SPEED, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
   { .bus_lookup = 2U, .can_num_lookup = 2U, .forwarding_bus = -1, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
   { .bus_lookup = 0xFFU, .can_num_lookup = 0xFFU, .forwarding_bus = -1, .can_speed = 333U, .can_data_speed = 333U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
 };
@@ -212,9 +257,11 @@ void ignition_can_hook(CANPacket_t *msg) {
 }
 
 bool can_tx_check_min_slots_free(uint32_t min) {
+  // GC pilot (as g_blinker): bus 1's queue (can_tx2_q, the M-CAN tap) never pauses the host's writes. When nothing on
+  // the M-CAN ACKs our HUD frames (no converter power, ...) that queue can fill; a paused USB endpoint would then drop
+  // every host frame on the other buses too, LKAS11 and SCC included. A full bus 1 queue only drops bus 1 frames.
   return
     (can_slots_empty(&can_tx1_q) >= min) &&
-    (can_slots_empty(&can_tx2_q) >= min) &&
     (can_slots_empty(&can_tx3_q) >= min);
 }
 
@@ -237,6 +284,9 @@ bool can_check_checksum(CANPacket_t *packet) {
 
 void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
   if (skip_tx_hook || safety_tx_hook(to_push) != 0) {
+    if ((bus_number == MCAN_BUS) && !skip_tx_hook) {
+      mcan_hud_remember(to_push);  // GC pilot: the host's HUD frame, sent again after the AVN's
+    }
     if (bus_number < PANDA_BUS_CNT) {
       // add CAN packet to send queue
       tx_buffer_overflow += can_push(can_queues[bus_number], to_push) ? 0U : 1U;
@@ -250,6 +300,23 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
     // data changed
     can_set_checksum(to_push);
     rx_buffer_overflow += can_push(&can_rx_q, to_push) ? 0U : 1U;
+  }
+}
+
+// GC pilot: an AVN frame of a HUD ID just went by on the M-CAN tap: our fresh one goes right after it
+void mcan_hud_answer(uint32_t addr) {
+  int index = mcan_echo_index(addr);
+  if (mcan_hud_live && (index >= 0) && mcan_echo_valid[index]) {
+    uint32_t age = get_ts_elapsed(microsecond_timer_get(), mcan_echo_ts[index]);
+    if (age < MCAN_ECHO_FRESH_US) {
+      CANPacket_t echo;
+      ENTER_CRITICAL();
+      (void)memcpy(&echo, &mcan_echo[index], sizeof(CANPacket_t));
+      EXIT_CRITICAL();
+      can_send(&echo, MCAN_BUS, true);  // the safety allowed it when it was remembered
+    } else {
+      mcan_echo_valid[index] = false;
+    }
   }
 }
 
