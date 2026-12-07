@@ -12,6 +12,7 @@ class BorderCorners : public QWidget {
 public:
   BorderCorners(QWidget *parent, int border, int radius);
   QColor color;
+  bool left_bsd = false, right_bsd = false;  // GC pilot: blind spot side bars (as g_blinker)
 
 protected:
   void paintEvent(QPaintEvent *event) override;
@@ -37,6 +38,7 @@ private:
   ScreenRecoder *recorder = nullptr;  // nPilotOS screen recording (bottom right)
   BorderCorners *corners = nullptr;  // nPilotOS
   int border = UI_BORDER_SIZE;
+  bool left_bsd = false, right_bsd = false;  // GC pilot: a car in the blind spot (carState, LCA11)
 
   void resizeEvent(QResizeEvent *event) override;
 

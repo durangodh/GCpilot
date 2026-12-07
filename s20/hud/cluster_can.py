@@ -131,6 +131,9 @@ class ClusterCan:
                              "rc": int(pas["CF_Gway_PASDisplayRCTR"]), "rr": int(pas["CF_Gway_PASDisplayRRH"])}
     if "LCA11" in seen:
       out["blindSpotSystemFault"] = int(v["LCA11"]["CF_Lca_Stat"]) >= 3
+      # the blind spot cars themselves (as g_blinker's carstate), also when carState has none (no BSM found at start)
+      out["leftBsd"] = v["LCA11"]["CF_Lca_IndLeft"] != 0
+      out["rightBsd"] = v["LCA11"]["CF_Lca_IndRight"] != 0
     if "SCC12" in seen:
       out["aebSystemFault"] = self.scc.vl["SCC12"]["AEB_Failinfo"] != 0
     return out

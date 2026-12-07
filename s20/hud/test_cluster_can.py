@@ -22,6 +22,13 @@ class TestClusterCan(unittest.TestCase):
     self.assertNotIn("rpm", f)
     self.assertFalse(f["parkingSensors"]["valid"])
 
+  def test_blind_spot(self):
+    self.c.update(self.frames(1_000_000_000, [("LCA11", {"CF_Lca_IndLeft": 1, "CF_Lca_IndRight": 0, "CF_Lca_Stat": 1}, 0)]))
+    f = self.c.fields()
+    self.assertTrue(f["leftBsd"])
+    self.assertFalse(f["rightBsd"])
+    self.assertFalse(f["blindSpotSystemFault"])
+
   def test_dh_cluster(self):
     self.c.update(self.frames(1_000_000_000, [
       ("CGW1", {"CF_Gway_DrvDrSw": 1, "CF_Gway_HeadLampHigh": 1, "CF_Gway_WiperIntSw": 1, "CF_Gway_DrvSeatBeltSw": 1}, 0),
