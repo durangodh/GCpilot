@@ -4,8 +4,11 @@ SSH into the phone ROM's openpilot (its Ubuntu chroot) like an EON, as GC pilot'
 root, keys only, while the SshEnabled setting is on (settings -> network). Allowed keys: comma's setup key (APM and the
 comma tools use it, as on an EON) and the GitHub keys from the settings (GithubSshKeys).
 openssh-server is installed once (needs the internet). Log: /dev/shm/gc_ssh.log
+APM (APilotMan) works as on an EON: s20/ssh/apm_setup.sh (/data/params, the "comma" login, reboot) and
+selfdrive/apilot.json + apilot.py (its settings list).
 """
 import os
+import pwd
 import shutil
 import subprocess
 import time
@@ -14,6 +17,8 @@ from s20.brightnessd import ROM_MARKER
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "ssh", "sshd_config")
+APM_SETUP = os.path.join(HERE, "ssh", "apm_setup.sh")
+BASEDIR = os.path.dirname(HERE)
 COMMA_KEY = os.path.join(HERE, "ssh", "comma_setup.pub")
 KEYS_FILE = "/dev/shm/gc_ssh_authorized_keys"
 LOG = "/dev/shm/gc_ssh.log"
@@ -68,6 +73,21 @@ def run(argv, timeout=600) -> bool:
     return False
 
 
+def params_root() -> str:
+  root = os.environ.get("PARAMS_ROOT")
+  if root:
+    return root
+  from openpilot.system.hardware.hw import Paths
+  return os.path.join(Paths.comma_home(), "params")
+
+
+def apm_setup_argv() -> list[str]:
+  return ["sh", APM_SETUP, BASEDIR, pwd.getpwuid(os.getuid()).pw_name, params_root()]
+
+
+_apm_done = False
+
+
 def prepare() -> bool:
   """openssh-server, its run directory and host keys; True when sshd can start"""
   if not (os.path.exists(SSHD) or shutil.which("sshd")):
@@ -80,6 +100,14 @@ def prepare() -> bool:
   run(["mkdir", "-p", "/run/sshd"], timeout=10)
   if not os.path.exists("/etc/ssh/ssh_host_ed25519_key"):
     run(["ssh-keygen", "-A"], timeout=60)
+  global _apm_done
+  if not _apm_done:
+    try:
+      _apm_done = run(apm_setup_argv(), timeout=60)
+    except Exception as e:  # APM is extra: SSH starts anyway
+      log(f"apm setup: {e}")
+    if not _apm_done:
+      log("apm setup failed")
   return True
 
 

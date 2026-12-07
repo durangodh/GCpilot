@@ -32,6 +32,21 @@ class TestSshd(unittest.TestCase):
     self.assertIn(f"AuthorizedKeysFile {sshd.KEYS_FILE}", conf)
     self.assertIn("PasswordAuthentication no", conf)
 
+  def test_apm_setup_argv(self):
+    old = os.environ.get("PARAMS_ROOT")
+    os.environ["PARAMS_ROOT"] = "/x/params"
+    try:
+      argv = sshd.apm_setup_argv()
+    finally:
+      if old is None:
+        del os.environ["PARAMS_ROOT"]
+      else:
+        os.environ["PARAMS_ROOT"] = old
+    self.assertEqual(argv[:2], ["sh", sshd.APM_SETUP])
+    self.assertTrue(os.path.isfile(os.path.join(argv[2], "selfdrive", "apilot.py")))
+    self.assertEqual(argv[4], "/x/params")
+    self.assertTrue(os.path.isfile(sshd.APM_SETUP))
+
 
 if __name__ == "__main__":
   unittest.main()
