@@ -12,6 +12,7 @@
 #include "common/util.h"
 #include "selfdrive/ui/qt/network/networking.h"
 #include "selfdrive/ui/qt/offroad/settings.h"
+#include "selfdrive/ui/qt/offroad/hud_panel.h"
 #include "selfdrive/ui/qt/qt_window.h"
 #include "selfdrive/ui/qt/widgets/prime.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
@@ -486,6 +487,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     panels.append({tr("Developer"), new DeveloperPanel(this)});
   }
   panels.append({tr("Options"), new CommunityPanel(this)});
+  panels.append({tr("HUD"), new HudPanel(this)});  // GC pilot: HUD phone link and nav apps
 
   // 설정 파일이 아직 없어도(설치 직후) 보인다. 없으면 기본값을 보여 주고, 값을 바꾸면 만든다
   panels.append({"nTune", new nTuneMainWidget(this)});
@@ -765,26 +767,6 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
-
-  // ---- HUD phone (GC pilot: s20/hud/remote_hud.py, s20/navi/navid.py)
-  addHeader(tr("HUD phone"));
-  add_toggles({
-    {
-      "S20Hud",
-      tr("HUD phone link"),
-      tr("Sends the driving data to the Remote HUD app on the HUD phone (same Wi-Fi or hotspot), with the nav app's map and guidance pictures."),
-      "../assets/offroad/icon_road.png",
-      false,
-    },
-  });
-  addItem(new ButtonParamControl("S20NaviApp", tr("Nav app"),
-                                 tr("The nav app whose guidance is used. Auto: the one that is sending."),
-                                 "../assets/offroad/icon_road.png",
-                                 {tr("Off"), QString("TMAP"), tr("NAVER"), tr("Kakao"), tr("Auto")}, 150));
-  addItem(new ButtonParamControl("EonClusterHudNaviLayout", tr("HUD map layout"),
-                                 tr("Driving: the driving view. Map: the map large. While guiding: the map large only while a route is guided."),
-                                 "../assets/offroad/icon_road.png",
-                                 {tr("Driving"), tr("Map"), tr("While guiding")}));
 
   // ---- Recording (nPilotOS: loggerd and video recording are off unless turned on here)
   if (isNpilot()) {

@@ -1,0 +1,172 @@
+#include "selfdrive/ui/qt/offroad/hud_panel.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <QDateTime>
+#include <QFile>
+#include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+// written by s20/hud/remote_hud.py once a second: {"t": unix time, "connected": bool, "ip": "..."}
+static const char *HUD_STATUS_FILE = "/dev/shm/s20hud.json";
+
+static int param_int(Params &params, const std::string &key, int fallback) {
+  std::string v = params.get(key);
+  if (v.empty()) v = params.getKeyDefaultValue(key).value_or("");
+  bool ok = false;
+  double n = QString::fromStdString(v).trimmed().toDouble(&ok);
+  return ok ? (int)std::lround(n) : fallback;
+}
+
+HudChoice::HudChoice(const QString &param, const QString &title, const QString &desc,
+                     const std::vector<QString> &labels, const std::vector<int> &values)
+    : MultiButtonControl(title, desc, "", labels, 160), key(param.toStdString()), values(values) {
+  QObject::connect(this, QOverload<int>::of(&MultiButtonControl::buttonClicked), [=](int id) {
+    if (id >= 0 && id < (int)this->values.size()) {
+      params.put(key, std::to_string(this->values[id]));
+    }
+  });
+  refresh();
+}
+
+void HudChoice::refresh() {
+  int v = param_int(params, key, values.empty() ? 0 : values[0]);
+  auto it = std::find(values.begin(), values.end(), v);
+  if (it != values.end()) {
+    setCheckedButton((int)(it - values.begin()));
+  }
+}
+
+void HudChoice::showEvent(QShowEvent *e) {
+  MultiButtonControl::showEvent(e);
+  refresh();
+}
+
+HudStepper::HudStepper(const QString &param, const QString &title, const QString &desc, int step, const QString &unit, int lo, int hi)
+    : AbstractControl(title, desc, ""), key(param.toStdString()), step(step), lo(lo), hi(hi), unit(unit) {
+  const QString btn_style = R"(
+    QPushButton {
+      font-size: 52px;
+      font-weight: 600;
+      color: #eef1f4;
+      background-color: #262b31;
+      border-radius: 18px;
+    }
+    QPushButton:pressed {
+      background-color: #3a4149;
+    }
+  )";
+  minus = new QPushButton("−", this);
+  plus = new QPushButton("+", this);
+  for (auto b : {minus, plus}) {
+    b->setFixedSize(120, 96);
+    b->setStyleSheet(btn_style);
+  }
+  label = new QLabel(this);
+  label->setAlignment(Qt::AlignCenter);
+  label->setMinimumWidth(260);
+  label->setStyleSheet(controlValueStyle());
+  hlayout->addWidget(minus, 0, Qt::AlignVCenter);
+  hlayout->addWidget(label, 0, Qt::AlignVCenter);
+  hlayout->addWidget(plus, 0, Qt::AlignVCenter);
+  QObject::connect(minus, &QPushButton::clicked, [=]() { change(-this->step); });
+  QObject::connect(plus, &QPushButton::clicked, [=]() { change(this->step); });
+  refresh();
+}
+
+int HudStepper::read() {
+  return std::clamp(param_int(params, key, lo), lo, hi);
+}
+
+void HudStepper::change(int delta) {
+  params.put(key, std::to_string(std::clamp(read() + delta, lo, hi)));
+  refresh();
+}
+
+void HudStepper::refresh() {
+  label->setText(QString::number(read()) + unit);
+}
+
+void HudStepper::showEvent(QShowEvent *e) {
+  AbstractControl::showEvent(e);
+  refresh();
+}
+
+HudPanel::HudPanel(QWidget *parent) : ListWidget(parent) {
+  addHeader(tr("Connection"));
+  addItem(new ParamControl("S20Hud", tr("HUD phone link"), tr("Sends speed, set speed, lanes, lead car, camera slowdowns, route guidance and the map to the Remote HUD app on the HUD phone (UDP 7210, pictures TCP 7211). The HUD app finds it by itself on the same Wi-Fi or hotspot."), "", this));
+  status = new LabelControl(tr("HUD connection"), "");
+  addItem(status);
+  addItem(new HudChoice("S20NaviApp", tr("Nav app"), tr("The nav app whose guidance is used. Auto: the one that is sending."), {tr("Off"), tr("TMAP"), tr("NAVER"), tr("Kakao"), tr("Auto")}, {0, 1, 2, 3, 4}));
+  addHeader(tr("HUD screen"));
+  addItem(new HudChoice("EonClusterHudOutputMode", tr("Output mode"), tr("Driving, map and system / live debug / phone remote (phone status check)"), {tr("Driving"), tr("Debug"), tr("Remote")}, {1, 2, 3}));
+  addItem(new HudChoice("EonClusterHudLayoutMode", tr("Layout"), tr("3 panes: driving + map + system info / 2 panes: driving + map only (no right info panel, wider map)"), {tr("3 panes"), tr("2 panes")}, {1, 2}));
+  addItem(new HudChoice("EonClusterHudNaviLayout", tr("Navi mode"), tr("Driving: the layout above / Navi: map 8 : driving 2 / Auto: navi mode while guiding, driving mode 5 s after the guidance ends. In navi mode the nav app's map comes wide too."), {tr("Driving"), tr("Navi"), tr("Auto")}, {0, 1, 2}));
+  addItem(new HudStepper("EonClusterHudMapScaleTmap", tr("Navi mode map size · TMAP"), tr("The nav app's own map = 100. Smaller shows more, up to 200. Default 70"), 5, " %", 30, 200));
+  addItem(new HudStepper("EonClusterHudMapScaleNaver", tr("Navi mode map size · NAVER"), tr("The nav app's own map = 100. Smaller shows more, up to 200. Default 70"), 5, " %", 30, 200));
+  addItem(new HudStepper("EonClusterHudMapScaleKakao", tr("Navi mode map size · Kakao"), tr("The nav app's own map = 100. Smaller shows more, up to 200. Default 70"), 5, " %", 30, 200));
+  addItem(new HudChoice("EonClusterHudScreenMode", tr("Screen mode"), tr("Auto (guidance / drive report) / live debug / drive report always"), {tr("Auto"), tr("Debug"), tr("Report")}, {1, 2, 3}));
+  addItem(new HudChoice("EonClusterHudInfoBox", tr("Info box"), tr("Right of the driving panel: HUD info (temperature, CPU, TPMS, limit) / drive summary (time, distance, speed, auto share, hard accel/brake). Warning popups show over either."), {tr("HUD info"), tr("Summary")}, {1, 2}));
+  addItem(new HudChoice("EonClusterHudRadarInfo", tr("Lead car info"), tr("Hidden / relative speed / distance + relative speed"), {tr("Hidden"), tr("Rel. speed"), tr("Dist.+speed")}, {0, 3, 4}));
+  addItem(new ParamControl("EonClusterHudNavRoute", tr("Nav route line"), tr("Shows the nav route as a see-through line, only near the car and where it matches the model's path."), "", this));
+  addItem(new HudChoice("EonClusterHudJunction", tr("Junction view"), tr("TMAP's junction photo and arrival bar: off / photo only / photo + arrival, minutes and km bar"), {tr("Off"), tr("Photo"), tr("Photo+bar")}, {0, 1, 2}));
+  addItem(new ParamControl("EonClusterHudTmapIcon", tr("TMAP turn picture"), tr("Off (default): the app's own arrow. On: TMAP's compact picture (arrow + distance + road name banner, may look like a black box or doubled)."), "", this));
+  addItem(new HudChoice("EonClusterHudLanguage", tr("Language"), tr("The HUD app's text"), {tr("Korean"), QString("English")}, {0, 1}));
+  addHeader(tr("Brightness and theme"));
+  addItem(new HudStepper("EonClusterHudBrightness", tr("Brightness"), tr("0 = day/night auto, 1-100 fixed"), 5, "", 0, 100));
+  addItem(new HudStepper("EonClusterHudDayBrightness", tr("Day brightness"), tr("With auto brightness (0), 7 am to 7 pm"), 5, "", 1, 100));
+  addItem(new HudStepper("EonClusterHudNightBrightness", tr("Night brightness"), tr("With auto brightness (0), 7 pm to 7 am"), 5, "", 1, 100));
+  addItem(new HudChoice("EonClusterHudTheme", tr("Theme"), tr("Auto: follows the map background (by the time when it cannot tell) / dark / light"), {tr("Auto"), tr("Dark"), tr("Light")}, {0, 1, 2}));
+  addHeader(tr("Driving view"));
+  addItem(new ParamControl("EonClusterHudGuardrail", tr("Guardrails"), tr("Drawn only on the road edges the model sees. None without edges."), "", this));
+  addItem(new HudStepper("EonClusterHudHaze", tr("Distance haze"), tr("How much the horizon fades into the background (0 off, default 55)"), 5, " %", 0, 100));
+  addItem(new HudStepper("EonClusterHudRoadZ", tr("Hills strength"), tr("100 = as the model, 0 = flat, negative = upside down (-100 if uphill looks like a dip)"), 10, " %", -300, 300));
+  addItem(new HudStepper("EonClusterHudPitchDyn", tr("Body pitch"), tr("How much the horizon follows the car pitching on accel, braking and bumps (0 off, default 60)"), 10, " %", 0, 200));
+  addItem(new HudStepper("EonClusterHudViewPitch", tr("Horizon trim"), tr("In 0.1°. + moves the road down, - up. Match the real vanishing point while stopped."), 1, " ×0.1°", -50, 50));
+  addHeader(tr("Screen direction"));
+  addItem(new HudChoice("EonClusterHudOrientation", tr("Rotation"), tr("How the HUD phone is mounted"), {tr("Normal"), tr("180°")}, {0, 2}));
+  addItem(new ParamControl("EonClusterHudMirror", tr("Mirror"), tr("For a windshield reflection: flips the whole screen left to right."), "", this));
+  addItem(new ParamControl("EonClusterHudPathFlip", tr("Flip driving view"), tr("Flips only the driving scene (path, lanes, cars, background, guardrails), not the text."), "", this));
+  addHeader(tr("Performance"));
+  addItem(new HudStepper("EonClusterHudFps", tr("HUD FPS"), tr("Driving data send and HUD render rate. 10 recommended, 0 = screen paused (link kept)"), 1, "", 0, 15));
+  addItem(new HudStepper("EonClusterHudMapFps", tr("Map FPS"), tr("Nav map receive and send rate. 3 recommended, 2 lightest, 5 smoothest"), 1, "", 2, 5));
+  addItem(new HudStepper("EonClusterHudJpegQuality", tr("JPEG quality"), tr("Quality of the screen the HUD app makes. 55 recommended, 60 sharper"), 5, "", 20, 95));
+
+  timer = new QTimer(this);
+  QObject::connect(timer, &QTimer::timeout, this, &HudPanel::updateStatus);
+  updateStatus();
+}
+
+void HudPanel::showEvent(QShowEvent *e) {
+  ListWidget::showEvent(e);
+  updateStatus();
+  timer->start(1000);
+}
+
+void HudPanel::hideEvent(QHideEvent *e) {
+  ListWidget::hideEvent(e);
+  timer->stop();
+}
+
+void HudPanel::updateStatus() {
+  if (!status) return;
+  if (!params.getBool("S20Hud")) {
+    status->setText(tr("Off"));
+    return;
+  }
+  QFile f(HUD_STATUS_FILE);
+  QJsonObject st;
+  if (f.open(QIODevice::ReadOnly)) {
+    st = QJsonDocument::fromJson(f.readAll()).object();
+  }
+  const double age = QDateTime::currentMSecsSinceEpoch() / 1000.0 - st.value("t").toDouble(0);
+  if (st.isEmpty() || age > 5.0) {
+    status->setText(tr("Not running"));
+  } else if (st.value("connected").toBool()) {
+    status->setText(tr("Connected: %1").arg(st.value("ip").toString()));
+  } else {
+    status->setText(tr("Looking for the HUD app (same Wi-Fi or hotspot? HUD app running?)"));
+  }
+}

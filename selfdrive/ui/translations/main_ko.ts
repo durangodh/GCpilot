@@ -137,62 +137,6 @@
 <context>
     <name>CommunityPanel</name>
     <message>
-        <source>HUD phone</source>
-        <translation>허드 폰</translation>
-    </message>
-    <message>
-        <source>HUD phone link</source>
-        <translation>허드 폰 연결</translation>
-    </message>
-    <message>
-        <source>Sends the driving data to the Remote HUD app on the HUD phone (same Wi-Fi or hotspot), with the nav app&apos;s map and guidance pictures.</source>
-        <translation>주행 정보를 허드 폰의 Remote HUD 앱으로 보내요 (같은 와이파이·핫스팟). 내비 앱의 지도와 안내 그림도 같이 보내요.</translation>
-    </message>
-    <message>
-        <source>Nav app</source>
-        <translation>내비 앱</translation>
-    </message>
-    <message>
-        <source>The nav app whose guidance is used. Auto: the one that is sending.</source>
-        <translation>안내를 받을 내비 앱이에요. 자동: 지금 보내고 있는 앱</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>끔</translation>
-    </message>
-    <message>
-        <source>NAVER</source>
-        <translation>네이버</translation>
-    </message>
-    <message>
-        <source>Kakao</source>
-        <translation>카카오</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>HUD map layout</source>
-        <translation>허드 지도 화면</translation>
-    </message>
-    <message>
-        <source>Driving: the driving view. Map: the map large. While guiding: the map large only while a route is guided.</source>
-        <translation>주행: 주행 화면. 지도: 지도를 크게. 안내 중: 경로 안내 중에만 지도를 크게</translation>
-    </message>
-    <message>
-        <source>Driving</source>
-        <translation>주행</translation>
-    </message>
-    <message>
-        <source>Map</source>
-        <translation>지도</translation>
-    </message>
-    <message>
-        <source>While guiding</source>
-        <translation>안내 중</translation>
-    </message>
-    <message>
         <source>Vehicle</source>
         <translation>차량</translation>
     </message>
@@ -1575,6 +1519,10 @@ This may take up to a minute.</source>
 <context>
     <name>SettingsWindow</name>
     <message>
+        <source>HUD</source>
+        <translation>허드</translation>
+    </message>
+    <message>
         <source>×</source>
         <translation type="vanished">×</translation>
     </message>
@@ -2618,6 +2566,377 @@ This may take up to a minute.</source>
     <message>
         <source>Off</source>
         <translation>꺼짐</translation>
+    </message>
+</context>
+<context>
+    <name>HudPanel</name>
+    <message>
+        <source>Connection</source>
+        <translation>연결</translation>
+    </message>
+    <message>
+        <source>HUD phone link</source>
+        <translation>허드 폰 연결</translation>
+    </message>
+    <message>
+        <source>Sends speed, set speed, lanes, lead car, camera slowdowns, route guidance and the map to the Remote HUD app on the HUD phone (UDP 7210, pictures TCP 7211). The HUD app finds it by itself on the same Wi-Fi or hotspot.</source>
+        <translation>허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내·지도를 보내요 (UDP 7210, 그림 TCP 7211). 같은 와이파이·핫스팟이면 허드 앱이 알아서 찾아 붙어요.</translation>
+    </message>
+    <message>
+        <source>HUD connection</source>
+        <translation>허드 연결</translation>
+    </message>
+    <message>
+        <source>Nav app</source>
+        <translation>내비 앱</translation>
+    </message>
+    <message>
+        <source>The nav app whose guidance is used. Auto: the one that is sending.</source>
+        <translation>안내를 받을 내비 앱이에요. 자동: 지금 보내고 있는 앱</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>TMAP</source>
+        <translation>티맵</translation>
+    </message>
+    <message>
+        <source>NAVER</source>
+        <translation>네이버</translation>
+    </message>
+    <message>
+        <source>Kakao</source>
+        <translation>카카오</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>HUD screen</source>
+        <translation>허드 화면 구성</translation>
+    </message>
+    <message>
+        <source>Output mode</source>
+        <translation>출력 모드</translation>
+    </message>
+    <message>
+        <source>Driving, map and system / live debug / phone remote (phone status check)</source>
+        <translation>주행·지도·시스템 / 실시간 디버그 / 리모트(폰 상태 진단)</translation>
+    </message>
+    <message>
+        <source>Driving</source>
+        <translation>주행</translation>
+    </message>
+    <message>
+        <source>Debug</source>
+        <translation>디버그</translation>
+    </message>
+    <message>
+        <source>Remote</source>
+        <translation>리모트</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>배치</translation>
+    </message>
+    <message>
+        <source>3 panes: driving + map + system info / 2 panes: driving + map only (no right info panel, wider map)</source>
+        <translation>3분할: 주행 + 지도 + 시스템 정보 / 2분할: 주행 + 지도만 (오른쪽 정보판 숨김, 지도 폭 확장)</translation>
+    </message>
+    <message>
+        <source>3 panes</source>
+        <translation>3분할</translation>
+    </message>
+    <message>
+        <source>2 panes</source>
+        <translation>2분할</translation>
+    </message>
+    <message>
+        <source>Navi mode</source>
+        <translation>네비모드</translation>
+    </message>
+    <message>
+        <source>Driving: the layout above / Navi: map 8 : driving 2 / Auto: navi mode while guiding, driving mode 5 s after the guidance ends. In navi mode the nav app&apos;s map comes wide too.</source>
+        <translation>주행: 위 배치 그대로 / 네비: 지도 8 : 주행 2 / 자동: 길안내 중 네비모드, 안내가 끝나고 5초 뒤 주행모드. 네비모드에서는 내비 지도도 가로로 넓게 받아요.</translation>
+    </message>
+    <message>
+        <source>Navi</source>
+        <translation>네비</translation>
+    </message>
+    <message>
+        <source>Navi mode map size · TMAP</source>
+        <translation>네비모드 지도 크기 · 티맵</translation>
+    </message>
+    <message>
+        <source>The nav app&apos;s own map = 100. Smaller shows more, up to 200. Default 70</source>
+        <translation>내비 앱 원본 지도 = 100. 작을수록 넓게, 최대 200. 기본 70</translation>
+    </message>
+    <message>
+        <source>Navi mode map size · NAVER</source>
+        <translation>네비모드 지도 크기 · 네이버</translation>
+    </message>
+    <message>
+        <source>Navi mode map size · Kakao</source>
+        <translation>네비모드 지도 크기 · 카카오</translation>
+    </message>
+    <message>
+        <source>Screen mode</source>
+        <translation>화면 모드</translation>
+    </message>
+    <message>
+        <source>Auto (guidance / drive report) / live debug / drive report always</source>
+        <translation>자동(길안내 / 주행리포트) / 실시간 디버그 / 주행리포트 고정</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>리포트</translation>
+    </message>
+    <message>
+        <source>Info box</source>
+        <translation>정보 박스</translation>
+    </message>
+    <message>
+        <source>Right of the driving panel: HUD info (temperature, CPU, TPMS, limit) / drive summary (time, distance, speed, auto share, hard accel/brake). Warning popups show over either.</source>
+        <translation>주행패널 오른쪽: HUD 정보(온도·CPU·TPMS·LIMIT) / 주행요약(시간·거리·속도·자동주행·급가감속). 경고 팝업은 어느 쪽이든 그 위에 떠요.</translation>
+    </message>
+    <message>
+        <source>HUD info</source>
+        <translation>HUD 정보</translation>
+    </message>
+    <message>
+        <source>Summary</source>
+        <translation>주행요약</translation>
+    </message>
+    <message>
+        <source>Lead car info</source>
+        <translation>앞차 정보</translation>
+    </message>
+    <message>
+        <source>Hidden / relative speed / distance + relative speed</source>
+        <translation>숨김 / 상대속도 / 거리 + 상대속도</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>숨김</translation>
+    </message>
+    <message>
+        <source>Rel. speed</source>
+        <translation>상대속도</translation>
+    </message>
+    <message>
+        <source>Dist.+speed</source>
+        <translation>거리+속도</translation>
+    </message>
+    <message>
+        <source>Nav route line</source>
+        <translation>내비 경로 선</translation>
+    </message>
+    <message>
+        <source>Shows the nav route as a see-through line, only near the car and where it matches the model&apos;s path.</source>
+        <translation>가까운 거리에서 모델 경로와 맞을 때만 내비 경로를 반투명 선으로 표시해요.</translation>
+    </message>
+    <message>
+        <source>Junction view</source>
+        <translation>분기 실사</translation>
+    </message>
+    <message>
+        <source>TMAP&apos;s junction photo and arrival bar: off / photo only / photo + arrival, minutes and km bar</source>
+        <translation>티맵 분기 실사 이미지와 도착정보 바: 끔 / 실사만 / 실사 + 도착·분·km 바</translation>
+    </message>
+    <message>
+        <source>Photo</source>
+        <translation>실사</translation>
+    </message>
+    <message>
+        <source>Photo+bar</source>
+        <translation>실사+바</translation>
+    </message>
+    <message>
+        <source>TMAP turn picture</source>
+        <translation>티맵 회전 그림</translation>
+    </message>
+    <message>
+        <source>Off (default): the app&apos;s own arrow. On: TMAP&apos;s compact picture (arrow + distance + road name banner, may look like a black box or doubled).</source>
+        <translation>끔(기본): 앱 내장 화살표. 켬: 티맵 compact 그림(화살표+거리+도로명 배너라 검은 박스나 중복으로 보일 수 있음).</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>언어</translation>
+    </message>
+    <message>
+        <source>The HUD app&apos;s text</source>
+        <translation>허드 앱 글자</translation>
+    </message>
+    <message>
+        <source>Korean</source>
+        <translation>한국어</translation>
+    </message>
+    <message>
+        <source>Brightness and theme</source>
+        <translation>허드 밝기·테마</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>밝기</translation>
+    </message>
+    <message>
+        <source>0 = day/night auto, 1-100 fixed</source>
+        <translation>0 = 주야간 자동, 1~100 고정</translation>
+    </message>
+    <message>
+        <source>Day brightness</source>
+        <translation>주간 밝기</translation>
+    </message>
+    <message>
+        <source>With auto brightness (0), 7 am to 7 pm</source>
+        <translation>자동 밝기(0)일 때 오전 7시 ~ 오후 7시</translation>
+    </message>
+    <message>
+        <source>Night brightness</source>
+        <translation>야간 밝기</translation>
+    </message>
+    <message>
+        <source>With auto brightness (0), 7 pm to 7 am</source>
+        <translation>자동 밝기(0)일 때 오후 7시 ~ 다음 날 오전 7시</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>테마</translation>
+    </message>
+    <message>
+        <source>Auto: follows the map background (by the time when it cannot tell) / dark / light</source>
+        <translation>자동: 지도 배경 밝기에 맞춰 전환 (판별 안 되면 시간 기준) / 다크 / 라이트</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>다크</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>라이트</translation>
+    </message>
+    <message>
+        <source>Driving view</source>
+        <translation>허드 주행 화면</translation>
+    </message>
+    <message>
+        <source>Guardrails</source>
+        <translation>가드레일</translation>
+    </message>
+    <message>
+        <source>Drawn only on the road edges the model sees. None without edges.</source>
+        <translation>모델이 인식한 도로 경계 위에만 세워요. 경계가 없으면 안 나와요.</translation>
+    </message>
+    <message>
+        <source>Distance haze</source>
+        <translation>원경 흐림</translation>
+    </message>
+    <message>
+        <source>How much the horizon fades into the background (0 off, default 55)</source>
+        <translation>지평선 근처를 배경색으로 흐리는 정도 (0 끔, 기본 55)</translation>
+    </message>
+    <message>
+        <source>Hills strength</source>
+        <translation>오르막·내리막 강도</translation>
+    </message>
+    <message>
+        <source>100 = as the model, 0 = flat, negative = upside down (-100 if uphill looks like a dip)</source>
+        <translation>100 = 모델 그대로, 0 = 평지, 음수 = 위아래 반전 (오르막이 꺼져 보이면 -100)</translation>
+    </message>
+    <message>
+        <source>Body pitch</source>
+        <translation>차체 기울기 반영</translation>
+    </message>
+    <message>
+        <source>How much the horizon follows the car pitching on accel, braking and bumps (0 off, default 60)</source>
+        <translation>가감속·요철로 차가 기울 때 수평선이 따라 움직이는 정도 (0 끔, 기본 60)</translation>
+    </message>
+    <message>
+        <source>Horizon trim</source>
+        <translation>수평선 보정</translation>
+    </message>
+    <message>
+        <source>In 0.1°. + moves the road down, - up. Match the real vanishing point while stopped.</source>
+        <translation>0.1도 단위. + 면 도로가 아래로, - 면 위로. 정지 상태에서 실제 도로 소실점에 맞추세요.</translation>
+    </message>
+    <message>
+        <source>Screen direction</source>
+        <translation>허드 화면 방향</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>회전</translation>
+    </message>
+    <message>
+        <source>How the HUD phone is mounted</source>
+        <translation>허드 폰 거치 방향</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>기본</translation>
+    </message>
+    <message>
+        <source>180°</source>
+        <translation>180도</translation>
+    </message>
+    <message>
+        <source>Mirror</source>
+        <translation>좌우 미러</translation>
+    </message>
+    <message>
+        <source>For a windshield reflection: flips the whole screen left to right.</source>
+        <translation>유리 반사용: 화면 전체를 좌우로 뒤집어요.</translation>
+    </message>
+    <message>
+        <source>Flip driving view</source>
+        <translation>주행화면 좌우반전</translation>
+    </message>
+    <message>
+        <source>Flips only the driving scene (path, lanes, cars, background, guardrails), not the text.</source>
+        <translation>주행 장면만(경로·차선·차량·배경·가드레일) 뒤집고 글자는 그대로 둬요.</translation>
+    </message>
+    <message>
+        <source>Performance</source>
+        <translation>허드 성능</translation>
+    </message>
+    <message>
+        <source>HUD FPS</source>
+        <translation>허드 FPS</translation>
+    </message>
+    <message>
+        <source>Driving data send and HUD render rate. 10 recommended, 0 = screen paused (link kept)</source>
+        <translation>주행정보 송신·허드 렌더링 속도. 권장 10, 0 = 화면 정지(연결 유지)</translation>
+    </message>
+    <message>
+        <source>Map FPS</source>
+        <translation>지도 FPS</translation>
+    </message>
+    <message>
+        <source>Nav map receive and send rate. 3 recommended, 2 lightest, 5 smoothest</source>
+        <translation>내비 지도 수신·전송 속도. 권장 3, 부하 최소 2, 움직임 우선 5</translation>
+    </message>
+    <message>
+        <source>JPEG quality</source>
+        <translation>JPEG 품질</translation>
+    </message>
+    <message>
+        <source>Quality of the screen the HUD app makes. 55 recommended, 60 sharper</source>
+        <translation>허드 앱이 만드는 화면 품질. 권장 55, 선명도 우선 60</translation>
+    </message>
+    <message>
+        <source>Connected: %1</source>
+        <translation>연결됨: %1</translation>
+    </message>
+    <message>
+        <source>Looking for the HUD app (same Wi-Fi or hotspot? HUD app running?)</source>
+        <translation>허드 앱을 찾는 중 (같은 와이파이·핫스팟인지, 허드 앱이 켜져 있는지 확인)</translation>
+    </message>
+    <message>
+        <source>Not running</source>
+        <translation>실행 안 됨</translation>
     </message>
 </context>
 </TS>

@@ -1,0 +1,67 @@
+#pragma once
+
+// GC pilot: settings of the HUD phone link (s20/hud/remote_hud.py) and the nav apps (s20/navi/navid.py).
+// The values are plain params (s20/navi/params_extra.py); the HUD app takes a change within a second.
+
+#include <QPushButton>
+#include <QTimer>
+#include <vector>
+
+#include "common/params.h"
+#include "selfdrive/ui/qt/widgets/controls.h"
+
+// a choice whose buttons stand for given param values (not 0, 1, 2, ...)
+class HudChoice : public MultiButtonControl {
+  Q_OBJECT
+public:
+  HudChoice(const QString &param, const QString &title, const QString &desc,
+            const std::vector<QString> &labels, const std::vector<int> &values);
+  void refresh();
+
+protected:
+  void showEvent(QShowEvent *e) override;
+
+private:
+  std::string key;
+  std::vector<int> values;
+  Params params;
+};
+
+// a number with - / + buttons, kept in [lo, hi]
+class HudStepper : public AbstractControl {
+  Q_OBJECT
+public:
+  HudStepper(const QString &param, const QString &title, const QString &desc, int step, const QString &unit, int lo, int hi);
+  void refresh();
+
+protected:
+  void showEvent(QShowEvent *e) override;
+
+private:
+  int read();
+  void change(int delta);
+
+  std::string key;
+  int step, lo, hi;
+  QString unit;
+  QLabel *label;
+  QPushButton *minus, *plus;
+  Params params;
+};
+
+class HudPanel : public ListWidget {
+  Q_OBJECT
+public:
+  explicit HudPanel(QWidget *parent = nullptr);
+
+protected:
+  void showEvent(QShowEvent *e) override;
+  void hideEvent(QHideEvent *e) override;
+
+private:
+  void updateStatus();
+
+  LabelControl *status = nullptr;
+  QTimer *timer;
+  Params params;
+};
