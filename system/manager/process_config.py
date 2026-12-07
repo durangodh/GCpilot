@@ -155,8 +155,8 @@ procs = [
   PythonProcess("s20brightnessd", "s20.brightnessd", always_run),
   # SSH on port 8022 while SshEnabled is on (settings -> network), as an EON (s20/sshd.py)
   PythonProcess("s20sshd", "s20.sshd", always_run),
-  # buzz twice once the phone has rebooted, once per boot (s20/bootbuzz.py)
-  PythonProcess("s20bootbuzz", "s20.bootbuzz", always_run),
+  # two vibrations when the phone starts to reboot or power off: starts the Android side's watcher (s20/buzzd.py)
+  PythonProcess("s20buzzd", "s20.buzzd", always_run),
   # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
   PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
   # the tyre pressures (TPMS11) for the HUD app, as g_blinker's carstate read them (s20/sensord/s20tpmsd.py)
