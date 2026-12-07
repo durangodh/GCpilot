@@ -151,6 +151,8 @@ procs = [
   # (UDP 7210 telemetry, TCP 7211 pictures, idle until S20Hud is on)
   PythonProcess("s20navid", "s20.navi.navid", always_run),
   PythonProcess("s20hud", "s20.hud.remote_hud", always_run),
+  # the phone ROM's panel stays dim at any Android brightness: set the backlight itself (s20/brightnessd.py)
+  PythonProcess("s20brightnessd", "s20.brightnessd", always_run),
 ]
 
 managed_processes = {p.name: p for p in procs}

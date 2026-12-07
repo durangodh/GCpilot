@@ -13,7 +13,6 @@
 #include "selfdrive/ui/qt/network/networking.h"
 #include "selfdrive/ui/qt/offroad/settings.h"
 #include "selfdrive/ui/qt/offroad/hud_panel.h"
-#include "selfdrive/ui/qt/offroad/screen_brightness.h"
 #include "selfdrive/ui/qt/qt_window.h"
 #include "selfdrive/ui/qt/widgets/prime.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
@@ -69,7 +68,11 @@ NpilotNetworkPanel::NpilotNetworkPanel(QWidget *parent) : QWidget(parent) {
   )");
   layout->addWidget(settings_btn);
   layout->addSpacing(40);
-  layout->addWidget(new ScreenBrightness(this));  // GC pilot: the phone's screen brightness, auto or manual
+  // GC pilot: the phone's screen brightness (s20/brightnessd.py sets the backlight itself)
+  layout->addWidget(new HudChoice("S20BrightnessAuto", tr("Screen brightness"),
+                                  tr("Auto: while driving it follows the camera's exposure (as openpilot does), 50 % offroad. Manual: the level below."),
+                                  {tr("Auto"), tr("Manual")}, {1, 0}));
+  layout->addWidget(new HudStepper("S20Brightness", tr("Manual brightness"), tr("Used when the brightness is manual."), 10, " %", 10, 100));
   layout->addStretch(1);
   QObject::connect(settings_btn, &QPushButton::clicked, [=]() {
     emit androidSettingsOpened();

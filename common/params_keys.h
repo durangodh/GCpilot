@@ -154,6 +154,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // GC pilot: HUD phone link (s20/hud/remote_hud.py) and nav app data (s20/navi/navid.py)
     {"S20Hud", {PERSISTENT, BOOL, "0"}},
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
+    {"S20BrightnessAuto", {PERSISTENT, BOOL, "0"}},
+    {"S20Brightness", {PERSISTENT, INT, "100"}},
     {"EonClusterHudFps", {PERSISTENT, INT, "10"}},
     {"EonClusterHudMapFps", {PERSISTENT, INT, "3"}},
     {"EonClusterHudBrightness", {PERSISTENT, INT, "0"}},

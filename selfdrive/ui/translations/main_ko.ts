@@ -963,6 +963,30 @@ location set</source>
 <context>
     <name>NpilotNetworkPanel</name>
     <message>
+        <source>Screen brightness</source>
+        <translation>화면 밝기</translation>
+    </message>
+    <message>
+        <source>Auto: while driving it follows the camera&apos;s exposure (as openpilot does), 50 % offroad. Manual: the level below.</source>
+        <translation>자동: 주행 중에는 카메라 노출에 맞춰요 (오파 방식), 오프로드는 50 %. 수동: 아래 밝기로 고정해요.</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>수동</translation>
+    </message>
+    <message>
+        <source>Manual brightness</source>
+        <translation>수동 밝기</translation>
+    </message>
+    <message>
+        <source>Used when the brightness is manual.</source>
+        <translation>밝기가 수동일 때 쓰는 값이에요.</translation>
+    </message>
+    <message>
         <source>Checking Wi-Fi...</source>
         <translation>Wi-Fi 확인 중...</translation>
     </message>
@@ -2937,33 +2961,6 @@ This may take up to a minute.</source>
     <message>
         <source>Not running</source>
         <translation>실행 안 됨</translation>
-    </message>
-</context>
-<context>
-    <name>ScreenBrightness</name>
-    <message>
-        <source>Screen brightness</source>
-        <translation>화면 밝기</translation>
-    </message>
-    <message>
-        <source>Auto: the phone follows its light sensor. Manual: the level below.</source>
-        <translation>자동: 폰 조도 센서를 따라가요. 수동: 아래 밝기로 고정해요.</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
-    <message>
-        <source>Manual</source>
-        <translation>수동</translation>
-    </message>
-    <message>
-        <source>Manual brightness</source>
-        <translation>수동 밝기</translation>
-    </message>
-    <message>
-        <source>Used when the brightness is manual.</source>
-        <translation>밝기가 수동일 때 쓰는 값이에요.</translation>
     </message>
 </context>
 </TS>
