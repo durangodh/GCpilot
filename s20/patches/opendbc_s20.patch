@@ -1,5 +1,5 @@
 diff --git a/opendbc/car/car.capnp b/opendbc/car/car.capnp
-index 66b8eb87..28f54a87 100644
+index 66b8eb8..28f54a8 100644
 --- a/opendbc/car/car.capnp
 +++ b/opendbc/car/car.capnp
 @@ -204,6 +204,7 @@ struct CarState {
@@ -11,7 +11,7 @@ index 66b8eb87..28f54a87 100644
    # cruise state
    cruiseState @10 :CruiseState;
 diff --git a/opendbc/car/hyundai/carcontroller.py b/opendbc/car/hyundai/carcontroller.py
-index 16abe2e2..1bb798d4 100644
+index 16abe2e..18d4f11 100644
 --- a/opendbc/car/hyundai/carcontroller.py
 +++ b/opendbc/car/hyundai/carcontroller.py
 @@ -1,7 +1,7 @@
@@ -23,10 +23,13 @@ index 16abe2e2..1bb798d4 100644
  from opendbc.car.common.conversions import Conversions as CV
  from opendbc.car.hyundai import hyundaicanfd, hyundaican
  from opendbc.car.hyundai.hyundaicanfd import CanBus
-@@ -24,6 +24,73 @@ MAX_ANGLE_CONSECUTIVE_FRAMES = 2
+@@ -22,6 +22,74 @@ MAX_ANGLE_CONSECUTIVE_FRAMES = 2
+ # and triggers the "SCC Conditions Not Met" alert. Delaying the button send lets factory SCC disengage
+ # naturally on brake press. We send ~100 ms later if it fails to do so, or if we want to cancel for another reason.
  CANCEL_BUTTON_DELAY_FRAMES = 10
- 
- 
++V_CRUISE_MIN_MS = 30 * CV.KPH_TO_MS  # s20: g_blinker's lowest set speed (MIN_SET_SPEED_KPH)
++
++
 +class MdpsRearm:
 +  """s20 (legacy Hyundai, Genesis DH): after the >90 degree release frame above, the MDPS sometimes does not take the
 +  request again (CF_Mdps_ToiActive stays 0) while openpilot's torque keeps ramping, unseen. When it is still off a few
@@ -92,15 +95,14 @@ index 16abe2e2..1bb798d4 100644
 +def send_torque(apply_torque: float) -> int:
 +  """s20: the fractional torque as sent, rounded half up (0.5 -> 1, -0.5 -> 0)"""
 +  return int(np.floor(apply_torque + 0.5))
-+
-+
- def process_hud_alert(enabled, fingerprint, hud_control):
-   sys_warning = (hud_control.visualAlert in (VisualAlert.steerRequired, VisualAlert.ldw))
  
-@@ -61,14 +128,16 @@ class CarController(CarControllerBase):
+ 
+ def process_hud_alert(enabled, fingerprint, hud_control):
+@@ -61,14 +129,17 @@ class CarController(CarControllerBase):
      self.car_fingerprint = CP.carFingerprint
      self.last_button_frame = 0
      self.cancel_counter = 0
++    self.scc_stop_latched = False  # s20: StopReq held through this stop (g_blinker)
 +    self.mdps_rearm = MdpsRearm() if (CP.flags & HyundaiFlags.LEGACY and not CP.flags & HyundaiFlags.CANFD) else None  # s20
  
    def update(self, CC, CS, now_nanos):
@@ -116,7 +118,7 @@ index 16abe2e2..1bb798d4 100644
  
      # >90 degree steering fault prevention
      self.angle_limit_counter, apply_steer_req = common_fault_avoidance(abs(CS.out.steeringAngleDeg) >= MAX_ANGLE, CC.latActive,
-@@ -77,8 +146,16 @@ class CarController(CarControllerBase):
+@@ -77,8 +148,16 @@ class CarController(CarControllerBase):
  
      if not CC.latActive:
        apply_torque = 0
@@ -133,7 +135,7 @@ index 16abe2e2..1bb798d4 100644
  
      # accel + longitudinal
      accel = float(np.clip(actuators.accel, CarControllerParams.ACCEL_MIN, CarControllerParams.ACCEL_MAX))
-@@ -149,24 +226,36 @@ class CarController(CarControllerBase):
+@@ -149,24 +228,45 @@ class CarController(CarControllerBase):
            if (self.frame - self.last_button_frame) * DT_CTRL >= 0.15:
              self.last_button_frame = self.frame
  
@@ -150,11 +152,20 @@ index 16abe2e2..1bb798d4 100644
 -                                                      CC.cruiseControl.override, use_fca, self.CP))
 +      if radar_copy:
 +        if CS.scc11 is not None and CS.scc12 is not None:
-+          # s20: the SCC is "on" while openpilot drives longitudinally (with MAD, steering alone leaves it off)
-+          scc_on = CC.longActive or CC.cruiseControl.override
-+          can_sends.extend(hyundaican.create_acc_commands_radar_copy(self.packer, scc_on, accel, jerk, int(self.frame / 2),
-+                                                                     hud_control, set_speed_in_units, stopping,
-+                                                                     CC.cruiseControl.override, CS.scc11, CS.scc12, CS.scc14))
++          # s20: as g_blinker update_scc: SCC11 MAIN / set speed while steering is engaged (MAD), the SCC command while
++          # openpilot drives longitudinally or holds the car stopped (StopReq once really stopped), no acceleration and
++          # ACCMode 0 while the driver brakes (the panda refuses a request then, and a refused frame drops the SCC12)
++          long_on = CC.longActive or CC.cruiseControl.override
++          stop_req = hyundaican.should_request_scc_standstill(stopping, CS.out.standstill, CS.out.vEgo, self.scc_stop_latched)
++          self.scc_stop_latched = stop_req
++          scc_set_speed = hud_control.setSpeed
++          if not (V_CRUISE_MIN_MS < scc_set_speed < 255 * CV.KPH_TO_MS):  # none yet (steering only): the current speed
++            scc_set_speed = max(CS.out.vEgo, V_CRUISE_MIN_MS)
++          scc_set_speed *= CV.MS_TO_KPH if CS.is_metric else CV.MS_TO_MPH
++          can_sends.extend(hyundaican.create_acc_commands_radar_copy(self.packer, CC.enabled, long_on, accel, jerk,
++                                                                     int(self.frame / 2), hud_control, scc_set_speed,
++                                                                     stop_req, CC.cruiseControl.override,
++                                                                     CS.out.brakePressed, CS.scc11, CS.scc12, CS.scc14))
 +      else:
 +        can_sends.extend(hyundaican.create_acc_commands(self.packer, CC.enabled, accel, jerk, int(self.frame / 2),
 +                                                        hud_control, set_speed_in_units, stopping,
@@ -176,7 +187,7 @@ index 16abe2e2..1bb798d4 100644
  
      return can_sends
 diff --git a/opendbc/car/hyundai/carstate.py b/opendbc/car/hyundai/carstate.py
-index 05fca0bf..aaa7f697 100644
+index 05fca0b..aaa7f69 100644
 --- a/opendbc/car/hyundai/carstate.py
 +++ b/opendbc/car/hyundai/carstate.py
 @@ -56,6 +56,7 @@ class CarState(CarStateBase):
@@ -227,10 +238,10 @@ index 05fca0bf..aaa7f697 100644
      prev_cruise_buttons = self.cruise_buttons[-1]
      prev_main_buttons = self.main_buttons[-1]
 diff --git a/opendbc/car/hyundai/hyundaican.py b/opendbc/car/hyundai/hyundaican.py
-index 237a2fce..5889a255 100644
+index 237a2fc..c42ebb8 100644
 --- a/opendbc/car/hyundai/hyundaican.py
 +++ b/opendbc/car/hyundai/hyundaican.py
-@@ -125,6 +125,56 @@ def create_lfahda_mfc(packer, enabled):
+@@ -125,6 +125,82 @@ def create_lfahda_mfc(packer, enabled):
    return packer.make_can_msg("LFAHDA_MFC", 0, values)
  
  
@@ -238,30 +249,56 @@ index 237a2fce..5889a255 100644
 +  return bool(scc12["AEB_CmdAct"] or scc12["AEB_StopReq"] or scc12["CR_VSM_DecCmd"])
 +
 +
-+def create_acc_commands_radar_copy(packer, enabled, accel, upper_jerk, idx, hud_control, set_speed, stopping, long_override,
-+                                   scc11, scc12, scc14):
++def should_request_scc_standstill(stopping, car_standstill, v_ego, latched=False):
++  """s20: g_blinker should_request_scc_standstill: StopReq only once the car has really stopped (and kept while the
++  stop lasts, latched), not while it still rolls to the stop"""
++  return bool(stopping and (car_standstill or v_ego < 0.1 or latched))
++
++
++def create_acc_commands_radar_copy(packer, enabled, long_active, accel, upper_jerk, idx, hud_control, set_speed, stop_req,
++                                   long_override, driver_braking, scc11, scc12, scc14):
 +  """
 +  s20: openpilot longitudinal on a legacy car with the SCC harness (radar on bus 2), like carrot's camera-SCC mode:
 +  SCC11/12/14 are the radar's own messages with openpilot's acceleration and state, so the radar's AEB and VSM fields
 +  reach the car. While the radar requests AEB no SCC12 is sent: panda safety passes the radar's SCC12 to the car instead.
++  The state follows g_blinker's create_scc11 / create_scc12 / create_scc14: enabled is steering engaged (MAD), the SCC
++  command is on with longitudinal or the stop hold, off (0, no acceleration) while the driver brakes.
 +  """
 +  commands = []
-+  mode = 2 if enabled and long_override else 1 if enabled else 0
++  command_active = enabled and (long_active or stop_req)
++  if not command_active:
++    mode = 0
++  elif long_override and accel > -0.2:
++    mode = 2
++  elif driver_braking:
++    mode = 0
++  else:
++    mode = 1
++  accel = accel if command_active and not driver_braking else 0.0
 +
 +  values = dict(scc11)
 +  values.update({
-+    "MainMode_ACC": 1,
++    "MainMode_ACC": 1 if enabled else 0,
 +    "TauGapSet": hud_control.leadDistanceBars,
 +    "VSetDis": set_speed if enabled else 0,
 +    "AliveCounterACC": idx % 0x10,
++    # g_blinker: the radar's own standstill / object state is not left latched on the Genesis DH
++    "Navi_SCC_Camera_Act": 0,
++    "Navi_SCC_Camera_Status": 0,
++    "SCCInfoDisplay": 0,
++    "DriverAlertDisplay": 0,
++    "ObjValid": 1 if hud_control.leadVisible else 0,
++    "ACC_ObjStatus": 1 if hud_control.leadVisible else 0,
 +  })
++  if not hud_control.leadVisible:
++    values.update({"ACC_ObjDist": 0., "ACC_ObjRelSpd": 0.})
 +  commands.append(packer.make_can_msg("SCC11", 0, values))
 +
 +  if not radar_aeb_active(scc12):
 +    values = dict(scc12)
 +    values.update({
 +      "ACCMode": mode,
-+      "StopReq": 1 if stopping else 0,
++      "StopReq": 1 if stop_req and command_active else 0,
 +      "aReqRaw": accel,
 +      "aReqValue": accel,
 +      "CR_VSM_Alive": idx % 0xF,
@@ -278,7 +315,7 @@ index 237a2fce..5889a255 100644
 +      "ComfortBandLower": 0.0,
 +      "JerkUpperLimit": upper_jerk,
 +      "JerkLowerLimit": 5.0,
-+      "ACCMode": 2 if enabled and long_override else 1 if enabled else 4,  # stock is 4 instead of 0 after the first disengage
++      "ACCMode": 0 if not command_active else 4 if (driver_braking or long_override) else 1,  # g_blinker create_scc14
 +    })
 +    commands.append(packer.make_can_msg("SCC14", 0, values))
 +  return commands
@@ -288,7 +325,7 @@ index 237a2fce..5889a255 100644
    commands = []
  
 diff --git a/opendbc/car/hyundai/interface.py b/opendbc/car/hyundai/interface.py
-index 25503f38..59387fc4 100644
+index 25503f3..59387fc 100644
 --- a/opendbc/car/hyundai/interface.py
 +++ b/opendbc/car/hyundai/interface.py
 @@ -15,6 +15,11 @@ Ecu = structs.CarParams.Ecu
@@ -365,7 +402,7 @@ index 25503f38..59387fc4 100644
 +    ret.s20MdpsNotSteering = self.s20_mdps_frames >= limit
 +    return ret
 diff --git a/opendbc/car/hyundai/radar_interface.py b/opendbc/car/hyundai/radar_interface.py
-index adc6b864..536d4034 100644
+index adc6b86..536d403 100644
 --- a/opendbc/car/hyundai/radar_interface.py
 +++ b/opendbc/car/hyundai/radar_interface.py
 @@ -1,9 +1,10 @@
@@ -449,7 +486,7 @@ index adc6b864..536d4034 100644
      if not rcp.can_valid:
        ret.errors.canError = True
 diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
-index bcc185b8..4e78a4f6 100644
+index bcc185b..4e78a4f 100644
 --- a/opendbc/car/hyundai/values.py
 +++ b/opendbc/car/hyundai/values.py
 @@ -50,6 +50,14 @@ class CarControllerParams:
@@ -489,7 +526,7 @@ index bcc185b8..4e78a4f6 100644
    )
    HYUNDAI_IONIQ = HyundaiPlatformConfig(
 diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
-index 26c1387b..8b6e5609 100644
+index 26c1387..8b6e560 100644
 --- a/opendbc/safety/declarations.h
 +++ b/opendbc/safety/declarations.h
 @@ -327,6 +327,21 @@ typedef struct {
@@ -515,7 +552,7 @@ index 26c1387b..8b6e5609 100644
    bool tesla_stock_aeb;
    // Only rising edges while controls are not allowed are considered for these systems:
 diff --git a/opendbc/safety/longitudinal.h b/opendbc/safety/longitudinal.h
-index c812054e..04ecfb4b 100644
+index c812054..04ecfb4 100644
 --- a/opendbc/safety/longitudinal.h
 +++ b/opendbc/safety/longitudinal.h
 @@ -4,7 +4,8 @@
@@ -529,7 +566,7 @@ index c812054e..04ecfb4b 100644
  
  // Safety checks for longitudinal actuation
 diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
-index bff06fa2..76c5e7c1 100644
+index bff06fa..76c5e7c 100644
 --- a/opendbc/safety/modes/hyundai.h
 +++ b/opendbc/safety/modes/hyundai.h
 @@ -133,6 +133,17 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *msg) {
@@ -760,7 +797,7 @@ index bff06fa2..76c5e7c1 100644
    .tx = hyundai_tx_hook,
    .get_counter = hyundai_get_counter,
 diff --git a/opendbc/safety/modes/hyundai_common.h b/opendbc/safety/modes/hyundai_common.h
-index d7a142c7..1690c290 100644
+index d7a142c..1690c29 100644
 --- a/opendbc/safety/modes/hyundai_common.h
 +++ b/opendbc/safety/modes/hyundai_common.h
 @@ -39,16 +39,19 @@ static void hyundai_common_init(uint16_t param) {
@@ -850,7 +887,7 @@ index d7a142c7..1690c290 100644
    // CRC-16 lookup table for poly 0x1021 (CRC-16/XMODEM)
    // generated with: python3 -c 'f=lambda c:[c:=((c<<1)^0x1021)&0xFFFF if c&0x8000 else (c<<1)&0xFFFF for _ in range(8)][-1];print(",\n".join("  "+", ".join(f"0x{f(i<<8):04X}U" for i in range(r,min(r+12,256))) for r in range(0,256,12)))'
 diff --git a/opendbc/safety/safety.h b/opendbc/safety/safety.h
-index 0a642375..bd5a7231 100644
+index 0a64237..bd5a723 100644
 --- a/opendbc/safety/safety.h
 +++ b/opendbc/safety/safety.h
 @@ -317,8 +317,32 @@ static void disengage_on_press(bool pressed, bool *pressed_prev, bool while_held
@@ -889,7 +926,7 @@ index 0a642375..bd5a7231 100644
  }
  
 diff --git a/opendbc/safety/tests/common.py b/opendbc/safety/tests/common.py
-index f993460d..0e95277a 100644
+index f993460..0e95277 100644
 --- a/opendbc/safety/tests/common.py
 +++ b/opendbc/safety/tests/common.py
 @@ -1132,7 +1132,8 @@ class SafetyTest(SafetyTestBase):
@@ -903,7 +940,7 @@ index f993460d..0e95277a 100644
              volkswagen_shared = ('TestVolkswagenMqb', 'TestVolkswagenMlb', 'TestVolkswagenMeb')
              if attr.startswith(volkswagen_shared) and current_test.startswith(volkswagen_shared):
 diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
-index 381190e1..2a2b388a 100755
+index 381190e..2a2b388 100755
 --- a/opendbc/safety/tests/test_hyundai.py
 +++ b/opendbc/safety/tests/test_hyundai.py
 @@ -96,6 +96,44 @@ class TestHyundaiSafetyFCEV(TestHyundaiSafety):
