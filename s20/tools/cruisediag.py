@@ -9,7 +9,9 @@ s20: what happened at each SET / RES press of a drive (wheel-button cruise), fro
 For every SET / RES release: the speed, standstill, brake, gas, MAIN, steering engaged, then 0.1 / 0.5 / 1.0 s later
 card's longitudinal (s20Mad), controlsd's longActive, the set speed, the panda's steering permission and blocked
 messages, openpilot's SCC12 to the car (sent, ACCMode, StopReq, accel) and the radar's own SCC12 (AEB / VSM fields:
-while set, openpilot's SCC12 is not sent and the radar's passes).
+while set, openpilot's SCC12 is not sent and the radar's passes), openpilot's SCC11 (MAIN, set speed, gap) and how many
+of openpilot's SCC11 / SCC12 really went out on the car's bus (the panda's echo, src 128).
+The gap: every change of the screen's gap (s20Mad), openpilot's SCC11 TauGapSet, the echoed one and the radar's.
 """
 import argparse
 import glob
@@ -21,7 +23,7 @@ from openpilot.common.hardware.hw import Paths
 
 SEG_RE = re.compile(r"^(?P<route>[0-9a-f]{8}--[0-9a-f]{10})--(?P<seg>\d+)$")
 CHECKS = (0.1, 0.5, 1.0)
-CLU11, SCC12 = 0x4F1, 0x421
+CLU11, SCC11, SCC12 = 0x4F1, 0x420, 0x421
 BUTTONS = {1: "RES", 2: "SET", 3: "GAP", 4: "CANCEL"}
 
 
@@ -34,6 +36,10 @@ def bits(dat: bytes, start: int, size: int) -> int:
 def scc12(dat: bytes) -> dict:
   return {"mode": bits(dat, 13, 2), "stop": bits(dat, 15, 1), "vsm": bits(dat, 16, 8),
           "accel": round(bits(dat, 24, 11) * 0.01 - 10.23, 2), "aeb": bits(dat, 54, 1), "aeb_stop": bits(dat, 55, 1)}
+
+
+def scc11(dat: bytes) -> dict:
+  return {"main": bits(dat, 0, 1), "vset": bits(dat, 8, 8), "gap": bits(dat, 19, 3)}
 
 
 def routes(root: str) -> dict[str, list[tuple[int, str]]]:
@@ -71,11 +77,17 @@ class State:
     self.op_last: dict = {}
     self.radar_last: dict = {}
     self.clu11_bus0 = 0       # the wheel's cruise button on the car's bus (what the panda sees)
+    self.op_scc11: dict = {}
+    self.radar_gap = -1
+    self.echo = {SCC11: 0, SCC12: 0}  # openpilot's messages the panda put on the car's bus
+    self.echo_gap = -1
+    self.mad_gap = 0
 
   def snap(self) -> dict:
     return dict(long=int(self.mad_long), armed=int(self.armed), longActive=int(self.long_active), lat=int(self.lat),
                 set=round(self.v_cruise), panda=int(self.panda_ok), txBlocked=self.tx_blocked, sd=self.sd_state,
-                opScc12=self.op_scc12, op=dict(self.op_last), radar=dict(self.radar_last), events=list(self.events))
+                opScc12=self.op_scc12, op=dict(self.op_last), radar=dict(self.radar_last), events=list(self.events),
+                op11=dict(self.op_scc11), echo11=self.echo[SCC11], echo12=self.echo[SCC12])
 
 
 def fmt_snap(s: dict, base: dict) -> str:
@@ -85,9 +97,12 @@ def fmt_snap(s: dict, base: dict) -> str:
   r = s["radar"]
   radar_txt = f"radar mode={r.get('mode', '-')} vsm={r.get('vsm', '-')} aeb={r.get('aeb', '-')}/{r.get('aeb_stop', '-')}"
   ev = ",".join(e for e in s["events"] if e) or "-"
+  o11 = s["op11"]
+  op11_txt = f"op SCC11 main={o11.get('main', '-')} vset={o11.get('vset', '-')} gap={o11.get('gap', '-')} " \
+             f"| on car SCC11 +{s['echo11'] - base['echo11']} SCC12 +{s['echo12'] - base['echo12']}"
   return (f"long={s['long']} armed={s['armed']} longActive={s['longActive']} lat={s['lat']} set={s['set']} "
           f"panda={s['panda']} txBlocked+{s['txBlocked'] - base['txBlocked']} sd={s['sd']} | {op_txt} | {radar_txt} "
-          f"| ev={ev}")
+          f"| {op11_txt} | ev={ev}")
 
 
 def scan(files: list[str]) -> None:
@@ -96,6 +111,7 @@ def scan(files: list[str]) -> None:
   probes: list[dict] = []
   t0 = None
   presses = 0
+  gap_prev = None
   for fn in files:
     print(f"# {fn}", flush=True)
     try:
@@ -124,6 +140,7 @@ def scan(files: list[str]) -> None:
         st.lat, st.long_active = m.carControl.enabled, m.carControl.longActive
       elif w == "s20Mad":
         st.mad_long, st.armed = m.s20Mad.longEngaged, m.s20Mad.autoResumeArmed
+        st.mad_gap = m.s20Mad.cruiseGap
       elif w == "pandaStates" and len(m.pandaStates):
         ps = m.pandaStates[0]
         st.panda_ok, st.tx_blocked = ps.controlsAllowed, ps.safetyTxBlocked
@@ -136,10 +153,18 @@ def scan(files: list[str]) -> None:
           if c.address == SCC12 and c.src == 0:
             st.op_scc12 += 1
             st.op_last = scc12(bytes(c.dat))
+          elif c.address == SCC11 and c.src == 0:
+            st.op_scc11 = scc11(bytes(c.dat))
       elif w == "can":
         for c in m.can:
           if c.address == SCC12 and c.src == 2:
             st.radar_last = scc12(bytes(c.dat))
+          elif c.address == SCC11 and c.src == 2:
+            st.radar_gap = scc11(bytes(c.dat))["gap"]
+          elif c.address in (SCC11, SCC12) and c.src == 128:  # openpilot's, sent on the car's bus
+            st.echo[c.address] += 1
+            if c.address == SCC11:
+              st.echo_gap = scc11(bytes(c.dat))["gap"]
           elif c.address == CLU11 and c.src == 0:
             b = bits(bytes(c.dat), 0, 3)
             if b != st.clu11_bus0:
@@ -147,6 +172,11 @@ def scan(files: list[str]) -> None:
                 print(f"  {t - t0:8.2f}s CLU11 bus0 button {BUTTONS.get(st.clu11_bus0, st.clu11_bus0)} -> "
                       f"{BUTTONS.get(b, b)}")
               st.clu11_bus0 = b
+      gap_now = (st.mad_gap, st.op_scc11.get("gap", -1), st.echo_gap, st.radar_gap)
+      if gap_now != gap_prev:
+        print(f"  {t - t0:8.2f}s gap: screen={gap_now[0]} op SCC11={gap_now[1]} on car={gap_now[2]} "
+              f"radar={gap_now[3]} (on car SCC11 {st.echo[SCC11]}, SCC12 {st.echo[SCC12]} so far)")
+        gap_prev = gap_now
       # the checkpoints after each press
       for p in probes:
         while p["left"] and t - p["t"] >= p["left"][0]:
