@@ -114,6 +114,10 @@ class CarInterface(CarInterfaceBase):
       ret.steerControlType = structs.CarParams.SteerControlType.angle
     else:
       CarInterfaceBase.configure_torque_tune(candidate, ret.lateralTuning)
+      if candidate == CAR.HYUNDAI_GENESIS:
+        # GC pilot: Genesis DH (2015-2016) torque as g_blinker (G-MCAN): factor 2.747, friction 0.098
+        ret.lateralTuning.torque.latAccelFactor = 2.747
+        ret.lateralTuning.torque.friction = 0.098
 
     # *** longitudinal control ***
     if not (ret.flags & HyundaiFlags.CANFD):

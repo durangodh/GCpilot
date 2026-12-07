@@ -164,12 +164,41 @@ class nTune():
 
     return updated
 
+  def car_torque_defaults(self):
+    """(latAccelFactor, friction) of the car: CarParams given by controlsd, else the last drive's CarParamsPersistent
+    (torqued makes this file first and has no CarParams). None when neither is there."""
+    if getattr(self, "_car_torque", None) is not None:
+      return self._car_torque
+    try:
+      if self.CP is not None:
+        tune = self.CP.lateralTuning.torque
+        self._car_torque = (float(tune.latAccelFactor), round(float(tune.friction), 3))
+      else:
+        from cereal import car
+        from openpilot.common.params import Params
+        b = Params().get("CarParamsPersistent")
+        if b:
+          with car.CarParams.from_bytes(b) as cp:
+            if cp.lateralTuning.which() == "torque":
+              self._car_torque = (float(cp.lateralTuning.torque.latAccelFactor), round(float(cp.lateralTuning.torque.friction), 3))
+    except Exception:
+      pass
+    return getattr(self, "_car_torque", None)
+
   def checkValidTorque(self):
     updated = False
 
-    if self.checkValue("latAccelFactor", 0.5, 4.5, 2.3):
+    car_tune = self.car_torque_defaults()
+    laf_default, friction_default = car_tune if car_tune is not None else (2.3, 0.1)
+    # GC pilot: files made before the car's values were used (2.3 / 0.1 from here) take the car's values once, from
+    # controlsd's CarParams of this drive (CarParamsPersistent may still hold the last drive's values)
+    if self.CP is not None and car_tune is not None and self.config.get("carDefaults", 0) < 1:
+      self.config.update({"latAccelFactor": laf_default, "friction": friction_default, "carDefaults": 1})
       updated = True
-    if self.checkValue("friction", 0.0, 0.2, 0.1):
+
+    if self.checkValue("latAccelFactor", 0.5, 4.5, laf_default):
+      updated = True
+    if self.checkValue("friction", 0.0, 0.2, friction_default):
       updated = True
     if self.checkValue("angle_deadzone", 0.0, 2.0, 0.0):
       updated = True
