@@ -155,6 +155,8 @@ procs = [
   PythonProcess("s20brightnessd", "s20.brightnessd", always_run),
   # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
   PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
+  # the tyre pressures (TPMS11) for the HUD app, as g_blinker's carstate read them (s20/sensord/s20tpmsd.py)
+  PythonProcess("s20tpmsd", "s20.sensord.s20tpmsd", only_onroad),
 ]
 
 managed_processes = {p.name: p for p in procs}
