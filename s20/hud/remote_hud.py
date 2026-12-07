@@ -305,6 +305,17 @@ class TripReport:
             "hardAccel": self.events["hardAccel"][1], "hardBrake": self.events["hardBrake"][1], "hardCorner": self.events["hardCorner"][1]}
 
 
+def add_blinker(pkt):
+  """g_blinker: the ESP32 blinker's link / last tap (s20/glb/bcan_blinker.py) for the HUD app"""
+  try:
+    from s20.glb.bcan_blinker_core import hud_status
+    blinker = hud_status()
+  except Exception:
+    return
+  if blinker is not None:
+    pkt["blinker"] = blinker
+
+
 def battery_voltage(sm) -> float:
   """the car's 12 V as the panda measures it (peripheralState, mV; the DH has none on CAN), -1 unknown (g_blinker)"""
   try:
@@ -606,6 +617,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
         except Exception as e:  # noqa: BLE001  the cluster info is optional, the HUD keeps going without it
           print(f"remote_hud: cluster CAN error ({e})", flush=True)
           cluster = None
+      add_blinker(pkt)
       pkt.update(nav.telemetry((guide or {}).get("source")))
       data = json.dumps(pkt, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
       since = time.monotonic() - last_ack

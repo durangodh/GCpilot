@@ -153,6 +153,8 @@ procs = [
   PythonProcess("s20hud", "s20.hud.remote_hud", always_run),
   # the phone ROM's panel stays dim at any Android brightness: set the backlight itself (s20/brightnessd.py)
   PythonProcess("s20brightnessd", "s20.brightnessd", always_run),
+  # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
+  PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
 ]
 
 managed_processes = {p.name: p for p in procs}

@@ -2595,6 +2595,54 @@ This may take up to a minute.</source>
 <context>
     <name>HudPanel</name>
     <message>
+        <source>ESP32 blinker (B-CAN)</source>
+        <translation>ESP32 깜빡이 (B-CAN)</translation>
+    </message>
+    <message>
+        <source>ESP32 link</source>
+        <translation>ESP32 연결</translation>
+    </message>
+    <message>
+        <source>Ready: %1 (%2 dBm)</source>
+        <translation>준비됨: %1 (%2 dBm)</translation>
+    </message>
+    <message>
+        <source>ESP32 found, no B-CAN</source>
+        <translation>ESP32 연결됨, B-CAN 없음</translation>
+    </message>
+    <message>
+        <source>B-CAN error</source>
+        <translation>B-CAN 오류</translation>
+    </message>
+    <message>
+        <source>Looking for the ESP32 (on the phone&apos;s hotspot?)</source>
+        <translation>ESP32 찾는 중 (폰 핫스팟에 연결됐나요?)</translation>
+    </message>
+    <message>
+        <source>ESP32 blinker</source>
+        <translation>ESP32 깜빡이</translation>
+    </message>
+    <message>
+        <source>Stop after the lane change</source>
+        <translation>차로 변경 끝나면 끄기</translation>
+    </message>
+    <message>
+        <source>Hold the blinker</source>
+        <translation>깜빡이 계속 켜기</translation>
+    </message>
+    <message>
+        <source>When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone&apos;s hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone.</source>
+        <translation>오파가 스스로 차로를 바꿀 때(레버로 시작한 게 아닐 때) B-CAN의 ESP32(폰 핫스팟 2.4GHz로 연결)에 순정 원터치를 요청해 외부 깜빡이를 5번 켜요. 레버로 시작한 차로 변경에는 보내지 않아요.</translation>
+    </message>
+    <message>
+        <source>Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later.</source>
+        <translation>차가 차선을 넘으면(차선 인식, 없으면 시작 2초 뒤) ESP32가 반대쪽으로 짧게 쳐서 남은 원터치 점멸을 꺼요. ESP32 펌웨어 2026-11-15 이후가 필요해요.</translation>
+    </message>
+    <message>
+        <source>A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later.</source>
+        <translation>깜빡이 요청이 오면 반대쪽 요청, 운전자 레버, 차로 변경 끝(위 설정이 켜져 있을 때), 3분 중 먼저 오는 때까지 계속 깜빡여요. 끄면 원터치 5번이에요. ESP32 펌웨어 2026-11-16 이후가 필요해요.</translation>
+    </message>
+    <message>
         <source>Stock HUD (M-CAN)</source>
         <translation>순정 HUD (엠캔)</translation>
     </message>

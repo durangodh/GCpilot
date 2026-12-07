@@ -62,6 +62,7 @@ private:
   void updateStatus();
 
   LabelControl *status = nullptr;
+  LabelControl *blinkerStatus = nullptr;
   QTimer *timer;
   Params params;
 };

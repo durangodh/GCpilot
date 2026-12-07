@@ -163,6 +163,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"McanHudSignalTime", {PERSISTENT, BOOL, "1"}},
     {"McanHudLeadGo", {PERSISTENT, BOOL, "1"}},
     {"McanHudCameraText", {PERSISTENT, BOOL, "1"}},
+    // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
+    {"DhBcanBlinker", {PERSISTENT, BOOL, "0"}},
+    {"DhBcanBlinkerCancel", {PERSISTENT, BOOL, "0"}},
+    {"DhBcanBlinkerHold", {PERSISTENT, BOOL, "0"}},
     {"EonClusterHudFps", {PERSISTENT, INT, "10"}},
     {"EonClusterHudMapFps", {PERSISTENT, INT, "3"}},
     {"EonClusterHudBrightness", {PERSISTENT, INT, "0"}},
