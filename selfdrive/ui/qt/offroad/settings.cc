@@ -499,6 +499,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     panels.append({tr("Developer"), new DeveloperPanel(this)});
   }
   panels.append({tr("Options"), new CommunityPanel(this)});
+  panels.append({tr("Cruise"), new CruisePanel(this)});  // GC pilot: auto-resume and the camera / bump slowdown
   panels.append({tr("HUD"), new HudPanel(this)});  // GC pilot: HUD phone link and nav apps
 
   // 설정 파일이 아직 없어도(설치 직후) 보인다. 없으면 기본값을 보여 주고, 값을 바꾸면 만든다

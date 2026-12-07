@@ -1,3 +1,4 @@
+import os
 import capnp
 
 from typing import Dict
@@ -71,6 +72,12 @@ class CruiseStateManager:
     self.is_metric = self.params.get_bool('IsMetric')
     self.cruise_state_control = self.params.get_bool('CruiseStateControl')
 
+    # GC pilot: g_blinker's auto-resume after the brake / with the gas (s20/controls/cruise_resume.py, Cruise panel)
+    self.resume = None
+    if os.path.exists("/etc/npilot-rootfs-version"):
+      from s20.controls.cruise_resume import CruiseResume
+      self.resume = CruiseResume()
+
   def is_resume_spam_allowed(self, CP):
     if is_radar_disabler(CP):
       return False
@@ -100,10 +107,25 @@ class CruiseStateManager:
 
     button = self.update_buttons()
     if button != ButtonType.unknown:
+      was_enabled = self.enabled
       self.update_cruise_state(CS, int(round(self.speed * CV.MS_TO_KPH)), button)
+      if self.resume is not None:
+        if button == ButtonType.cancel:
+          self.resume.disarm()
+        elif self.enabled and not was_enabled:
+          self.resume.arm()
 
     if not self.available:
       self.enabled = False
+      if self.resume is not None:
+        self.resume.disarm()
+
+    # GC pilot: before the brake below turns cruise off, so it sees cruise was on when the brake came
+    if self.resume is not None and self.available:
+      resume_kph = self.resume.update(CS, self.enabled, self.speed * CV.MS_TO_KPH)
+      if resume_kph is not None:
+        self.enabled = True
+        self.speed = clip(resume_kph, V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX) * CV.KPH_TO_MS
 
     if self.prev_brake_pressed != CS.brakePressed and CS.brakePressed:
       self.enabled = False

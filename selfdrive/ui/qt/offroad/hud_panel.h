@@ -66,3 +66,11 @@ private:
   QTimer *timer;
   Params params;
 };
+
+// GC pilot: Cruise panel, g_blinker's auto-resume (s20/controls/cruise_resume.py) and the nav speed cap
+// (s20/navi/planner_hook.py). The values are plain params, read again within a second.
+class CruisePanel : public ListWidget {
+  Q_OBJECT
+public:
+  explicit CruisePanel(QWidget *parent = nullptr);
+};

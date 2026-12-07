@@ -7,6 +7,7 @@ import cereal.messaging as messaging
 
 from cereal import car, log
 from openpilot.selfdrive.controls.neokii.speed_controller import SpeedController
+from openpilot.selfdrive.controls.neokii.cruise_state_manager import CruiseStateManager
 
 from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper
@@ -171,6 +172,12 @@ class Car:
 
     can_strs = messaging.drain_sock_raw(self.can_sock, wait_for_one=True)
     can_list = can_capnp_to_list(can_strs)
+
+    # GC pilot: the radar lead (last frame's) for the cruise auto-resume (s20/controls/cruise_resume.py)
+    resume = CruiseStateManager.instance().resume
+    if resume is not None:
+      lead = self.sm['radarState'].leadOne
+      resume.set_lead(lead.dRel if (self.sm.alive['radarState'] and lead.status) else None, lead.vLead * 3.6)
 
     # Update carState from CAN
     CS = self.CI.update(can_list)

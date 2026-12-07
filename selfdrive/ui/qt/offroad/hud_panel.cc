@@ -209,3 +209,21 @@ void HudPanel::updateStatus() {
     status->setText(tr("Looking for the HUD app (same Wi-Fi or hotspot? HUD app running?)"));
   }
 }
+
+CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
+  addHeader(tr("Auto resume"));
+  addItem(new LabelControl(tr("When it works"), "", tr("With SCC on bus 2 and openpilot cruise control. Only after cruise was started with SET or RES in this drive; CANCEL or cruise main off stops it until the next SET or RES.")));
+  addItem(new HudChoice("AutoResumeFromGas", tr("Resume with the gas"), tr("After the brake turned cruise off, pressing the gas at or above the speed below brings it back (wheel under 20°). Tap: a quick press under 0.6 s brings it back too. Also allows the resume after brake then gas: when cruise was on before the brake and the gas is released within 15 s with a lead car 0.8 s to 60 m ahead, it comes back at the set speed."), {tr("Off"), tr("On"), tr("On + tap")}, {0, 1, 2}));
+  addItem(new HudChoice("AutoResumeFromGasSpeedMode", tr("Resume speed"), tr("Current: the speed now / Set speed: the set speed before the brake / Lead: that set speed when following a lead car at least as fast within 60 m, else the speed now"), {tr("Current"), tr("Set speed"), tr("Lead")}, {0, 1, 2}));
+  addItem(new HudStepper("AutoGasTokSpeed", tr("Resume with the gas from"), tr("The gas brings cruise back only at or above this speed. Default 30"), 5, " km/h", 5, 60));
+  addItem(new ParamControl("AutoGasResumeGuard", tr("Resume guard"), tr("No resume with the gas while a blinker is on or a lead car is closer than 0.8 s (at least 5 m)."), "", this));
+  addItem(new ParamControl("AutoResumeFromBrakeRelease", tr("Resume on brake release"), tr("Releasing the brake brings cruise back at the resume speed when the speed is at or above the speed below, with no lead car or one further than the distance below (wheel under 20°)."), "", this));
+  addItem(new HudStepper("AutoResumeFromBrakeCarSpeed", tr("Brake release resume from"), tr("Default 30"), 5, " km/h", 5, 60));
+  addItem(new HudStepper("AutoResumeFromBrakeReleaseDist", tr("Brake release lead distance"), tr("The lead car must be further than this. Default 10"), 2, " m", 2, 50));
+
+  addHeader(tr("Speed cameras and bumps"));
+  addItem(new ParamControl("S20NaviSpeedCtrl", tr("Slow down for cameras and bumps"), tr("Lowers the cruise speed for speed cameras, speed bumps and section enforcement from the nav app (openpilot longitudinal only)."), "", this));
+  addItem(new HudStepper("AutoNaviSpeedBumpSpeed", tr("Speed bump speed"), tr("Default 35"), 5, " km/h", 10, 60));
+  addItem(new HudStepper("AutoNaviSpeedSafetyFactor", tr("Camera speed"), tr("% of the camera or section limit to slow to. Default 105"), 1, " %", 80, 120));
+  addItem(new HudStepper("AutoNaviSpeedCtrlEnd", tr("At the limit before the camera"), tr("Seconds before the camera to be at its speed. Default 7"), 1, tr(" s"), 3, 20));
+}

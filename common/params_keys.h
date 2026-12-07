@@ -163,6 +163,19 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"McanHudSignalTime", {PERSISTENT, BOOL, "1"}},
     {"McanHudLeadGo", {PERSISTENT, BOOL, "1"}},
     {"McanHudCameraText", {PERSISTENT, BOOL, "1"}},
+    // GC pilot: Cruise panel, g_blinker's auto-resume (s20/controls/cruise_resume.py) and the nav speed cap
+    // (s20/navi/planner_hook.py); defaults as s20/navi/params_extra.py
+    {"AutoResumeFromGas", {PERSISTENT, INT, "1"}},
+    {"AutoResumeFromGasSpeedMode", {PERSISTENT, INT, "0"}},
+    {"AutoGasTokSpeed", {PERSISTENT, INT, "30"}},
+    {"AutoGasResumeGuard", {PERSISTENT, BOOL, "1"}},
+    {"AutoResumeFromBrakeRelease", {PERSISTENT, BOOL, "0"}},
+    {"AutoResumeFromBrakeCarSpeed", {PERSISTENT, INT, "30"}},
+    {"AutoResumeFromBrakeReleaseDist", {PERSISTENT, INT, "10"}},
+    {"S20NaviSpeedCtrl", {PERSISTENT, BOOL, "1"}},
+    {"AutoNaviSpeedBumpSpeed", {PERSISTENT, INT, "35"}},
+    {"AutoNaviSpeedSafetyFactor", {PERSISTENT, INT, "105"}},
+    {"AutoNaviSpeedCtrlEnd", {PERSISTENT, INT, "7"}},
     // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
     {"DhBcanBlinker", {PERSISTENT, BOOL, "0"}},
     {"DhBcanBlinkerCancel", {PERSISTENT, BOOL, "0"}},

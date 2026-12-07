@@ -1551,6 +1551,10 @@ This may take up to a minute.</source>
 <context>
     <name>SettingsWindow</name>
     <message>
+        <source>Cruise</source>
+        <translation>크루즈</translation>
+    </message>
+    <message>
         <source>HUD</source>
         <translation>허드</translation>
     </message>
@@ -2602,6 +2606,141 @@ This may take up to a minute.</source>
     <message>
         <source>Off</source>
         <translation>꺼짐</translation>
+    </message>
+</context>
+<context>
+    <name>CruisePanel</name>
+    <message>
+        <source>Auto resume</source>
+        <translation>자동 재개</translation>
+    </message>
+    <message>
+        <source>When it works</source>
+        <translation>동작 조건</translation>
+    </message>
+    <message>
+        <source>With SCC on bus 2 and openpilot cruise control. Only after cruise was started with SET or RES in this drive; CANCEL or cruise main off stops it until the next SET or RES.</source>
+        <translation>SCC 버스2 + 오픈파일럿 크루즈 제어일 때. 이번 주행에서 SET이나 RES로 크루즈를 한 번 켠 뒤에만 동작합니다. 취소 버튼이나 크루즈 메인을 끄면 다음 SET/RES까지 멈춥니다.</translation>
+    </message>
+    <message>
+        <source>Resume with the gas</source>
+        <translation>엑셀로 재개</translation>
+    </message>
+    <message>
+        <source>After the brake turned cruise off, pressing the gas at or above the speed below brings it back (wheel under 20°). Tap: a quick press under 0.6 s brings it back too. Also allows the resume after brake then gas: when cruise was on before the brake and the gas is released within 15 s with a lead car 0.8 s to 60 m ahead, it comes back at the set speed.</source>
+        <translation>브레이크로 크루즈가 꺼진 뒤, 아래 속도 이상에서 엑셀을 밟으면 다시 켜집니다(핸들 20° 이내). 살짝: 0.6초 안에 짧게 밟아도 켜집니다. 브레이크→엑셀 재개도 이 설정으로 켜집니다: 브레이크 전에 크루즈가 켜져 있었고 15초 안에 엑셀을 떼며 앞차가 0.8초~60m 앞에 있으면 설정속도로 다시 켜집니다.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>켬</translation>
+    </message>
+    <message>
+        <source>On + tap</source>
+        <translation>켬 + 살짝</translation>
+    </message>
+    <message>
+        <source>Resume speed</source>
+        <translation>재개 속도</translation>
+    </message>
+    <message>
+        <source>Current: the speed now / Set speed: the set speed before the brake / Lead: that set speed when following a lead car at least as fast within 60 m, else the speed now</source>
+        <translation>현재: 지금 속도 / 설정속도: 브레이크 전 설정속도 / 앞차: 60m 안에 나보다 빠르거나 같은 앞차가 있으면 브레이크 전 설정속도, 아니면 지금 속도</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>현재</translation>
+    </message>
+    <message>
+        <source>Set speed</source>
+        <translation>설정속도</translation>
+    </message>
+    <message>
+        <source>Lead</source>
+        <translation>앞차</translation>
+    </message>
+    <message>
+        <source>Resume with the gas from</source>
+        <translation>엑셀 재개 최저 속도</translation>
+    </message>
+    <message>
+        <source>The gas brings cruise back only at or above this speed. Default 30</source>
+        <translation>이 속도 이상에서만 엑셀로 다시 켜집니다. 기본 30</translation>
+    </message>
+    <message>
+        <source>Resume guard</source>
+        <translation>재개 안전 조건</translation>
+    </message>
+    <message>
+        <source>No resume with the gas while a blinker is on or a lead car is closer than 0.8 s (at least 5 m).</source>
+        <translation>깜빡이를 켰거나 앞차가 0.8초(최소 5m)보다 가까우면 엑셀로 재개하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Resume on brake release</source>
+        <translation>브레이크 떼면 재개</translation>
+    </message>
+    <message>
+        <source>Releasing the brake brings cruise back at the resume speed when the speed is at or above the speed below, with no lead car or one further than the distance below (wheel under 20°).</source>
+        <translation>브레이크를 떼면, 아래 속도 이상이고 앞차가 없거나 아래 거리보다 멀 때 재개 속도로 크루즈가 다시 켜집니다(핸들 20° 이내).</translation>
+    </message>
+    <message>
+        <source>Brake release resume from</source>
+        <translation>브레이크 재개 최저 속도</translation>
+    </message>
+    <message>
+        <source>Default 30</source>
+        <translation>기본 30</translation>
+    </message>
+    <message>
+        <source>Brake release lead distance</source>
+        <translation>브레이크 재개 앞차 거리</translation>
+    </message>
+    <message>
+        <source>The lead car must be further than this. Default 10</source>
+        <translation>앞차가 이보다 멀어야 합니다. 기본 10</translation>
+    </message>
+    <message>
+        <source>Speed cameras and bumps</source>
+        <translation>과속카메라·방지턱</translation>
+    </message>
+    <message>
+        <source>Slow down for cameras and bumps</source>
+        <translation>카메라·방지턱 감속</translation>
+    </message>
+    <message>
+        <source>Lowers the cruise speed for speed cameras, speed bumps and section enforcement from the nav app (openpilot longitudinal only).</source>
+        <translation>내비 앱의 과속카메라·방지턱·구간단속에서 크루즈 속도를 낮춥니다(오픈파일럿 롱컨에서만).</translation>
+    </message>
+    <message>
+        <source>Speed bump speed</source>
+        <translation>방지턱 통과 속도</translation>
+    </message>
+    <message>
+        <source>Default 35</source>
+        <translation>기본 35</translation>
+    </message>
+    <message>
+        <source>Camera speed</source>
+        <translation>카메라 목표 속도</translation>
+    </message>
+    <message>
+        <source>% of the camera or section limit to slow to. Default 105</source>
+        <translation>카메라·구간 제한속도의 몇 %까지 줄일지. 기본 105</translation>
+    </message>
+    <message>
+        <source>At the limit before the camera</source>
+        <translation>카메라 전 감속 완료</translation>
+    </message>
+    <message>
+        <source>Seconds before the camera to be at its speed. Default 7</source>
+        <translation>카메라 몇 초 전에 목표 속도가 될지. 기본 7</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> 초</translation>
     </message>
 </context>
 <context>
