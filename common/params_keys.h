@@ -176,6 +176,12 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoNaviSpeedBumpSpeed", {PERSISTENT, INT, "35"}},
     {"AutoNaviSpeedSafetyFactor", {PERSISTENT, INT, "105"}},
     {"AutoNaviSpeedCtrlEnd", {PERSISTENT, INT, "7"}},
+    // GC pilot: g_blinker's blinker lane change (selfdrive/controls/lib/desire_helper.py, Cruise panel);
+    // LaneChangeEnabled on by default here, the lane change worked before these settings
+    {"LaneChangeEnabled", {PERSISTENT, BOOL, "1"}},
+    {"AutoLaneChangeEnabled", {PERSISTENT, BOOL, "0"}},
+    {"AutoLaneChangeTimer", {PERSISTENT, INT, "0"}},
+    {"AutoLaneChangeSpeed", {PERSISTENT, INT, "50"}},
     // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
     {"DhBcanBlinker", {PERSISTENT, BOOL, "0"}},
     {"DhBcanBlinkerCancel", {PERSISTENT, BOOL, "0"}},

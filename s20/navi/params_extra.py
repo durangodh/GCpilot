@@ -28,7 +28,7 @@ DEFAULTS = {
 }
 # g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
 GLB_DEFAULTS = {
-  "LaneChangeEnabled": (0, 0, 1), "AutoLaneChangeEnabled": (0, 0, 1), "AutoLaneChangeTimer": (0, 0, 5),
+  "LaneChangeEnabled": (1, 0, 1), "AutoLaneChangeEnabled": (0, 0, 1), "AutoLaneChangeTimer": (0, 0, 5),
   "AutoLaneChangeSpeed": (50, 0, 100), "LaneChangeNeedTorque": (0, -1, 1),
   "NavigationOnOpenpilot": (0, 0, 1), "NooMode": (0, 0, 3), "NooLaneChangeSpeed": (30, 10, 60), "NooTurnPocket": (1, 0, 1),
   "NooHighwayPrepare": (1000, 0, 2000), "NooLaneChangeDelay": (10, 0, 30), "RemoteLaneChangeDelay": (10, 0, 30),

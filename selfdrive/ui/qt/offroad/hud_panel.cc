@@ -226,4 +226,10 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("AutoNaviSpeedBumpSpeed", tr("Speed bump speed"), tr("Default 35"), 5, " km/h", 10, 60));
   addItem(new HudStepper("AutoNaviSpeedSafetyFactor", tr("Camera speed"), tr("% of the camera or section limit to slow to. Default 105"), 1, " %", 80, 120));
   addItem(new HudStepper("AutoNaviSpeedCtrlEnd", tr("At the limit before the camera"), tr("Seconds before the camera to be at its speed. Default 7"), 1, tr(" s"), 3, 20));
+
+  addHeader(tr("Lane change"));
+  addItem(new ParamControl("LaneChangeEnabled", tr("Lane change assist"), tr("With the blinker on, a nudge of the wheel toward it starts the lane change. Check the lane yourself."), "", this));
+  addItem(new HudStepper("AutoLaneChangeSpeed", tr("Lane change from"), tr("Below this speed the blinker does not start a lane change. Default 50"), 10, " km/h", 0, 100));
+  addItem(new HudChoice("AutoLaneChangeTimer", tr("Lane change delay"), tr("Starts the lane change by itself this long after the blinker, without a nudge, once per blinker (not with a car in the blind spot). Off: only a nudge starts it."), {tr("Off"), "0.1s", "0.5s", "1.0s", "1.5s", "2.0s"}, {0, 1, 2, 3, 4, 5}));
+  addItem(new ParamControl("AutoLaneChangeEnabled", tr("Auto lane change"), tr("Starts the lane change by itself 1 s after the blinker, without a nudge. Check the lane yourself."), "", this));
 }

@@ -1,3 +1,5 @@
+import time
+
 from cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
@@ -5,8 +7,16 @@ from openpilot.common.realtime import DT_MDL
 LaneChangeState = log.LaneChangeState
 LaneChangeDirection = log.LaneChangeDirection
 
-LANE_CHANGE_SPEED_MIN = 20 * CV.MPH_TO_MS
+LANE_CHANGE_SPEED_MIN = 50 * CV.KPH_TO_MS  # AutoLaneChangeSpeed default
 LANE_CHANGE_TIME_MAX = 10.
+# GC pilot: g_blinker's blinker lane change (its desire_helper.py, without NOO / remote / road edge):
+#  LaneChangeEnabled      off: no lane change
+#  AutoLaneChangeSpeed    km/h, below it the blinker does not start one (default 50)
+#  AutoLaneChangeEnabled  starts by itself 1.0 s after the blinker (no wheel nudge)
+#  AutoLaneChangeTimer    0 off, 1..5: starts by itself 0.1 / 0.5 / 1.0 / 1.5 / 2.0 s after the blinker, once per blinker
+# A nudge toward the blinker still starts it at once. BSD: the first nudge only arms, a second nudge overrides.
+AUTO_LCA_START_TIME = 1.0
+AUTO_TIMER_S = (0.0, 0.1, 0.5, 1.0, 1.5, 2.0)
 
 DESIRES = {
   LaneChangeDirection.none: {
@@ -30,6 +40,12 @@ DESIRES = {
 }
 
 
+def _read_settings():
+  from s20.navi import params_extra
+  return {k: params_extra.get_int(k) for k in ("LaneChangeEnabled", "AutoLaneChangeEnabled", "AutoLaneChangeTimer",
+                                               "AutoLaneChangeSpeed")}
+
+
 class DesireHelper:
   def __init__(self):
     self.lane_change_state = LaneChangeState.off
@@ -40,39 +56,79 @@ class DesireHelper:
     self.prev_one_blinker = False
     self.desire = log.Desire.none
 
+    self.lane_change_enabled = True
+    self.auto_lane_change_enabled = False
+    self.auto_timer_s = 0.0
+    self.lane_change_speed_min = LANE_CHANGE_SPEED_MIN
+    self.last_settings = -10.
+    self.auto_lane_change_timer = 0.0   # since the blinker (preLaneChange), for AutoLaneChangeEnabled
+    self.lane_change_wait_timer = 0.0   # since the blinker, for AutoLaneChangeTimer
+    self.prev_lane_change = False       # AutoLaneChangeTimer started one for this blinker
+    self.prev_torque_applied = False    # BSD override: nudge, release, nudge again
+
+  def read_settings(self):
+    try:
+      cfg = _read_settings()
+    except Exception:
+      return
+    self.lane_change_enabled = bool(cfg["LaneChangeEnabled"])
+    self.auto_lane_change_enabled = bool(cfg["AutoLaneChangeEnabled"])
+    self.auto_timer_s = AUTO_TIMER_S[max(0, min(5, int(cfg["AutoLaneChangeTimer"])))]
+    self.lane_change_speed_min = cfg["AutoLaneChangeSpeed"] * CV.KPH_TO_MS
+
   def update(self, carstate, lateral_active, lane_change_prob):
+    now = time.monotonic()
+    if now - self.last_settings > 1.0:
+      self.last_settings = now
+      self.read_settings()
+
     v_ego = carstate.vEgo
     one_blinker = carstate.leftBlinker != carstate.rightBlinker
-    below_lane_change_speed = v_ego < LANE_CHANGE_SPEED_MIN
+    below_lane_change_speed = v_ego < self.lane_change_speed_min
 
-    if not lateral_active or self.lane_change_timer > LANE_CHANGE_TIME_MAX:
+    if not lateral_active or self.lane_change_timer > LANE_CHANGE_TIME_MAX or not one_blinker or \
+       not self.lane_change_enabled:
       self.lane_change_state = LaneChangeState.off
       self.lane_change_direction = LaneChangeDirection.none
+      self.prev_lane_change = False
     else:
+      torque_applied = (carstate.steeringPressed and
+                        ((carstate.steeringTorque > 0 and self.lane_change_direction == LaneChangeDirection.left) or
+                         (carstate.steeringTorque < 0 and self.lane_change_direction == LaneChangeDirection.right))) or \
+                       (self.auto_lane_change_enabled and
+                        (AUTO_LCA_START_TIME + 0.25) > self.auto_lane_change_timer > AUTO_LCA_START_TIME)
+      blindspot_detected = ((carstate.leftBlindspot and self.lane_change_direction == LaneChangeDirection.left) or
+                            (carstate.rightBlindspot and self.lane_change_direction == LaneChangeDirection.right))
+
       # LaneChangeState.off
-      if self.lane_change_state == LaneChangeState.off and one_blinker and not self.prev_one_blinker and not below_lane_change_speed:
+      if self.lane_change_state == LaneChangeState.off and not self.prev_one_blinker and \
+         not below_lane_change_speed and not carstate.brakePressed:
+        self.lane_change_direction = LaneChangeDirection.left if carstate.leftBlinker else LaneChangeDirection.right
         self.lane_change_state = LaneChangeState.preLaneChange
         self.lane_change_ll_prob = 1.0
+        self.lane_change_wait_timer = 0.0
 
       # LaneChangeState.preLaneChange
       elif self.lane_change_state == LaneChangeState.preLaneChange:
-        # Set lane change direction
-        self.lane_change_direction = LaneChangeDirection.left if \
-          carstate.leftBlinker else LaneChangeDirection.right
+        self.lane_change_wait_timer += DT_MDL
 
-        torque_applied = carstate.steeringPressed and \
-                         ((carstate.steeringTorque > 0 and self.lane_change_direction == LaneChangeDirection.left) or
-                          (carstate.steeringTorque < 0 and self.lane_change_direction == LaneChangeDirection.right))
-
-        blindspot_detected = ((carstate.leftBlindspot and self.lane_change_direction == LaneChangeDirection.left) or
-                              (carstate.rightBlindspot and self.lane_change_direction == LaneChangeDirection.right))
-
-        if not one_blinker or below_lane_change_speed:
+        if below_lane_change_speed:
           self.lane_change_state = LaneChangeState.off
-          self.lane_change_direction = LaneChangeDirection.none
-        elif torque_applied and not blindspot_detected:
+          self.prev_lane_change = False
+        elif carstate.brakePressed:
+          pass
+        elif torque_applied and blindspot_detected and self.auto_lane_change_timer != 10.0:
+          self.auto_lane_change_timer = 10.0
+          self.prev_lane_change = False
+        elif not torque_applied and self.auto_lane_change_timer == 10.0 and not self.prev_torque_applied:
+          self.prev_torque_applied = True
+        elif self.lane_change_direction == LaneChangeDirection.none:
+          pass
+        elif (torque_applied and (not blindspot_detected or self.prev_torque_applied)) or \
+             (self.auto_timer_s and self.lane_change_wait_timer > self.auto_timer_s and
+              not self.prev_lane_change and not blindspot_detected):
           self.lane_change_state = LaneChangeState.laneChangeStarting
-
+          self.prev_lane_change = True
       # LaneChangeState.laneChangeStarting
       elif self.lane_change_state == LaneChangeState.laneChangeStarting:
         # fade out over .5s
@@ -93,11 +149,18 @@ class DesireHelper:
             self.lane_change_state = LaneChangeState.preLaneChange
           else:
             self.lane_change_state = LaneChangeState.off
+            self.prev_lane_change = False
 
     if self.lane_change_state in (LaneChangeState.off, LaneChangeState.preLaneChange):
       self.lane_change_timer = 0.0
     else:
       self.lane_change_timer += DT_MDL
+
+    if self.lane_change_state == LaneChangeState.off:
+      self.auto_lane_change_timer = 0.0
+      self.prev_torque_applied = False
+    elif self.auto_lane_change_timer < (AUTO_LCA_START_TIME + 0.25):
+      self.auto_lane_change_timer += DT_MDL
 
     self.prev_one_blinker = one_blinker
 
