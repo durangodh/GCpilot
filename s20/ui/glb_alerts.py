@@ -32,6 +32,9 @@ RENAME = {
   "driverUnresponsive1": "preDriverUnresponsive", "driverUnresponsive2": "promptDriverUnresponsive",
   "driverUnresponsive3": "driverUnresponsive",
 }
+# shown in g_blinker's form (colour, size, sound) but with master's own reason: g_blinker's name for them reads as another
+# fault (locationd's error as "Sensor Data Invalid", paramsd's as the vehicle sensors)
+OWN_TEXT = {"locationdTemporaryError", "paramsdTemporaryError"}
 # master's event type -> g_blinker's: master split "override"; driver monitoring is permanent in master, a warning
 # in g_blinker; GC pilot's quiet reverse (user disable) shows g_blinker's reverse screen "기어후진"
 _ET = {"overrideLateral": "override", "overrideLongitudinal": "override"}
@@ -78,6 +81,9 @@ def _glb(alert_type: str, text1: str, text2: str, status: str, size: str, sound:
       t2 = text2 or text1
     else:
       t1, t2 = text1, text2
+  if name in OWN_TEXT:
+    reason = text2 or text1
+    t1, t2 = (t1, reason) if t2 else (reason, t2)
   return t1, t2, st, sz, snd
 
 

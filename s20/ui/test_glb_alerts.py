@@ -80,3 +80,22 @@ class TestNaviAlert(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestOwnText(unittest.TestCase):
+  """locationd / paramsd errors: g_blinker's form, master's reason (not g_blinker's "Sensor Data Invalid")"""
+
+  def test_locationd_keeps_its_reason(self):
+    from s20.ui.glb_alerts import present
+    t1, t2, st, sz, snd = present("locationdTemporaryError/softDisable", "TAKE CONTROL IMMEDIATELY", "locationd Temporary Error",
+                                  "userPrompt", "full", "warningSoft")
+    self.assertEqual((t1, t2, st, sz, snd), ("", "위치 추정 일시 오류", "userPrompt", "full", "none"))
+    t1, t2, *_ = present("locationdTemporaryError/noEntry", "openpilot Unavailable", "locationd Temporary Error")
+    self.assertEqual(t2, "위치 추정 일시 오류")
+    self.assertNotIn("센서", t1 + t2)
+
+  def test_paramsd_keeps_its_reason(self):
+    from s20.ui.glb_alerts import present
+    _, t2, *_ = present("paramsdTemporaryError/softDisable", "TAKE CONTROL IMMEDIATELY", "paramsd Temporary Error",
+                        "userPrompt", "full", "warningSoft")
+    self.assertEqual(t2, present("x/softDisable", "", "paramsd Temporary Error")[1])
