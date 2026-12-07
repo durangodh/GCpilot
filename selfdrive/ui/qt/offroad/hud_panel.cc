@@ -228,8 +228,8 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("AutoNaviSpeedCtrlEnd", tr("At the limit before the camera"), tr("Seconds before the camera to be at its speed. Default 7"), 1, tr(" s"), 3, 20));
 
   addHeader(tr("Lane change"));
-  addItem(new ParamControl("LaneChangeEnabled", tr("Lane change assist"), tr("With the blinker on, a nudge of the wheel toward it starts the lane change. Check the lane yourself."), "", this));
+  addItem(new ParamControl("LaneChangeEnabled", tr("Lane change assist"), tr("With the blinker on, a nudge of the wheel toward it starts the lane change, also with a car in the blind spot. No lane change where the camera sees no lane or a road edge within 2.5 m on that side. Check the lane yourself."), "", this));
   addItem(new HudStepper("AutoLaneChangeSpeed", tr("Lane change from"), tr("Below this speed the blinker does not start a lane change. Default 50"), 10, " km/h", 0, 100));
-  addItem(new HudChoice("AutoLaneChangeTimer", tr("Lane change delay"), tr("Starts the lane change by itself this long after the blinker, without a nudge, once per blinker (not with a car in the blind spot). Off: only a nudge starts it."), {tr("Off"), "0.1s", "0.5s", "1.0s", "1.5s", "2.0s"}, {0, 1, 2, 3, 4, 5}));
+  addItem(new HudChoice("AutoLaneChangeTimer", tr("Lane change delay"), tr("Starts the lane change by itself this long after the blinker, without a nudge, once per blinker: only with room on that side and no car in the blind spot (and for 2 s after it), else as soon as that clears. Off: only a nudge starts it."), {tr("Off"), "0.1s", "0.5s", "1.0s", "1.5s", "2.0s"}, {0, 1, 2, 3, 4, 5}));
   addItem(new ParamControl("AutoLaneChangeEnabled", tr("Auto lane change"), tr("Starts the lane change by itself 1 s after the blinker, without a nudge. Check the lane yourself."), "", this));
 }

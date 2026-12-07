@@ -2747,8 +2747,8 @@ This may take up to a minute.</source>
         <translation>차선변경 보조</translation>
     </message>
     <message>
-        <source>With the blinker on, a nudge of the wheel toward it starts the lane change. Check the lane yourself.</source>
-        <translation>깜빡이를 켜고 그쪽으로 핸들을 살짝 밀면 차선변경을 시작합니다. 옆 차로는 직접 확인하세요.</translation>
+        <source>With the blinker on, a nudge of the wheel toward it starts the lane change, also with a car in the blind spot. No lane change where the camera sees no lane or a road edge within 2.5 m on that side. Check the lane yourself.</source>
+        <translation>깜빡이를 켜고 그쪽으로 핸들을 살짝 밀면 차선변경을 시작합니다(사각지대에 차가 있어도 운전자 판단으로 시작). 카메라에 그쪽 차로가 없거나 도로 경계가 2.5m 안이면 하지 않습니다. 옆 차로는 직접 확인하세요.</translation>
     </message>
     <message>
         <source>Lane change from</source>
@@ -2763,8 +2763,8 @@ This may take up to a minute.</source>
         <translation>자동 차선변경 대기</translation>
     </message>
     <message>
-        <source>Starts the lane change by itself this long after the blinker, without a nudge, once per blinker (not with a car in the blind spot). Off: only a nudge starts it.</source>
-        <translation>깜빡이를 켜고 이 시간이 지나면 핸들을 밀지 않아도 차선변경을 시작합니다(깜빡이 한 번에 한 번, 사각지대에 차가 있으면 안 함). 끔: 핸들을 밀어야 시작.</translation>
+        <source>Starts the lane change by itself this long after the blinker, without a nudge, once per blinker: only with room on that side and no car in the blind spot (and for 2 s after it), else as soon as that clears. Off: only a nudge starts it.</source>
+        <translation>깜빡이를 켜고 이 시간이 지나면 핸들을 밀지 않아도 차선변경을 시작합니다(깜빡이 한 번에 한 번). 그쪽에 차로가 있고 사각지대 경고가 없을 때만(경고가 꺼진 뒤 2초까지 대기), 아니면 풀리는 즉시 시작. 끔: 핸들을 밀어야 시작.</translation>
     </message>
     <message>
         <source>Auto lane change</source>
