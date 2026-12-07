@@ -1,5 +1,6 @@
 """closest_frame: pairing the wide camera's frames with the road frames when both cameras run at once."""
 import os, sys, threading, time, unittest
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -269,3 +270,38 @@ class TestWideFor(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestRoadOnWide(unittest.TestCase):
+  """no recent wide picture: the road picture goes on the wide stream (modeld never drops the road frame)"""
+
+  class Src:
+    def __init__(self, w, h, fill, vipc=None):
+      self.width, self.height, self.size, self.stream = w, h, w * h * 3 // 2, 0
+      self.buf = np.full(self.size, fill, np.uint8)
+      self.vipc, self.vbuf = vipc, None
+
+    def _views(self, buf):
+      self.buf = buf
+
+  def test_copies_the_road_picture(self):
+    from s20camerad import road_on_wide
+    road, wide = self.Src(8, 4, 200), self.Src(8, 4, 16)
+    self.assertTrue(road_on_wide(road, wide))
+    self.assertTrue((wide.buf == 200).all())
+
+  def test_into_a_vipc_buffer(self):
+    from s20camerad import road_on_wide
+    class Buf:
+      data = bytearray(48)
+    class Vipc:
+      def get_buffer(self, stream):
+        return Buf()
+    road, wide = self.Src(8, 4, 77), self.Src(8, 4, 16, Vipc())
+    self.assertTrue(road_on_wide(road, wide))
+    self.assertIsNotNone(wide.vbuf)
+    self.assertTrue((np.frombuffer(wide.vbuf.data, np.uint8) == 77).all())
+
+  def test_different_sizes_not_copied(self):
+    from s20camerad import road_on_wide
+    self.assertFalse(road_on_wide(self.Src(8, 4, 1), self.Src(4, 4, 2)))

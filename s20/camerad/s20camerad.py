@@ -183,6 +183,20 @@ GOOD_NS = 25_000_000  # half a 20 Hz period: this close, no closer one is waited
 WIDE_MAX_AGE_NS = 500_000_000  # the last wide picture goes again for a road frame without its pair, up to this old
 
 
+def road_on_wide(road, wide) -> bool:
+  """The road picture into the wide stream's buffer, for a road frame with no recent wide picture: like the phone ROM's
+  camera bridge, modeld keeps running on the main frame until a wide frame comes again. Without a wide frame modeld
+  dropped the road frame, and one dropped frame marks cameraOdometry invalid: locationd's temporary error at once.
+  False when the two streams differ in size."""
+  if (road.width, road.height, road.size) != (wide.width, wide.height, wide.size):
+    return False
+  if wide.vipc is not None:
+    wide.vbuf = wide.vipc.get_buffer(wide.stream)
+    wide._views(np.frombuffer(wide.vbuf.data, np.uint8))
+  wide.buf[:] = road.buf
+  return True
+
+
 def _drop(src, f):
   f.data.release()
   src.client.release(f)
@@ -258,7 +272,7 @@ def main_hal():
       fd.exposureValPercent = 100.0 * night     # S20: night 0 (day) .. 100 (night), what the picture is matched for
     pm.send(c.msg, dat)
 
-  sent, t_log, pair_dt, pairs, unpaired, copy_ms = 0, time.monotonic(), 0, 0, 0, 0.0
+  sent, t_log, pair_dt, pairs, unpaired, copy_ms, road_as_wide = 0, time.monotonic(), 0, 0, 0, 0.0, 0
   last_wide_fid, last_wide_ts, frame_id = None, 0, 0
   while True:
     f = road.next()
@@ -275,6 +289,9 @@ def main_hal():
       # while it is recent (a stalled wide camera shows as dropped frames, not as an old picture fed on)
       if last_wide_fid is not None and ts - last_wide_ts < WIDE_MAX_AGE_NS:
         send(wide, last_wide_fid, ts, boottime_ns(), frame_id)
+      elif road_on_wide(road, wide):  # none recent: the road picture on the wide stream, never a road frame alone
+        send(wide, fid, ts, boottime_ns(), frame_id)
+        road_as_wide += 1
     else:
       t0 = time.monotonic()
       wgot = wide.fill(w)
@@ -289,7 +306,7 @@ def main_hal():
     if time.monotonic() - t_log > 10:
       e = road.exposure
       line = (f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent (HAL bridge), road/wide"
-              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired (last wide picture again), copy {copy_ms / max(sent, 1):.1f} ms per pair"
+              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired (last wide picture again, {road_as_wide} with the road picture), copy {copy_ms / max(sent, 1):.1f} ms per pair"
               f", road exposure {e[0] / 1e6:.1f} ms ISO {e[1]} night {e[2]:.2f}")
       print(line)
       try:
@@ -297,7 +314,7 @@ def main_hal():
           fh.write(time.strftime("%H:%M:%S ") + line + "\n")
       except OSError:
         pass
-      sent, t_log, pair_dt, pairs, unpaired, copy_ms = 0, time.monotonic(), 0, 0, 0, 0.0
+      sent, t_log, pair_dt, pairs, unpaired, copy_ms, road_as_wide = 0, time.monotonic(), 0, 0, 0, 0.0, 0
 
 
 def hal_mode() -> bool:
