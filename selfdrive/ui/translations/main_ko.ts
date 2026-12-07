@@ -963,6 +963,14 @@ location set</source>
 <context>
     <name>NpilotNetworkPanel</name>
     <message>
+        <source>Enable SSH</source>
+        <translation>SSH 사용</translation>
+    </message>
+    <message>
+        <source>SSH into openpilot on port 8022 as root, keys only: comma&apos;s setup key (APM) and the GitHub keys below. The first time it installs the SSH server (needs the internet).</source>
+        <translation>오파에 포트 8022, root로 SSH 접속해요. 키로만 들어올 수 있어요: 콤마 설정 키(APM)와 아래 GitHub 키. 처음 켜면 SSH 서버를 설치해요 (인터넷 필요).</translation>
+    </message>
+    <message>
         <source>Screen brightness</source>
         <translation>화면 밝기</translation>
     </message>

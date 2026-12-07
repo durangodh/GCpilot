@@ -1,0 +1,16 @@
+# SSH into the phone ROM's openpilot (Ubuntu chroot) like an EON: port 8022, root, keys only (s20/sshd.py)
+Port 8022
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+# APM (JSch) signs with ssh-rsa (SHA-1), which OpenSSH 9 refuses by default
+PubkeyAcceptedAlgorithms +ssh-rsa
+UsePAM no
+StrictModes no
+# written by s20/sshd.py: comma's setup key (APM) and the GitHub keys set in the settings (GithubSshKeys)
+AuthorizedKeysFile /dev/shm/gc_ssh_authorized_keys
+PrintMotd no
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server
+PidFile /run/sshd_gc.pid

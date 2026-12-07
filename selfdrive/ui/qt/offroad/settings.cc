@@ -13,6 +13,7 @@
 #include "selfdrive/ui/qt/network/networking.h"
 #include "selfdrive/ui/qt/offroad/settings.h"
 #include "selfdrive/ui/qt/offroad/hud_panel.h"
+#include "selfdrive/ui/qt/widgets/ssh_keys.h"
 #include "selfdrive/ui/qt/qt_window.h"
 #include "selfdrive/ui/qt/widgets/prime.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
@@ -73,6 +74,11 @@ NpilotNetworkPanel::NpilotNetworkPanel(QWidget *parent) : QWidget(parent) {
                                   tr("Auto: while driving it follows the camera's exposure (as openpilot does), 50 % offroad. Manual: the level below."),
                                   {tr("Auto"), tr("Manual")}, {1, 0}));
   layout->addWidget(new HudStepper("S20Brightness", tr("Manual brightness"), tr("Used when the brightness is manual."), 10, " %", 10, 100));
+  // GC pilot: SSH like an EON, port 8022 (s20/sshd.py)
+  layout->addWidget(new ParamControl("SshEnabled", tr("Enable SSH"),
+                                     tr("SSH into openpilot on port 8022 as root, keys only: comma's setup key (APM) and the GitHub keys below. The first time it installs the SSH server (needs the internet)."),
+                                     "", this));
+  layout->addWidget(new SshControl());
   layout->addStretch(1);
   QObject::connect(settings_btn, &QPushButton::clicked, [=]() {
     emit androidSettingsOpened();
