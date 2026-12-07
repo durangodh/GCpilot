@@ -142,10 +142,8 @@ class CarSpecificEvents:
 
     if CS.doorOpen:
       events.add(EventName.doorOpen)
-    if CS.seatbeltUnlatched:
-      events.add(EventName.seatbeltNotLatched)
-    if CS.gearShifter != GearShifter.drive and CS.gearShifter not in (tuple(extra_gears or ()) + self.drivable_gears):
-      events.add(EventName.wrongGear)
+    # GC pilot: no "Seatbelt Unlatched" and no "Gear not D", as g_blinker's create_common_events (it adds neither).
+    # Reverse still disengages (reverseGear, silent: events.py)
     if CS.gearShifter == GearShifter.reverse:
       events.add(EventName.reverseGear)
     if not CS.exState.latMain:
