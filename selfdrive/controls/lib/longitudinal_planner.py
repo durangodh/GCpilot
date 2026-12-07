@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import numpy as np
 
 import cereal.messaging as messaging
@@ -26,9 +27,9 @@ CLOSE_STOP_V_LEAD = 0.5  # m/s
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 
 
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt):
+def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_cruise_min=A_CRUISE_MIN):
   target_accel = smooth_value(v_cruise - v_ego, a_cruise_prev, tau=1.0, dt=dt)
-  target_accel = np.clip(target_accel, A_CRUISE_MIN, ACCEL_MAX)
+  target_accel = np.clip(target_accel, a_cruise_min, ACCEL_MAX)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
   target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + j_cruise * dt))
 
@@ -58,6 +59,12 @@ class LongitudinalPlanner:
     self.autospeed = True
     self.param_count = 0
 
+    # GC pilot: speed cameras / speed bumps / section enforcement from the nav app (s20/navi/planner_hook.py, as s20_dev)
+    self.s20_navi = None
+    if os.path.exists("/etc/npilot-rootfs-version"):
+      from s20.navi.planner_hook import NaviPlannerHook
+      self.s20_navi = NaviPlannerHook()
+
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
       self.autospeed = self.params.get("Autospeed", return_default=True)
@@ -74,6 +81,10 @@ class LongitudinalPlanner:
 
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
+
+    a_cruise_min = A_CRUISE_MIN
+    if self.s20_navi is not None:
+      v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min)
 
     long_control_off = sm['controlsState'].longControlState == LongCtrlState.off
 
@@ -125,7 +136,7 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt)
+    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     # upstream 8ca7fef60: Standard / Aggressive (the Options panel's Driving Personality) boost the model's accel
