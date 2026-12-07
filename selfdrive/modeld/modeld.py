@@ -106,9 +106,9 @@ def main(demo=False):
     cloudlog.warning(f"connected extra cam with buffer size: {vipc_client_extra.buffer_len} ({vipc_client_extra.width} x {vipc_client_extra.height})")
 
   # messaging
-  pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry"])
+  pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry", "s20Noo"])
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "wideRoadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
-                  "controlsState", "liveDelay"])
+                  "controlsState", "liveDelay", "radarState"])  # GC pilot: radarState for g_blinker's overtake
 
   publish_state = PublishState()
   params = Params()
@@ -138,7 +138,9 @@ def main(demo=False):
   long_delay = CP.longitudinalActuatorDelay + LONG_SMOOTH_SECONDS
   prev_action = log.ModelDataV2.Action()
 
-  DH = DesireHelper()
+  # GC pilot: g_blinker's DesireHelper (NOO lane changes and turns) while NavigationOnOpenpilot is on
+  from s20.glb.modeld_hook import S20DesireHelper
+  DH = S20DesireHelper(DesireHelper)
 
   # nPilotOS: where the S20 main camera sits, from nTune cameraOffset (cm left of the car's centre line, 0: no shift).
   # nTune reloads its file when it changes (SIGIO), so a new value reaches the next frame's warp
@@ -153,7 +155,7 @@ def main(demo=False):
         time.sleep(.1)
       model.reset()
       publish_state = PublishState()
-      DH = DesireHelper()
+      DH = S20DesireHelper(DesireHelper)
       prev_action = log.ModelDataV2.Action()
       last_vipc_frame_id = 0
       run_count = 0
@@ -242,7 +244,7 @@ def main(demo=False):
     if last_vipc_frame_id and meta_main.frame_id <= last_vipc_frame_id:
       model.reset()
       publish_state = PublishState()
-      DH = DesireHelper()
+      DH = S20DesireHelper(DesireHelper)
       prev_action = log.ModelDataV2.Action()
       vipc_dropped_frames = 0
       frame_drop_ratio = 0.
@@ -284,7 +286,8 @@ def main(demo=False):
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]
       r_lane_change_prob = desire_state[log.Desire.laneChangeRight]
       lane_change_prob = l_lane_change_prob + r_lane_change_prob
-      DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, modelv2_send.modelV2)
+      radar_state = sm['radarState'] if sm.alive['radarState'] and sm.valid['radarState'] else None
+      DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, modelv2_send.modelV2, radar_state)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
       drivingdata_send.drivingModelData.meta.laneChangeState = DH.lane_change_state
@@ -294,6 +297,9 @@ def main(demo=False):
       pm.send('modelV2', modelv2_send)
       pm.send('drivingModelData', drivingdata_send)
       pm.send('cameraOdometry', posenet_send)
+      noo_send = messaging.new_message('s20Noo')
+      DH.fill_noo(noo_send.s20Noo)
+      pm.send('s20Noo', noo_send)
     last_vipc_frame_id = meta_main.frame_id
 
 

@@ -26,13 +26,14 @@ LaneChangeState = log.LaneChangeState
 
 class _Plan:
   """g_blinker read lateralPlan; the phone ROM has the lane change state on modelV2.meta. Same field names, so the
-  logic below is unchanged. No NOO on the phone ROM yet: its turn / lane change directions stay 0."""
+  logic below is unchanged. The NOO turn / lane change directions come from s20Noo (modeld)."""
   def __init__(self, sm):
     meta = sm['modelV2'].meta
     self.laneChangeState = meta.laneChangeState
     self.laneChangeDirection = meta.laneChangeDirection
-    self.nooTurnDirection = 0
-    self.nooLaneChangeDirection = 0
+    noo = sm['s20Noo']
+    self.nooTurnDirection = int(noo.nooTurnDirection) if sm.alive['s20Noo'] else 0
+    self.nooLaneChangeDirection = int(noo.nooLaneChangeDirection) if sm.alive['s20Noo'] else 0
 CHANGING = (LaneChangeState.preLaneChange, LaneChangeState.laneChangeStarting)
 LOOP_S = 0.05
 STATUS_WRITE_S = 0.5
@@ -68,7 +69,7 @@ def open_status_socket():
 
 def main():
   params = Params()
-  sm = messaging.SubMaster(['modelV2', 'carState', 'selfdriveState'])
+  sm = messaging.SubMaster(['modelV2', 's20Noo', 'carState', 'selfdriveState'])
   rx = open_status_socket()
   tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   planner = LaneTapPlanner()

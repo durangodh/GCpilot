@@ -84,7 +84,8 @@ class LongitudinalPlanner:
 
     a_cruise_min = A_CRUISE_MIN
     if self.s20_navi is not None:
-      v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min)
+      v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min,
+                                                       sm['carState'].brakePressed)
 
     long_control_off = sm['controlsState'].longControlState == LongCtrlState.off
 

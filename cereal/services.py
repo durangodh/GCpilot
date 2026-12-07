@@ -82,6 +82,7 @@ _services: dict[str, tuple] = {
   "naviGps": (False, 0.),
   "naviObstacles": (False, 0.),
   "lateralPlan": (True, 20., 5),
+  "s20Noo": (True, 20., 5),  # GC pilot: g_blinker lane change / NOO state (modeld -> bcan_blinker, plannerd)
 
   # debug
   "uiDebug": (True, 0., 1),

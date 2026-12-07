@@ -2778,6 +2778,130 @@ This may take up to a minute.</source>
         <source> s</source>
         <translation> 초</translation>
     </message>
+    <message>
+        <source>Navigation lane change and turns</source>
+        <translation>내비 연동 차선변경·회전</translation>
+    </message>
+    <message>
+        <source>Follow the nav route</source>
+        <translation>내비 경로 따라가기</translation>
+    </message>
+    <message>
+        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the settings above but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
+        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 위 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
+    </message>
+    <message>
+        <source>What it does</source>
+        <translation>동작 범위</translation>
+    </message>
+    <message>
+        <source>All: turn steering, early lane preparation and turn slowdown / No slowdown: turn steering and lane preparation / Lanes: lane preparation only / Slowdown: turn slowdown only (no lane changes)</source>
+        <translation>전체: 회전 조향 + 미리 차로 준비 + 회전 감속 / 감속 없음: 회전 조향 + 차로 준비 / 차로: 차로 준비만 / 감속: 회전 감속만(차선변경 안 함)</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>전체</translation>
+    </message>
+    <message>
+        <source>No slowdown</source>
+        <translation>감속 없음</translation>
+    </message>
+    <message>
+        <source>Lanes</source>
+        <translation>차로</translation>
+    </message>
+    <message>
+        <source>Slowdown</source>
+        <translation>감속</translation>
+    </message>
+    <message>
+        <source>Lane change start</source>
+        <translation>차선변경 시작 방식</translation>
+    </message>
+    <message>
+        <source>How a route lane change starts. Off: no route lane changes / Auto: as soon as it is clear / Nudge: the blinker comes on and a nudge of the wheel that way starts it. Lever lane changes are not affected.</source>
+        <translation>경로 차선변경을 시작하는 방법입니다. 끔: 경로 차선변경 안 함 / 자동: 조건이 맞으면 바로 시작 / 핸들: 깜빡이만 켜고 그쪽으로 핸들을 살짝 밀면 시작. 레버 차선변경에는 영향 없음.</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
+        <source>Nudge</source>
+        <translation>핸들</translation>
+    </message>
+    <message>
+        <source>Route lane change delay</source>
+        <translation>경로 차선변경 대기</translation>
+    </message>
+    <message>
+        <source>Time from the blinker to the start of a route lane change. Default 1.0s</source>
+        <translation>깜빡이를 켜고 경로 차선변경을 시작할 때까지의 시간입니다. 기본 1.0초</translation>
+    </message>
+    <message>
+        <source>Route lane change from</source>
+        <translation>경로 차선변경 최저 속도</translation>
+    </message>
+    <message>
+        <source>Lowest speed for route lane changes. Default 30</source>
+        <translation>이 속도 미만에서는 경로 차선변경을 하지 않습니다. 기본 30</translation>
+    </message>
+    <message>
+        <source>Turn lane at low speed</source>
+        <translation>회전 차로 저속 진입</translation>
+    </message>
+    <message>
+        <source>The lane for the turn just ahead may also be entered below the speed above, from 10 km/h, after checking the side lane, the road edge and the blind spot. To the left it always needs a nudge that way. Not while braking, steering the other way or off the route.</source>
+        <translation>바로 앞 회전의 차로는 위 속도 미만이어도 10 km/h 이상이면 옆 차로·도로 경계·사각지대를 확인하고 들어갑니다. 왼쪽은 항상 그쪽으로 핸들을 살짝 밀어야 합니다. 브레이크, 반대 조향, 경로 이탈 중에는 하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Turn speed</source>
+        <translation>회전 속도</translation>
+    </message>
+    <message>
+        <source>Speed for route turns (openpilot longitudinal only). Default 30</source>
+        <translation>경로 회전 구간 목표 속도입니다(오픈파일럿 롱컨트롤일 때만). 기본 30</translation>
+    </message>
+    <message>
+        <source>Turn slowdown timing</source>
+        <translation>회전 감속 시점</translation>
+    </message>
+    <message>
+        <source>Seconds before the turn to be at the turn speed. Higher: slows down earlier. Default 6</source>
+        <translation>회전 몇 초 전에 회전 속도가 될지입니다. 높을수록 일찍 감속합니다. 기본 6</translation>
+    </message>
+    <message>
+        <source>Highway exit preparation</source>
+        <translation>고속도로 출구 차로 준비</translation>
+    </message>
+    <message>
+        <source>On roads with a limit of 80 km/h or more, the lanes for an exit are prepared from up to this far: 300 m per lane to move plus 200 m. 0: about 350 m. Default 1000</source>
+        <translation>제한속도 80 km/h 이상 도로에서 출구 차로 준비를 최대 이 거리부터 시작합니다(옮길 차로 수 × 300 m + 200 m). 0: 약 350 m. 기본 1000</translation>
+    </message>
+    <message>
+        <source>Route curve slowdown</source>
+        <translation>경로 커브 감속</translation>
+    </message>
+    <message>
+        <source>Slows down before curves of the nav route while following it (openpilot longitudinal only).</source>
+        <translation>경로를 따라갈 때 내비 경로의 커브 앞에서 감속합니다(오픈파일럿 롱컨트롤일 때만).</translation>
+    </message>
+    <message>
+        <source>Route curve speed</source>
+        <translation>경로 커브 속도</translation>
+    </message>
+    <message>
+        <source>% of the speed worked out from the route&apos;s curve. Higher: faster through curves. Default 90</source>
+        <translation>경로 커브로 계산한 속도의 %입니다. 높을수록 커브를 빠르게 지납니다. 기본 90</translation>
+    </message>
+    <message>
+        <source>Lowest curve speed</source>
+        <translation>커브 최저 속도</translation>
+    </message>
+    <message>
+        <source>The curve slowdown does not go below this. Default 30</source>
+        <translation>커브 감속은 이 속도 아래로 내려가지 않습니다. 기본 30</translation>
+    </message>
 </context>
 <context>
     <name>HudPanel</name>

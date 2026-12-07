@@ -13,7 +13,22 @@ $Cxx.namespace("cereal");
 struct CustomReserved0 @0x81c2f05a394cf4af {
 }
 
-struct CustomReserved1 @0xaedffd8f31e7b55d {
+# GC pilot: g_blinker's lane change / NOO state (s20/glb/modeld_hook.py in modeld -> the ESP32 blinker, the HUD)
+struct S20Noo @0xaedffd8f31e7b55d {
+  active @0 :Bool;                    # g_blinker's DesireHelper is in use (NOO on)
+  nooTurnDirection @1 :Int8;          # -1 left, 1 right turn steering desire
+  nooLaneChangeDirection @2 :Int8;    # -1 / 1 NOO (or remote) virtual blinker
+  nooCurrentLane @3 :Int8;
+  nooTargetLane @4 :Int8;
+  nooCameraLaneCount @5 :Int8;
+  nooRouteLaneCount @6 :Int8;
+  nooLaneChangeReason @7 :Text;
+  remoteDirection @8 :Int8;           # latched remote lane request
+  desire @9 :UInt8;
+  poseTrusted @10 :Bool;              # the nav app's position follows the car (NavigationPoseTrust)
+  nooDriverCancel @11 :Bool;          # opposite torque / blinker, hard cancel or stale guidance
+  overtakeState @12 :Int8;            # pre-emptive overtake (s20/glb/auto_overtake.py)
+  overtakeReason @13 :Text;
 }
 
 struct CustomReserved2 @0xf35cc4560bbf6ec2 {

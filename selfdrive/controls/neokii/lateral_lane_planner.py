@@ -22,6 +22,22 @@ STEERING_RATE_COST = 700.0
 
 
 class LateralLanePlanner:
+  def _follow_noo(self, sm, md):
+    """GC pilot: while NOO is on, modeld runs g_blinker's DesireHelper (s20/glb/modeld_hook.py). Take its desire and
+    lane change state (s20Noo, modelV2.meta) so the lane line path drops the lanes for the same lane change."""
+    if 's20Noo' not in sm.data or not sm.alive['s20Noo'] or not sm['s20Noo'].active:
+      return
+    DH = self.DH
+    DH.desire = sm['s20Noo'].desire
+    DH.lane_change_state = md.meta.laneChangeState
+    DH.lane_change_direction = md.meta.laneChangeDirection
+    if DH.lane_change_state == log.LaneChangeState.laneChangeStarting:
+      DH.lane_change_ll_prob = max(DH.lane_change_ll_prob - 2 * DT_MDL, 0.0)
+    elif DH.lane_change_state == log.LaneChangeState.laneChangeFinishing:
+      DH.lane_change_ll_prob = min(DH.lane_change_ll_prob + DT_MDL, 1.0)
+    else:
+      DH.lane_change_ll_prob = 1.0
+
   def __init__(self, CP):
     self.DH = DesireHelper()
     self.LP = LanePlanner()
@@ -74,6 +90,7 @@ class LateralLanePlanner:
 
     lane_change_prob = self.LP.l_lane_change_prob + self.LP.r_lane_change_prob
     self.DH.update(sm['carState'], sm['carControl'].latActive, lane_change_prob, md)
+    self._follow_noo(sm, md)
 
     # Turn off lanes during lane change
     if self.DH.desire == log.Desire.laneChangeRight or self.DH.desire == log.Desire.laneChangeLeft:
