@@ -147,3 +147,15 @@ class TestRemoteHud(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+def test_weather_position():
+  from s20.hud import remote_hud as r
+  r._WX_POS.update(lat=None, lon=None, area="")
+  assert r.wx_pos() is None
+  r.remember_weather_position({"vehicle": {"lat": 37.15234, "lon": 127.0712, "address": "경기도 오산시 궐동 123-4"}})
+  assert r.wx_pos() == [37.15, 127.07] and r._WX_POS["area"] == "궐동"
+  r.remember_weather_position({"vehicle": {"lat": 0, "lon": 0}})  # no fix: the last position stays
+  r.remember_weather_position({})
+  assert r.wx_pos() == [37.15, 127.07]
+  assert r.area_name("화성시 동탄1동") == "동탄1동" and r.area_name("서울 123동") == "" and r.area_name(None) == ""

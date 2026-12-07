@@ -327,6 +327,46 @@ def battery_voltage(sm) -> float:
   return round(mv / 1000.0, 1) if 5000.0 < mv < 20000.0 else -1.0
 
 
+# g_blinker: the last position for the HUD's weather. Kept when the navi goes stale (weather is every 15 min, so an
+# old position is fine); sent rounded to 2 decimals (about 1.1 km), never the exact GPS.
+_WX_POS = {"lat": None, "lon": None, "area": ""}
+
+
+def area_name(address):
+  """g_blinker: the 읍·면·동 name from the nav app's vehicle.address. "경기도 오산시 궐동 123-4" -> "궐동", else ""."""
+  if not isinstance(address, str):
+    return ""
+  for token in reversed(address.split()):
+    if len(token) >= 2 and token[-1] in "읍면동" and not token[0].isdigit():
+      return token
+  return ""
+
+
+def remember_weather_position(state):
+  """g_blinker _remember_weather_position: only the coordinates of the guide file's vehicle stream, no age check"""
+  vehicle = (state or {}).get("vehicle") if isinstance(state, dict) else None
+  if not isinstance(vehicle, dict):
+    return
+  try:
+    lat, lon = float(vehicle.get("lat")), float(vehicle.get("lon"))
+  except (TypeError, ValueError):
+    return
+  if not (math.isfinite(lat) and math.isfinite(lon)) or (lat == 0.0 and lon == 0.0):
+    return
+  if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+    return
+  _WX_POS["area"] = area_name(vehicle.get("address")) or _WX_POS["area"]
+  _WX_POS["lat"], _WX_POS["lon"] = lat, lon
+
+
+def wx_pos():
+  """g_blinker: the low-precision position for the weather, or None"""
+  lat, lon = _WX_POS["lat"], _WX_POS["lon"]
+  if lat is None or lon is None:
+    return None
+  return [round(lat, 2), round(lon, 2)]
+
+
 def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   cs, ss, m, rs = sm["carState"], sm["selfdriveState"], sm["modelV2"], sm["radarState"]
   ds, lp, cc = sm["deviceState"], sm["longitudinalPlan"], sm["carControl"]
@@ -400,6 +440,8 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "hudPathFlip": raw_int("EonClusterHudPathFlip", 0, 0, 1), "hudNavApp": nav_app,
   }
   pkt["system"] = {"cpu": pkt["cpu"], "temp": pkt["temp"], "engineTemp": None, "coolantTemp": None}
+  remember_weather_position(guide_state)  # g_blinker: the HUD's weather (navi mode's weather box, 읍·면·동 on top)
+  pkt["wxPos"], pkt["wxArea"] = wx_pos(), _WX_POS["area"]
   pkt.update(speed_fields(ctrl, guide_state))
   # the slowdown under the set speed and why (planner_hook apply_kph / apply_source)
   if (isinstance(ctrl, dict) and time.time() - fin(ctrl.get("t")) < 2 and ctrl.get("apply_source") and
