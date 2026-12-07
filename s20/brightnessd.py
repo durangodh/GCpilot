@@ -130,6 +130,9 @@ def main():
   sh = RootShell()
   # Android's own auto brightness would keep writing its (wrong) value: manual, at its top
   sh.run("/system/bin/cmd settings put system screen_brightness_mode 0; /system/bin/cmd settings put system screen_brightness 255")
+  # the screen stays on while the phone has any power (ac, usb, wireless, dock), as the S20 setup did; without it the
+  # screen timed out to Android's lock screen / charging clock (screensaver) over the driving screen
+  sh.run("/system/bin/cmd settings put global stay_on_while_plugged_in 15; /system/bin/cmd settings put secure screensaver_enabled 0")
   b = Brightness(sh, Params())
   while True:
     sm.update(0)
