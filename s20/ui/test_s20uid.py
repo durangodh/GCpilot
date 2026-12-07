@@ -263,3 +263,29 @@ class TestLastCar(unittest.TestCase):
     u._car_cache.update(t=0.0, v="")
     stored.clear()
     self.assertEqual(u.last_car(P()), "")
+
+
+class TestRouteSummary(unittest.TestCase):
+  """the bottom-right navi panel: only while a route is guided"""
+
+  def summary(self, g, r=None):
+    import s20.ui.s20uid as u
+    now = time.time() * 1000
+    return u.route_summary({"guidance_current": g, "route": r or {}, "stream_updated_at_ms": {"guidance_current": now}})
+
+  def test_no_destination_no_panel(self):
+    self.assertIsNone(self.summary({"main_text": " ", "turn_type": 0}))
+    self.assertIsNone(self.summary({"main_text": "", "distance_m": 0}, {"remain_distance_m": 0}))
+
+  def test_guided_route_panel(self):
+    s = self.summary({"main_text": "우회전", "turn_type": 13, "distance_m": 250}, {"remain_distance_m": 4200})
+    self.assertEqual((s["title"], s["dist"], s["remain_dist"]), ("우회전", 250.0, 4200.0))
+    self.assertEqual(self.summary({"main_text": "  "}, {"remain_distance_m": 900})["title"], "경로 안내")
+
+  def test_map_off_hides_the_right_side(self):
+    import s20.ui.s20uid as u
+    navi = {"route": {"title": "우회전"}, "signal": None}
+    self.assertNotIn("route", u.navi_out(navi, {"img": "x"}, {"ShowMapboxMap": 0}))
+    self.assertNotIn("map", u.navi_out(navi, {"img": "x"}, {"ShowMapboxMap": 0}))
+    on = u.navi_out(navi, {"img": "x"}, {"ShowMapboxMap": 1})
+    self.assertEqual((on["route"]["title"], on["map"]["img"]), ("우회전", "x"))

@@ -92,10 +92,26 @@ def route_summary(root: dict):
       return float(d.get(k))
     except (TypeError, ValueError):
       return -1.0
-  return {"title": g.get("main_text") or g.get("road_name") or "경로 안내", "turn_type": int(num(g, "turn_type")),
-          "turn_text": g.get("main_text") or "", "dist": num(g, "distance_m"), "remain_time": num(r, "remain_time_sec"),
-          "remain_dist": num(r, "remain_distance_m"), "road": sp.get("sdi_description") or v.get("road_name") or "",
-          "sdi": bool(sp.get("sdi_description"))}
+  def txt(d, k):
+    s = d.get(k)
+    return s.strip() if isinstance(s, str) else ""
+  dist, remain_dist = num(g, "distance_m"), num(r, "remain_distance_m")
+  # only while a route is guided: the nav app sends guidance with nothing in it when no destination is set, which left
+  # an empty panel (just the straight arrow) on the screen
+  if dist <= 0 and remain_dist <= 0:
+    return None
+  return {"title": txt(g, "main_text") or txt(g, "road_name") or "경로 안내", "turn_type": int(num(g, "turn_type")),
+          "turn_text": txt(g, "main_text"), "dist": dist, "remain_time": num(r, "remain_time_sec"),
+          "remain_dist": remain_dist, "road": txt(sp, "sdi_description") or txt(v, "road_name"),
+          "sdi": bool(txt(sp, "sdi_description"))}
+
+
+def navi_out(navi: dict, nmap, settings: dict) -> dict:
+  """navi for the screen. '오른쪽 지도 그림' (ShowMapboxMap) off hides the whole right side right away like g_blinker,
+  whose map window (map, turn instructions, ETA) disappears with it: the map picture and the bottom-right panel."""
+  if not (settings or {}).get("ShowMapboxMap", 1):
+    return {k: v for k, v in navi.items() if k != "route"}
+  return dict(navi, map=nmap) if nmap else navi
 
 
 def lead_box(T, lead, path, z_off):
@@ -400,7 +416,7 @@ def run():
            "mode": os.getenv("S20_MODE", "manager"), "started": ds.started, "onroad": bool(ds.started or model_alive),
            "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent if sm.seen["deviceState"] else -1,
            "free_space": round(ds.freeSpacePercent) if sm.seen["deviceState"] else -1, "panda": str(pandas[0].pandaType) if pandas else "",
-           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": dict(navi, map=nmap) if nmap else navi, "battery": batt,
+           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": navi_out(navi, nmap, settings_vals), "battery": batt,
            "settings": {"values": settings_vals, "last": settings.last, "engaged": ss.enabled,
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
                         "alpha_avail": bool(sm.seen["carParams"] and cp.alphaLongitudinalAvailable),
