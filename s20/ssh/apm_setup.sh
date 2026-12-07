@@ -4,7 +4,9 @@
 # - /data/params -> openpilot's params (APM: echo -n <value> > /data/params/d/<name>)
 # - "comma" (the name APM logs in with, as on a comma device) = a second name for the openpilot user: git pull and the
 #   params APM writes stay that user's files
-# - git as root works in the checkout (it belongs to the openpilot user)
+# - git stays refused to root in the checkout (it belongs to the openpilot user): a root git pull rewrote the GitHub
+#   login (~/.git-credentials, credential store) as root's file, and the updater then could not read it. The login is
+#   given back to the openpilot user here
 # - reboot in the SSH shell reboots the phone (Android), as on an EON; there is no init in the chroot
 # - /data/backup_params.json (selfdrive/apilot.py) writable by both
 OP=$1; U=$2; PARAMS=$3
@@ -28,9 +30,14 @@ if [ "$U" != root ] && [ "$U" != comma ]; then
   case "$(getent shadow comma | cut -d: -f2)" in '!'*) usermod -p '*' comma ;; esac
 fi
 
-for d in "$OP" /data/openpilot; do
-  git config --system --get-all safe.directory 2>/dev/null | grep -qxF "$d" || git config --system --add safe.directory "$d"
+for d in "$OP" /data/openpilot; do  # undo an earlier version that let root use the checkout
+  git config --system --fixed-value --unset-all safe.directory "$d" 2>/dev/null
 done
+HOME_U=$(getent passwd "$U" | cut -d: -f6)
+if [ -n "$HOME_U" ] && [ -e "$HOME_U/.git-credentials" ] && [ "$(stat -c %u "$HOME_U/.git-credentials")" != "$(id -u "$U")" ]; then
+  chown "$(id -u "$U"):$(id -g "$U")" "$HOME_U/.git-credentials" && chmod 600 "$HOME_U/.git-credentials" \
+    && echo "apm_setup: GitHub login given back to $U"
+fi
 
 cat > /usr/local/bin/reboot.tmp <<'EOS'
 #!/bin/sh
