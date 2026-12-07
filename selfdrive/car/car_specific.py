@@ -171,8 +171,8 @@ class CarSpecificEvents:
       events.add(EventName.steerOverride)
     if CS.steeringDisengage and not CS_prev.steeringDisengage:
       events.add(EventName.steerDisengage)
-    if CS.brakePressed and CS.standstill:
-      events.add(EventName.preEnableStandstill)
+    # GC pilot: no "Release Brake to Engage": SET with the brake held at a stop engages at once, as g_blinker
+    # (its create_common_events has no preEnableStandstill)
     if CS.gasPressed:
       events.add(EventName.gasPressedOverride)
     if CS.vehicleSensorsInvalid:
