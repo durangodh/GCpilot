@@ -19,6 +19,7 @@ from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
+from openpilot.selfdrive.selfdrived.reverse_reengage import ReverseReengage
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
 
 from openpilot.system.hardware import HARDWARE, NPILOT
@@ -133,6 +134,7 @@ class SelfdriveD:
     self.phone_battery_low = False
     self.npilot_onroad_test = False
     self.state_machine = StateMachine()
+    self.reverse_reengage = ReverseReengage()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
@@ -527,6 +529,8 @@ class SelfdriveD:
   def step(self):
     CS = self.data_sample()
     self.update_events(CS)
+    if not self.CP.passive and self.initialized:
+      self.reverse_reengage.update(CS, self.state_machine.state, self.events)
     if not self.CP.passive and self.initialized:
       self.enabled, self.active = self.state_machine.update(self.events)
     self.update_alerts(CS)
