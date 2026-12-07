@@ -53,3 +53,31 @@ class TestAlertsTool(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestLocationdReason(unittest.TestCase):
+  """locationd's inputs going bad: which input was not valid and which readings it dropped"""
+  def test_reason(self):
+    def lm(t, text):
+      m = messaging.new_message("logMessage")
+      m.logMonoTime, m.logMessage = int(t * 1e9), text
+      return m.as_reader()
+
+    def dm(t, inputs, sensors=True):
+      m = messaging.new_message("deviceMotion")
+      m.logMonoTime = int(t * 1e9)
+      m.deviceMotion.inputsOK, m.deviceMotion.sensorsOK = inputs, sensors
+      return m.as_reader()
+
+    odo = messaging.new_message("cameraOdometry", valid=False)
+    odo.logMonoTime = int(2e9)
+    msgs = [dm(0., True), lm(1., '{"msg": "Observation gyroscope ignored due to failed sanity check"}'),
+            lm(1.5, '{"msg": "Observation gyroscope ignored due to failed sanity check"}'), odo.as_reader(),
+            dm(3., False), dm(20., True)]
+    lines = []
+    scan(msgs, out=lines.append)
+    self.assertIn("inputs BAD", lines[1])
+    self.assertIn("cameraOdometry", lines[1])
+    self.assertIn("gyroscope sanity 2", lines[1])
+    self.assertIn("inputs ok", lines[2])
+    self.assertIn("dropped in 10 s: none", lines[2])

@@ -1,11 +1,17 @@
+#define _GNU_SOURCE  // accept4 (stream.h)
 // s20imu: the phone's accelerometer and gyroscope -> imu.ring, a native program (Android NDK) in place of the Java
 // bridge (s20cam imu): no Java runtime between the sensor service and the ring (garbage collection pauses, a handler
 // thread at normal priority), and the reading thread at a realtime priority. Same ring as the Java bridge
 // (ring.h), so s20sensord and autostart.sh's IMU watch read it as before; autostart.sh falls back to the Java bridge
 // when this one cannot start or gets no data.
+// Each reading also goes out at once on the sensor stream (stream.h, @s20-sensors), the phone ROM's way: s20sensord
+// reads it there (blocking, published the moment it comes) and the ring only when no stream is up (the Java bridge).
 //   s20imu [ring path] [period us] [package]
 // Every 10 s: each sensor's rate, and how old the readings were when they got here (the sensor service's delay;
 // locationd drops a reading more than 100 ms from its log time).
+#include <pthread.h>
+#include <stdatomic.h>
+
 #include <android/looper.h>
 #include <android/sensor.h>
 #include <errno.h>
@@ -19,6 +25,7 @@
 #include <time.h>
 
 #include "ring.h"
+#include "stream.h"
 
 #ifndef ASENSOR_TYPE_GYROSCOPE_UNCALIBRATED
 #define ASENSOR_TYPE_GYROSCOPE_UNCALIBRATED 16
@@ -38,6 +45,45 @@ static int64_t now_ns(clockid_t clock) {
   struct timespec t;
   clock_gettime(clock, &t);
   return (int64_t)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+static void say(const char *fmt, ...);
+
+// the sensor stream's reader (-1 none): the accepting thread puts a new one in, the reading loop drops a gone one
+static atomic_int reader = -1;
+static atomic_ullong stream_dropped;
+
+static void *accept_loop(void *arg) {
+  int lfd = *(int *)arg;
+  while (1) {
+    int fd = s20_stream_accept(lfd);
+    if (fd < 0) {
+      if (errno != EINTR && errno != ECONNABORTED) usleep(100000);
+      continue;
+    }
+    int old = atomic_exchange(&reader, fd);
+    if (old >= 0) close(old);
+    say("sensor stream: reader connected");
+  }
+  return NULL;
+}
+
+static void stream_put(const ASensorEvent *ev, int gyro_uncal) {
+  int fd = atomic_load(&reader);
+  if (fd < 0) return;
+  s20_event e = {.type = ev->type, .reserved = 0, .timestamp = ev->timestamp};
+  memcpy(e.v, ev->data, sizeof(e.v));
+  if (gyro_uncal) memcpy(e.bias, ev->data + 3, sizeof(e.bias));  // uncalibrated gyroscope: x y z, then the bias
+  int r = s20_stream_send(fd, &e);
+  if (r > 0) {
+    atomic_fetch_add(&stream_dropped, 1);
+  } else if (r < 0) {
+    int expected = fd;
+    if (atomic_compare_exchange_strong(&reader, &expected, -1)) {
+      close(fd);
+      say("sensor stream: reader gone");
+    }
+  }
 }
 
 static void say(const char *fmt, ...) {
@@ -62,9 +108,9 @@ static const ASensor *sensor(ASensorManager *mgr, int type, const char *what, in
 
 int main(int argc, char **argv) {
   const char *path = argc > 1 ? argv[1] : "/data/s20pilot/share/imu.ring";
-  int period_us = argc > 2 ? atoi(argv[2]) : 10000;
+  int period_us = argc > 2 ? atoi(argv[2]) : 9615;  // 104 Hz, openpilot's sensor rate
   const char *package = argc > 3 ? argv[3] : "com.android.shell";
-  if (period_us <= 0) period_us = 10000;
+  if (period_us <= 0) period_us = 9615;
 
   struct sigaction sa;
   memset(&sa, 0, sizeof(sa));
@@ -115,6 +161,15 @@ int main(int argc, char **argv) {
     setpriority(PRIO_PROCESS, 0, -19);
     say("no realtime priority (%s), nice -19", strerror(errno));
   }
+  // the sensor stream (the phone ROM's way); without it the ring alone, as before
+  static int lfd;
+  lfd = s20_stream_listen(S20_STREAM_NAME);
+  pthread_t accepter;
+  if (lfd < 0 || pthread_create(&accepter, NULL, accept_loop, &lfd) != 0) {
+    say("sensor stream @%s: %s, the ring only", S20_STREAM_NAME, strerror(errno));
+  } else {
+    say("sensor stream @%s", S20_STREAM_NAME);
+  }
   say("started: %s, %d us, package %s", path, period_us, package);
 
   ASensorEvent ev[64];
@@ -136,6 +191,7 @@ int main(int argc, char **argv) {
         for (ssize_t i = 0; i < n; i++) {
           if (ev[i].type != ASENSOR_TYPE_ACCELEROMETER && ev[i].type != gyro_type) continue;
           float v[3] = {ev[i].data[0], ev[i].data[1], ev[i].data[2]};
+          stream_put(&ev[i], ev[i].type == ASENSOR_TYPE_GYROSCOPE_UNCALIBRATED);
           s20_ring_put(&ring, (uint32_t)ev[i].type, v, ev[i].timestamp);
           if (ev[i].type == ASENSOR_TYPE_ACCELEROMETER) n_acc++;
           else n_gyro++;
@@ -161,8 +217,9 @@ int main(int argc, char **argv) {
     int64_t t = now_ns(CLOCK_MONOTONIC);
     if (t - t0 >= STATS_NS) {
       double s = (t - t0) / 1e9;
-      say("imu: accel %.0f Hz, gyro %.0f Hz, oldest reading %.0f ms when it got here, %llu over %lld ms", n_acc / s,
-          n_gyro / s, age_max / 1e6, (unsigned long long)late, LATE_NS / 1000000);
+      say("imu: accel %.0f Hz, gyro %.0f Hz, oldest reading %.0f ms when it got here, %llu over %lld ms; stream %s, %llu "
+          "dropped (reader behind)", n_acc / s, n_gyro / s, age_max / 1e6, (unsigned long long)late, LATE_NS / 1000000,
+          atomic_load(&reader) >= 0 ? "reader on" : "no reader", (unsigned long long)atomic_exchange(&stream_dropped, 0));
       t0 = t;
       n_acc = n_gyro = late = 0;
       age_max = 0;

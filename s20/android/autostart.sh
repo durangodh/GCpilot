@@ -168,7 +168,7 @@ imuloop() {
     case "$user" in native|root|shell) ;; *) user=native ;; esac
     if [ $user = native ] && { [ ! -x $IMU_BIN ] || grep -qx java $SHARE/imu_bridge 2>/dev/null; }; then user=root; fi
     case $user in
-      native) $IMU_BIN $SHARE/imu.ring 10000 >> $LOG/s20cam.log 2>&1 & ;;
+      native) $IMU_BIN $SHARE/imu.ring 9615 >> $LOG/s20cam.log 2>&1 & ;;  # 104 Hz, as openpilot and the phone ROM
       root) S20_IMU_ROOT=1 sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 & ;;
       *) sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 & ;;
     esac

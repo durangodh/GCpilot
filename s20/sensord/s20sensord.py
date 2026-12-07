@@ -8,11 +8,16 @@ rest): locationd then took gravity for forward (the phone pitched 90 deg), a tur
 yaw rate, and paramsd learned a wrong steer ratio and a jumping road roll ('vehicle parameter identification' errors).
 Timestamps are moved into openpilot's clock (s20/clock.py).
 
+The readings come as the phone ROM's sensord takes them: the native IMU program (s20/android/imu/s20imu) pushes each one
+on an abstract unix socket (@s20-sensors, s20/android/imu/stream.h) the moment the sensor service hands it over, and
+this publishes it at once (a blocking read, no polling). Without that stream (an older s20imu, or the Java bridge) the
+readings are taken from imu.ring every 5 ms as before, and the stream is tried again every STREAM_RETRY_S.
+
 The phone is mounted in landscape with the back camera looking forward, so forward is -Z of the Android sensor frame.
 Which of Android X/Y points up depends on which way the phone is turned: it is found from gravity on the first second
 of data (keep the phone still at start) and kept in /s20share/imu_mount.json. Fine tilt is left to calibrationd.
 """
-import json, mmap, os, struct, time
+import json, mmap, os, socket, struct, time
 import numpy as np
 
 from openpilot.cereal import messaging, log
@@ -29,6 +34,12 @@ TYPE_ACCEL, TYPE_GYRO, TYPE_GYRO_UNCAL = 1, 4, 16
 # they were. How late they come is printed every STATS_S.
 MAX_AGE_NS = 90_000_000
 STATS_S = 60.0
+# the sensor stream (s20/android/imu/stream.h)
+STREAM = b"\0s20-sensors"
+STREAM_MAGIC, STREAM_VERSION = 0x53303253, 1
+STREAM_HEADER = struct.Struct("<II")
+STREAM_EVENT = struct.Struct("<iiq3f3f")  # type reserved timestamp v[3] bias[3]
+STREAM_RETRY_S = 5.0
 
 
 class ImuRing:
@@ -54,6 +65,51 @@ class ImuRing:
       if seq == self.next + 1:
         yield typ, (x, y, z), ts
       self.next += 1
+
+
+class SensorStream:
+  """the sensor stream's reader: connect() once, then events() blocks for each reading as it comes"""
+  def __init__(self, address=STREAM):
+    self.address = address
+    self.sock = None
+    self.f = None
+
+  def connect(self) -> bool:
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+      sock.connect(self.address)
+      f = sock.makefile("rb")
+      hdr = f.read(STREAM_HEADER.size)
+      if len(hdr) != STREAM_HEADER.size or STREAM_HEADER.unpack(hdr) != (STREAM_MAGIC, STREAM_VERSION):
+        raise ConnectionError(f"bad sensor stream header {hdr!r}")
+    except OSError:
+      sock.close()
+      return False
+    self.sock, self.f = sock, f
+    return True
+
+  def events(self):
+    """(type, (x, y, z), timestamp ns) per reading until the stream closes"""
+    try:
+      while True:
+        data = self.f.read(STREAM_EVENT.size)
+        if len(data) != STREAM_EVENT.size:
+          return
+        typ, _, ts, x, y, z, *_bias = STREAM_EVENT.unpack(data)
+        yield typ, (x, y, z), ts
+    except OSError:
+      return
+    finally:
+      self.close()
+
+  def close(self):
+    for c in (self.f, self.sock):
+      try:
+        if c is not None:
+          c.close()
+      except OSError:
+        pass
+    self.sock = self.f = None
 
 
 def mount_from_gravity(g: np.ndarray) -> np.ndarray:
@@ -182,23 +238,36 @@ def main():
   pm = messaging.PubMaster(["accelerometer", "gyroscope"])
   print("s20sensord: device frame rows (fwd, right, down) in Android axes:", R.tolist())
   stats = AgeStats()
-  while True:
-    for typ, v, ts in ring.read_new():
-      if typ not in (TYPE_ACCEL, TYPE_GYRO, TYPE_GYRO_UNCAL):
-        continue
-      t = openpilot_ns(ts)
-      now = time.monotonic_ns()
-      late = too_late(t, now)
-      stats.add(typ, now - t, late)
-      if late:
-        continue
+
+  def publish(typ, v, ts):
+    if typ not in (TYPE_ACCEL, TYPE_GYRO, TYPE_GYRO_UNCAL):
+      return
+    t = openpilot_ns(ts)
+    now = time.monotonic_ns()
+    late = too_late(t, now)
+    stats.add(typ, now - t, late)
+    if not late:
       out = make_msg(typ, v, t, R)
       if out is not None:
         pm.send(*out)
     line = stats.report(time.monotonic())
     if line:
       print(line, flush=True)
-    time.sleep(0.005)
+
+  stream = SensorStream()
+  while True:
+    if stream.connect():
+      print("s20sensord: sensor stream connected (readings published as they come)", flush=True)
+      for ev in stream.events():
+        publish(*ev)
+      print("s20sensord: sensor stream closed, imu.ring until it is back", flush=True)
+      ring.next = ring.count()  # what the stream already sent is not sent again
+    # no stream: imu.ring, polled, and the stream tried again now and then
+    retry = time.monotonic() + STREAM_RETRY_S
+    while time.monotonic() < retry:
+      for ev in ring.read_new():
+        publish(*ev)
+      time.sleep(0.005)
 
 
 if __name__ == "__main__":
