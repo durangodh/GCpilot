@@ -82,3 +82,27 @@ class TestSccRadarCopy(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestDhLongitudinalOn(unittest.TestCase):
+  """g_blinker resolve_scc_bus_and_long_control: with the SCC harness (radar on bus 2) openpilot drives longitudinally,
+  no toggle"""
+  def params(self, harness, alpha):
+    from opendbc.car import gen_empty_fingerprint
+    from opendbc.car.hyundai.interface import CarInterface
+    fp = gen_empty_fingerprint()
+    fp[0][0x4F1] = 4
+    fp[2 if harness else 0].update({0x420: 8, 0x421: 8})
+    return CarInterface.get_params(CAR.HYUNDAI_GENESIS, fp, [], alpha_long=alpha, is_release=False, docs=False)
+
+  def test_harness_always_long(self):
+    from opendbc.car.hyundai.values import HyundaiSafetyFlags
+    for alpha in (False, True):
+      CP = self.params(True, alpha)
+      self.assertTrue(CP.openpilotLongitudinalControl)
+      self.assertFalse(CP.pcmCruise)
+      self.assertFalse(CP.alphaLongitudinalAvailable)  # no toggle in the settings
+      self.assertTrue(CP.safetyConfigs[-1].safetyParam & HyundaiSafetyFlags.LONG)
+
+  def test_no_harness_stock(self):
+    self.assertFalse(self.params(False, True).openpilotLongitudinalControl)
