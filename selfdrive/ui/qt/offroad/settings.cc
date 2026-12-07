@@ -13,6 +13,7 @@
 #include "selfdrive/ui/qt/network/networking.h"
 #include "selfdrive/ui/qt/offroad/settings.h"
 #include "selfdrive/ui/qt/offroad/hud_panel.h"
+#include "selfdrive/ui/qt/offroad/screen_brightness.h"
 #include "selfdrive/ui/qt/qt_window.h"
 #include "selfdrive/ui/qt/widgets/prime.h"
 #include "selfdrive/ui/qt/widgets/scrollview.h"
@@ -67,6 +68,8 @@ NpilotNetworkPanel::NpilotNetworkPanel(QWidget *parent) : QWidget(parent) {
     QPushButton:pressed { background-color: #3a4149; }
   )");
   layout->addWidget(settings_btn);
+  layout->addSpacing(40);
+  layout->addWidget(new ScreenBrightness(this));  // GC pilot: the phone's screen brightness, auto or manual
   layout->addStretch(1);
   QObject::connect(settings_btn, &QPushButton::clicked, [=]() {
     emit androidSettingsOpened();
