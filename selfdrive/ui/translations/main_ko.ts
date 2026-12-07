@@ -2977,6 +2977,126 @@ This may take up to a minute.</source>
         <source>Looking for the ESP32 (on the phone&apos;s hotspot?)</source>
         <translation>ESP32 찾는 중 (폰 핫스팟에 연결됐나요?)</translation>
     </message>
+    <message>
+        <source>Bluetooth remote</source>
+        <translation>블루투스 리모컨</translation>
+    </message>
+    <message>
+        <source>A Bluetooth remote paired with the phone asks for lane changes (with lane change assist on in the Cruise panel) and turns NOO on or off. With the ESP32 blinker on, its lane buttons also turn on the car&apos;s blinker. Turning it on also turns on the phone&apos;s Bluetooth. While on, lever lane changes use the same lane checks as NOO.</source>
+        <translation>폰에 페어링한 블루투스 리모컨으로 차선변경을 요청하고(크루즈 메뉴의 차선변경 보조가 켜져 있을 때) NOO를 켜고 끕니다. ESP32 깜빡이를 켜 두면 리모컨 차선 버튼으로 차 깜빡이도 켜집니다. 켜면 폰 블루투스도 켭니다. 켜 두면 레버 차선변경도 NOO와 같은 차로 확인 방식을 따릅니다.</translation>
+    </message>
+    <message>
+        <source>Remote lane change delay</source>
+        <translation>리모컨 차선변경 대기</translation>
+    </message>
+    <message>
+        <source>Time from the blinker to the start of a lane change asked with the remote. Its lowest speed is the lane change speed of the Cruise panel. Default 1.0s</source>
+        <translation>리모컨으로 요청한 차선변경을 깜빡이를 켜고 이 시간 뒤에 시작합니다. 최저 속도는 크루즈 메뉴의 차선변경 최저 속도를 따릅니다. 기본 1.0초</translation>
+    </message>
+    <message>
+        <source>Pair the remote</source>
+        <translation>리모컨 페어링</translation>
+    </message>
+    <message>
+        <source>OPEN</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Opens the phone&apos;s Bluetooth settings to pair the remote (turn the setting above on first). Only offroad or stopped in P. The settings close by themselves after 3 minutes.</source>
+        <translation>폰의 블루투스 설정을 열어 리모컨을 페어링합니다(위 설정을 먼저 켜세요). 시동 꺼짐 또는 P단 정차 중에만 됩니다. 설정 화면은 3분 뒤 저절로 닫힙니다.</translation>
+    </message>
+    <message>
+        <source>Stop in P first.</source>
+        <translation>P단에 놓고 정차한 뒤 하세요.</translation>
+    </message>
+    <message>
+        <source>Could not open the Bluetooth settings.</source>
+        <translation>블루투스 설정을 열지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Remote buttons</source>
+        <translation>리모컨 버튼 설정</translation>
+    </message>
+    <message>
+        <source>LEARN</source>
+        <translation>학습</translation>
+    </message>
+    <message>
+        <source>Pick a function and a press type, then press a remote button to assign it. Only offroad or stopped in P. The first learned button fixes which Bluetooth device may send commands.</source>
+        <translation>기능과 누르기 방식을 고르고 리모컨 버튼을 눌러 배정합니다. 시동 꺼짐 또는 P단 정차 중에만 됩니다. 처음 학습한 버튼의 블루투스 기기만 이후 명령을 보낼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Remote</source>
+        <translation>리모컨</translation>
+    </message>
+    <message>
+        <source>Lane change left</source>
+        <translation>왼쪽 차선변경</translation>
+    </message>
+    <message>
+        <source>Lane change right</source>
+        <translation>오른쪽 차선변경</translation>
+    </message>
+    <message>
+        <source>NOO on / off</source>
+        <translation>NOO 켜기 / 끄기</translation>
+    </message>
+    <message>
+        <source>Short press</source>
+        <translation>짧게 누르기</translation>
+    </message>
+    <message>
+        <source>Long press</source>
+        <translation>길게 누르기</translation>
+    </message>
+    <message>
+        <source>Double press</source>
+        <translation>두 번 누르기</translation>
+    </message>
+    <message>
+        <source>LEARN waits 45 s for a remote button.</source>
+        <translation>학습을 누르면 45초 동안 리모컨 버튼을 기다립니다.</translation>
+    </message>
+    <message>
+        <source>No buttons assigned</source>
+        <translation>배정된 버튼 없음</translation>
+    </message>
+    <message>
+        <source>Assigned:</source>
+        <translation>배정된 버튼:</translation>
+    </message>
+    <message>
+        <source>Clear all</source>
+        <translation>모두 지우기</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Clear the remote and all its buttons?</source>
+        <translation>리모컨 기기와 모든 버튼 배정을 지울까요?</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <source>Cleared. Pick a function and learn again.</source>
+        <translation>지웠습니다. 기능을 고르고 다시 학습하세요.</translation>
+    </message>
+    <message>
+        <source>Press the remote button.</source>
+        <translation>리모컨 버튼을 누르세요.</translation>
+    </message>
+    <message>
+        <source>No press within 45 s. Last status: %1</source>
+        <translation>45초 동안 입력이 없었습니다. 마지막 상태: %1</translation>
+    </message>
+    <message>
+        <source>The remote process does not answer.</source>
+        <translation>리모컨 프로세스가 응답하지 않습니다.</translation>
+    </message>
 </context>
 <context>
     <name>HudPanel</name>

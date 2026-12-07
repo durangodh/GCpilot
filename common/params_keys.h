@@ -191,6 +191,12 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NooHighwayPrepare", {PERSISTENT, INT, "1000"}},
     {"NooLaneChangeDelay", {PERSISTENT, INT, "10"}},
     {"RemoteLaneChangeDelay", {PERSISTENT, INT, "10"}},
+    // g_blinker Bluetooth remote (s20/glb/bt_remote.py)
+    {"BtRemoteEnabled", {PERSISTENT, INT, "0"}},
+    {"BtRemoteDevice", {PERSISTENT, STRING}},
+    {"BtRemoteMapping", {PERSISTENT, STRING}},
+    {"BtRemoteStatus", {PERSISTENT, STRING}},
+    {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},
     {"NooTurnSpeed", {PERSISTENT, INT, "30"}},
     {"NooTurnEndTime", {PERSISTENT, INT, "6"}},
     {"NooRouteSteer", {PERSISTENT, INT, "0"}},

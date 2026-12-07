@@ -1,5 +1,5 @@
 """Phone ROM wiring of g_blinker's lane change stack, with the real modules (no stubs): modeld's switch
-(S20DesireHelper: g_blinker's DesireHelper while NavigationOnOpenpilot is on) on the ROM's modelV2 / carState and a
+(S20DesireHelper: g_blinker's DesireHelper while NavigationOnOpenpilot or BtRemoteEnabled is on) on the ROM's modelV2 / carState and a
 remote lane request file, s20Noo, and bcan_blinker's view of the ROM's messages."""
 import json, os, tempfile, time, unittest
 
@@ -62,7 +62,7 @@ class TestS20Wiring(unittest.TestCase):
     self.assertFalse(msg.active)
 
   def test_remote_lane_change_left(self):
-    dh = self._dh(NavigationOnOpenpilot=1, LaneChangeEnabled=1, RemoteLaneChangeDelay=10)
+    dh = self._dh(LaneChangeEnabled=1, BtRemoteEnabled=1, RemoteLaneChangeDelay=10)
     dh.update(carstate(), True, 0.0, model())
     self.assertTrue(dh.use_glb)
     lane_file = os.path.join(self.tmp.name, "lane.json")
@@ -85,7 +85,7 @@ class TestS20Wiring(unittest.TestCase):
     self.assertEqual(msg.remoteDirection, -1)
 
   def test_brake_cancels_remote_request(self):
-    dh = self._dh(NavigationOnOpenpilot=1, LaneChangeEnabled=1)
+    dh = self._dh(LaneChangeEnabled=1, BtRemoteEnabled=1)
     dh.update(carstate(), True, 0.0, model())
     lane_file = os.path.join(self.tmp.name, "lane.json")
     dh.glb.remote_lane.lane_file = lane_file

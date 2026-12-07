@@ -159,6 +159,8 @@ procs = [
   PythonProcess("s20buzzd", "s20.buzzd", always_run),
   # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
   PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
+  # g_blinker's Bluetooth remote: lane change / NOO buttons, idle while off (s20/glb/bt_remote.py)
+  PythonProcess("s20btremote", "s20.glb.bt_remote", always_run),
   # the tyre pressures (TPMS11) for the HUD app, as g_blinker's carstate read them (s20/sensord/s20tpmsd.py)
   PythonProcess("s20tpmsd", "s20.sensord.s20tpmsd", only_onroad),
 ]

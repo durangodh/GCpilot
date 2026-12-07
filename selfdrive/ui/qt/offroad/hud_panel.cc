@@ -3,11 +3,21 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
 #include <QFile>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
+#include <QProcess>
+#include <QUuid>
+#include <QVBoxLayout>
+
+#include "selfdrive/ui/qt/qt_window.h"
+#include "selfdrive/ui/qt/widgets/input.h"
+#include "selfdrive/ui/ui.h"
 
 // written by s20/hud/remote_hud.py once a second: {"t": unix time, "connected": bool, "ip": "..."}
 static const char *HUD_STATUS_FILE = "/dev/shm/s20hud.json";
@@ -227,6 +237,34 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   blinkerStatus = new LabelControl(tr("ESP32 link"), "");
   addItem(blinkerStatus);
 
+
+  // GC pilot: g_blinker's Bluetooth remote (s20/glb/bt_remote.py): its lane buttons ask for a lane change like the
+  // blinker lever (g_blinker's lane change logic, RemoteLaneChangeDelay) and, with the ESP32, the car's blinker
+  addHeader(tr("Bluetooth remote"));
+  addItem(new ParamControl("BtRemoteEnabled", tr("Bluetooth remote"), tr("A Bluetooth remote paired with the phone asks for lane changes (with lane change assist on in the Cruise panel) and turns NOO on or off. With the ESP32 blinker on, its lane buttons also turn on the car's blinker. Turning it on also turns on the phone's Bluetooth. While on, lever lane changes use the same lane checks as NOO."), "", this));
+  addItem(new HudChoice("RemoteLaneChangeDelay", tr("Remote lane change delay"), tr("Time from the blinker to the start of a lane change asked with the remote. Its lowest speed is the lane change speed of the Cruise panel. Default 1.0s"), {"0", "0.5s", "1.0s", "1.5s", "2.0s", "3.0s"}, {0, 5, 10, 15, 20, 30}));
+  auto pair = new ButtonControl(tr("Pair the remote"), tr("OPEN"), tr("Opens the phone's Bluetooth settings to pair the remote (turn the setting above on first). Only offroad or stopped in P. The settings close by themselves after 3 minutes."));
+  addItem(pair);
+  QObject::connect(pair, &ButtonControl::clicked, [=]() {
+    if (!remoteLearningAllowed()) {
+      ConfirmationDialog::alert(tr("Stop in P first."), this);
+      return;
+    }
+    const QStringList android = {"-n", "chroot", "/proc/1/root", "/system/bin/am"};
+    if (!QProcess::startDetached("sudo", android + QStringList{"start", "-a", "android.settings.BLUETOOTH_SETTINGS"})) {
+      ConfirmationDialog::alert(tr("Could not open the Bluetooth settings."), this);
+      return;
+    }
+    QTimer::singleShot(180000, [android]() {
+      QProcess::startDetached("sudo", android + QStringList{"force-stop", "com.android.settings"});
+    });
+  });
+  auto learnButton = new ButtonControl(tr("Remote buttons"), tr("LEARN"), tr("Pick a function and a press type, then press a remote button to assign it. Only offroad or stopped in P. The first learned button fixes which Bluetooth device may send commands."));
+  addItem(learnButton);
+  QObject::connect(learnButton, &ButtonControl::clicked, this, &NooPanel::learnRemote);
+  remoteStatus = new LabelControl(tr("Remote"), "");
+  addItem(remoteStatus);
+
   timer = new QTimer(this);
   QObject::connect(timer, &QTimer::timeout, this, &NooPanel::updateStatus);
   updateStatus();
@@ -243,7 +281,134 @@ void NooPanel::hideEvent(QHideEvent *e) {
   timer->stop();
 }
 
+bool NooPanel::remoteLearningAllowed() {
+  if (params.getBool("IsOffroad")) return true;
+  const SubMaster &sm = *(uiState()->sm);
+  if (!sm.alive("carState") || !sm.valid("carState")) return false;
+  const auto car = sm["carState"].getCarState();
+  return car.getCanValid() && car.getStandstill() && car.getGearShifter() == cereal::CarState::GearShifter::PARK;
+}
+
+// g_blinker's button learning dialog: BtRemoteLearn "action|gesture|nonce" -> bt_remote assigns the next press
+// (BtRemoteMapping, BtRemoteDevice) and reports in BtRemoteStatus. Only the commands the phone ROM uses.
+void NooPanel::learnRemote() {
+  if (!remoteLearningAllowed()) {
+    ConfirmationDialog::alert(tr("Stop in P first."), this);
+    return;
+  }
+  QDialog dialog(this);
+  dialog.setStyleSheet(
+      "QDialog { background-color: #202020; }"
+      "QLabel, QComboBox, QPushButton { color: white; font-size: 48px; }"
+      "QComboBox { min-height: 110px; padding: 8px 20px; background-color: #333333; }"
+      "QPushButton { border-radius: 12px; background-color: #333333; }"
+      "QPushButton:pressed { background-color: #555555; }"
+      "QPushButton:disabled { color: #888888; }");
+  auto layout = new QVBoxLayout(&dialog);
+  layout->setContentsMargins(60, 50, 60, 50);
+  layout->setSpacing(30);
+  auto title = new QLabel(tr("Remote buttons"), &dialog);
+  title->setStyleSheet("font-size: 64px; font-weight: 600;");
+  layout->addWidget(title);
+  auto actions = new QComboBox(&dialog);
+  actions->addItem(tr("Lane change left"), "lane_left");
+  actions->addItem(tr("Lane change right"), "lane_right");
+  actions->addItem(tr("NOO on / off"), "noo_toggle");
+  layout->addWidget(actions);
+  auto gestures = new QComboBox(&dialog);
+  gestures->addItem(tr("Short press"), "short");
+  gestures->addItem(tr("Long press"), "long");
+  gestures->addItem(tr("Double press"), "double");
+  layout->addWidget(gestures);
+  auto status = new QLabel(tr("LEARN waits 45 s for a remote button."), &dialog);
+  status->setWordWrap(true);
+  layout->addWidget(status);
+  auto saved = new QLabel(&dialog);
+  saved->setWordWrap(true);
+  saved->setStyleSheet("color: #aaaaaa; font-size: 40px;");
+  layout->addWidget(saved);
+  layout->addStretch();
+  auto showSaved = [&]() {
+    const auto object = QJsonDocument::fromJson(QByteArray::fromStdString(params.get("BtRemoteMapping"))).object();
+    QStringList rows;
+    for (auto it = object.begin(); it != object.end(); ++it) rows << it.key() + " → " + it.value().toString();
+    saved->setText(rows.isEmpty() ? tr("No buttons assigned") : tr("Assigned:") + "\n" + rows.join("\n"));
+  };
+  showSaved();
+  auto buttons = new QHBoxLayout();
+  buttons->setSpacing(30);
+  layout->addLayout(buttons);
+  auto learn = new QPushButton(tr("LEARN"), &dialog);
+  auto clear = new QPushButton(tr("Clear all"), &dialog);
+  auto close = new QPushButton(tr("Close"), &dialog);
+  for (auto b : {learn, clear, close}) {
+    b->setFixedHeight(130);
+    buttons->addWidget(b, 1);
+  }
+  QObject::connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+  QString request;
+  QDateTime started;
+  QObject::connect(clear, &QPushButton::clicked, &dialog, [&]() {
+    if (!ConfirmationDialog::confirm(tr("Clear the remote and all its buttons?"), tr("Clear"), &dialog)) return;
+    params.remove("BtRemoteLearn");
+    params.remove("BtRemoteDevice");
+    params.remove("BtRemoteMapping");
+    request.clear();
+    status->setText(tr("Cleared. Pick a function and learn again."));
+    showSaved();
+  });
+  QObject::connect(learn, &QPushButton::clicked, &dialog, [&]() {
+    if (!remoteLearningAllowed()) {
+      status->setText(tr("Stop in P first."));
+      return;
+    }
+    request = actions->currentData().toString() + "|" + gestures->currentData().toString() + "|" +
+              QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-');
+    params.remove("BtRemoteStatus");
+    params.put("BtRemoteLearn", request.toStdString());
+    started = QDateTime::currentDateTimeUtc();
+    status->setText(tr("Press the remote button."));
+  });
+  QTimer poll(&dialog);
+  QObject::connect(&poll, &QTimer::timeout, &dialog, [&]() {
+    const bool allowed = remoteLearningAllowed();
+    learn->setEnabled(allowed && request.isEmpty());
+    clear->setEnabled(allowed);
+    const QString detail = QString::fromStdString(params.get("BtRemoteStatus"));
+    if (!allowed) {
+      if (!request.isEmpty()) {
+        params.remove("BtRemoteLearn");
+        request.clear();
+      }
+      status->setText(tr("Stop in P first."));
+      return;
+    }
+    if (request.isEmpty()) return;
+    if (params.get("BtRemoteLearn").empty()) {  // bt_remote took the press
+      status->setText(detail);
+      showSaved();
+      request.clear();
+    } else if (started.secsTo(QDateTime::currentDateTimeUtc()) >= 45) {
+      params.remove("BtRemoteLearn");
+      status->setText(tr("No press within 45 s. Last status: %1").arg(detail));
+      request.clear();
+    } else if (!detail.isEmpty()) {
+      status->setText(detail);
+    } else if (started.secsTo(QDateTime::currentDateTimeUtc()) >= 2) {
+      status->setText(tr("The remote process does not answer."));
+    }
+  });
+  poll.start(250);
+  setMainWindow(&dialog);
+  dialog.exec();
+  if (!request.isEmpty()) params.remove("BtRemoteLearn");
+}
+
 void NooPanel::updateStatus() {
+  if (remoteStatus) {
+    const QString st = QString::fromStdString(params.get("BtRemoteStatus")).section('\n', 0, 0);
+    remoteStatus->setText(!params.getBool("BtRemoteEnabled") ? tr("Off") : (st.isEmpty() ? tr("Not running") : st));
+  }
   if (blinkerStatus) {
     if (!params.getBool("DhBcanBlinker")) {
       blinkerStatus->setText(tr("Off"));

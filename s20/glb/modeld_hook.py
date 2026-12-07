@@ -1,13 +1,13 @@
 """
 modeld's DesireHelper on the phone ROM: the ROM's (selfdrive/controls/lib/desire_helper.py: blinker lane change with
 the road edge / BSD checks) by default, g_blinker's (s20/glb/desire_helper.py: its lane change assist and auto lane
-change, NOO virtual blinker, NOO lane preparation and turn steering desire, pre-emptive overtake) while
-NavigationOnOpenpilot is on (checked every second, like g_blinker's params). Also fills s20Noo, the NOO fields g_blinker
-published on lateralPlan (the ESP32 blinker reads them), and the overtake state.
+change, NOO and Bluetooth remote virtual blinker, NOO lane preparation and turn steering desire, pre-emptive overtake)
+while NavigationOnOpenpilot or BtRemoteEnabled is on (checked every second, like g_blinker's params). Also fills
+s20Noo, the NOO fields g_blinker published on lateralPlan (the ESP32 blinker reads them), and the overtake state.
 """
 import time
 
-GLB_KEYS = ("NavigationOnOpenpilot",)
+GLB_KEYS = ("NavigationOnOpenpilot", "BtRemoteEnabled")
 
 
 class S20DesireHelper:

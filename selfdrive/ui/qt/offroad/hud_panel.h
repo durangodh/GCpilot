@@ -86,8 +86,11 @@ protected:
 
 private:
   void updateStatus();
+  bool remoteLearningAllowed();
+  void learnRemote();
 
   LabelControl *blinkerStatus = nullptr;
+  LabelControl *remoteStatus = nullptr;
   QTimer *timer;
   Params params;
 };
