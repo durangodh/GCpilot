@@ -312,6 +312,46 @@
         <source>Restart</source>
         <translation>다시 시작</translation>
     </message>
+    <message>
+        <source>Lane change</source>
+        <translation>차선변경</translation>
+    </message>
+    <message>
+        <source>Lane change assist</source>
+        <translation>차선변경 보조</translation>
+    </message>
+    <message>
+        <source>With the blinker on, a nudge of the wheel toward it starts the lane change, also with a car in the blind spot. No lane change where the camera sees no lane or a road edge within 2.5 m on that side. Check the lane yourself.</source>
+        <translation>깜빡이를 켜고 그쪽으로 핸들을 살짝 밀면 차선변경을 시작합니다(사각지대에 차가 있어도 운전자 판단으로 시작). 카메라에 그쪽 차로가 없거나 도로 경계가 2.5m 안이면 하지 않습니다. 옆 차로는 직접 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Lane change from</source>
+        <translation>차선변경 최저 속도</translation>
+    </message>
+    <message>
+        <source>Below this speed the blinker does not start a lane change. Default 50</source>
+        <translation>이 속도보다 느리면 깜빡이를 켜도 차선변경을 하지 않습니다. 기본 50</translation>
+    </message>
+    <message>
+        <source>Lane change delay</source>
+        <translation>자동 차선변경 대기</translation>
+    </message>
+    <message>
+        <source>Starts the lane change by itself this long after the blinker, without a nudge, once per blinker: only with room on that side and no car in the blind spot (and for 2 s after it), else as soon as that clears. Off: only a nudge starts it.</source>
+        <translation>깜빡이를 켜고 이 시간이 지나면 핸들을 밀지 않아도 차선변경을 시작합니다(깜빡이 한 번에 한 번). 그쪽에 차로가 있고 사각지대 경고가 없을 때만(경고가 꺼진 뒤 2초까지 대기), 아니면 풀리는 즉시 시작. 끔: 핸들을 밀어야 시작.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Auto lane change</source>
+        <translation>자동 차선변경</translation>
+    </message>
+    <message>
+        <source>Starts the lane change by itself 1 s after the blinker, without a nudge. Check the lane yourself.</source>
+        <translation>깜빡이를 켜고 1초 뒤 핸들을 밀지 않아도 차선변경을 시작합니다. 옆 차로는 직접 확인하세요.</translation>
+    </message>
 </context>
 <context>
     <name>ConfirmationDialog</name>
@@ -2755,42 +2795,6 @@ This may take up to a minute.</source>
         <translation>카메라 몇 초 전에 목표 속도가 될지. 기본 7</translation>
     </message>
     <message>
-        <source>Lane change</source>
-        <translation>차선변경</translation>
-    </message>
-    <message>
-        <source>Lane change assist</source>
-        <translation>차선변경 보조</translation>
-    </message>
-    <message>
-        <source>With the blinker on, a nudge of the wheel toward it starts the lane change, also with a car in the blind spot. No lane change where the camera sees no lane or a road edge within 2.5 m on that side. Check the lane yourself.</source>
-        <translation>깜빡이를 켜고 그쪽으로 핸들을 살짝 밀면 차선변경을 시작합니다(사각지대에 차가 있어도 운전자 판단으로 시작). 카메라에 그쪽 차로가 없거나 도로 경계가 2.5m 안이면 하지 않습니다. 옆 차로는 직접 확인하세요.</translation>
-    </message>
-    <message>
-        <source>Lane change from</source>
-        <translation>차선변경 최저 속도</translation>
-    </message>
-    <message>
-        <source>Below this speed the blinker does not start a lane change. Default 50</source>
-        <translation>이 속도보다 느리면 깜빡이를 켜도 차선변경을 하지 않습니다. 기본 50</translation>
-    </message>
-    <message>
-        <source>Lane change delay</source>
-        <translation>자동 차선변경 대기</translation>
-    </message>
-    <message>
-        <source>Starts the lane change by itself this long after the blinker, without a nudge, once per blinker: only with room on that side and no car in the blind spot (and for 2 s after it), else as soon as that clears. Off: only a nudge starts it.</source>
-        <translation>깜빡이를 켜고 이 시간이 지나면 핸들을 밀지 않아도 차선변경을 시작합니다(깜빡이 한 번에 한 번). 그쪽에 차로가 있고 사각지대 경고가 없을 때만(경고가 꺼진 뒤 2초까지 대기), 아니면 풀리는 즉시 시작. 끔: 핸들을 밀어야 시작.</translation>
-    </message>
-    <message>
-        <source>Auto lane change</source>
-        <translation>자동 차선변경</translation>
-    </message>
-    <message>
-        <source>Starts the lane change by itself 1 s after the blinker, without a nudge. Check the lane yourself.</source>
-        <translation>깜빡이를 켜고 1초 뒤 핸들을 밀지 않아도 차선변경을 시작합니다. 옆 차로는 직접 확인하세요.</translation>
-    </message>
-    <message>
         <source> s</source>
         <translation> 초</translation>
     </message>
@@ -2861,8 +2865,8 @@ This may take up to a minute.</source>
         <translation>내비 경로 따라가기</translation>
     </message>
     <message>
-        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Cruise panel but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
-        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 크루즈 메뉴의 차선변경 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
+        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Options panel but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
+        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 옵션 메뉴의 차선변경 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
     </message>
     <message>
         <source>What it does</source>
@@ -3041,16 +3045,16 @@ This may take up to a minute.</source>
         <translation>블루투스 리모컨</translation>
     </message>
     <message>
-        <source>A Bluetooth remote paired with the phone asks for lane changes (with lane change assist on in the Cruise panel) and turns NOO on or off. With the ESP32 blinker on, its lane buttons also turn on the car&apos;s blinker. Turning it on also turns on the phone&apos;s Bluetooth. While on, lever lane changes use the same lane checks as NOO.</source>
-        <translation>폰에 페어링한 블루투스 리모컨으로 차선변경을 요청하고(크루즈 메뉴의 차선변경 보조가 켜져 있을 때) NOO를 켜고 끕니다. ESP32 깜빡이를 켜 두면 리모컨 차선 버튼으로 차 깜빡이도 켜집니다. 켜면 폰 블루투스도 켭니다. 켜 두면 레버 차선변경도 NOO와 같은 차로 확인 방식을 따릅니다.</translation>
+        <source>A Bluetooth remote paired with the phone asks for lane changes (with lane change assist on in the Options panel) and turns NOO on or off. With the ESP32 blinker on, its lane buttons also turn on the car&apos;s blinker. Turning it on also turns on the phone&apos;s Bluetooth. While on, lever lane changes use the same lane checks as NOO.</source>
+        <translation>폰에 페어링한 블루투스 리모컨으로 차선변경을 요청하고(옵션 메뉴의 차선변경 보조가 켜져 있을 때) NOO를 켜고 끕니다. ESP32 깜빡이를 켜 두면 리모컨 차선 버튼으로 차 깜빡이도 켜집니다. 켜면 폰 블루투스도 켭니다. 켜 두면 레버 차선변경도 NOO와 같은 차로 확인 방식을 따릅니다.</translation>
     </message>
     <message>
         <source>Remote lane change delay</source>
         <translation>리모컨 차선변경 대기</translation>
     </message>
     <message>
-        <source>Time from the blinker to the start of a lane change asked with the remote. Its lowest speed is the lane change speed of the Cruise panel. Default 1.0s</source>
-        <translation>리모컨으로 요청한 차선변경을 깜빡이를 켜고 이 시간 뒤에 시작합니다. 최저 속도는 크루즈 메뉴의 차선변경 최저 속도를 따릅니다. 기본 1.0초</translation>
+        <source>Time from the blinker to the start of a lane change asked with the remote. Its lowest speed is the lane change speed of the Options panel. Default 1.0s</source>
+        <translation>리모컨으로 요청한 차선변경을 깜빡이를 켜고 이 시간 뒤에 시작합니다. 최저 속도는 옵션 메뉴의 차선변경 최저 속도를 따릅니다. 기본 1.0초</translation>
     </message>
     <message>
         <source>Pair the remote</source>

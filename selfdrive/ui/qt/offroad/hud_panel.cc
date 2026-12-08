@@ -207,11 +207,6 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("AutoNaviSpeedSafetyFactor", tr("Camera speed"), tr("% of the camera or section limit to slow to. Default 105"), 1, " %", 80, 120));
   addItem(new HudStepper("AutoNaviSpeedCtrlEnd", tr("At the limit before the camera"), tr("Seconds before the camera to be at its speed. Default 7"), 1, tr(" s"), 3, 20));
 
-  addHeader(tr("Lane change"));
-  addItem(new ParamControl("LaneChangeEnabled", tr("Lane change assist"), tr("With the blinker on, a nudge of the wheel toward it starts the lane change, also with a car in the blind spot. No lane change where the camera sees no lane or a road edge within 2.5 m on that side. Check the lane yourself."), "", this));
-  addItem(new HudStepper("AutoLaneChangeSpeed", tr("Lane change from"), tr("Below this speed the blinker does not start a lane change. Default 50"), 10, " km/h", 0, 100));
-  addItem(new HudChoice("AutoLaneChangeTimer", tr("Lane change delay"), tr("Starts the lane change by itself this long after the blinker, without a nudge, once per blinker: only with room on that side and no car in the blind spot (and for 2 s after it), else as soon as that clears. Off: only a nudge starts it."), {tr("Off"), "0.1s", "0.5s", "1.0s", "1.5s", "2.0s"}, {0, 1, 2, 3, 4, 5}));
-  addItem(new ParamControl("AutoLaneChangeEnabled", tr("Auto lane change"), tr("Starts the lane change by itself 1 s after the blinker, without a nudge. Check the lane yourself."), "", this));
 }
 
 // GC pilot: NOO panel, like g_blinker's NOO tab: navigation lane change / turns (s20/glb, modeld) and the ESP32 blinker
@@ -228,7 +223,7 @@ UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
 
 NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   addHeader(tr("Navigation lane change and turns"));
-  addItem(new ParamControl("NavigationOnOpenpilot", tr("Follow the nav route"), tr("With the nav app's route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera's current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Cruise panel but use this mode's lane checks. With the ESP32 blinker on, the car's blinker shows these turns and lane changes."), "", this));
+  addItem(new ParamControl("NavigationOnOpenpilot", tr("Follow the nav route"), tr("With the nav app's route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera's current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Options panel but use this mode's lane checks. With the ESP32 blinker on, the car's blinker shows these turns and lane changes."), "", this));
   addItem(new HudChoice("NooMode", tr("What it does"), tr("All: turn steering, early lane preparation and turn slowdown / No slowdown: turn steering and lane preparation / Lanes: lane preparation only / Slowdown: turn slowdown only (no lane changes)"), {tr("All"), tr("No slowdown"), tr("Lanes"), tr("Slowdown")}, {0, 1, 2, 3}));
   addItem(new HudChoice("LaneChangeNeedTorque", tr("Lane change start"), tr("How a route lane change starts. Off: no route lane changes / Auto: as soon as it is clear / Nudge: the blinker comes on and a nudge of the wheel that way starts it. Lever lane changes are not affected."), {tr("Off"), tr("Auto"), tr("Nudge")}, {-1, 0, 1}));
   addItem(new HudChoice("NooLaneChangeDelay", tr("Route lane change delay"), tr("Time from the blinker to the start of a route lane change. Default 1.0s"), {"0", "0.5s", "1.0s", "1.5s", "2.0s", "3.0s"}, {0, 5, 10, 15, 20, 30}));
@@ -253,8 +248,8 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   // GC pilot: g_blinker's Bluetooth remote (s20/glb/bt_remote.py): its lane buttons ask for a lane change like the
   // blinker lever (g_blinker's lane change logic, RemoteLaneChangeDelay) and, with the ESP32, the car's blinker
   addHeader(tr("Bluetooth remote"));
-  addItem(new ParamControl("BtRemoteEnabled", tr("Bluetooth remote"), tr("A Bluetooth remote paired with the phone asks for lane changes (with lane change assist on in the Cruise panel) and turns NOO on or off. With the ESP32 blinker on, its lane buttons also turn on the car's blinker. Turning it on also turns on the phone's Bluetooth. While on, lever lane changes use the same lane checks as NOO."), "", this));
-  addItem(new HudChoice("RemoteLaneChangeDelay", tr("Remote lane change delay"), tr("Time from the blinker to the start of a lane change asked with the remote. Its lowest speed is the lane change speed of the Cruise panel. Default 1.0s"), {"0", "0.5s", "1.0s", "1.5s", "2.0s", "3.0s"}, {0, 5, 10, 15, 20, 30}));
+  addItem(new ParamControl("BtRemoteEnabled", tr("Bluetooth remote"), tr("A Bluetooth remote paired with the phone asks for lane changes (with lane change assist on in the Options panel) and turns NOO on or off. With the ESP32 blinker on, its lane buttons also turn on the car's blinker. Turning it on also turns on the phone's Bluetooth. While on, lever lane changes use the same lane checks as NOO."), "", this));
+  addItem(new HudChoice("RemoteLaneChangeDelay", tr("Remote lane change delay"), tr("Time from the blinker to the start of a lane change asked with the remote. Its lowest speed is the lane change speed of the Options panel. Default 1.0s"), {"0", "0.5s", "1.0s", "1.5s", "2.0s", "3.0s"}, {0, 5, 10, 15, 20, 30}));
   auto pair = new ButtonControl(tr("Pair the remote"), tr("OPEN"), tr("Opens the phone's Bluetooth settings to pair the remote (turn the setting above on first). Only offroad or stopped in P. The settings close by themselves after 3 minutes."));
   addItem(pair);
   QObject::connect(pair, &ButtonControl::clicked, [=]() {
