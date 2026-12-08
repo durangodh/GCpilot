@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import math
 import pyray as rl
 import select
 import sys
@@ -9,14 +10,12 @@ from openpilot.system.ui.text import wrap_text
 from openpilot.system.ui.widgets import Widget
 
 # Constants
-PROGRESS_BAR_WIDTH = 1000
-PROGRESS_BAR_HEIGHT = 20
-DEGREES_PER_SECOND = 360.0  # one full rotation per second
+PROGRESS_FONT_SIZE = 80
+DEGREES_PER_SECOND = 180.0  # logo fade period: two seconds
 MARGIN_H = 100
 TEXTURE_SIZE = 360
 FONT_SIZE = 96
 LINE_HEIGHT = 104
-DARKGRAY = (55, 55, 55, 255)
 
 
 def clamp(value, min_value, max_value):
@@ -26,8 +25,8 @@ def clamp(value, min_value, max_value):
 class Spinner(Widget):
   def __init__(self):
     super().__init__()
-    self._comma_texture = gui_app.texture("images/spinner_comma.png", TEXTURE_SIZE, TEXTURE_SIZE)
-    self._spinner_texture = gui_app.texture("images/spinner_track.png", TEXTURE_SIZE, TEXTURE_SIZE, alpha_premultiply=True)
+    # GC pilot: its logo (as the boot animation) in place of the spinning comma
+    self._logo_texture = gui_app.texture("images/spinner_gc.png", TEXTURE_SIZE, TEXTURE_SIZE)
     self._rotation = 0.0
     self._progress: int | None = None
     self._wrapped_lines: list[str] = []
@@ -48,30 +47,25 @@ class Spinner(Widget):
       center_y = (rect.height - total_height) / 2.0 + TEXTURE_SIZE / 2.0
     else:
       # Center spinner vertically
-      spacing = 150
+      spacing = 100
       center_y = rect.height / 2.0
     y_pos = center_y + TEXTURE_SIZE / 2.0 + spacing
 
     center = rl.Vector2(rect.width / 2.0, center_y)
-    spinner_origin = rl.Vector2(TEXTURE_SIZE / 2.0, TEXTURE_SIZE / 2.0)
-    comma_position = rl.Vector2(center.x - TEXTURE_SIZE / 2.0, center.y - TEXTURE_SIZE / 2.0)
+    logo_position = rl.Vector2(center.x - TEXTURE_SIZE / 2.0, center.y - TEXTURE_SIZE / 2.0)
 
+    # the logo breathes so a long step still shows life
     delta_time = rl.get_frame_time()
     self._rotation = (self._rotation + DEGREES_PER_SECOND * delta_time) % 360.0
+    alpha = int(255 * (0.75 + 0.25 * math.cos(math.radians(self._rotation))))
+    rl.draw_texture_v(self._logo_texture, logo_position, rl.Color(255, 255, 255, alpha))
 
-    # Draw rotating spinner and static comma logo
-    rl.draw_texture_pro(self._spinner_texture, rl.Rectangle(0, 0, TEXTURE_SIZE, TEXTURE_SIZE),
-                        rl.Rectangle(center.x, center.y, TEXTURE_SIZE, TEXTURE_SIZE),
-                        spinner_origin, self._rotation, rl.WHITE)
-    rl.draw_texture_v(self._comma_texture, comma_position, rl.WHITE)
-
-    # Display the progress bar or text based on user input
+    # GC pilot: "openpilot booting... N%" in place of the progress bar
     if self._progress is not None:
-      bar = rl.Rectangle(center.x - PROGRESS_BAR_WIDTH / 2.0, y_pos, PROGRESS_BAR_WIDTH, PROGRESS_BAR_HEIGHT)
-      rl.draw_rectangle_rounded(bar, 1, 10, DARKGRAY)
-
-      bar.width *= self._progress / 100.0
-      rl.draw_rectangle_rounded(bar, 1, 10, rl.WHITE)
+      line = f"openpilot booting... {self._progress}%"
+      text_size = measure_text_cached(gui_app.font(), line, PROGRESS_FONT_SIZE)
+      rl.draw_text_ex(gui_app.font(), line, rl.Vector2(center.x - text_size.x / 2, y_pos),
+                      PROGRESS_FONT_SIZE, 0.0, rl.WHITE)
     elif self._wrapped_lines:
       for i, line in enumerate(self._wrapped_lines):
         text_size = measure_text_cached(gui_app.font(), line, FONT_SIZE)
