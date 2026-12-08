@@ -66,6 +66,12 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
   };
   int h = alert_heights[alert.size];
 
+  if (glb_style) {
+    QPainter p(this);
+    paintGlb(p);
+    return;
+  }
+
   int margin = 40;
   int radius = 30;
   if (alert.size == cereal::SelfdriveState::AlertSize::FULL) {
@@ -108,6 +114,41 @@ void OnroadAlerts::paintEvent(QPaintEvent *event) {
     p.setFont(InterFont(l ? 132 : 177, QFont::Bold));
     p.drawText(QRect(0, r.y() + (l ? 240 : 270), width(), 600), Qt::AlignHCenter | Qt::TextWordWrap, alert.text1);
     p.setFont(InterFont(88));
+    p.drawText(QRect(0, r.height() - (l ? 361 : 420), width(), 300), Qt::AlignHCenter | Qt::TextWordWrap, alert.text2);
+  }
+}
+
+// g_blinker's OnroadAlerts::paintEvent: white text in its Open Sans sizes, no background box or gradient
+void OnroadAlerts::paintGlb(QPainter &p) {
+  static const std::map<cereal::SelfdriveState::AlertSize, int> alert_sizes = {
+    {cereal::SelfdriveState::AlertSize::SMALL, 271},
+    {cereal::SelfdriveState::AlertSize::MID, 420},
+  };
+  const int h = alert.size == cereal::SelfdriveState::AlertSize::FULL ? height() : alert_sizes.at(alert.size);
+  const QRect r = QRect(0, height() - h, width(), h);
+  const auto font = [&](int size, const char *style) {
+    QFont f("Open Sans");
+    f.setPixelSize(size);
+    f.setStyleName(style);
+    p.setFont(f);
+  };
+
+  p.setRenderHint(QPainter::TextAntialiasing);
+  const QPoint c = r.center();
+  p.setPen(QColor(0xff, 0xff, 0xff));
+  if (alert.size == cereal::SelfdriveState::AlertSize::SMALL) {
+    font(59, "Bold");
+    p.drawText(r, Qt::AlignCenter, alert.text1);
+  } else if (alert.size == cereal::SelfdriveState::AlertSize::MID) {
+    font(70, "Bold");
+    p.drawText(QRect(0, c.y() - 125, width(), 150), Qt::AlignHCenter | Qt::AlignTop, alert.text1);
+    font(53, "SemiBold");
+    p.drawText(QRect(0, c.y() + 21, width(), 90), Qt::AlignHCenter, alert.text2);
+  } else if (alert.size == cereal::SelfdriveState::AlertSize::FULL) {
+    const bool l = alert.text1.length() > 15;
+    font(l ? 106 : 142, "Bold");
+    p.drawText(QRect(0, r.y() + (l ? 240 : 270), width(), 600), Qt::AlignHCenter | Qt::TextWordWrap, alert.text1);
+    font(70, "SemiBold");
     p.drawText(QRect(0, r.height() - (l ? 361 : 420), width(), 300), Qt::AlignHCenter | Qt::TextWordWrap, alert.text2);
   }
 }

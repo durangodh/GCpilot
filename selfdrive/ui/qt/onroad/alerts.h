@@ -11,6 +11,8 @@ public:
   OnroadAlerts(QWidget *parent = 0) : QWidget(parent) {}
   void updateState(const UIState &s, bool phone_battery_only = false);
   void clear();
+  // GC pilot: g_blinker's alerts (S20GlbOnroad): the text only, no box; its status shows in the border
+  void setGlbStyle(bool on) { if (on != glb_style) { glb_style = on; update(); } }
 
 protected:
   struct Alert {
@@ -34,6 +36,8 @@ protected:
   void paintEvent(QPaintEvent*) override;
   OnroadAlerts::Alert getAlert(const SubMaster &sm, uint64_t started_frame);
 
+  void paintGlb(QPainter &p);
+  bool glb_style = false;
   QColor bg;
   Alert alert = {};
 };

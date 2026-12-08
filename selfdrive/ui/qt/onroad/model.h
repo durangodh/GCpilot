@@ -6,6 +6,7 @@
 #include <QPolygonF>
 
 #include "selfdrive/ui/ui.h"
+#include "selfdrive/ui/qt/onroad/glb_hud.h"
 
 class ModelRenderer {
 public:
@@ -16,6 +17,9 @@ public:
   using Projection = std::function<bool(const Eigen::Vector3f &, bool shifted, QPointF *)>;
   void setProjection(Projection p) { projection = std::move(p); }
   void draw(QPainter &painter, const QRect &surface_rect);
+  // GC pilot: the g_blinker driving screen (S20GlbOnroad): draw() only projects the model for GlbHudRenderer
+  void setGlbStyle(bool on) { glb_style = on; }
+  const GlbModelData &glbData() const { return glb_data; }
 
 private:
   bool mapToScreen(float in_x, float in_y, float in_z, QPointF *out, bool shifted = true);
@@ -27,6 +31,8 @@ private:
   void drawLaneLines(QPainter &painter);
   void drawPath(QPainter &painter, const cereal::ModelDataV2::Reader &model, int height);
   void updatePathGradient(QLinearGradient &bg);
+  void updateGlb(const cereal::ModelDataV2::Reader &model, const cereal::XYZTData::Reader &position,
+                 const cereal::RadarState::Reader &radar_state, bool radar_alive);
 
   bool longitudinal_control = false;
   float lane_line_probs[4] = {};
@@ -41,4 +47,7 @@ private:
   QRectF clip_region;
 
   bool lead_radar[2] = {false, false};
+
+  bool glb_style = false;
+  GlbModelData glb_data;
 };

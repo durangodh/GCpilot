@@ -57,6 +57,10 @@ AnnotatedCameraWidget::AnnotatedCameraWidget(VisionStreamType type, QWidget *par
 
 void AnnotatedCameraWidget::updateState(const UIState &s) {
   dmon.updateState(s);
+  if (s.sm->frame % UI_FREQ == 0) {
+    const std::string v = Params().get("S20GlbOnroad");
+    glb_onroad = v.empty() || std::atoi(v.c_str()) != 0;
+  }
 }
 
 void AnnotatedCameraWidget::initializeGL() {
@@ -214,9 +218,14 @@ void AnnotatedCameraWidget::paintEvent(QPaintEvent *event) {
   p.endNativePainting();
 
   if (!s->scene.show_driver_camera) {
+    model.setGlbStyle(glb_onroad);
     model.draw(p, rect());
     dmon.draw(p, rect());
-    custom_hud.draw(p, rect());
+    if (glb_onroad) {
+      glb_hud.draw(p, rect(), model.glbData());
+    } else {
+      custom_hud.draw(p, rect());
+    }
   }
 
   double cur_draw_t = millis_since_boot();

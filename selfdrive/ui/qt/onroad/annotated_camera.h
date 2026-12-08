@@ -9,6 +9,7 @@
 #include "selfdrive/ui/qt/widgets/cameraview.h"
 
 #include "selfdrive/ui/qt/onroad/custom_hud.h"
+#include "selfdrive/ui/qt/onroad/glb_hud.h"
 
 class AnnotatedCameraWidget : public CameraWidget {
   Q_OBJECT
@@ -44,6 +45,9 @@ protected:
 private:
   uint64_t last_update_params = 0;
   CustomHudRenderer custom_hud;
+  // GC pilot: g_blinker's driving screen (S20GlbOnroad 1, the default) or the HUD above (0)
+  GlbHudRenderer glb_hud;
+  bool glb_onroad = true;
 
   QPoint startPos;
 };

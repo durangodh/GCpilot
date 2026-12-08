@@ -246,6 +246,7 @@ struct CarState {
     longActuatorDelay @9 :Float32;
     slowingDownAlert @10 :Bool;
     latMain @11 :Bool;
+    gearStep @12 :Int8;  # the gear in D, 1..8 (0 unknown / P / N / R)
   }
 
   struct Tpms {

@@ -195,6 +195,16 @@ class CarState(CarStateBase):
 
     ret.gearShifter = self.parse_gear_shifter(self.shifter_values.get(gear))
 
+    # the gear in D (1..8), as g_blinker's carstate reads it: the TCU's current gear, else LVR11's gear info (0 P / N,
+    # 14 R); none for EV / hybrid / fuel cell (this DBC's ELECT_GEAR has no gear step)
+    if self.CP.flags & (HyundaiFlags.HYBRID | HyundaiFlags.EV | HyundaiFlags.FCEV):
+      gear_step = 0
+    elif self.CP.flags & HyundaiFlags.TCU_GEARS:
+      gear_step = cp.vl["TCU12"]["CUR_GR"]
+    else:
+      gear_step = cp.vl["LVR11"]["CF_Lvr_GearInf"]
+    ret.exState.gearStep = int(gear_step) if 1 <= int(gear_step) <= 8 else 0
+
     if not self.CP.openpilotLongitudinalControl or self.CP.sccBus == 2:
       aeb_src = "FCA11" if self.CP.flags & HyundaiFlags.USE_FCA.value else "SCC12"
       aeb_sig = "FCA_CmdAct" if self.CP.flags & HyundaiFlags.USE_FCA.value else "AEB_CmdAct"
@@ -453,6 +463,9 @@ class CarState(CarStateBase):
       return self.get_can_parsers_canfd(CP)
 
     return {
-      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], [("TPMS11", math.nan)], 0),
+      # LVR11: the gear step (g_blinker), not checked for being alive like TPMS11
+      Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], [("TPMS11", math.nan)] + (
+        [] if CP.flags & (HyundaiFlags.HYBRID | HyundaiFlags.EV | HyundaiFlags.FCEV | HyundaiFlags.TCU_GEARS)
+        else [("LVR11", math.nan)]), 0),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], 2),
     }

@@ -146,6 +146,16 @@ void OnroadWindow::updateState(const UIState &s) {
     }
   }
 
+  if (s.sm->frame % UI_FREQ == 0) {
+    const std::string v = Params().get("S20GlbOnroad");
+    const bool glb = v.empty() || std::atoi(v.c_str()) != 0;
+    if (glb != glb_onroad) {
+      glb_onroad = glb;
+      layoutButtons();
+    }
+  }
+  alerts->setGlbStyle(glb_onroad);
+
   // GC pilot (as g_blinker): blind spot side bars, repainted when they change
   const auto car_state = (*s.sm)["carState"].getCarState();
   const bool left = car_state.getLeftBlindspot(), right = car_state.getRightBlindspot();
@@ -153,7 +163,7 @@ void OnroadWindow::updateState(const UIState &s) {
   left_bsd = left;
   right_bsd = right;
 
-  QColor bgColor = bg_colors[s.status];
+  QColor bgColor = glb_onroad ? glbBorderColor(s) : bg_colors[s.status];
   if (bg != bgColor || bsd_changed) {
     // repaint border
     bg = bgColor;
@@ -176,6 +186,16 @@ void OnroadWindow::offroadTransition(bool offroad) {
   test_cam->raise();
 }
 
+// g_blinker's border: grey disengaged, sky blue engaged / overriding, orange for a prompt, red for a critical alert
+QColor OnroadWindow::glbBorderColor(const UIState &s) const {
+  const auto ss = (*s.sm)["selfdriveState"].getSelfdriveState();
+  if (s.scene.started && s.sm->rcv_frame("selfdriveState") >= s.scene.started_frame) {
+    if (ss.getAlertStatus() == cereal::SelfdriveState::AlertStatus::USER_PROMPT) return QColor(0xDA, 0x6F, 0x25, 0xf1);
+    if (ss.getAlertStatus() == cereal::SelfdriveState::AlertStatus::CRITICAL) return QColor(0xC9, 0x22, 0x31, 0xf1);
+  }
+  return s.status == STATUS_DISENGAGED ? QColor(0x80, 0x80, 0x80, 0xe6) : QColor(0x87, 0xce, 0xeb, 0x66);
+}
+
 void OnroadWindow::resizeEvent(QResizeEvent *event) {
   QWidget::resizeEvent(event);
   if (corners) {
@@ -183,14 +203,26 @@ void OnroadWindow::resizeEvent(QResizeEvent *event) {
     corners->raise();
     alerts->raise();
   }
+  layoutButtons();
+}
+
+void OnroadWindow::layoutButtons() {
   int end_test_right = width() - border - 40;
   if (recorder) {
-    // mirrors the left bottom icons: their centers are in the camera view (inside the border)
-    const int cx = width() - border - UI_BORDER_SIZE * 2 - 192 / 2;
-    const int cy = height() - border - UI_FOOTER_HEIGHT / 2 - 10;
-    recorder->move(cx - recorder->width() / 2, cy - recorder->height() / 2);
+    if (glb_onroad) {
+      // g_blinker's screen: at the right edge just above its navi panel (glb_hud.cc drawNaviPanel)
+      const int view_w = width() - 2 * border, view_h = height() - 2 * border;
+      const qreal s = std::min(view_w / 1920.0, view_h / 1080.0);
+      const int navi_top = border + view_h - qRound(5 * s) - qRound(320 * s);
+      recorder->move(width() - border - qRound(10 * s) - recorder->width(), navi_top - 10 - recorder->height());
+    } else {
+      // mirrors the left bottom icons: their centers are in the camera view (inside the border)
+      const int cx = width() - border - UI_BORDER_SIZE * 2 - 192 / 2;
+      const int cy = height() - border - UI_FOOTER_HEIGHT / 2 - 10;
+      recorder->move(cx - recorder->width() / 2, cy - recorder->height() / 2);
+      end_test_right = recorder->x() - 40;
+    }
     recorder->raise();
-    end_test_right = recorder->x() - 40;
   }
   end_test->move(end_test_right - end_test->width(), height() - end_test->height() - border - 40);
   test_cam->move(end_test->x() - 20 - test_cam->width(), end_test->y());

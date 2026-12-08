@@ -389,6 +389,9 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     mad_mode = int(sm["s20Mad"].driveMode) if sm.alive["s20Mad"] else 0
   except Exception:  # noqa: BLE001
     mad_gap = mad_mode = 0
+  # the gap the planner follows (g_blinker's cruise gap 1..4): the distance button's cruiseState.leadDistanceBars,
+  # as the S20 screen draws it
+  bars = int(fin(f(cs, "cruiseState", "leadDistanceBars", default=0)))
   lane_lines = model_lines(m, "laneLines", "laneLineProbs", 0.0, preserve=True)
   lane_w = 3.5
   ll = list(f(m, "laneLines", default=[]) or [])
@@ -400,7 +403,7 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "t": int(time.time() * 1000),
     "drivingValid": model_ok, "speedValid": car_ok or model_ok, "worldValid": model_ok,
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
-    "enabled": enabled, "gear": gear(cs), "gearStep": 0, "gap": mad_gap or max(1, min(4, personality + 1)),
+    "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or (bars if 1 <= bars <= 4 else max(1, min(4, personality + 1))),
     "drivingMode": mad_mode or raw_int("S20DriveMode", 3, 1, 4),  # 1 ECO, 2 SAFE, 3 NORM, 4 FAST (drive_mode.py)
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio

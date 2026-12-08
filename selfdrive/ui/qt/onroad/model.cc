@@ -37,12 +37,21 @@ void ModelRenderer::draw(QPainter &painter, const QRect &surface_rect) {
   // Check if data is up-to-date
   if (sm.rcv_frame("liveCalibration") < s->scene.started_frame ||
       sm.rcv_frame("modelV2") < s->scene.started_frame) {
+    glb_data.valid = false;
     return;
   }
 
   clip_region = surface_rect.adjusted(-CLIP_MARGIN, -CLIP_MARGIN, CLIP_MARGIN, CLIP_MARGIN);
   longitudinal_control = sm["carParams"].getCarParams().getOpenpilotLongitudinalControl();
   path_offset_z = sm["liveCalibration"].getLiveCalibration().getHeight()[0];
+
+  if (glb_style) {
+    const auto &model = sm["modelV2"].getModelV2();
+    const auto &lateral_plan = sm["lateralPlan"].getLateralPlan();
+    updateGlb(model, lateral_plan.getUseLaneLines() ? lateral_plan.getPosition() : model.getPosition(),
+              sm["radarState"].getRadarState(), sm.alive("radarState"));
+    return;
+  }
 
   painter.save();
 
@@ -123,6 +132,53 @@ void ModelRenderer::update_model(const cereal::ModelDataV2::Reader &model, const
   }
   max_idx = get_path_length_idx(position, max_distance);
   mapLineToPolygon(position, 0.9, path_offset_z, &track_vertices, max_idx, false, false);
+}
+
+// GC pilot: the g_blinker driving screen's projections (its selfdrive/ui/ui.cc update_model / update_leads): lane
+// lines and road edges as here; the path 1.0 m each side (its ShowPathWidth default) up to the lead; each lead's
+// back 1.2 m left / right of it; radar distance of the first lead and the model's own lead distance.
+void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const cereal::XYZTData::Reader &position,
+                              const cereal::RadarState::Reader &radar_state, bool radar_alive) {
+  GlbModelData &d = glb_data;
+  float max_distance = std::clamp(*(position.getX().end() - 1), MIN_DRAW_DISTANCE, MAX_DRAW_DISTANCE);
+
+  const auto &lane_lines = model.getLaneLines();
+  const auto &line_probs = model.getLaneLineProbs();
+  int max_idx = get_path_length_idx(lane_lines[0], max_distance);
+  for (int i = 0; i < std::size(d.lane_lines); i++) {
+    d.lane_line_probs[i] = line_probs[i];
+    mapLineToPolygon(lane_lines[i], 0.025 * d.lane_line_probs[i], 0, &d.lane_lines[i], max_idx);
+  }
+  const auto &road_edges = model.getRoadEdges();
+  const auto &edge_stds = model.getRoadEdgeStds();
+  for (int i = 0; i < std::size(d.road_edges); i++) {
+    d.road_edge_stds[i] = edge_stds[i];
+    mapLineToPolygon(road_edges[i], 0.025, 0, &d.road_edges[i], max_idx);
+  }
+
+  const auto &lead_one = radar_state.getLeadOne();
+  if (radar_alive && lead_one.getStatus()) {
+    max_distance = std::clamp((float)lead_one.getDRel(), 0.0f, max_distance);
+  }
+  max_idx = get_path_length_idx(position, max_distance);
+  mapLineToPolygon(position, 1.0, path_offset_z, &d.track, max_idx, false, false);
+
+  const auto &model_position = model.getPosition();
+  for (int i = 0; i < 2; ++i) {
+    const auto &lead = (i == 0) ? radar_state.getLeadOne() : radar_state.getLeadTwo();
+    d.lead_status[i] = radar_alive && lead.getStatus();
+    d.lead_radar[i] = d.lead_status[i] && lead.getRadar();
+    if (d.lead_status[i]) {
+      const float x = lead.getDRel() + RADAR_TO_CAMERA;
+      const float z = model_position.getZ()[get_path_length_idx(model_position, x)] + path_offset_z;
+      mapToScreen(x, -lead.getYRel() - 1.2f, z, &d.lead_left[i], !d.lead_radar[i]);
+      mapToScreen(x, -lead.getYRel() + 1.2f, z, &d.lead_right[i], !d.lead_radar[i]);
+    }
+  }
+  d.lead_radar_dist = d.lead_radar[0] ? lead_one.getDRel() : 0.0f;
+  const auto &leads_v3 = model.getLeadsV3();
+  d.lead_vision_dist = (leads_v3.size() > 0 && leads_v3[0].getProb() > 0.5) ? leads_v3[0].getX()[0] : 0.0f;
+  d.valid = true;
 }
 
 void ModelRenderer::drawLaneLines(QPainter &painter) {
