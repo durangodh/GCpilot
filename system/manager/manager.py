@@ -11,7 +11,7 @@ import cereal.messaging as messaging
 import openpilot.system.sentry as sentry
 from openpilot.common.params import Params, ParamKeyFlag
 from openpilot.common.text_window import TextWindow
-from openpilot.system.hardware import HARDWARE
+from openpilot.system.hardware import HARDWARE, NPILOT
 from openpilot.system.manager.helpers import unblock_stdout, write_onroad_params, save_bootlog
 from openpilot.system.manager.process import ensure_running
 from openpilot.system.manager.process_config import managed_processes
@@ -42,6 +42,11 @@ def manager_init() -> None:
     default_value = params.get_default_value(k)
     if default_value is not None and params.get(k) is None:
       params.put(k, default_value)
+
+  # GC pilot: local time (Timezone, Asia/Seoul) for every process, as g_blinker's timezoned; the chroot is UTC
+  if NPILOT:
+    from s20.timezoned import apply_env
+    apply_env(params)
 
   # Create folders needed for msgq
   try:

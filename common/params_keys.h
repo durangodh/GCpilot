@@ -194,6 +194,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // g_blinker Bluetooth remote (s20/glb/bt_remote.py)
     {"BtRemoteEnabled", {PERSISTENT, INT, "0"}},
     {"BtRemoteDevice", {PERSISTENT, STRING}},
+    {"Timezone", {PERSISTENT, STRING, "Asia/Seoul"}},
     {"BtRemoteMapping", {PERSISTENT, STRING}},
     {"BtRemoteStatus", {PERSISTENT, STRING}},
     {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},

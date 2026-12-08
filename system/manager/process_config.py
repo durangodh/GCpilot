@@ -159,6 +159,8 @@ procs = [
   PythonProcess("s20sshd", "s20.sshd", always_run),
   # two vibrations when the phone starts to reboot or power off: starts the Android side's watcher (s20/buzzd.py)
   PythonProcess("s20buzzd", "s20.buzzd", always_run),
+  # Android's time zone from the Timezone param (Asia/Seoul), as g_blinker's timezoned (s20/timezoned.py)
+  PythonProcess("s20timezoned", "s20.timezoned", always_run, enabled=NPILOT),
   # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
   PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
   # g_blinker's Bluetooth remote: lane change / NOO buttons, idle while off (s20/glb/bt_remote.py)
