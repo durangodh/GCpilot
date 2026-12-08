@@ -216,6 +216,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // GC pilot: the driving screen, 1 g_blinker's layout (selfdrive/ui/qt/onroad/glb_hud.cc), 0 the earlier HUD
     {"S20GlbOnroad", {PERSISTENT, INT, "1"}},
     {"S20ShowLeftHud", {PERSISTENT, INT, "1"}},
+    {"S20ShowNaviPanel", {PERSISTENT, INT, "1"}},
     {"ShowGearAnimation", {PERSISTENT, INT, "1"}},
     {"ShowPathStatusColor", {PERSISTENT, INT, "1"}},
     {"EonClusterHudFps", {PERSISTENT, INT, "10"}},

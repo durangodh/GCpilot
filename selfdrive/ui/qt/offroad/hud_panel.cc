@@ -218,6 +218,7 @@ UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
   addHeader(tr("Driving screen"));
   addItem(new ParamControl("S20GlbOnroad", tr("New driving screen"), tr("On: the driving screen with the clock, the left speed panel and the navi panel. Off: the previous screen."), "", this));
   addItem(new ParamControl("S20ShowLeftHud", tr("Left HUD panel"), tr("On: shows the speed, cruise, gap, gear, personality and speed limit panel."), "", this));
+  addItem(new ParamControl("S20ShowNaviPanel", tr("Right navi panel"), tr("On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route."), "", this));
   addItem(new ParamControl("ShowGearAnimation", tr("Gear popup animation"), tr("On: a new gear pops up in the middle of the screen."), "", this));
   auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: engaged green, steady yellow, accelerating orange, braking red, disengaged black. Off: blue."), "", this);
   status_color->showDescription();

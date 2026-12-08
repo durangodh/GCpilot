@@ -64,6 +64,7 @@ private:
   int bump_speed = 35;
   int show_gear_animation = 1;
   int show_left_hud = 1;
+  int show_navi_panel = 1;
   int show_path_status_color = 1;
 
   // the nav app's guidance (s20navid's /dev/shm/s20navi_guide.json), read twice a second

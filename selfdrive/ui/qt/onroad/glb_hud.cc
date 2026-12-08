@@ -459,6 +459,7 @@ void GlbHudRenderer::readParams() {
   if (bump_speed < 10 || bump_speed > 100) bump_speed = 35;
   show_gear_animation = paramInt(params, "ShowGearAnimation", 1);
   show_left_hud = paramInt(params, "S20ShowLeftHud", 1);
+  show_navi_panel = paramInt(params, "S20ShowNaviPanel", 1);
   show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
 }
 
@@ -707,7 +708,7 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
   // fresh, meaningful guidance counts as a route too (the app's empty default guidance does not)
   const bool guidance_present = navi_distance > 0 || navi_turn_type > 0 || !navi_instruction.trimmed().isEmpty();
   const bool route_active = navi_remain_distance > 0 || (navigation_fresh && guidance_present);
-  if (!navi_fresh || !route_active) return;
+  if (!show_navi_panel || !navi_fresh || !route_active) return;
 
   p.save();
   p.setRenderHint(QPainter::Antialiasing);

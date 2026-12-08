@@ -2818,6 +2818,14 @@ This may take up to a minute.</source>
         <translation>켜짐: 속도·크루즈·GAP·기어·운전성향·제한속도 HUD를 표시합니다.</translation>
     </message>
     <message>
+        <source>Right navi panel</source>
+        <translation>오른쪽 내비 패널</translation>
+    </message>
+    <message>
+        <source>On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route.</source>
+        <translation>켜짐: 내비 앱에 경로가 있을 때 오른쪽 아래에 회전 안내·도착 예정·남은 거리 패널을 표시합니다.</translation>
+    </message>
+    <message>
         <source>Gear popup animation</source>
         <translation>변속 팝업 애니메이션</translation>
     </message>
