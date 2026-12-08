@@ -489,7 +489,7 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   drawInfoLine(p);
   // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request
   drawBottomIcons(p);
-  drawBcanBlinker(p);
+  // the ESP32 blinker status is on the HUD only (left off this screen on request)
   drawTextAnim(p);  // the popup always on top
 
   p.restore();
