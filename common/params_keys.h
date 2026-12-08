@@ -199,6 +199,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Timezone", {PERSISTENT, STRING, "Asia/Seoul"}},
     {"BtRemoteMapping", {PERSISTENT, STRING}},
     {"BtRemoteStatus", {PERSISTENT, STRING}},
+    {"GcWebPassword", {PERSISTENT, STRING}},  // GC web's password, made once (s20/web/gcweb.py), shown under Network
     {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},
     {"NooTurnSpeed", {PERSISTENT, INT, "30"}},
     {"NooTurnEndTime", {PERSISTENT, INT, "6"}},

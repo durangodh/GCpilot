@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 #include <QTimer>
 #include <QRegularExpression>
+#include <QNetworkInterface>
 #include <QAbstractItemView>
 #include <QScroller>
 #include <QListView>
@@ -79,6 +80,9 @@ NpilotNetworkPanel::NpilotNetworkPanel(QWidget *parent) : QWidget(parent) {
                                      tr("SSH into openpilot on port 8022 as root, keys only: comma's setup key (APM) and the GitHub keys below. The first time it installs the SSH server (needs the internet)."),
                                      "", this));
   layout->addWidget(new SshControl());
+  // GC pilot: GC web on port 7000 (s20/web/gcweb.py), its address and password
+  gcweb = new LabelControl(tr("GC web"), "", "");
+  layout->addWidget(gcweb);
   layout->addStretch(1);
   QObject::connect(settings_btn, &QPushButton::clicked, [=]() {
     emit androidSettingsOpened();
@@ -115,7 +119,32 @@ void NpilotNetworkPanel::showEvent(QShowEvent *event) {
   refresh();
 }
 
+static QString localAddress() {
+  QString found;
+  for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+    if (!(iface.flags() & QNetworkInterface::IsUp) || (iface.flags() & QNetworkInterface::IsLoopBack)) continue;
+    for (const QNetworkAddressEntry &e : iface.addressEntries()) {
+      if (e.ip().protocol() != QAbstractSocket::IPv4Protocol) continue;
+      if (iface.name() == "wlan0") return e.ip().toString();  // Wi-Fi first, else the hotspot's
+      if (found.isEmpty() && (iface.name().startsWith("wlan") || iface.name().startsWith("swlan") || iface.name().startsWith("ap"))) {
+        found = e.ip().toString();
+      }
+    }
+  }
+  return found;
+}
+
+void NpilotNetworkPanel::refreshGcWeb() {
+  const QString password = QString::fromStdString(Params().get("GcWebPassword")).trimmed();
+  const QString ip = localAddress();
+  gcweb->setText(password.isEmpty() ? tr("starting...") : tr("password %1").arg(password));
+  gcweb->setDescription(tr("From another phone or PC on the same Wi-Fi or hotspot: the GC web app, or a browser at http://%1:7000, user gc. Settings, update, drive logs and the road camera.")
+                            .arg(ip.isEmpty() ? tr("<phone address>") : ip));
+  gcweb->showDescription();
+}
+
 void NpilotNetworkPanel::refresh() {
+  refreshGcWeb();
   if (status_proc->state() != QProcess::NotRunning) {
     refresh_pending = true;
     return;

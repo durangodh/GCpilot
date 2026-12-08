@@ -1114,6 +1114,26 @@ location set</source>
         <source>Link speed: %1 Mbps</source>
         <translation>연결 속도: %1 Mbps</translation>
     </message>
+    <message>
+        <source>GC web</source>
+        <translation>GC 웹</translation>
+    </message>
+    <message>
+        <source>starting...</source>
+        <translation>시작 중...</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>비밀번호 %1</translation>
+    </message>
+    <message>
+        <source>From another phone or PC on the same Wi-Fi or hotspot: the GC web app, or a browser at http://%1:7000, user gc. Settings, update, drive logs and the road camera.</source>
+        <translation>같은 와이파이·핫스팟의 다른 폰이나 PC에서 GC 웹 앱, 또는 브라우저로 http://%1:7000 (아이디 gc). 설정, 업데이트, 주행 기록, 전방 카메라를 볼 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>&lt;phone address&gt;</source>
+        <translation>&lt;폰 주소&gt;</translation>
+    </message>
 </context>
 <context>
     <name>NpilotStatusWidget</name>

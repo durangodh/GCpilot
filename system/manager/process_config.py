@@ -167,6 +167,8 @@ procs = [
   PythonProcess("s20btremote", "s20.glb.bt_remote", always_run),
   # the tyre pressures (TPMS11) for the HUD app, as g_blinker's carstate read them (s20/sensord/s20tpmsd.py)
   PythonProcess("s20tpmsd", "s20.sensord.s20tpmsd", only_onroad),
+  # GC web on port 7000: settings, update, logs and the road camera from another phone or PC (s20/web/gcweb.py)
+  PythonProcess("s20gcweb", "s20.web.gcweb", always_run, enabled=NPILOT),
 ]
 
 managed_processes = {p.name: p for p in procs}

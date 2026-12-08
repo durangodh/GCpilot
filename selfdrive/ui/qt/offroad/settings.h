@@ -147,8 +147,10 @@ protected:
 
 private:
   void refresh();
+  void refreshGcWeb();
   void showStatus(const QString &out, bool ok);
 
+  LabelControl *gcweb;
   QLabel *title;
   QLabel *detail;
   QProcess *status_proc;
