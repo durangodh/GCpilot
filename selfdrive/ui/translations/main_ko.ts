@@ -1598,6 +1598,10 @@ This may take up to a minute.</source>
         <source>NOO</source>
         <translation>NOO</translation>
     </message>
+    <message>
+        <source>UI</source>
+        <translation>UI 설정</translation>
+    </message>
 </context>
 <context>
     <name>Setup</name>
@@ -2789,6 +2793,45 @@ This may take up to a minute.</source>
     <message>
         <source>Auto</source>
         <translation>자동</translation>
+    </message>
+</context>
+<context>
+    <name>UiPanel</name>
+    <message>
+        <source>Driving screen</source>
+        <translation>주행 화면</translation>
+    </message>
+    <message>
+        <source>New driving screen</source>
+        <translation>새 주행 화면</translation>
+    </message>
+    <message>
+        <source>On: the driving screen with the clock, the left speed panel and the navi panel. Off: the previous screen.</source>
+        <translation>켜짐: 시계, 왼쪽 속도 패널, 내비 패널이 있는 주행 화면 / 꺼짐: 이전 화면</translation>
+    </message>
+    <message>
+        <source>Left HUD panel</source>
+        <translation>왼쪽 HUD 패널</translation>
+    </message>
+    <message>
+        <source>On: shows the speed, cruise, gap, gear, personality and speed limit panel.</source>
+        <translation>켜짐: 속도·크루즈·GAP·기어·운전성향·제한속도 HUD를 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Gear popup animation</source>
+        <translation>변속 팝업 애니메이션</translation>
+    </message>
+    <message>
+        <source>On: a new gear pops up in the middle of the screen.</source>
+        <translation>켜짐: 변속단이 바뀔 때 중앙 팝업 애니메이션을 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Path status colour</source>
+        <translation>경로 상태 색상</translation>
+    </message>
+    <message>
+        <source>On: engaged green, steady yellow, accelerating orange, braking red, disengaged black. Off: blue.</source>
+        <translation>켜짐: 활성=녹색, 정속=노란색, 가속=주황색, 감속=빨간색, 비활성=검은색으로 표시합니다. / 꺼짐: 파란색</translation>
     </message>
 </context>
 <context>

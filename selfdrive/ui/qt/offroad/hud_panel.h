@@ -75,6 +75,13 @@ public:
 };
 
 // GC pilot: NOO panel (g_blinker's NOO tab): navigation lane change / turns and the ESP32 blinker with its link status
+// GC pilot: g_blinker's UI settings panel (driving screen), without the path width
+class UiPanel : public ListWidget {
+  Q_OBJECT
+public:
+  explicit UiPanel(QWidget *parent = nullptr);
+};
+
 class NooPanel : public ListWidget {
   Q_OBJECT
 public:

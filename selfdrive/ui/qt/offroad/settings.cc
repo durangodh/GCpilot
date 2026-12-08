@@ -508,6 +508,7 @@ SettingsWindow::SettingsWindow(QWidget *parent) : QFrame(parent) {
     panels.append({tr("Developer"), new DeveloperPanel(this)});
   }
   panels.append({tr("Options"), new CommunityPanel(this)});
+  panels.append({tr("UI"), new UiPanel(this)});  // GC pilot: g_blinker's UI settings (driving screen)
   panels.append({tr("Cruise"), new CruisePanel(this)});  // GC pilot: auto-resume and the camera / bump slowdown
   panels.append({tr("NOO"), new NooPanel(this)});  // GC pilot: navigation lane change / turns, ESP32 blinker
   panels.append({tr("HUD"), new HudPanel(this)});  // GC pilot: HUD phone link and nav apps

@@ -458,6 +458,8 @@ void GlbHudRenderer::readParams() {
   bump_speed = paramInt(params, "AutoNaviSpeedBumpSpeed", 35);
   if (bump_speed < 10 || bump_speed > 100) bump_speed = 35;
   show_gear_animation = paramInt(params, "ShowGearAnimation", 1);
+  show_left_hud = paramInt(params, "S20ShowLeftHud", 1);
+  show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
 }
 
 void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &model) {
@@ -512,7 +514,9 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
   // the path as two bands (0-45 % and 55-100 % of its width) coloured by state (g_blinker ShowPathStatusColor, on)
   const SubMaster &sm = *(uiState()->sm);
   QColor path_color = QColor(0, 153, 0, 120);  // engaged, no lead
-  if (!uiState()->engaged()) {
+  if (!show_path_status_color) {
+    path_color = QColor::fromHslF(197 / 360., 1.0, 0.55, 0.7);  // g_blinker with the status colour off
+  } else if (!uiState()->engaged()) {
     path_color = QColor(0, 0, 0, 120);
   } else {
     const auto lead = sm["radarState"].getRadarState().getLeadOne();
@@ -885,6 +889,7 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
 }
 
 void GlbHudRenderer::drawMainHud(QPainter &p) {
+  if (!show_left_hud) return;  // g_blinker LEFT HUD PANEL off
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   p.setRenderHint(QPainter::TextAntialiasing);

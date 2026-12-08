@@ -214,6 +214,16 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
 }
 
 // GC pilot: NOO panel, like g_blinker's NOO tab: navigation lane change / turns (s20/glb, modeld) and the ESP32 blinker
+UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
+  addHeader(tr("Driving screen"));
+  addItem(new ParamControl("S20GlbOnroad", tr("New driving screen"), tr("On: the driving screen with the clock, the left speed panel and the navi panel. Off: the previous screen."), "", this));
+  addItem(new ParamControl("S20ShowLeftHud", tr("Left HUD panel"), tr("On: shows the speed, cruise, gap, gear, personality and speed limit panel."), "", this));
+  addItem(new ParamControl("ShowGearAnimation", tr("Gear popup animation"), tr("On: a new gear pops up in the middle of the screen."), "", this));
+  auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: engaged green, steady yellow, accelerating orange, braking red, disengaged black. Off: blue."), "", this);
+  status_color->showDescription();
+  addItem(status_color);
+}
+
 NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   addHeader(tr("Navigation lane change and turns"));
   addItem(new ParamControl("NavigationOnOpenpilot", tr("Follow the nav route"), tr("With the nav app's route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera's current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the lane change settings of the Cruise panel but use this mode's lane checks. With the ESP32 blinker on, the car's blinker shows these turns and lane changes."), "", this));
