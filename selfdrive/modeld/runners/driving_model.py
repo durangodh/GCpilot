@@ -15,7 +15,7 @@ from tinygrad.uop.ops import UOp
 from examples.openpilot.helpers import load_pickle
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
-from openpilot.selfdrive.modeld.runners.artifacts import artifact_lock, validate_artifacts
+from openpilot.selfdrive.modeld.runners.artifacts import artifact_lock, validate_artifacts, validate_cd210, CD210_ARTIFACT
 from openpilot.system.hardware import NPILOT
 
 
@@ -25,25 +25,38 @@ def input_view(buffer, shape, dtype, offset):
 
 
 class DrivingModel:
+  ARTIFACT = 'driving_tinygrad.pkl'
+
   def __init__(self):
     with artifact_lock():
       self.load()
 
-  def load(self):
-    manifest = validate_artifacts(Device.DEFAULT)
-    self.camera = manifest['camera']
-    self.frame_copy_size = self.camera['stride'] * (self.camera['y_height'] + self.camera['uv_height'])
-    # each camera's transform: the 3x3 warp matrix, with a road shift the rows a and b (compile_warp.py)
-    self.transform_rows = 5 if self.camera.get('road_shift') else 3
-    artifact = load_pickle(MODELS_DIR / 'driving_tinygrad.pkl', out_of_band=True)
-    self.device = artifact['input_specs']['new_img'][2]
-    if self.device != Device.DEFAULT:
-      raise ValueError('Driving artifact targets a different GPU')
-    self.input_shapes = {name: (shape, np.dtype(dtype)) for name, (shape, dtype, _) in artifact['input_specs'].items()}
+  def validate(self):
+    return validate_artifacts(Device.DEFAULT)
+
+  def find_states(self, artifact):
+    """the inputs kept on the GPU between runs: the upstream graph's state queues (next_* outputs)"""
     self.state_pairs = {name: f'next_{name}' for name in self.input_shapes
                         if f'next_{name}' in artifact['metadata']['output_shapes']}
     if not self.state_pairs:
       raise ValueError('Driving model has no temporal state outputs')
+    return set(self.state_pairs)
+
+  def after_run(self, raw):
+    pass
+
+  def load(self):
+    manifest = self.validate()
+    self.camera = manifest['camera']
+    self.frame_copy_size = self.camera['stride'] * (self.camera['y_height'] + self.camera['uv_height'])
+    # each camera's transform: the 3x3 warp matrix, with a road shift the rows a and b (compile_warp.py)
+    self.transform_rows = 5 if self.camera.get('road_shift') else 3
+    artifact = load_pickle(MODELS_DIR / self.ARTIFACT, out_of_band=True)
+    self.device = artifact['input_specs']['new_img'][2]
+    if self.device != Device.DEFAULT:
+      raise ValueError('Driving artifact targets a different GPU')
+    self.input_shapes = {name: (shape, np.dtype(dtype)) for name, (shape, dtype, _) in artifact['input_specs'].items()}
+    self.state_names = self.find_states(artifact)
     self.output_slices = pickle.loads(base64.b64decode(artifact['metadata']['metadata']['output_slices']))
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
     self.pack_inputs()
@@ -71,9 +84,9 @@ class DrivingModel:
 
   def pack_inputs(self):
     self.input_queues = {name: Tensor(np.zeros(shape, dtype=dtype), device=self.device).realize()
-                         for name, (shape, dtype) in self.input_shapes.items() if name in self.state_pairs}
+                         for name, (shape, dtype) in self.input_shapes.items() if name in self.state_names}
     shapes = {'tfm': (2, self.transform_rows, 3)} | {name: shape for name, (shape, dtype) in self.input_shapes.items()
-                                  if name not in self.state_pairs and name != 'new_img'}
+                                  if name not in self.state_names and name != 'new_img'}
     for name in shapes.keys() - {'tfm'}:
       if self.input_shapes[name][1] != np.dtype(np.float32):
         raise ValueError(f'Unsupported host input dtype for {name}')
@@ -155,6 +168,7 @@ class DrivingModel:
     raw = self.outputs['outputs'].numpy()[0]
     if not np.isfinite(raw).all():
       raise RuntimeError('Driving model returned non-finite output')
+    self.after_run(raw)
     # The upstream parser mutates probability slices in place.
     prediction = raw.copy()
     parsed = self.parser.parse_outputs({name: raw[np.newaxis, section] for name, section in self.output_slices.items()})
@@ -165,7 +179,7 @@ class DrivingModel:
     Device.default.synchronize()
     self.frame_maps.clear()
     self.packed_input[:] = 0
-    for name in self.state_pairs:
+    for name in self.state_names:
       self.input_queues[name].assign(0).realize()
     self.prev_desire[:] = 0
     if self.image_filter is not None:
@@ -179,3 +193,25 @@ class DrivingModel:
                np.repeat(np.eye(self.transform_rows, 3, dtype=np.float32)[None], 2, axis=0),
                np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32), np.zeros(2), np.zeros(2))
     self.reset()
+
+
+class Cd210Model(DrivingModel):
+  """CD210 (Options panel: Driving model), compiled by compile_cd210.py with its frame / hidden state / desire queues
+  as jit inputs on the GPU. Frames from the same warp and image filter as the default model; the previous run's hidden
+  state goes back in through the host inputs (prev_feat)."""
+  ARTIFACT = CD210_ARTIFACT
+
+  def validate(self):
+    manifest = validate_artifacts(Device.DEFAULT)  # the warp is the default model's
+    validate_cd210(manifest)
+    return manifest
+
+  def find_states(self, artifact):
+    self.state_pairs = {}
+    states = {'img_q', 'big_img_q', 'feat_q', 'desire_q'}
+    if not states <= set(self.input_shapes) or 'prev_feat' not in self.input_shapes:
+      raise ValueError('Not a CD210 artifact')
+    return states
+
+  def after_run(self, raw):
+    self.npy['prev_feat'][:] = raw[self.output_slices['hidden_state']]

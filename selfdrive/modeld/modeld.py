@@ -16,7 +16,7 @@ from openpilot.common.transformations.model import get_warp_matrix, get_road_shi
 from openpilot.system.hardware import NPILOT
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, should_stop, smooth_value, get_curvature_from_plan
-from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
+from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel, Cd210Model
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 
@@ -75,12 +75,29 @@ class FrameMeta:
     if vipc is not None:
       self.frame_id, self.timestamp_sof, self.timestamp_eof = vipc.frame_id, vipc.timestamp_sof, vipc.timestamp_eof
 
+def load_model(params):
+  """GC pilot: the driving model chosen in the Options panel (DrivingModelSelect 0 default, 1 CD210), read once as
+  modeld starts (with each drive). CD210 missing or failing to load: the default model. DrivingModelActive: which runs."""
+  if params.get("DrivingModelSelect", return_default=True) == 1:
+    try:
+      model = Cd210Model()
+      model.warmup()
+      params.put("DrivingModelActive", 1)
+      cloudlog.warning("driving model: CD210")
+      return model
+    except Exception:
+      cloudlog.exception("CD210 unavailable, the default driving model")
+  model = DrivingModel()
+  model.warmup()
+  params.put("DrivingModelActive", 0)
+  return model
+
+
 def main(demo=False):
   cloudlog.warning("modeld init")
 
   config_realtime_process(7, 54)
-  model = DrivingModel()
-  model.warmup()
+  model = load_model(Params())
 
   # visionipc clients
   while True:

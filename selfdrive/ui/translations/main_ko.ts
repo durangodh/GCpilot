@@ -376,6 +376,18 @@
         <source>Stop and go</source>
         <translation>정지·출발</translation>
     </message>
+    <message>
+        <source>Driving model</source>
+        <translation>주행 모델</translation>
+    </message>
+    <message>
+        <source>Default: the driving model of this ROM. CD210: another driving model, built with the update. A change applies from the next drive. If CD210 cannot run, the default model drives.</source>
+        <translation>기본: 이 ROM의 주행 모델. CD210: 다른 주행 모델로, 업데이트 때 함께 빌드됩니다. 바꾸면 다음 주행(시동)부터 적용됩니다. CD210을 쓸 수 없으면 기본 모델로 주행합니다.</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>기본</translation>
+    </message>
 </context>
 <context>
     <name>ConfirmationDialog</name>

@@ -4,9 +4,11 @@ import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 from openpilot.selfdrive.modeld.runners.tinygrad_setup import MODELS_DIR, RUNTIME_ROOT, configure_runtime
-from openpilot.selfdrive.modeld.runners.artifacts import built_artifacts, artifact_lock, load_manifest, runtime_hash, sha256
+from openpilot.selfdrive.modeld.runners.artifacts import (built_artifacts, artifact_lock, load_manifest, runtime_hash, sha256,
+                                                          CD210_ONNX, CD210_ARTIFACT)
 
 
 def compile_models():
@@ -43,6 +45,7 @@ def compile_models():
     build = dict(models=manifest['models'], tinygrad_commit=manifest['tinygrad_commit'],
                  device=env['DEV'].split(':')[0], camera=camera, runtime_sha256=runtime_hash(),
                  artifacts={target.name: sha256(source) for source, target in zip(temporary, targets)})
+    build |= compile_optional(manifest, env)
     for source, target in zip(temporary, targets):
       source.replace(target)
     build_temporary.write_text(json.dumps(build, indent=2) + '\n')
@@ -50,6 +53,26 @@ def compile_models():
   finally:
     for path in temporary + [build_temporary]:
       path.unlink(missing_ok=True)
+
+
+def compile_optional(manifest, env):
+  """CD210 (Options panel: Driving model): its artifact, or nothing when it fails (modeld then runs the default)"""
+  info = manifest.get('optional_models', {}).get(CD210_ONNX)
+  onnx, target = MODELS_DIR / CD210_ONNX, MODELS_DIR / CD210_ARTIFACT
+  temporary = target.with_suffix('.pkl.tmp')
+  target.unlink(missing_ok=True)
+  if info is None or not onnx.exists() or sha256(onnx) != info['sha256']:
+    return {}
+  try:
+    subprocess.run([sys.executable, str(Path(__file__).with_name('compile_cd210.py')), str(onnx), str(temporary)],
+                   env=env, check=True, cwd=MODELS_DIR)
+    temporary.replace(target)
+    return dict(optional_models={CD210_ONNX: info}, optional_artifacts={CD210_ARTIFACT: sha256(target)})
+  except (subprocess.CalledProcessError, OSError) as e:
+    print(f'CD210 build failed, the default model only: {e}', file=sys.stderr)
+    return {}
+  finally:
+    temporary.unlink(missing_ok=True)
 
 
 def stop_compilation(signum, frame):
