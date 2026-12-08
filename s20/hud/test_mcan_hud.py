@@ -532,8 +532,13 @@ def test_signal_stop_and_go_texts():
   assert "신호 출발" in _texts(McanHud(options=on), turn, 30, signal="go")
   # the switch off: nothing
   assert "신호 정지" not in _texts(McanHud(options={"signal_stop_go": False}), straight, 30, signal="stop")
-  # the phone ROM has no signal stop / go events yet: nothing from them
+  # selfdrived's events of the planner's signal stop / go (s20/controls/signal_stop.py)
   assert signal_from_events(None) is None
+  import cereal.messaging as messaging
+  for name, want in (("s20SignalStop", "stop"), ("s20SignalGo", "go"), ("speedBump", None)):
+    msg = messaging.new_message('onroadEvents', 1)
+    msg.onroadEvents[0].name = name
+    assert signal_from_events(msg.onroadEvents) == want
 
 
 def test_camera_text_switches_off():

@@ -64,10 +64,18 @@ class LongitudinalPlanner:
     if os.path.exists("/etc/npilot-rootfs-version"):
       from s20.navi.planner_hook import NaviPlannerHook
       self.s20_navi = NaviPlannerHook()
+    # GC pilot: traffic light stop / go (TrafficLightDetectMode, Options panel)
+    self.signal_stop = None
+    if self.s20_navi is not None and CP.openpilotLongitudinalControl:
+      from s20.controls.signal_stop import SignalStop
+      from s20.glb.navigation_route import NavigationRouteData
+      self.signal_stop = SignalStop(NavigationRouteData())
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
       self.autospeed = self.params.get("Autospeed", return_default=True)
+      if self.signal_stop is not None:
+        self.signal_stop.mode = self.params.get("TrafficLightDetectMode", return_default=True)
     self.param_count += 1
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
@@ -86,6 +94,11 @@ class LongitudinalPlanner:
     if self.s20_navi is not None:
       v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min,
                                                        sm['carState'].brakePressed)
+
+    stop_obstacle = None
+    if self.signal_stop is not None:
+      v_cruise, stop_obstacle = self.signal_stop.update(sm['carState'], sm['radarState'].leadOne, sm['modelV2'], v_cruise,
+                                                        ntune_scc_get('comfortBrake'), ntune_scc_get('stopDistance'))
 
     long_control_off = sm['controlsState'].longControlState == LongCtrlState.off
 
@@ -116,7 +129,7 @@ class LongitudinalPlanner:
     # keep the planned accel for openpilot longitudinal since aEgo is noisy
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(v_ego, self.output_a_target)
-      self.mpc.update(sm['modelV2'], sm['radarState'], t_follow, sm['naviObstacles'])
+      self.mpc.update(sm['modelV2'], sm['radarState'], t_follow, sm['naviObstacles'], stop_obstacle)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], t_follow, sm['naviObstacles'])
@@ -181,5 +194,9 @@ class LongitudinalPlanner:
     longitudinalPlan.aTarget = float(self.output_a_target)
     longitudinalPlan.shouldStop = bool(self.output_should_stop)
     longitudinalPlan.allowBrake = True
+    if self.signal_stop is not None:
+      longitudinalPlan.xState = int(self.signal_stop.xState)
+      longitudinalPlan.trafficState = int(self.signal_stop.trafficState)
+      longitudinalPlan.signalStopGo = self.signal_stop.signal
 
     pm.send('longitudinalPlan', plan_send)

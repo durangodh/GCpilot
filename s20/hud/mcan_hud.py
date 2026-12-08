@@ -516,7 +516,7 @@ def signal_from_events(events):
   if events is None:
     return None
   try:
-    from openpilot.cereal import log
+    from cereal import log
     E = log.OnroadEvent.EventName
     names = {e.name.raw for e in events}
     go, stop = getattr(E, "s20SignalGo", None), getattr(E, "s20SignalStop", None)

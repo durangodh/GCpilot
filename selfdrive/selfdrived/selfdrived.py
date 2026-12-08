@@ -202,6 +202,13 @@ class SelfdriveD:
     navi_event = self.navi_events.update(v_kph, self.enabled and self.CP.openpilotLongitudinalControl)
     if navi_event:
       self.events.add(getattr(EventName, navi_event))
+    # traffic light stop / go of the planner (s20/controls/signal_stop.py)
+    if self.enabled and self.CP.openpilotLongitudinalControl:
+      signal = self.sm['longitudinalPlan'].signalStopGo
+      if signal == 1:
+        self.events.add(EventName.s20SignalStop)
+      elif signal == 2:
+        self.events.add(EventName.s20SignalGo)
 
     # Block resume if cruise never previously enabled
     resume_pressed = any(be.type in (ButtonType.accelCruise, ButtonType.resumeCruise) for be in CS.buttonEvents)

@@ -350,7 +350,7 @@ class LongitudinalMpc:
 
     return radar_xv
 
-  def update(self, modelV2, radarstate, t_follow, navi_obstacles=None):
+  def update(self, modelV2, radarstate, t_follow, navi_obstacles=None, stop_obstacle=None):
     stop_distance = ntune_scc_get('stopDistance')
     comfort_brake = ntune_scc_get('comfortBrake')
 
@@ -381,6 +381,10 @@ class LongitudinalMpc:
       for obstacle in navi_obstacles.obstacles:
         if obstacle.valid and len(obstacle.obstacle) == N+1:
           x_obstacles = np.column_stack([x_obstacles, obstacle.obstacle])
+
+    # GC pilot: a traffic light stop point as a stopped obstacle (s20/controls/signal_stop.py)
+    if stop_obstacle is not None:
+      x_obstacles = np.column_stack([x_obstacles, np.full(N+1, stop_obstacle)])
 
     # neokii: stronger danger zone when the lead is close
     if radarstate.leadOne.status:

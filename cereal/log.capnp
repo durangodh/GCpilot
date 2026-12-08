@@ -145,6 +145,8 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     slowingDownSpeedNotice @106;
     speedBumpNotice @107;
     slowingDownCamera @108;
+    s20SignalStop @109;
+    s20SignalGo @110;
 
     soundsUnavailableDEPRECATED @47;
   }
@@ -1274,6 +1276,10 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   allowBrake @39: Bool;
   vTarget @40 :Float32;
   accelBoost @41 :Float32;
+  # GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
+  xState @42 :UInt8;        # 0 lead, 1 cruise, 2 e2eCruise, 3 e2eStop, 5 e2eStopped
+  trafficState @43 :UInt8;  # the model's plan: 0 off, 1 red, 2 green
+  signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s)
 
 
   solverExecutionTime @35 :Float32;

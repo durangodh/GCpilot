@@ -1045,6 +1045,17 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
                         Priority.HIGH, VisualAlert.none, AudibleAlert.none, 2.),
   },
 
+  # traffic light stop / go (s20/controls/signal_stop.py), also the stock HUD's text (s20/hud/mcan_hud.py)
+  EventName.s20SignalStop: {
+    ET.PERMANENT: Alert("신호 정지", "", AlertStatus.normal, AlertSize.small,
+                        Priority.LOW, VisualAlert.none, AudibleAlert.none, .1),
+  },
+
+  EventName.s20SignalGo: {
+    ET.PERMANENT: Alert("신호 출발", "", AlertStatus.normal, AlertSize.small,
+                        Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1),
+  },
+
   EventName.speedBump: {
     ET.PERMANENT: Alert("과속방지턱감지 감속중", "", AlertStatus.normal, AlertSize.small,
                         Priority.MID, VisualAlert.none, AudibleAlert.none, .1),
