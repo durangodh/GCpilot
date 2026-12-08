@@ -12,12 +12,16 @@ signal modules, drive modes, soft hold and user stop distance.
   - a lead within 2 m of the stop point: follow the lead instead. Gas while stopping: no signal stop for 10 s
   - the nav app's C-ITS signal (s20navid's guide file): red -> green starts the car stopped at the light; turning
     left (left blinker or left turn guidance at the light) it waits for the left arrow
+  - on a motorway (the TMAP module's current lane road_category 0 or 1, fresh within 10 s, on route) there is no
+    signal stop or start: a stop in progress ends, as the reference's signal_road_policy. Without that road
+    category (NAVER / Kakao, no lane info, off route) the lights work as everywhere
 
 TrafficLightDetectMode: 0 off, 1 stop only, 2 stop and go (default, as the reference fork).
 """
 from collections import deque
 from enum import IntEnum
 import math
+import time
 
 import numpy as np
 
@@ -32,6 +36,8 @@ GO_SHOW_S = 2.0               # "signal go" shown this long after starting
 # against its 5.5 m default stop distance. The car stops ~7 m before the model's stop point.
 REF_STOP_DISTANCE = 5.5
 ADJUST_MOVING, ADJUST_STOPPED = -1.5, -2.0
+ROAD_TIMEOUT = 10.0           # s, the lane stream's road category is used this long (the reference's)
+MOTORWAY_CATEGORIES = (0, 1)  # TMAP road category: 0 motorway, 1 urban motorway
 
 
 class XState(IntEnum):
@@ -77,6 +83,29 @@ def nav_phase(route, left: bool):
     return None
 
 
+def on_motorway(route, now=None) -> bool:
+  """a fresh, explicit motorway road category from the nav app's current lane, on route"""
+  if route is None:
+    return False
+  try:
+    route.update()
+    root = route.cached_root
+    if not isinstance(root, dict):
+      return False
+    status = root.get("navigation_status") or {}
+    if isinstance(status, dict) and (status.get("off_route") or status.get("offRoute")):
+      return False
+    lane = root.get("lane_current")
+    received = (root.get("stream_updated_at_ms") or {}).get("lane_current")
+    if not isinstance(lane, dict) or received is None:
+      return False
+    age = (time.time() if now is None else now) - float(received) / 1000.0
+    category = lane.get("road_category")
+    return -5.0 <= age <= ROAD_TIMEOUT and type(category) is int and category in MOTORWAY_CATEGORIES
+  except Exception:
+    return False
+
+
 class SignalStop:
   def __init__(self, route=None):
     self.route = route
@@ -98,6 +127,7 @@ class SignalStop:
     self.stay_stop = False
     self.go_count = 0
     self.stop_dist = 1000.0
+    self.suspended = False
 
   # ---- reference check_model_stopping ----
   def check_model_stopping(self, v_cruise, v, v_ego, a_ego, model_x, y, d_rel):
@@ -128,7 +158,7 @@ class SignalStop:
   # ---- the reference's navigation signal start, with the nav app's C-ITS phase ----
   def _update_nav(self, left_turn: bool, left_blinker: bool):
     left = left_turn or left_blinker
-    phase = nav_phase(self.route, left)
+    phase = None if self.suspended else nav_phase(self.route, left)
     trigger_start = False
     self.stay_stop = False
     if left:
@@ -166,6 +196,17 @@ class SignalStop:
       self.reset()
       return v_cruise, None
 
+    # motorway: no signal detection, a signal stop in progress ends (reference signal_road_policy)
+    suspended = on_motorway(self.route)
+    if suspended != self.suspended:
+      self.vFilter = MovingAverage(10)
+      self.stopSignCount = self.startSignCount = 0
+    self.suspended = suspended
+    if suspended and self.xState in (XState.e2eStop, XState.e2eStopped, XState.e2ePrepare):
+      self.xState = XState.e2eCruise
+      self.actual_stop_distance = 0.0
+      self.stopping_count = 0
+
     went = self._update_nav(self._left_turn_guidance(), CS.leftBlinker)
 
     x, y, v = model.position.x, model.position.y, model.velocity.x
@@ -185,7 +226,11 @@ class SignalStop:
     # red slow roll: while a red stop rolls to the line below 3 m/s a green / off frame does not end it
     stop_hold = self.xState == XState.e2eStop and v_ego < 3.0
 
-    self.check_model_stopping(v_cruise, v, v_ego, a_ego, x[-1], y, radar_lead.dRel if lead_detected else 1000)
+    if suspended:
+      self.trafficState = TrafficState.off
+      self.stopSignCount = self.startSignCount = 0
+    else:
+      self.check_model_stopping(v_cruise, v, v_ego, a_ego, x[-1], y, radar_lead.dRel if lead_detected else 1000)
     cb = comfort_brake
 
     if self.xState == XState.e2eStopped:

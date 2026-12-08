@@ -772,7 +772,7 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
     },
   });
   // GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
-  addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic lights"), tr("openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model's plan, or the nav app's signal turning green). Not with the left blinker on, or turning left while the nav app's left arrow is off."), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
+  addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic lights"), tr("openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model's plan, or the nav app's signal turning green). Not with the left blinker on, or turning left while the nav app's left arrow is off. Off on a motorway when TMAP gives the road type."), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
   // GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py), no setting
 
   // ---- Steering and driving model

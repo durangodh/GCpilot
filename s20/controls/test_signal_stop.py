@@ -143,3 +143,39 @@ def test_nav_red_to_green_starts_and_left_turn_waits_for_the_arrow():
   route.left = "green"
   run(s, 1, cs=cs(0.0), model=model(v0=0.0, v_end=8.0))
   assert s.xState == XState.e2eCruise
+
+
+def test_motorway_turns_lights_off_and_ends_a_stop():
+  import time
+  route = Route()
+  s = SignalStop(route)
+  run(s, 20, cs=cs(15.0), model=model(stop_at=60.0, v0=15.0))
+  assert s.xState == XState.e2eStop
+  now = int(time.time() * 1000)
+  route.cached_root = {"lane_current": {"count": 3, "road_category": 0}, "stream_updated_at_ms": {"lane_current": now}}
+  _, obstacle = run(s, 20, cs=cs(15.0), model=model(stop_at=60.0, v0=15.0))
+  assert s.suspended and s.xState == XState.e2eCruise and obstacle is None and s.signal == 0
+  # a general road (category 2+), a stale or missing category, off route: lights again
+  for root in ({"lane_current": {"road_category": 2}, "stream_updated_at_ms": {"lane_current": now}},
+               {"lane_current": {"road_category": 0}, "stream_updated_at_ms": {"lane_current": now - 11000}},
+               {"lane_current": {"count": 3}, "stream_updated_at_ms": {"lane_current": now}},
+               {"lane_current": {"road_category": 1}, "stream_updated_at_ms": {"lane_current": now},
+                "navigation_status": {"off_route": True}}):
+    route.cached_root = root
+    s = SignalStop(route)
+    run(s, 20, cs=cs(15.0), model=model(stop_at=60.0, v0=15.0))
+    assert not s.suspended and s.xState == XState.e2eStop
+
+
+def test_motorway_from_the_guide_file(tmp_path):
+  import json, time
+  from s20.controls.signal_stop import on_motorway
+  from s20.glb.navigation_route import NavigationRouteData
+  path = tmp_path / "s20navi_route.json"
+  now = int(time.time() * 1000)
+  path.write_text(json.dumps({"updated_at_ms": now, "stream_updated_at_ms": {"lane_current": now},
+                              "lane_current": {"count": 4, "road_category": 1}}))
+  assert on_motorway(NavigationRouteData(str(path)))
+  path.write_text(json.dumps({"updated_at_ms": now, "stream_updated_at_ms": {"lane_current": now},
+                              "lane_current": {"count": 2, "road_category": 4}}))
+  assert not on_motorway(NavigationRouteData(str(path)))
