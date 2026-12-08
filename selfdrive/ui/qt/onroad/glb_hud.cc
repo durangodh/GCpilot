@@ -1383,6 +1383,8 @@ void GlbHudRenderer::drawBottomIcons(QPainter &p) {
 void GlbHudRenderer::drawBcanBlinker(QPainter &p) {
   const BcanBlinkerStatus st = readBcanBlinkerStatus();
   if (!st.valid) return;
+  // linked and nothing asked: no pill on this screen (the HUD still shows the link); requests and faults still show
+  if (st.link == 2 && !st.event) return;
 
   const QColor dot = st.link == 2 ? QColor(70, 220, 120) : st.link == 3 ? QColor(255, 80, 80)
                    : st.link == 1 ? QColor(255, 190, 60) : QColor(150, 150, 150);
