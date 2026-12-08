@@ -159,8 +159,6 @@ procs = [
   PythonProcess("s20sshd", "s20.sshd", always_run),
   # two vibrations when the phone starts to reboot or power off: starts the Android side's watcher (s20/buzzd.py)
   PythonProcess("s20buzzd", "s20.buzzd", always_run),
-  # the GC pilot boot animation after the Samsung logo, in a Magisk module, once at start (s20/bootlogo.py)
-  PythonProcess("s20bootlogo", "s20.bootlogo", always_run),
   # g_blinker's Genesis DH B-CAN ESP32 blinker (DhBcanBlinker), idle while off (s20/glb/bcan_blinker.py)
   PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run),
   # g_blinker's Bluetooth remote: lane change / NOO buttons, idle while off (s20/glb/bt_remote.py)
