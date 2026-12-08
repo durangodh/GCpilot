@@ -2679,6 +2679,14 @@ This may take up to a minute.</source>
         <translation>이 속도 이상에서만 엑셀로 다시 켜집니다. 기본 30</translation>
     </message>
     <message>
+        <source>Gas pedal tap (km/h)</source>
+        <translation>악셀톡 (km/h)</translation>
+    </message>
+    <message>
+        <source>With cruise on, a quick press and release of the gas (under 0.6 s) raises the set speed by this much. 0: off. Default 5</source>
+        <translation>크루즈 작동 중 엑셀을 0.6초 미만으로 짧게 밟았다 떼면 설정속도를 이만큼 올립니다. 0: 끔. 기본 5</translation>
+    </message>
+    <message>
         <source>Resume guard</source>
         <translation>재개 안전 조건</translation>
     </message>

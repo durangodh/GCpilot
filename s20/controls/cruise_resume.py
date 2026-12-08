@@ -8,6 +8,9 @@ resumes (CruiseHelper _update_pedal_cruise, as s20_dev's s20/controls/mad.py), o
                  AutoResumeFromGasSpeedMode speed (0 the current speed, 1 the set speed before the brake, 2 that set
                  speed when following a lead at least as fast within 60 m). AutoResumeFromGas 2: a quick tap
                  (< 0.6 s) brings it back too.
+  gas tap        AutoGasTapSpeedIncrement (0 off): with cruise on, a quick gas tap (< 0.6 s, pressed while moving and
+                 cruise still on at the release) sets the set speed to the one at the press + this many km/h
+                 (g_blinker's gas_tap_cruise_active / gas_tap_set_speed_kph).
   brake -> gas   cruise was on before the brake: when the gas is released within 15 s with a radar lead between
                  max(5 m, 0.8 s) and 60 m (wheel under 20 deg, no blinker), it comes back at the set speed.
   brake release  AutoResumeFromBrakeRelease (off by default): at >= AutoResumeFromBrakeCarSpeed with a lead beyond
@@ -22,10 +25,11 @@ import time
 from s20.navi import params_extra
 
 KEYS = ("AutoResumeFromGas", "AutoResumeFromGasSpeedMode", "AutoGasTokSpeed", "AutoGasResumeGuard",
-        "AutoResumeFromBrakeRelease", "AutoResumeFromBrakeCarSpeed", "AutoResumeFromBrakeReleaseDist")
+        "AutoGasTapSpeedIncrement", "AutoResumeFromBrakeRelease", "AutoResumeFromBrakeCarSpeed", "AutoResumeFromBrakeReleaseDist")
 SPEED_MIN, SPEED_MAX = 5., 145.  # km/h, the set speed range (cruise_state_manager V_CRUISE_MIN_CRUISE_STATE .. V_CRUISE_MAX)
 RESUME_MAX_STEER_DEG = 20.
 GAS_TAP_S = 0.6
+STANDSTILL_MS = 0.3
 BRAKE_GAS_RESUME_S = 15.
 LEAD_RESUME_MAX_M = 60.
 SETTINGS_S = 1.0
@@ -43,6 +47,7 @@ class CruiseResume:
     self.armed = False
     self.brake_prev = False
     self.gas_start = None             # when the gas was pressed (s), None: not pressed
+    self.tap_kph = 0.                 # the set speed when the gas was pressed with cruise on, 0: no tap
     self.brake_gas_pending = False
     self.brake_gas_time = 0.
     self.saved_kph = 0.               # the set speed before the brake
@@ -112,15 +117,23 @@ class CruiseResume:
         if enabled and SPEED_MIN <= set_kph <= SPEED_MAX:
           self.saved_kph = set_kph
       self.gas_start = None
+      self.tap_kph = 0.
     elif CS.gasPressed:
       if self.gas_start is None:
         self.gas_start = now
+        # g_blinker: a pedal departure from a stop is not a cruise speed command
+        self.tap_kph = float(round(set_kph)) if enabled and CS.vEgo > STANDSTILL_MS else 0.
       if (not enabled and cfg["AutoResumeFromGas"] > 0 and self.armed and v_kph >= tok and
           self._path_clear(CS, CS.vEgo, False)):
         out = self._resume_speed(v_kph, set_kph)
     elif self.gas_start is not None:
       quick = now - self.gas_start < GAS_TAP_S
       self.gas_start = None
+      tap_kph, self.tap_kph = self.tap_kph, 0.
+      inc = float(cfg["AutoGasTapSpeedIncrement"])
+      if quick and enabled and tap_kph > 0. and inc > 0.:
+        self.brake_prev = brake
+        return self._clip(tap_kph + inc)
       if (quick and cfg["AutoResumeFromGas"] > 1 and not enabled and self.armed and v_kph >= tok and
           self._path_clear(CS, CS.vEgo, False)):
         out = self._resume_speed(v_kph, set_kph)

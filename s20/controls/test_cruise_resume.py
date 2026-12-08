@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from s20.controls.cruise_resume import CruiseResume
 
 DEFAULTS = {"AutoResumeFromGas": 1, "AutoResumeFromGasSpeedMode": 0, "AutoGasTokSpeed": 30, "AutoGasResumeGuard": 1,
+            "AutoGasTapSpeedIncrement": 5,
             "AutoResumeFromBrakeRelease": 0, "AutoResumeFromBrakeCarSpeed": 30, "AutoResumeFromBrakeReleaseDist": 10}
 
 
@@ -48,6 +49,28 @@ class TestCruiseResume(unittest.TestCase):
     r = self.make(AutoResumeFromGas=0)
     self.brake(r)
     self.assertIsNone(r.update(cs(55, gas=True), False, 80., 2.))
+
+  def test_gas_tap_raises_set_speed(self):
+    r = self.make()
+    self.assertIsNone(r.update(cs(60, gas=True), True, 80., 0.))
+    self.assertEqual(r.update(cs(62), True, 82.4, 0.3), 85.)  # the set speed at the press + 5
+    self.assertIsNone(r.update(cs(62), True, 85., 0.4))
+
+  def test_gas_tap_needs_quick_tap_cruise_on_moving(self):
+    r = self.make()
+    r.update(cs(60, gas=True), True, 80., 0.)
+    self.assertIsNone(r.update(cs(70), True, 80., 0.8))  # held: no tap
+    r.update(cs(60, gas=True), False, 80., 1.)
+    self.assertIsNone(r.update(cs(60), False, 80., 1.2))  # cruise off at the press
+    r.update(cs(0, gas=True), True, 30., 2.)
+    self.assertIsNone(r.update(cs(3), True, 30., 2.3))  # pulled away from a stop
+    r.update(cs(60, gas=True), True, 80., 3.)
+    self.assertIsNone(r.update(cs(60), False, 80., 3.3))  # cruise off by the release
+    r.update(cs(60, gas=True), True, 143., 4.)
+    self.assertEqual(r.update(cs(60), True, 143., 4.3), 145.)  # clipped
+    off = self.make(AutoGasTapSpeedIncrement=0)
+    off.update(cs(60, gas=True), True, 80., 0.)
+    self.assertIsNone(off.update(cs(60), True, 80., 0.3))
 
   def test_tap_resume_only_with_2(self):
     r = self.make(AutoResumeFromGas=2, AutoGasResumeGuard=0)
