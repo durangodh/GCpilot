@@ -432,7 +432,8 @@ class DesireHelper:
       self.last_params_update = t
 
     # AutoLaneChangeTimer 파라미터 읽기 및 대기 시간 계산
-    lane_change_set_timer = self.auto_lane_change_timer_setting
+    # GC pilot: AutoLaneChangeEnabled picks nudge (0) or auto (1); the timer is the auto wait (0: 1.0 s)
+    lane_change_set_timer = (self.auto_lane_change_timer_setting or 3) if self.auto_lane_change_enabled else 0
     lane_change_auto_timer = 0.0 if lane_change_set_timer == 0 else \
                              0.1 if lane_change_set_timer == 1 else \
                              0.5 if lane_change_set_timer == 2 else \
@@ -636,9 +637,9 @@ class DesireHelper:
     else:
       manual_or_auto_torque = (carstate.steeringPressed and
                        ((carstate.steeringTorque > 0 and self.lane_change_direction == LaneChangeDirection.left) or
-                        (carstate.steeringTorque < 0 and self.lane_change_direction == LaneChangeDirection.right))) or \
-                        (self.auto_lane_change_enabled and
-                        (AUTO_LCA_START_TIME + 0.25) > self.auto_lane_change_timer > AUTO_LCA_START_TIME)
+                        (carstate.steeringTorque < 0 and self.lane_change_direction == LaneChangeDirection.right)))
+      # GC pilot: auto starts only through the AutoLaneChangeTimer wait below (its own BSD / blinker checks), so the
+      # chosen wait holds; g_blinker's AutoLaneChangeEnabled also faked a nudge at 1.0 s here
       # NOO가 같은 방향의 실제 회전을 인식 중이면, 손을 얹어 생기는 미세한 동일방향
       # 토크나 자동타이머 둘 다 "차선변경 시작 의사"로 오인하지 않는다. 반대방향
       # 토크(opposite_torque, turn_direction 계산부에서 이미 처리됨)는 여전히 취소로

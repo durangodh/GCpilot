@@ -12,8 +12,8 @@ LANE_CHANGE_TIME_MAX = 10.
 # GC pilot: blinker lane change on the phone ROM
 #  LaneChangeEnabled      off: no lane change
 #  AutoLaneChangeSpeed    km/h, below it the blinker does not start one (default 50, g_blinker)
-#  AutoLaneChangeEnabled  starts by itself 1.0 s after the blinker (no wheel nudge, g_blinker)
-#  AutoLaneChangeTimer    0 off, 1..5: starts by itself 0.1 / 0.5 / 1.0 / 1.5 / 2.0 s after the blinker (g_blinker)
+#  AutoLaneChangeEnabled  how it starts: 0 a nudge of the wheel toward the blinker, 1 by itself (auto)
+#  AutoLaneChangeTimer    auto only: 1..5 starts 0.1 / 0.5 / 1.0 / 1.5 / 2.0 s after the blinker (0: 1.0 s)
 # Which side may be entered (s20/controls/lane_side.py): the model must see a lane or road edge room of 2.5 m there,
 # else neither the nudge nor the auto start moves; with BSD (held 2 s) the auto start waits and a nudge toward the
 # blinker overrides it; the auto start goes as soon as the side opens after its wait, once per blinker.
@@ -113,7 +113,7 @@ class DesireHelper:
       elif self.lane_change_state == LaneChangeState.preLaneChange:
         self.lane_change_wait_timer += DT_MDL
         side = self.sides.left if self.lane_change_direction == LaneChangeDirection.left else self.sides.right
-        auto_wait = self.auto_timer_s if self.auto_timer_s else (AUTO_LCA_START_TIME if self.auto_lane_change_enabled else None)
+        auto_wait = (self.auto_timer_s or AUTO_LCA_START_TIME) if self.auto_lane_change_enabled else None
 
         if below_lane_change_speed:
           self.lane_change_state = LaneChangeState.off

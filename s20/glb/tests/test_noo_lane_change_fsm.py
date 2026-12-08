@@ -161,6 +161,7 @@ class TestRemoteLaneLatch(TestNooLaneChangeFsm):
     self.assertEqual(self.helper.lane_change_state, OFF)
 
   def test_short_auto_timer_still_signals_one_second(self):
+    self.helper.auto_lane_change_enabled = True
     self.helper.auto_lane_change_timer_setting = 1   # 0.1 s for the lever
     c = car(60)
     self.press(c)

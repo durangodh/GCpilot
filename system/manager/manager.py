@@ -47,6 +47,9 @@ def manager_init() -> None:
   if NPILOT:
     from s20.timezoned import apply_env
     apply_env(params)
+    # lane change mode (nudge / auto) split from the auto wait: the earlier settings keep their behaviour, once
+    from s20.navi.params_extra import migrate_lane_change_mode
+    migrate_lane_change_mode()
 
   # Create folders needed for msgq
   try:

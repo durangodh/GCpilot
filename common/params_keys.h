@@ -181,7 +181,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // LaneChangeEnabled on by default here, the lane change worked before these settings
     {"LaneChangeEnabled", {PERSISTENT, BOOL, "1"}},
     {"AutoLaneChangeEnabled", {PERSISTENT, BOOL, "0"}},
-    {"AutoLaneChangeTimer", {PERSISTENT, INT, "0"}},
+    {"AutoLaneChangeTimer", {PERSISTENT, INT, "3"}},
+    {"S20LaneChangeMode", {PERSISTENT, INT, "0"}},  // s20/navi/params_extra.py migrate_lane_change_mode() done
     {"AutoLaneChangeSpeed", {PERSISTENT, INT, "50"}},
     // g_blinker NOO (navigation lane change / turn), s20/glb
     {"LaneChangeNeedTorque", {PERSISTENT, INT, "0"}},

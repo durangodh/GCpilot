@@ -28,7 +28,7 @@ DEFAULTS = {
 }
 # g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
 GLB_DEFAULTS = {
-  "LaneChangeEnabled": (1, 0, 1), "AutoLaneChangeEnabled": (0, 0, 1), "AutoLaneChangeTimer": (0, 0, 5),
+  "LaneChangeEnabled": (1, 0, 1), "AutoLaneChangeEnabled": (0, 0, 1), "AutoLaneChangeTimer": (3, 0, 5),
   "AutoLaneChangeSpeed": (50, 0, 100), "LaneChangeNeedTorque": (0, -1, 1),
   "NavigationOnOpenpilot": (0, 0, 1), "NooMode": (0, 0, 3), "NooLaneChangeSpeed": (30, 10, 60), "NooTurnPocket": (1, 0, 1),
   "NooHighwayPrepare": (1000, 0, 2000), "NooLaneChangeDelay": (10, 0, 30), "RemoteLaneChangeDelay": (10, 0, 30),
@@ -175,6 +175,34 @@ def migrate(d: str | None = None) -> None:
     except (OSError, ValueError):
       pass
   _apply_default_changes(d)
+
+
+LANE_CHANGE_MODE_KEY = "S20LaneChangeMode"
+
+
+def migrate_lane_change_mode(d: str | None = None) -> None:
+  """once (2026-12-08): AutoLaneChangeEnabled became the lane change mode (0 nudge, 1 auto) and AutoLaneChangeTimer
+  only the auto wait (1..5). Before, a timer > 0 alone meant auto and auto with timer 0 started at 1.0 s: the same
+  behaviour is kept."""
+  d = d or params_dir()
+  marker = os.path.join(d, LANE_CHANGE_MODE_KEY)
+  try:
+    with open(marker) as f:
+      if f.read().strip() == "1":  # manager writes the key's default "0" before this runs
+        return
+  except OSError:
+    pass
+  try:
+    timer = get_int("AutoLaneChangeTimer", d)
+    if timer > 0 and not get_int("AutoLaneChangeEnabled", d):
+      put_int("AutoLaneChangeEnabled", 1, d)
+    if timer == 0:
+      put_int("AutoLaneChangeTimer", 3, d)
+    with open(marker + ".tmp", "w") as f:
+      f.write("1")
+    os.replace(marker + ".tmp", marker)
+  except OSError:
+    pass
 
 
 def _apply_default_changes(d: str) -> None:
