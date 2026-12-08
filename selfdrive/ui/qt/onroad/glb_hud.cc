@@ -958,12 +958,12 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     }
   }
 
-  // the distance button's gap in g_blinker's driving mode box (its colours: FAST red, NORM grey, ECO green, SAFE orange):
-  // 1 sport, 2 normal, 3 steady, 4 safe (s20/controls/cruise_gap.py)
+  // the distance button's gap in g_blinker's driving mode box, as the HUD shows it (its colours): 1 FAST red,
+  // 2 NORM grey, 3 ECO green, 4 SAFE orange (s20/controls/cruise_gap.py)
   {
     int g = car_state.getCruiseState().getLeadDistanceBars();
     if (g <= 0 || g > 4) g = 4;
-    static const char *names[] = {"스포츠", "일반", "정속", "안전"};
+    static const char *names[] = {"FAST", "NORM", "ECO", "SAFE"};
     const QColor colors[] = {redA(210), greyA(210), greenA(210), orangeA(210)};
     const int dx = bx - 50;
     const int dy = by + 175;

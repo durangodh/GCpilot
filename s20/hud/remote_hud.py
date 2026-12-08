@@ -159,8 +159,9 @@ def lead(rs, name):
           "p": round(max(0.0, min(1.0, fin(f(ld, "modelProb")))), 2)}
 
 
-# the distance button's gap on the HUD's driving mode box: 1 sport FAST, 2 normal NORM, 3 steady ECO, 4 safe SAFE
-GAP_DRIVING_MODE = (4, 3, 1, 2)
+# the distance button's gap on the HUD's driving mode box (the HUD app: 1 SAFE, 2 ECO, 3 NORM, 4 FAST):
+# gap 1 FAST, 2 NORM, 3 ECO, 4 SAFE
+GAP_DRIVING_MODE = (4, 3, 2, 1)
 
 
 def gear(cs):
@@ -409,7 +410,7 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "drivingValid": model_ok, "speedValid": car_ok or model_ok, "worldValid": model_ok,
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
     "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or (bars if 1 <= bars <= 4 else max(1, min(4, personality + 1))),
-    "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(bars) - 1],  # the gap as 1 ECO, 2 SAFE, 3 NORM, 4 FAST
+    "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(bars) - 1],  # the gap as the HUD app's 1 SAFE, 2 ECO, 3 NORM, 4 FAST
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
     "latAccelFactor": round(fin(tune["laf"], -1), 3),
