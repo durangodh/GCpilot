@@ -958,21 +958,18 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     }
   }
 
-  // driving personality in g_blinker's driving mode box (SAFE / ECO / NORM / FAST, which this ROM has not):
-  // selfdriveState.personality, as the settings name it
+  // the distance button's gap in g_blinker's driving mode box (its colours: FAST red, NORM grey, ECO green, SAFE orange):
+  // 1 sport, 2 normal, 3 steady, 4 safe (s20/controls/cruise_gap.py)
   {
-    QString mode_str = QString::fromUtf8("표준");
-    QColor mode_color = greyA(210);
-    switch (sm["selfdriveState"].getSelfdriveState().getPersonality()) {
-      case cereal::LongitudinalPersonality::AGGRESSIVE: mode_str = QString::fromUtf8("공격적"); mode_color = redA(210); break;
-      case cereal::LongitudinalPersonality::RELAXED: mode_str = QString::fromUtf8("편안"); mode_color = greenA(210); break;
-      default: break;
-    }
+    int g = car_state.getCruiseState().getLeadDistanceBars();
+    if (g <= 0 || g > 4) g = 4;
+    static const char *names[] = {"스포츠", "일반", "정속", "안전"};
+    const QColor colors[] = {redA(210), greyA(210), greenA(210), orangeA(210)};
     const int dx = bx - 50;
     const int dy = by + 175;
     const QRect mode_box(dx - 55, dy - 38, 110, 48);
-    ctRect(p, mode_box, mode_color, 15, 2, CT_WHITE);
-    ctTextIn(p, mode_box, mode_str, 32, CT_WHITE);
+    ctRect(p, mode_box, colors[g - 1], 15, 2, CT_WHITE);
+    ctTextIn(p, mode_box, QString::fromUtf8(names[g - 1]), 32, CT_WHITE);
   }
 
   // gap bars (g_blinker controlsState.longCruiseGap 1..4): the car's set gap (cruiseState.leadDistanceBars), else the

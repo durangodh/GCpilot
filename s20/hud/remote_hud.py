@@ -20,6 +20,7 @@ import base64, json, math, os, socket, struct, threading, time, uuid
 from s20.navi import params_extra
 from s20.ui.tune_view import applied_tune
 from s20.ui.glb_alerts import words
+from s20.controls.cruise_gap import cruise_gap
 
 PORT, MAP_PORT = 7210, 7211
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
@@ -156,6 +157,10 @@ def lead(rs, name):
           "v": round(fin(f(ld, "vRel")) * 3.6, 1), "a": round(fin(f(ld, "aLeadK")), 2),
           "src": "R" if f(ld, "radar", default=False) else "V",
           "p": round(max(0.0, min(1.0, fin(f(ld, "modelProb")))), 2)}
+
+
+# the distance button's gap on the HUD's driving mode box: 1 sport FAST, 2 normal NORM, 3 steady ECO, 4 safe SAFE
+GAP_DRIVING_MODE = (4, 3, 1, 2)
 
 
 def gear(cs):
@@ -404,7 +409,7 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "drivingValid": model_ok, "speedValid": car_ok or model_ok, "worldValid": model_ok,
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
     "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or (bars if 1 <= bars <= 4 else max(1, min(4, personality + 1))),
-    "drivingMode": mad_mode or raw_int("S20DriveMode", 3, 1, 4),  # 1 ECO, 2 SAFE, 3 NORM, 4 FAST (drive_mode.py)
+    "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(bars) - 1],  # the gap as 1 ECO, 2 SAFE, 3 NORM, 4 FAST
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
     "latAccelFactor": round(fin(tune["laf"], -1), 3),

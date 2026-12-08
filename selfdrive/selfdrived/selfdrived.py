@@ -21,6 +21,7 @@ from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.reverse_reengage import ReverseReengage
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
+from s20.controls.cruise_gap import gap_personality
 
 from openpilot.system.hardware import HARDWARE, NPILOT
 from openpilot.system.version import get_build_metadata
@@ -439,6 +440,10 @@ class SelfdriveD:
       if self.sm['modelV2'].frameDropPerc > 20:
         self.events.add(EventName.modeldLagging)
 
+    # GC pilot: the driving personality follows the distance button's gap (1 sport: aggressive, 2 normal: standard,
+    # 3 steady / 4 safe: relaxed), as the reference sets it with that button
+    self.personality = gap_personality(CS.cruiseState.leadDistanceBars)
+
     # Decrement personality on distance button press
     #if self.CP.openpilotLongitudinalControl:
     #  if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
@@ -557,7 +562,6 @@ class SelfdriveD:
       self.is_metric = self.params.get_bool("IsMetric")
       self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
-      self.personality = self.params.get("LongitudinalPersonality", return_default=True)
       self.npilot_onroad_test = NPILOT and self.params.get_bool("NpilotOnroadTest")
       self.updater_busy = self.params.get("UpdaterState") not in (None, "", "idle")
       time.sleep(0.1)

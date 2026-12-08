@@ -742,12 +742,7 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
-  // LongitudinalPersonality (0 aggressive, 1 standard): npilot sets the following distance with the distance button
-  // (leadDistanceBars), so the personality only sets the planner's jerk weight and upstream's accel boost (8ca7fef60).
-  // Relaxed would be Standard without the boost, it is not offered.
-  addItem(new ButtonParamControl("LongitudinalPersonality", tr("Driving Personality"),
-                                 tr("How eagerly it accelerates. Standard is recommended. Distance is set with the wheel button."),
-                                 "../assets/offroad/icon_road.png", {tr("Aggressive"), tr("Standard")}));
+  // GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py), no setting
 
   // ---- Steering and driving model
   addHeader(tr("Steering and driving model"));

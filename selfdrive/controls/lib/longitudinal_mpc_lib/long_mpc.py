@@ -46,9 +46,7 @@ LEAD_DANGER_FACTOR = 0.75
 LIMIT_COST = 1e6
 ACADOS_SOLVER_TYPE = 'SQP_RTI'
 
-# neokii: following time by the car's distance bars
-CRUISE_GAP_BP = [1., 2., 3., 4.]
-CRUISE_GAP_V = [1.0, 1.2, 1.5, 1.8]
+# following time by the car's distance bars: s20/controls/cruise_gap.py (GC pilot)
 
 # Fewer timestamps don't hurt performance and lead to
 # much better convergence of the MPC with low iterations
@@ -91,8 +89,8 @@ def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 def get_T_FOLLOW_by_gap(lead_distance_bars):
-  cruise_gap = int(np.clip(lead_distance_bars, 1., 4.)) if lead_distance_bars > 0 else 4
-  return float(np.interp(float(cruise_gap), CRUISE_GAP_BP, CRUISE_GAP_V))
+  from s20.controls.cruise_gap import gap_t_follow  # GC pilot: per gap
+  return gap_t_follow(lead_distance_bars)
 
 def get_stopped_equivalence_factor(v_lead, comfort_brake=COMFORT_BRAKE):
   return (v_lead**2) / (2 * comfort_brake)
@@ -282,8 +280,12 @@ class LongitudinalMpc:
     for i in range(N):
       self.solver.cost_set(i, 'Zl', Zl)
 
-  def set_weights(self, prev_accel_constraint=True, personality=log.LongitudinalPersonality.standard):
-    jerk_factor = get_jerk_factor(personality)
+  def set_weights(self, prev_accel_constraint=True, personality=log.LongitudinalPersonality.standard, gap=None):
+    if gap is None:
+      jerk_factor = get_jerk_factor(personality)
+    else:
+      from s20.controls.cruise_gap import gap_jerk_factor  # GC pilot: per gap
+      jerk_factor = gap_jerk_factor(gap)
     a_change_cost = A_CHANGE_COST if prev_accel_constraint else 0
     cost_weights = [X_EGO_OBSTACLE_COST, X_EGO_COST, V_EGO_COST, A_EGO_COST, jerk_factor * a_change_cost, jerk_factor * J_EGO_COST]
     constraint_cost_weights = [LIMIT_COST, LIMIT_COST, LIMIT_COST, DANGER_ZONE_COST]
