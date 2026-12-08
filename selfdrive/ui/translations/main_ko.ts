@@ -361,8 +361,8 @@
         <translation>신호등</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model&apos;s plan, or the nav app&apos;s signal turning green). Not with the left blinker on, or turning left while the nav app&apos;s left arrow is off. Off on a motorway when TMAP gives the road type.</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 정지: 앞차가 없고 시속 82km 미만일 때, 주행 모델이 빨간불로 멈추려는 위치에 차를 세웁니다. 악셀을 밟으면 취소되고 10초 동안 신호 정지를 하지 않습니다. 정지·출발: 신호에 서 있다가 초록불이 되면(모델 판단 또는 내비 신호가 초록으로 바뀔 때) 스스로 출발합니다. 좌측 깜빡이를 켰거나, 좌회전 중 내비의 좌회전 신호가 꺼져 있으면 출발하지 않습니다. 티맵이 도로 종류를 알려 주면 고속도로에서는 꺼집니다.</translation>
+        <source>openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model&apos;s plan, or the nav app&apos;s signal turning green). Not with the left blinker on, or turning left while the nav app&apos;s left arrow is off.</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 정지: 앞차가 없고 시속 82km 미만일 때, 주행 모델이 빨간불로 멈추려는 위치에 차를 세웁니다. 악셀을 밟으면 취소되고 10초 동안 신호 정지를 하지 않습니다. 정지·출발: 신호에 서 있다가 초록불이 되면(모델 판단 또는 내비 신호가 초록으로 바뀔 때) 스스로 출발합니다. 좌측 깜빡이를 켰거나, 좌회전 중 내비의 좌회전 신호가 꺼져 있으면 출발하지 않습니다.</translation>
     </message>
     <message>
         <source>Off</source>
