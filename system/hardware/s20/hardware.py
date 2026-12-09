@@ -25,7 +25,42 @@ def android_output(*args: str) -> str:
     return ""
 
 
+# Adreno 650 load (the kgsl driver): "NN %", else "busy total" of its last sample window
+GPU_BUSY_FILES = ("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "/sys/class/kgsl/kgsl-3d0/gpubusy")
+
+
+def read_gpu_busy(path: str) -> float:
+  with open(path) as f:
+    fields = f.read().replace("%", " ").split()
+  if path.endswith("percentage"):
+    return float(fields[0])
+  busy, total = int(fields[0]), int(fields[1])
+  return 100.0 * busy / total if total > 0 else 0.0
+
+
 class S20(Pc):
+  _gpu_chmod_tried = False
+
+  # -1 when the driver's files can't be read (the screen shows "--"); one chmod through sudo if they are root-only
+  def get_gpu_usage_percent(self):
+    for _ in range(2):
+      denied = False
+      for path in GPU_BUSY_FILES:
+        try:
+          return max(0.0, min(100.0, read_gpu_busy(path)))
+        except PermissionError:
+          denied = True
+        except (OSError, ValueError, IndexError):
+          pass
+      if not denied or self._gpu_chmod_tried:
+        break
+      self._gpu_chmod_tried = True
+      try:
+        subprocess.run(["sudo", "-n", "chmod", "a+r", *GPU_BUSY_FILES], check=False, capture_output=True, timeout=5)
+      except (OSError, subprocess.TimeoutExpired):
+        break
+    return -1
+
   _wifi_rssi: int | None = None
   _wifi_metered = False
 

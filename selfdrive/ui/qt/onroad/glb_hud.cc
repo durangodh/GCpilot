@@ -1295,6 +1295,21 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   const QRect badge(tx, line.center().y() - 21, num_w + 22, 42);
   ctRect(p, badge, QColor(190, 0, 0, 255), 8);
   ctTextIn(p, badge, scc_num, 34, QColor(255, 255, 255, 255));
+  tx = badge.right() + 24;
+
+  // CPU (the cores' average) and GPU load in %, deviceState from hardwared; GPU "--" where the driver can't be read
+  const auto device_state = sm["deviceState"].getDeviceState();
+  const auto cpu_usage = device_state.getCpuUsagePercent();
+  int cpu = 0;
+  if (std::size(cpu_usage) > 0) {
+    for (int i = 0; i < (int)std::size(cpu_usage); ++i) cpu += cpu_usage[i];
+    cpu = (int)std::round((float)cpu / (float)std::size(cpu_usage));
+  }
+  const int gpu = device_state.getGpuUsagePercent();
+  const QString load = QString("CPU %1%  GPU %2").arg(cpu).arg(gpu >= 0 ? QString::number(gpu) + "%" : QString("--"));
+  glbFont(p, 34, "Regular");
+  p.setPen(QColor(0xff, 0xff, 0xff, 200));
+  p.drawText(tx, base_y, load);
 
   p.restore();
 }
