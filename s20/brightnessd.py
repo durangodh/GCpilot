@@ -50,21 +50,22 @@ class RootShell:
   def run(self, cmd: str, timeout: float = 2.0) -> str | None:
     try:
       if self.p is None or self.p.poll() is not None:
-        self.p = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, bufsize=1)
-      self.p.stdin.write(f"{cmd} 2>/dev/null; echo {END}\n")
+        self.p = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+      self.p.stdin.write(f"{cmd} 2>/dev/null; echo {END}\n".encode())
       self.p.stdin.flush()
-      out, deadline = [], time.monotonic() + timeout
-      while True:
+      # the pipe's own fd, read by hand: a buffered readline() can take the end marker into its buffer with the
+      # value, and select() then waits on an empty pipe until the timeout (a 2 s stall and a new shell)
+      fd, buf, deadline = self.p.stdout.fileno(), b"", time.monotonic() + timeout
+      marker = f"{END}\n".encode()
+      while marker not in buf:
         left = deadline - time.monotonic()
-        if left <= 0 or not select.select([self.p.stdout], [], [], left)[0]:
+        if left <= 0 or not select.select([fd], [], [], left)[0]:
           raise TimeoutError
-        line = self.p.stdout.readline()
-        if not line:
+        chunk = os.read(fd, 4096)
+        if not chunk:
           raise EOFError
-        if line.strip() == END:
-          return "".join(out)
-        out.append(line)
+        buf += chunk
+      return buf[:buf.index(marker)].decode(errors="replace")
     except (OSError, ValueError, TimeoutError, EOFError):
       self.close()
       return None
