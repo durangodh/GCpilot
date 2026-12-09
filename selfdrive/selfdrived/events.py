@@ -405,10 +405,10 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.NO_ENTRY: NoEntryAlert("System Initializing"),
   },
 
-  # g_blinker's start text (its get_startup_event: startup when the car is recognized), with its startupMaster's
+  # start text in g_blinker's form (its get_startup_event: startup when the car is recognized), with its startupMaster's
   # "G  E  N  E  S  I  S" as the second line
   EventName.startup: {
-    ET.PERMANENT: StartupAlert("openpilot", "G  E  N  E  S  I  S")
+    ET.PERMANENT: StartupAlert("GC Pilot", "G  E  N  E  S  I  S")
   },
 
   EventName.startupMaster: {
