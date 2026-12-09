@@ -227,3 +227,11 @@ def test_a_plan_without_lateral_or_speed_points_is_skipped():
   m.velocity.x = []
   assert run(s, 5, cs=cs(15.0), model=m) == (20.0, None)
   assert s.xState == XState.cruise
+
+
+def test_selfdrived_shows_the_signal_events_only_with_the_cruise_on():
+  """steering alone (cruise off): no signal stop / go text or sound"""
+  import os
+  src = open(os.path.join(os.path.dirname(__file__), "../../selfdrive/selfdrived/selfdrived.py")).read()
+  i = src.index("signal = self.sm['longitudinalPlan'].signalStopGo")
+  assert "and CS.cruiseState.enabled:" in src[i - 200:i]
