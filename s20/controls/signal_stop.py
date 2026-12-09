@@ -198,7 +198,7 @@ class SignalStop:
     went = False
     v_ego, a_ego = CS.vEgo, CS.aEgo
     v_ego_kph = v_ego * MS_TO_KPH
-    if self.mode == 0 or len(model.position.x) < 33:
+    if self.mode == 0 or min(len(model.position.x), len(model.position.y), len(model.velocity.x)) < 33:
       self.reset()
       return v_cruise, None
 

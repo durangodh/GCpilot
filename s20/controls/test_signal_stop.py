@@ -216,3 +216,14 @@ def test_a_moving_green_is_no_start():
   assert s.xState == XState.e2eStop
   run(s, 10, cs=cs(12.0), model=model(v0=12.0, v_end=15.0))  # green while still rolling at speed
   assert s.xState == XState.e2eCruise and not s.starting
+
+
+def test_a_plan_without_lateral_or_speed_points_is_skipped():
+  s = SignalStop()
+  m = model(stop_at=60.0, v0=15.0)
+  m.position.y = []  # e.g. the longitudinal maneuver plant's modelV2
+  assert run(s, 5, cs=cs(15.0), model=m) == (20.0, None)
+  m = model(stop_at=60.0, v0=15.0)
+  m.velocity.x = []
+  assert run(s, 5, cs=cs(15.0), model=m) == (20.0, None)
+  assert s.xState == XState.cruise
