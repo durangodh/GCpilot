@@ -786,8 +786,6 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       true,
     },
   });
-  // GC pilot: the driving model modeld loads as each drive starts (selfdrive/modeld/modeld.py load_model)
-  addItem(new HudChoice("DrivingModelSelect", tr("Driving model"), tr("Default: the driving model of this ROM. CD210: another driving model, built with the update. A change applies from the next drive. If CD210 cannot run, the default model drives."), {tr("Default"), "CD210"}, {0, 1}));
 
   // ---- Lane change (GC pilot: g_blinker's blinker lane change, selfdrive/controls/lib/desire_helper.py)
   addHeader(tr("Lane change"));

@@ -19,11 +19,5 @@
       "sha256": "dee5a294e8afaacc9295ac5d100e00733ecac278e79264b96331e40a3ede1b04",
       "model_commit": "5ae0da0e465a21cb32b07eac0a987c24b2b7945e"
     }
-  },
-  "optional_models": {
-    "driving_cd210.onnx": {
-      "sha256": "f73a9e535523d5e9acb9e642c64e33d631825dc8ba74123757d107cedd047bb5",
-      "note": "CD210, the reference fork's internal driving model (Options panel: Driving model)"
-    }
   }
 }

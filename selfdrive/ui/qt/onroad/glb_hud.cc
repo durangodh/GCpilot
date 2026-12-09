@@ -461,7 +461,6 @@ void GlbHudRenderer::readParams() {
   show_left_hud = paramInt(params, "S20ShowLeftHud", 1);
   show_navi_panel = paramInt(params, "S20ShowNaviPanel", 1);
   show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
-  driving_model_active = paramInt(params, "DrivingModelActive", 0);
 }
 
 void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &model) {
@@ -1274,13 +1273,6 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.drawText(line, Qt::AlignRight | Qt::AlignVCenter, right_str);
 
   const QFontMetrics fm_r(p.font());
-  // the driving model modeld runs (Options panel: Driving model), before the steering tune
-  const QString model_str = driving_model_active == 1 ? QString("CD210") : QString::fromUtf8("기본");
-  QRect model_line = line;
-  model_line.setRight(line.right() - fm_r.horizontalAdvance(right_str) - fm_r.horizontalAdvance("    "));
-  p.setPen(driving_model_active == 1 ? QColor(0xff, 0xc8, 0x00, 230) : QColor(0xff, 0xff, 0xff, 200));
-  p.drawText(model_line, Qt::AlignRight | Qt::AlignVCenter, model_str);
-
   int cap = fm_r.capHeight();
   if (cap <= 0) cap = (int)(fm_r.ascent() * 0.72f);
   const int base_y = line.center().y() + cap / 2;

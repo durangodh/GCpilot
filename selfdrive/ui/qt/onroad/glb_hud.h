@@ -66,7 +66,6 @@ private:
   int show_left_hud = 1;
   int show_navi_panel = 1;
   int show_path_status_color = 1;
-  int driving_model_active = 0;  // DrivingModelActive: the model modeld runs (0 default, 1 CD210)
 
   // the nav app's guidance (s20navid's /dev/shm/s20navi_guide.json), read twice a second
   uint64_t navi_last_read = 0;

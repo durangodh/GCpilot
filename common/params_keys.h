@@ -147,8 +147,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
     {"Autospeed", {PERSISTENT, BOOL, "1"}},
     {"TrafficLightDetectMode", {PERSISTENT, INT, "2"}},
-    {"DrivingModelSelect", {PERSISTENT, INT, "0"}},
-    {"DrivingModelActive", {CLEAR_ON_MANAGER_START, INT, "0"}},
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},
     {"UseLanelines", {PERSISTENT, BOOL}},

@@ -20,11 +20,6 @@ ARTIFACT_NAMES = ('driving_tinygrad.pkl', 'driving_warp_tinygrad.pkl',
                   'dmonitoring_model_tinygrad.pkl', 'dm_warp_tinygrad.pkl')
 
 
-# CD210 (Options panel: Driving model): built after the default model when its ONNX is there (compile_cd210.py), a
-# failed build leaves it out and modeld runs the default model
-CD210_ONNX, CD210_ARTIFACT = 'driving_cd210.onnx', 'driving_cd210_tinygrad.pkl'
-
-
 def built_artifacts():
   return ARTIFACT_NAMES[:2] if uses_ir3() else ARTIFACT_NAMES
 
@@ -70,13 +65,3 @@ def validate_artifacts(device):
     if build.get('artifacts', {}).get(name) != sha256(MODELS_DIR / name):
       raise ValueError(f'Incomplete or stale model artifact: {name}')
   return manifest
-
-
-def validate_cd210(manifest):
-  """the CD210 artifact of this build (validate_artifacts checked the rest)"""
-  build = json.loads((MODELS_DIR / 'driving_build.json').read_text())
-  optional = manifest.get('optional_models', {})
-  if CD210_ONNX not in optional or build.get('optional_models', {}).get(CD210_ONNX) != optional[CD210_ONNX]:
-    raise ValueError('CD210 is not part of this build')
-  if build.get('optional_artifacts', {}).get(CD210_ARTIFACT) != sha256(MODELS_DIR / CD210_ARTIFACT):
-    raise ValueError('Incomplete or stale CD210 artifact')
