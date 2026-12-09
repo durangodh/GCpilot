@@ -261,7 +261,9 @@ class Car:
       if self.mcan_hud is not None:  # GC pilot: stock HUD turn-by-turn frames on bus 1
         lead = self.sm['radarState'].leadOne
         lead_d = lead.dRel if self.sm.alive['radarState'] and lead.status else None
-        can_sends = list(can_sends) + self.mcan_hud.update(CS.vEgo, lead_d)
+        # the signal stop / go text (s20SignalStop / s20SignalGo): onroadEvents comes once a second or on a change
+        events = self.sm['onroadEvents'] if self.sm.alive['onroadEvents'] else None
+        can_sends = list(can_sends) + self.mcan_hud.update(CS.vEgo, lead_d, events)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
       self.CC_prev = CC

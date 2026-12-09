@@ -39,7 +39,9 @@ OWN_TEXT = {"locationdTemporaryError", "paramsdTemporaryError"}
 # master's event type -> g_blinker's: master split "override"; driver monitoring is permanent in master, a warning
 # in g_blinker; GC pilot's quiet reverse (user disable) shows g_blinker's reverse screen "기어후진"
 _ET = {"overrideLateral": "override", "overrideLongitudinal": "override"}
-_ET_EVENT = {("reverseGear", "userDisable"): "permanent"}
+_ET_EVENT = {("reverseGear", "userDisable"): "permanent",
+             # the signal stop / go alerts are permanent here (selfdrived adds them while engaged), warnings in g_blinker
+             ("s20SignalStop", "permanent"): "warning", ("s20SignalGo", "permanent"): "warning"}
 _DM = {"preDriverDistracted", "promptDriverDistracted", "driverDistracted", "preDriverUnresponsive",
        "promptDriverUnresponsive", "driverUnresponsive"}
 # alert types that only inform: hidden when g_blinker did not show them

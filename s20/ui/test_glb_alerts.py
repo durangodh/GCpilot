@@ -50,6 +50,9 @@ class TestWords(unittest.TestCase):
   def test_master_names(self):
     self.assertEqual(present("s20SignalStop/warning", "Stopping for Red Light", "")[0], "신호 감속정지중입니다.")
     self.assertEqual(present("s20SignalGo/warning", "Green Light, Going", "")[0], "출발합니다.")
+    # selfdrived adds them as permanent alerts: shown (on the Remote HUD) as g_blinker's warnings, not hidden
+    self.assertEqual(present("s20SignalStop/permanent", "신호 정지", "")[:4], ("신호 감속정지중입니다.", "", "normal", "small"))
+    self.assertEqual(present("s20SignalGo/permanent", "신호 출발", "")[:4], ("출발합니다.", "", "normal", "small"))
     self.assertEqual(present("reverseGear/userDisable", "Reverse Gear", "", "normal", "full", "none")[:4],
                      ("기어후진", "", "normal", "full"))
     self.assertEqual(present("selfdriveInitializing/noEntry", "openpilot Unavailable", "System Initializing")[3], "mid")

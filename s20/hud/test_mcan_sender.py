@@ -64,3 +64,9 @@ class TestMcanCard(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+def test_card_passes_the_signal_events_to_the_hud():
+  """card.py hands selfdrived's onroadEvents to McanHudSender.update (the signal stop / go text)"""
+  src = open(__file__.replace("s20/hud/test_mcan_sender.py", "selfdrive/car/card.py")).read()
+  assert "self.mcan_hud.update(CS.vEgo, lead_d, events)" in src
