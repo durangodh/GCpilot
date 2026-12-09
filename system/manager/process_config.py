@@ -145,8 +145,9 @@ procs = [
   #PythonProcess("webjoystick", "tools.bodyteleop.web", notcar),
   #PythonProcess("joystick", "tools.joystick.joystick_control", and_(joystick, iscar)),
 
-  # neokii
-  PythonProcess("navi_controller", "selfdrive.controls.neokii.navi_controller", always_run),
+  # the phone ROM's old nav app link (UDP 3843: naviData / naviObstacles, ngpsd / nobsd) is off: the nav apps go to
+  # s20navid, whose camera / section slowdown is the planner's (s20/navi/planner_hook.py)
+  #PythonProcess("navi_controller", "selfdrive.controls.neokii.navi_controller", always_run),
   #PythonProcess("navi_route", "selfdrive.controls.neokii.navi_route", only_onroad, enabled=Params().get_bool('UseExternalNaviRoutes')),
 
   # GC pilot: the nav apps' guidance / map pictures (UDP 7705 discovery, WebSocket 7714) and the HUD phone link

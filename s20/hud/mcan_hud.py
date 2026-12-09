@@ -1,7 +1,7 @@
 """Naver turn-by-turn on the Genesis DH stock HUD over MM-CAN (panda bus 1).
 
 s20: g_blinker's selfdrive/car/hyundai/mcan_hud.py, unchanged but for the imports and settings: the navi state comes
-from s20/hud/navi_route.py (s20navid's guide file), the switches from params_extra (McanHudTbt, McanHudClock, ...),
+from s20/glb/navigation_route.py (s20navid's guide file), the switches from params_extra (McanHudTbt, McanHudClock, ...),
 the app from S20NaviApp. card sends the frames (McanHudTbt on); the panda (panda/board/drivers/can_common.h, opendbc
 safety/modes/hyundai.h, hyundai legacy safety param 2048) makes bus 1 live, lets only 0x115/0x123/0x1E5/0x4A9 out there and re-sends ours
 right after each AVN frame while we keep them fresh.
@@ -27,7 +27,7 @@ IDs out on bus 1.
 import math
 import time
 
-from s20.hud.navi_route import NavigationRouteData
+from s20.glb.navigation_route import GUIDE_FILE, NavigationRouteData
 
 
 def make_can_msg(addr, dat, bus):
@@ -826,7 +826,7 @@ class McanHudSender:
   """card: one McanHud step per carControl cycle (100 Hz), frames as opendbc CanData"""
   def __init__(self):
     self.hud = McanHud()
-    self.route = NavigationRouteData()
+    self.route = NavigationRouteData(GUIDE_FILE)
     self.frame = 0
 
   def update(self, v_ego, lead_d=None, events=None):

@@ -141,7 +141,7 @@ def test_t_junction_and_ramp_turn_shapes_like_avn():
 
 
 def test_toll_fee_matches_photo_and_does_not_leak_to_next_guidance():
-  from s20.hud.navi_route import NavigationRouteData
+  from s20.glb.navigation_route import NavigationRouteData
   assert NavigationRouteData.guidance_state(
     {"turn_type": 11, "distance_m": 400, "toll_fee_won": 900}, True)["toll_fee_won"] == 900
   assert NavigationRouteData.guidance_state({"toll_fee_won": 900}, False)["toll_fee_won"] is None
@@ -164,7 +164,7 @@ def test_toll_fee_matches_photo_and_does_not_leak_to_next_guidance():
 
 
 def test_tollgate_flag_without_name_or_straight_code():
-  from s20.hud.navi_route import NavigationRouteData
+  from s20.glb.navigation_route import NavigationRouteData
   # TMAP tollgate code 153 or a Naver/Kakao tollgate whose direction text has no "톨게이트".
   assert tbt_payload(153, 300, "서울", tollgate=True).hex() == "b200000f012c0030"
   assert tbt_payload(11, 300, "서울", tollgate=True).hex() == "b200000f012c0030"
@@ -285,7 +285,7 @@ def test_section_zone_shows_the_limit_like_avn():
 
 
 def test_tollgate_next_after_rest_area_then_gate_from_1km():
-  from s20.hud.navi_route import NavigationRouteData
+  from s20.glb.navigation_route import NavigationRouteData
   # 2026-11-04: Naver current = 이인휴게소 3.5 km, next 47.1 km after it; the AVN showed 풍세톨게이트.
   hud = McanHud()
   state = nav(turn_type=11, dist=3500, text="이인휴게소")

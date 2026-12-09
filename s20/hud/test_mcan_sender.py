@@ -1,7 +1,8 @@
 """s20 glue: s20navid's guide file -> NavigationRouteData -> McanHud -> CanData on bus 1 (card)."""
 import json, os, tempfile, time, unittest
 
-from s20.hud import mcan_hud, navi_route
+from s20.glb import navigation_route as navi_route
+from s20.hud import mcan_hud
 
 
 class TestMcanSender(unittest.TestCase):
