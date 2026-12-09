@@ -338,14 +338,16 @@ class LongitudinalMpc:
       lead_xv = self.integrate_lead(x_lead, v_lead, a_lead_traj)
 
       # smoothly fall back to the more pessimistic radar trajectory when radar requires hard braking
-      x_obs_radar = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1], max(-ACCEL_MIN, -a_lead))
-      a_req = v_ego**2 / (2. * max(np.min(x_obs_radar) - stop_distance, 0.5))
-      w = np.interp(a_req, LEAD_FALLBACK_RANGE, [0.0, 1.0])
-      if w > 0.0:
-        x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1], comfort_brake)
-        x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1], comfort_brake)
-        pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
-        lead_xv = (1.0 - w) * lead_xv + w * pessimistic
+      # upstream 0a3796c: the weight from the radar lead's current stopping point against ego's own stopping distance
+      # at the fallback decels, so it also works from 0 m/s (a_req was 0 at standstill)
+      x_obs_radar = radar_xv[0, 0] + get_stopped_equivalence_factor(radar_xv[0, 1], max(-ACCEL_MIN, -a_lead))
+      d_hi, d_lo = (stop_distance + get_stopped_equivalence_factor(v_ego, a) for a in LEAD_FALLBACK_RANGE)
+      w = np.interp(x_obs_radar, [d_lo, d_hi + 0.5], [1.0, 0.0])
+
+      x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1], comfort_brake)
+      x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1], comfort_brake)
+      pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
+      lead_xv = (1.0 - w) * lead_xv + w * pessimistic
       return lead_xv
 
     return radar_xv

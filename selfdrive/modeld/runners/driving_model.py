@@ -59,9 +59,12 @@ class DrivingModel:
     self.run_model.captured._linear = lower_and_compile(self.run_model.captured._linear)
     self.outputs = {name: Tensor(np.zeros(shape, dtype=dtype), device=device).realize()
                     for name, (shape, dtype, device) in artifact['output_specs'].items()}
+    # upstream e335ebf: the next state goes to its own buffer (written over the state being read, the queues the
+    # graph shifts were corrupted mid-run); the two are swapped after each run
     for name, next_name in self.state_pairs.items():
-      state = self.input_queues[name]
-      self.outputs[next_name] = input_view(state._buffer(), state.shape, state.dtype, 0)
+      if self.outputs[next_name].shape != self.input_queues[name].shape or \
+         self.outputs[next_name].dtype != self.input_queues[name].dtype:
+        raise ValueError(f'Driving model state {next_name} does not match {name}')
     self.parser = Parser()
     # nPilotOS: the S20 image brought closer to the comma 3's (selfdrive/modeld/npilot_image.py)
     self.image_filter = None
@@ -153,6 +156,8 @@ class DrivingModel:
     self.input_queues['new_img'] = self.image_filter(new_img, night) if self.image_filter is not None else new_img
     self.run_model(output_buffers=self.outputs, **self.input_queues)
     raw = self.outputs['outputs'].numpy()[0]
+    for name, next_name in self.state_pairs.items():
+      self.input_queues[name], self.outputs[next_name] = self.outputs[next_name], self.input_queues[name]
     if not np.isfinite(raw).all():
       raise RuntimeError('Driving model returned non-finite output')
     # The upstream parser mutates probability slices in place.
