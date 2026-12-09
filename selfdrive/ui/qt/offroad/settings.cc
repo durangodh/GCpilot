@@ -773,6 +773,10 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
   });
   // GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
   addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic lights"), tr("openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model's plan, or the nav app's signal turning green). Not with the left blinker on, or turning left while the nav app's left arrow is off."), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
+  // GC pilot: low-speed stop & go behind a lead (s20/controls/stop_go_assist.py)
+  addItem(new HudChoice("StopGoLongAssist", tr("Stop and go assist"), tr("openpilot longitudinal control only, below 11 km/h behind a car. Stop: brakes harder when the planned braking is too weak to stop behind a stopped car. Start: within 3 s of a stop, starts with the car ahead as soon as the radar sees it pulling away (not at a red light). Soft stop: eases the last braking before the stop. Gas, brake or a lane change turn it off. Default Off"), {tr("Off"), tr("Stop"), tr("Start"), tr("Soft stop")}, {0, 1, 2, 3}));
+  addItem(new HudStepper("StopGoStopStrength", tr("Stop assist strength"), tr("The strongest braking of the stop assist: 1 is 0.7, 5 is 1.5, 10 is 2.5 m/s². 0 turns the stop assist off. Default 5"), 1, "", 0, 10));
+  addItem(new HudStepper("StopGoStartStrength", tr("Start assist strength"), tr("The least accel of the start assist: 1 is 0.4, 5 is 1.2, 10 is 2.2 m/s². 0 turns the start assist off. Default 5"), 1, "", 0, 10));
   // GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py), no setting
 
   // ---- Steering and driving model
