@@ -160,7 +160,9 @@ class LongitudinalPlanner:
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
-    if self.autospeed:
+    # a signal start at a green: the MPC alone (s20/controls/signal_stop.py START_MAX_S), the model's action lags
+    signal_start = self.signal_stop is not None and self.signal_stop.starting
+    if self.autospeed and not signal_start:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])

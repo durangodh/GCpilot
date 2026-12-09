@@ -179,3 +179,40 @@ def test_motorway_from_the_guide_file(tmp_path):
   path.write_text(json.dumps({"updated_at_ms": now, "stream_updated_at_ms": {"lane_current": now},
                               "lane_current": {"count": 2, "road_category": 4}}))
   assert not on_motorway(NavigationRouteData(str(path)))
+
+
+def test_green_start_from_standstill_is_left_to_the_mpc():
+  s = SignalStop()
+  stop_at_light(s)
+  assert not s.starting
+  run(s, 10, cs=cs(0.0), model=model(v0=0.0, v_end=8.0))  # green
+  assert s.xState == XState.e2eCruise and s.starting
+  run(s, 10, cs=cs(1.5), model=model(v0=1.5, v_end=10.0))
+  assert s.starting
+  run(s, 1, cs=cs(3.5), model=model(v0=3.5, v_end=10.0))  # handover speed
+  assert not s.starting
+
+
+def test_green_start_ends_with_the_brake_or_after_5_s():
+  s = SignalStop()
+  stop_at_light(s)
+  run(s, 10, cs=cs(0.0), model=model(v0=0.0, v_end=8.0))
+  assert s.starting
+  braking = cs(0.5)
+  braking.brakePressed = True
+  run(s, 1, cs=braking, model=model(v0=0.5, v_end=8.0))
+  assert not s.starting
+
+  s = SignalStop()
+  stop_at_light(s)
+  run(s, 10, cs=cs(0.0), model=model(v0=0.0, v_end=8.0))
+  run(s, int(5.0 / DT_MDL), cs=cs(0.5), model=model(v0=0.5, v_end=8.0))
+  assert not s.starting
+
+
+def test_a_moving_green_is_no_start():
+  s = SignalStop()
+  run(s, 20, cs=cs(15.0), model=model(stop_at=60.0, v0=15.0))
+  assert s.xState == XState.e2eStop
+  run(s, 10, cs=cs(12.0), model=model(v0=12.0, v_end=15.0))  # green while still rolling at speed
+  assert s.xState == XState.e2eCruise and not s.starting

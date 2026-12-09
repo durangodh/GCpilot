@@ -32,6 +32,11 @@ STEER_ENTRY_LIMIT_DEG = 50.0  # reference traffic_stop.TRAFFIC_STOP_ENTRY_STEERI
 GAS_IGNORE_S = 10.0           # gas while stopping: no signal stop for this long
 STOPPED_HOLD_S = 0.5          # stopped this long before a green may start the car
 GO_SHOW_S = 2.0               # "signal go" shown this long after starting
+# a start from standstill at a green: the planner drives it by the MPC alone, as the reference's acc mode (its
+# shouldStop is the MPC's), until this speed or this long. The model's own action still reads "stop" for a while
+# after the light changes and its shouldStop held the car at the line.
+START_HANDOVER_MS = 3.0
+START_MAX_S = 5.0
 # the stop obstacle as the reference: model stop point + TrafficStopDistanceAdjust (-1.5 m) moving, -2.0 m stopped,
 # against its 5.5 m default stop distance. The car stops ~7 m before the model's stop point.
 REF_STOP_DISTANCE = 5.5
@@ -126,6 +131,7 @@ class SignalStop:
     self.nav_phase_last = None
     self.stay_stop = False
     self.go_count = 0
+    self.start_count = 0
     self.stop_dist = 1000.0
     self.suspended = False
 
@@ -294,6 +300,13 @@ class SignalStop:
     self.stop_dist = max(stop_model_x + self.actual_stop_distance, 0.0)
 
     self.go_count = int(GO_SHOW_S / DT_MDL) if went else max(0, self.go_count - 1)
+    if went and v_ego < 1.0:
+      self.start_count = int(START_MAX_S / DT_MDL)
+    elif (stopping or v_ego > START_HANDOVER_MS or getattr(CS, 'brakePressed', False) or
+          self.xState == XState.lead):
+      self.start_count = 0
+    else:
+      self.start_count = max(0, self.start_count - 1)
 
     if not (stopping and self.stop_dist < 300.0):
       return v_cruise, None
@@ -301,6 +314,11 @@ class SignalStop:
     adjust = ADJUST_MOVING if v_ego > 0.1 else ADJUST_STOPPED
     obstacle = max(0.0, self.stop_dist + adjust) - REF_STOP_DISTANCE + stop_distance
     return min(v_cruise, v_soft), obstacle
+
+  @property
+  def starting(self) -> bool:
+    """starting from standstill at a green: the planner leaves the model's own stop out (START_MAX_S)"""
+    return self.start_count > 0
 
   @property
   def signal(self) -> int:
