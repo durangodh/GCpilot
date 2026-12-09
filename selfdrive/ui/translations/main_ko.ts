@@ -381,16 +381,16 @@
         <translation>저속 정지·출발 보조</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only, below 11 km/h behind a car. Stop: brakes harder when the planned braking is too weak to stop behind a stopped car. Start: within 3 s of a stop, starts with the car ahead as soon as the radar sees it pulling away (not at a red light). Soft stop: eases the last braking before the stop. Gas, brake or a lane change turn it off. Default Off</source>
-        <translation>오픈파일럿 롱컨트롤 전용, 앞차 뒤 시속 11km 미만에서 동작. 정지: 멈춘 앞차 뒤에 서기에 감속이 약하면 더 세게 제동합니다. 출발: 정지 후 3초 안에 레이더로 앞차가 출발하는 게 보이면 바로 따라 출발합니다(빨간불 제외). 부드러운 정지: 서기 직전 제동을 약하게 해 울컥임을 줄입니다. 악셀·브레이크·차선변경 중에는 꺼집니다. 기본 끔</translation>
+        <source>openpilot longitudinal control only, below 11 km/h behind a car. Stop: brakes harder when the planned braking is too weak to stop behind a stopped car. Start: within 3 s of a stop, starts with the car ahead as soon as the radar sees it pulling away (not at a red light). Soft stop: eases the last braking before the stop. Each choice keeps the ones before it on. Gas, brake or a lane change turn it off. Default Off</source>
+        <translation>오픈파일럿 롱컨트롤 전용, 앞차 뒤 시속 11km 미만에서 동작. 정지: 멈춘 앞차 뒤에 서기에 감속이 약하면 더 세게 제동합니다. 출발: 정지 후 3초 안에 레이더로 앞차가 출발하는 게 보이면 바로 따라 출발합니다(빨간불 제외). 부드러운 정지: 서기 직전 제동을 약하게 해 울컥임을 줄입니다. 뒤 단계를 고르면 앞 단계도 함께 켜집니다. 악셀·브레이크·차선변경 중에는 꺼집니다. 기본 끔</translation>
     </message>
     <message>
-        <source>Start</source>
-        <translation>출발</translation>
+        <source>Stop + start</source>
+        <translation>정지+출발</translation>
     </message>
     <message>
-        <source>Soft stop</source>
-        <translation>부드러운 정지</translation>
+        <source>All</source>
+        <translation>전부</translation>
     </message>
     <message>
         <source>Stop assist strength</source>
