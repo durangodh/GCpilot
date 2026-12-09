@@ -5,7 +5,7 @@ import json, os, re, unittest
 from s20.ui.alert_ko import ko
 from s20.ui.glb_alerts import words
 
-KEEP = {"openpilot", "G  E  N  E  S  I  S"}  # names
+KEEP = {"openpilot", "GC Pilot", "G  E  N  E  S  I  S"}  # names
 HANGUL = re.compile("[가-힣]")
 
 

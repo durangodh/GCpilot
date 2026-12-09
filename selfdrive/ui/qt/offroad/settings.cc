@@ -790,6 +790,9 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       true,
     },
   });
+  // GC pilot: g_blinker's friction input of the torque controller (s20/controls/lat_friction.py)
+  addItem(new HudStepper("LatAccelFrictionFactor", tr("Steering friction: lateral accel"), tr("How much of the gap between the wanted and the actual lateral accel goes into the friction torque. Higher follows the turn more firmly. 0 turns it off. Default 70"), 10, " %", 0, 100));
+  addItem(new HudStepper("LatJerkFrictionFactor", tr("Steering friction: turn ahead"), tr("How much of the turn the driving model sees coming goes into the friction torque. Higher turns the wheel earlier into a curve and brings it back earlier out of it. 0 turns it off. Default 40"), 10, " %", 0, 100));
 
   // ---- Lane change (GC pilot: g_blinker's blinker lane change, selfdrive/controls/lib/desire_helper.py)
   addHeader(tr("Lane change"));

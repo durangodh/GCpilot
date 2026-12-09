@@ -393,6 +393,22 @@
         <translation>전부</translation>
     </message>
     <message>
+        <source>Steering friction: lateral accel</source>
+        <translation>조향 마찰 보상: 횡가속</translation>
+    </message>
+    <message>
+        <source>How much of the gap between the wanted and the actual lateral accel goes into the friction torque. Higher follows the turn more firmly. 0 turns it off. Default 70</source>
+        <translation>원하는 횡가속과 실제 횡가속의 차이를 마찰 토크에 얼마나 넣을지 정합니다. 높을수록 회전을 더 단단히 따라갑니다. 0이면 끔. 기본 70</translation>
+    </message>
+    <message>
+        <source>Steering friction: turn ahead</source>
+        <translation>조향 마찰 보상: 앞쪽 회전</translation>
+    </message>
+    <message>
+        <source>How much of the turn the driving model sees coming goes into the friction torque. Higher turns the wheel earlier into a curve and brings it back earlier out of it. 0 turns it off. Default 40</source>
+        <translation>주행 모델이 앞에서 보는 회전을 마찰 토크에 얼마나 넣을지 정합니다. 높을수록 커브 들어갈 때 핸들을 더 일찍 돌리고, 나올 때 더 일찍 풉니다. 0이면 끔. 기본 40</translation>
+    </message>
+    <message>
         <source>Stop assist strength</source>
         <translation>정지 보조 세기</translation>
     </message>
