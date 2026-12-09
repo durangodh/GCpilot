@@ -1,6 +1,7 @@
 #include "selfdrive/ui/qt/onroad/alerts.h"
 
 #include <QPainter>
+#include <array>
 #include <map>
 
 #include "selfdrive/ui/qt/util.h"
@@ -141,7 +142,22 @@ void OnroadAlerts::paintGlb(QPainter &p) {
     p.drawText(r, Qt::AlignCenter, alert.text1);
   } else if (alert.size == cereal::SelfdriveState::AlertSize::MID) {
     font(70, "Bold");
-    p.drawText(QRect(0, c.y() - 125, width(), 150), Qt::AlignHCenter | Qt::AlignTop, alert.text1);
+    const QRect line1(0, c.y() - 125, width(), 150);
+    if (alert.text1 == "GC Pilot") {
+      // the start text in the boot logo's colours (spinner_gc.png): G green, C teal, Pilot mint
+      const std::array<std::pair<QString, QColor>, 3> runs = {{
+        {"G", QColor(0x4a, 0xde, 0x80)}, {"C", QColor(0x2d, 0xd4, 0xbf)}, {" Pilot", QColor(0xa7, 0xf3, 0xd0)}}};
+      const QFontMetrics fm(p.font());
+      int x = line1.center().x() - fm.horizontalAdvance(alert.text1) / 2;
+      for (const auto &[text, color] : runs) {
+        p.setPen(color);
+        p.drawText(QRect(x, line1.y(), fm.horizontalAdvance(text), line1.height()), Qt::AlignLeft | Qt::AlignTop, text);
+        x += fm.horizontalAdvance(text);
+      }
+      p.setPen(QColor(0xff, 0xff, 0xff));
+    } else {
+      p.drawText(line1, Qt::AlignHCenter | Qt::AlignTop, alert.text1);
+    }
     font(53, "SemiBold");
     p.drawText(QRect(0, c.y() + 21, width(), 90), Qt::AlignHCenter, alert.text2);
   } else if (alert.size == cereal::SelfdriveState::AlertSize::FULL) {
