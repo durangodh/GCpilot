@@ -48,7 +48,7 @@ private:
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
   void drawBottomLine(QPainter &p);
-  void drawSteerModeDot(QPainter &p);
+  void drawSteerModeDot(QPainter &p, const QPoint &c);
   void drawBottomLineContent(QPainter &p);
   void drawBottomIcons(QPainter &p);
   void drawBcanBlinker(QPainter &p);

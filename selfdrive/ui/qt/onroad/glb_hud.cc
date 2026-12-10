@@ -492,8 +492,9 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   drawSpeedLimit(p);
   drawInfoLine(p);
   drawTrafficLight(p, width() / 2, 16);  // the nav / camera / driving model's traffic light, top middle
-  // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot stays, on its own
-  drawSteerModeDot(p);
+  // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot is in the left HUD
+  // panel (drawMainHud), at the bottom middle when that panel is off
+  if (!show_left_hud) drawSteerModeDot(p, QPoint(width() / 2, height() - 38));
   drawBottomIcons(p);
   // the ESP32 blinker status is on the HUD only (left off this screen on request)
   drawTextAnim(p);  // the popup always on top
@@ -941,6 +942,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
   ctText(p, bx + 170, by + 20, cruise_str, 60, CT_GREEN, true, true);
 
+  // the steering mode dot, between the temperatures and the set speed (on request)
+  drawSteerModeDot(p, QPoint(bx + 120, by - 95));
+
   // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
   // apply_kph / apply_source, else carState.exState.applyMaxSpeed when it differs from the set speed
   float show_speed = 0.0f;  // kph
@@ -1381,17 +1385,16 @@ void GlbHudRenderer::drawBottomLineContent(QPainter &p) {
 }
 
 // the time and date, local time, always shown
-// the steering mode dot, bottom middle (it was left of the bottom tuning line): what steers now, lane lines blue, e2e
+// the steering mode dot (it was left of the bottom tuning line): what steers now, lane lines blue, e2e
 // yellow. Lane lines mode (lateralPlan.useLaneLines) is always blue; auto is blue while the lane centre pull trusts the
 // lines at least half (modelV2.blendfulTrust), else yellow
-void GlbHudRenderer::drawSteerModeDot(QPainter &p) {
+void GlbHudRenderer::drawSteerModeDot(QPainter &p, const QPoint &c) {
   const SubMaster &sm = *(uiState()->sm);
   const bool lane_lines = sm["lateralPlan"].getLateralPlan().getUseLaneLines() ||
                           (steer_mode == 2 && sm["modelV2"].getModelV2().getBlendfulTrust() >= 0.5f);
   const QColor color = lane_lines ? QColor(0x2b, 0x8c, 0xf5) : QColor(0xf5, 0xc2, 0x2b);
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
-  const QPoint c(width() / 2, height() - 38);
   const int r = 15;
   p.setPen(QPen(QColor(0, 0, 0, 120), 2));
   p.setBrush(color);
