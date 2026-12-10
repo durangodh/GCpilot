@@ -11,7 +11,10 @@
 static const QString VIDEO_DIR = QString::fromStdString(Path::comma_home()) + "/media/0/videos";
 static const QString ANDROID_ROOTFS = "/data/npilot/rootfs";
 
+ScreenRecoder *ScreenRecoder::instance = nullptr;
+
 ScreenRecoder::ScreenRecoder(QWidget *parent) : QPushButton(parent) {
+  instance = this;
   const int size = 190;
   setFixedSize(size, size);
   setFocusPolicy(Qt::NoFocus);
@@ -56,6 +59,7 @@ ScreenRecoder::ScreenRecoder(QWidget *parent) : QPushButton(parent) {
 
 ScreenRecoder::~ScreenRecoder() {
   stop();
+  if (instance == this) instance = nullptr;
 }
 
 void ScreenRecoder::paintEvent(QPaintEvent *event) {

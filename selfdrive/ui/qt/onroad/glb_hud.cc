@@ -1,5 +1,6 @@
 #include "selfdrive/ui/qt/onroad/glb_hud.h"
 #include "selfdrive/ui/qt/onroad/traffic_light.h"
+#include "selfdrive/ui/qt/screenrecorder/screenrecorder.h"
 
 #include <algorithm>
 #include <array>
@@ -1408,7 +1409,10 @@ void GlbHudRenderer::drawBottomIcons(QPainter &p) {
   const QDateTime now = QDateTime::currentDateTime();
 
   p.setOpacity(1.0);
-  ctText(p, dt_x, dt_y, now.toString("HH:mm"), 100, QColor(255, 255, 255, 255), true, true);
+  // GC pilot: a tap on the clock starts / stops the screen recording (onroad_home.cc); it blinks red while recording
+  const ScreenRecoder *rec = ScreenRecoder::instance;
+  const bool rec_red = rec != nullptr && rec->isRecording() && rec->blinkOn();
+  ctText(p, dt_x, dt_y, now.toString("HH:mm"), 100, rec_red ? QColor(255, 40, 40, 255) : QColor(255, 255, 255, 255), true, true);
 
   static const char *weekdays_ko[] = {"일", "월", "화", "수", "목", "금", "토"};
   const int wday = now.date().dayOfWeek() % 7;  // Qt: 1 Mon ... 7 Sun -> 0 Sun ... 6 Sat

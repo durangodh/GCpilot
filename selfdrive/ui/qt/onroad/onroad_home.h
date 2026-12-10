@@ -41,9 +41,10 @@ private:
   bool left_bsd = false, right_bsd = false;  // GC pilot: a car in the blind spot (carState, LCA11)
 
   void resizeEvent(QResizeEvent *event) override;
+  void mousePressEvent(QMouseEvent *e) override;
   void layoutButtons();
-  // GC pilot: g_blinker's driving screen (S20GlbOnroad): its border colours, text-only alerts, the recording button
-  // above its navi panel
+  // GC pilot: g_blinker's driving screen (S20GlbOnroad): its border colours, text-only alerts; recording by a tap
+  // on its clock (no recording button, the clock blinks red while recording)
   bool glb_onroad = true;
   QColor glbBorderColor(const UIState &s) const;
 

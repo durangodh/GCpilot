@@ -16,6 +16,10 @@ public:
   void start();
   void stop();
   void toggle();
+  bool isRecording() const { return recording; }
+  bool blinkOn() const { return blink_on; }
+  // GC pilot: the one recorder, so g_blinker's screen blinks its clock red while recording (glb_hud.cc)
+  static ScreenRecoder *instance;
 
 protected:
   void paintEvent(QPaintEvent*) override;

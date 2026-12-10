@@ -1,5 +1,6 @@
 #include "selfdrive/ui/qt/onroad/onroad_home.h"
 
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -206,16 +207,26 @@ void OnroadWindow::resizeEvent(QResizeEvent *event) {
   layoutButtons();
 }
 
+// GC pilot: on g_blinker's screen a tap on the clock (top left, glb_hud.cc drawBottomIcons) starts / stops the screen
+// recording; any other tap goes on to the home window (the sidebar)
+void OnroadWindow::mousePressEvent(QMouseEvent *e) {
+  if (recorder && glb_onroad) {
+    const QPoint pt = nvg->mapFrom(this, e->pos());
+    if (QRect(10, 90, 330, 200).contains(pt)) {
+      recorder->toggle();
+      e->accept();
+      return;
+    }
+  }
+  QWidget::mousePressEvent(e);
+}
+
 void OnroadWindow::layoutButtons() {
   int end_test_right = width() - border - 40;
   if (recorder) {
-    if (glb_onroad) {
-      // g_blinker's screen: at the right edge just above its navi panel (glb_hud.cc drawNaviPanel)
-      const int view_w = width() - 2 * border, view_h = height() - 2 * border;
-      const qreal s = std::min(view_w / 1920.0, view_h / 1080.0);
-      const int navi_top = border + view_h - qRound(5 * s) - qRound(320 * s);
-      recorder->move(width() - border - qRound(10 * s) - recorder->width(), navi_top - 10 - recorder->height());
-    } else {
+    // g_blinker's screen: no button, a tap on its clock records (mousePressEvent)
+    recorder->setVisible(!glb_onroad);
+    if (!glb_onroad) {
       // mirrors the left bottom icons: their centers are in the camera view (inside the border)
       const int cx = width() - border - UI_BORDER_SIZE * 2 - 192 / 2;
       const int cy = height() - border - UI_FOOTER_HEIGHT / 2 - 10;
