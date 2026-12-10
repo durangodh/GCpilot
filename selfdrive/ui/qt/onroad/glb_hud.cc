@@ -1381,17 +1381,14 @@ void GlbHudRenderer::drawBottomLineContent(QPainter &p) {
 }
 
 // the time and date, local time, always shown
-// the steering mode dot, bottom middle (it was left of the bottom tuning line): lane lines blue (lateralPlan.useLaneLines),
-// e2e yellow, auto green, fuller the more the lane centre pull trusts the lines (modelV2.blendfulTrust)
+// the steering mode dot, bottom middle (it was left of the bottom tuning line): what steers now, lane lines blue, e2e
+// yellow. Lane lines mode (lateralPlan.useLaneLines) is always blue; auto is blue while the lane centre pull trusts the
+// lines at least half (modelV2.blendfulTrust), else yellow
 void GlbHudRenderer::drawSteerModeDot(QPainter &p) {
   const SubMaster &sm = *(uiState()->sm);
-  QColor color(0xf5, 0xc2, 0x2b);
-  if (sm["lateralPlan"].getLateralPlan().getUseLaneLines()) {
-    color = QColor(0x2b, 0x8c, 0xf5);
-  } else if (steer_mode == 2) {
-    const float trust = std::clamp(sm["modelV2"].getModelV2().getBlendfulTrust(), 0.0f, 1.0f);
-    color = QColor(0x3c, 0xd2, 0x6e, 90 + int(165 * trust));
-  }
+  const bool lane_lines = sm["lateralPlan"].getLateralPlan().getUseLaneLines() ||
+                          (steer_mode == 2 && sm["modelV2"].getModelV2().getBlendfulTrust() >= 0.5f);
+  const QColor color = lane_lines ? QColor(0x2b, 0x8c, 0xf5) : QColor(0xf5, 0xc2, 0x2b);
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   const QPoint c(width() / 2, height() - 38);
