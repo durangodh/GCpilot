@@ -448,8 +448,13 @@ bool SettingsWindow::keepForAndroidSettings() {
 
 bool SettingsWindow::keepForUpdate() {
   if (!uiState()->scene.started || uiState()->engaged() || !software_panel->isVisible()) return false;
-  const std::string state = Params().get("UpdaterState");
-  if (state.empty() || state == "idle") return false;
+  // also between the updater's steps, while it is idle: a new version found ("New", the UPDATE button's "starting..."
+  // until the updater takes it) and downloaded ("Ready", the INSTALL button). Else the 10 s timeout with the car on
+  // went back to the driving screen in the middle of an update.
+  Params params;
+  const std::string state = params.get("UpdaterState");
+  const bool busy = !state.empty() && state != "idle";
+  if (!busy && !params.getBool("UpdaterFetchAvailable") && !params.getBool("UpdateAvailable")) return false;
   device()->resetInteractiveTimeout();
   return true;
 }
