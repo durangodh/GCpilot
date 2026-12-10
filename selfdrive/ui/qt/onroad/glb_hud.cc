@@ -1418,6 +1418,19 @@ void GlbHudRenderer::drawBottomIcons(QPainter &p) {
   const int wday = now.date().dayOfWeek() % 7;  // Qt: 1 Mon ... 7 Sun -> 0 Sun ... 6 Sat
   const QString date_str = now.toString("MM-dd") + "(" + QString::fromUtf8(weekdays_ko[wday]) + ")";
   ctText(p, dt_x, dt_y + 70, date_str, 60, QColor(255, 255, 255, 255), true, true);
+
+  // GC pilot: the recorder's message for 2.5 s after a tap on the clock, right of the clock (under it is the camera sign)
+  const QString rec_msg = rec != nullptr ? rec->message() : QString();
+  if (!rec_msg.isEmpty()) {
+    glbFont(p, 42, "Bold");
+    const int w = p.fontMetrics().horizontalAdvance(rec_msg) + 40;
+    const QRect box(dt_x + 190, dt_y - 60, w, 64);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 170));
+    p.drawRoundedRect(box, 32, 32);
+    ctTextIn(p, box, rec_msg, 42, rec->isRecording() ? QColor(255, 80, 80) : QColor(255, 255, 255));
+  }
   p.restore();
 }
 

@@ -232,7 +232,7 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("NooTurnSpeed", tr("Turn speed"), tr("Speed for route turns (openpilot longitudinal only). Default 30"), 5, " km/h", 20, 60));
   addItem(new HudStepper("NooTurnEndTime", tr("Turn slowdown timing"), tr("Seconds before the turn to be at the turn speed. Higher: slows down earlier. Default 6"), 1, tr(" s"), 2, 12));
   addItem(new HudStepper("NooHighwayPrepare", tr("Highway exit preparation"), tr("On roads with a limit of 80 km/h or more, the lanes for an exit are prepared from up to this far: 300 m per lane to move plus 200 m. 0: about 350 m. Default 1000"), 100, " m", 0, 2000));
-  addItem(new ParamControl("TurnVisionControl", tr("Route curve slowdown"), tr("Slows down before curves of the nav route while following it (openpilot longitudinal only)."), "", this));
+  // GC pilot: the route curve slowdown is on with Curve slowdown Map / Both (Options panel), no switch of its own here
   addItem(new HudStepper("MapTurnSpeedFactor", tr("Route curve speed"), tr("% of the speed worked out from the route's curve. Higher: faster through curves. Default 90"), 5, " %", 50, 150));
   addItem(new HudStepper("AutoCurveSpeedLowerLimit", tr("Lowest curve speed"), tr("The curve slowdown does not go below this. Default 30"), 5, " km/h", 5, 80));
 

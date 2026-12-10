@@ -213,8 +213,8 @@
         <translation>핸들 기준</translation>
     </message>
     <message>
-        <source>e2e: the driving model&apos;s steering. Lane lines: steers along the lane centre from the lane lines (a change applies from the next drive). Auto: the driving model&apos;s steering with a gentle pull toward the lane centre, stronger when the lane lines are clear, let go when they fade, in turns, lane changes, while the model goes around something and below 18 km/h (sunnypilot&apos;s Blendful, alpha). The dot at the bottom middle of the driving screen shows what steers now: lane lines blue, e2e yellow (auto: blue while it pulls toward the lane centre).</source>
-        <translation>e2e: 주행 모델 조향을 그대로 씁니다. 차선: 차선으로 차로 가운데를 계산해 따라갑니다 (바꾸면 다음 주행부터 적용). 자동: 주행 모델 조향에 차로 가운데 쪽으로 살짝 당기는 힘을 더합니다. 차선이 선명할수록 세게 당기고, 차선이 흐리거나 회전·차선변경 중이거나 모델이 장애물을 피할 때, 시속 18km 미만에서는 힘을 뺍니다 (써니파일럿 Blendful, 시험 기능). 주행 화면 아래 가운데 점은 지금 따라가는 기준을 보여줍니다: 차선 파랑, e2e 노랑 (자동은 차로 가운데로 당기는 중이면 파랑).</translation>
+        <source>e2e: the driving model&apos;s steering. Lane lines: steers along the lane centre from the lane lines (a change applies from the next drive). Auto: the driving model&apos;s steering with a gentle pull toward the lane centre, stronger when the lane lines are clear, let go when they fade, in turns, lane changes, while the model goes around something and below 18 km/h (sunnypilot&apos;s Blendful, alpha). The dot in the left panel of the driving screen, between the temperatures and the set speed, shows what steers now: lane lines blue, e2e yellow (auto: blue while it pulls toward the lane centre).</source>
+        <translation>e2e: 주행 모델 조향을 그대로 씁니다. 차선: 차선으로 차로 가운데를 계산해 따라갑니다 (바꾸면 다음 주행부터 적용). 자동: 주행 모델 조향에 차로 가운데 쪽으로 살짝 당기는 힘을 더합니다. 차선이 선명할수록 세게 당기고, 차선이 흐리거나 회전·차선변경 중이거나 모델이 장애물을 피할 때, 시속 18km 미만에서는 힘을 뺍니다 (써니파일럿 Blendful, 시험 기능). 주행 화면 왼쪽 패널의 온도와 설정 속도 사이 점은 지금 따라가는 기준을 보여줍니다: 차선 파랑, e2e 노랑 (자동은 차로 가운데로 당기는 중이면 파랑).</translation>
     </message>
     <message>
         <source>e2e</source>
@@ -349,8 +349,8 @@
         <translation>커브 감속</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Model: from the curves the driving model sees ahead. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed Always the driving model still slows for curves itself.</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로 감속합니다. 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다. 오토스피드가 &apos;항상&apos;이면 주행 모델이 커브에서 스스로 감속하는 것은 남아 있습니다.</translation>
+        <source>openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed Always the driving model still slows for curves itself.</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로만 감속합니다 (경로 커브 감속 없음). 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다. 오토스피드가 &apos;항상&apos;이면 주행 모델이 커브에서 스스로 감속하는 것은 남아 있습니다.</translation>
     </message>
     <message>
         <source>Model</source>

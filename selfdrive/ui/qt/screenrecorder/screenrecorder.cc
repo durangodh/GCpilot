@@ -38,6 +38,7 @@ ScreenRecoder::ScreenRecoder(QWidget *parent) : QPushButton(parent) {
         start();
       } else {
         blink_timer->stop();
+        say(QString::fromUtf8("화면 녹화 실패"));
         update();
       }
     }
@@ -77,11 +78,24 @@ void ScreenRecoder::paintEvent(QPaintEvent *event) {
   p.drawEllipse(r);
 }
 
+void ScreenRecoder::say(const QString &text, int ms) {
+  msg = text;
+  msg_until = QDateTime::currentMSecsSinceEpoch() + ms;
+}
+
 void ScreenRecoder::toggle() {
-  if (!recording)
+  if (!recording) {
+    if (proc->state() != QProcess::NotRunning) {
+      // the last file is still being saved: tell the driver instead of doing nothing
+      say(QString::fromUtf8("저장 중 · 잠시 후 다시"));
+      return;
+    }
     start();
-  else
+    say(QString::fromUtf8("화면 녹화 시작"));
+  } else {
     stop();
+    say(QString::fromUtf8("화면 녹화 종료"));
+  }
 }
 
 void ScreenRecoder::start() {

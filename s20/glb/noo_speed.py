@@ -3,10 +3,9 @@ g_blinker's NOO turn decel and route-curve decel (cruise_helper.py, 2026-11-21),
 hook (s20/navi/planner_hook.py):
   - NOO turn: NavigationOnOpenpilot with NooMode 0 or 3, not while braking: speed_limits_kph(NooTurnSpeed,
     NooTurnEndTime, NOO_TURN_DECEL) for the current and the next maneuver ("noo")
-  - route curve: TurnVisionControl with NOO on: cached_map_curve_speed_kph(MapTurnSpeedFactor,
-    AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route polyline ("route"). The camera (model
-    path) curve decel of the same setting is s20/glb/vision_curve.py.
-    The route curve also runs without NOO when CurveSpeedSource (Options panel, curve slowdown) is 1 map or 2 both;
+  - route curve: CurveSpeedSource (Options panel, curve slowdown) 1 map or 2 both, with or without NOO:
+    cached_map_curve_speed_kph(MapTurnSpeedFactor, AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route
+    polyline ("route"). g_blinker's TurnVisionControl switch is not used any more (0 model: no route curve).
     map_ok tells whether the route gave a curve speed this cycle (a fresh route polyline, while route guidance runs).
 The functions are g_blinker's NavigationRouteData (s20/glb/navigation_route.py) unchanged.
 """
@@ -66,7 +65,8 @@ class NooSpeed:
     if not s:
       return None, 0.0, ""
     turn = s["noo"] and s["mode"] in (0, 3) and not brake_pressed
-    route_curve = (s["noo"] and s["curve"]) or s["source"] in (1, 2)
+    # GC pilot: the route curve only from the Curve slowdown choice (1 map, 2 both); with 0 (model) there is none
+    route_curve = s["source"] in (1, 2)
     if not (turn or route_curve):
       return None, 0.0, ""
     state = self.route.update()

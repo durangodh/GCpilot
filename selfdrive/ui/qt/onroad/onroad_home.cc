@@ -221,6 +221,16 @@ void OnroadWindow::mousePressEvent(QMouseEvent *e) {
   QWidget::mousePressEvent(e);
 }
 
+// GC pilot: Qt sends the second tap of a double tap here and QWidget's default passes it to mousePressEvent, which
+// would stop the recording it just started: a double tap on the clock is one tap
+void OnroadWindow::mouseDoubleClickEvent(QMouseEvent *e) {
+  if (recorder && glb_onroad && QRect(10, 90, 330, 200).contains(nvg->mapFrom(this, e->pos()))) {
+    e->accept();
+    return;
+  }
+  QWidget::mouseDoubleClickEvent(e);
+}
+
 void OnroadWindow::layoutButtons() {
   int end_test_right = width() - border - 40;
   if (recorder) {

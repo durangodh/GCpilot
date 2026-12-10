@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QDateTime>
 #include <QProcess>
 #include <QPushButton>
 #include <QTimer>
@@ -18,6 +19,8 @@ public:
   void toggle();
   bool isRecording() const { return recording; }
   bool blinkOn() const { return blink_on; }
+  // GC pilot: a short message on g_blinker's screen under the clock (recording started / saved / busy / failed)
+  QString message() const { return QDateTime::currentMSecsSinceEpoch() < msg_until ? msg : QString(); }
   // GC pilot: the one recorder, so g_blinker's screen blinks its clock red while recording (glb_hud.cc)
   static ScreenRecoder *instance;
 
@@ -27,7 +30,10 @@ protected:
 private:
   bool recording = false;
   bool blink_on = false;
-  qint64 android_pid = 0;  // screenrecord's pid, printed by the Android shell that starts it
+  qint64 android_pid = 0;
+  QString msg;
+  qint64 msg_until = 0;
+  void say(const QString &text, int ms = 2500);  // screenrecord's pid, printed by the Android shell that starts it
 
   QProcess *proc;
   QTimer *blink_timer;

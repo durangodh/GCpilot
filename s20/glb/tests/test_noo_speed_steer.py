@@ -82,7 +82,7 @@ class TestNooSpeed(Base):
     self.assertTrue(far is None or far > near)
 
   def test_route_curve(self):
-    self.put(NavigationOnOpenpilot=1, NooMode=2, TurnVisionControl=1)  # lanes only + route curve
+    self.put(NavigationOnOpenpilot=1, NooMode=2, CurveSpeedSource=1)  # lanes only + route curve (map)
     write_route(self.route_file, distance=40.0, turn_type=11)  # keep going, the road itself bends
     kph, decel, src = self.speed().cap(70 / 3.6, False)
     self.assertEqual(src, "route")
@@ -103,6 +103,11 @@ class TestNooSpeed(Base):
       self.assertTrue(sp.map_ok)
     self.put(NooMode=0, NooTurnSpeed=30)  # NOO turn decel still needs NOO
     self.assertEqual(self.speed().cap(70 / 3.6, False)[2], "route")
+
+  def test_model_choice_has_no_route_curve(self):
+    self.put(NavigationOnOpenpilot=1, NooMode=2, TurnVisionControl=1, CurveSpeedSource=0)
+    write_route(self.route_file, distance=40.0, turn_type=11)
+    self.assertEqual(self.speed().cap(70 / 3.6, False)[0], None)
 
   def test_no_route_no_map(self):
     self.put(CurveSpeedSource=1)
