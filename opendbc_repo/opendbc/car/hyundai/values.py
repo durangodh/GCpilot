@@ -58,7 +58,7 @@ class CarControllerParams:
     elif CP.carFingerprint == CAR.HYUNDAI_GENESIS:
       self.STEER_MAX = 409
       self.STEER_DELTA_UP = 3
-      self.STEER_DELTA_DOWN = 5.5
+      self.STEER_DELTA_DOWN = 7  # GC pilot: g_blinker's SteerDeltaDown, the panda's limit (HYUNDAI_LIMITS(409, 4, 7))
 
     # Default for most HKG
     else:
