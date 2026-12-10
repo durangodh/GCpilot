@@ -17,8 +17,11 @@ import base64, hashlib, json, os, socket, struct, threading, time, uuid
 
 try:
   from s20.navi import params_extra
-except ImportError:  # run as a script
-  import params_extra  # type: ignore
+except ImportError:  # run as a script: the repository root on the path
+  import sys
+  sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+  from s20.navi import params_extra
+from s20.util import write_atomic, write_json
 
 PORT, DISCOVERY_PORT = 7714, 7705
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
@@ -81,14 +84,6 @@ def binary_payload(packet: bytes):
     return (mtype, fmt, seq, body) if mtype == 1 else None
   return 1, 0, -1, packet
 
-
-def write_atomic(path, data):
-  try:
-    with open(path + ".tmp", "wb") as f:
-      f.write(data)
-    os.replace(path + ".tmp", path)
-  except OSError:
-    pass
 
 
 def remove(path):
@@ -212,15 +207,6 @@ class NaviState:
       out["received_mono"] = time.monotonic()
     return out
 
-  @staticmethod
-  def _write_json(path, payload):
-    try:
-      with open(path + ".tmp", "w") as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-      os.replace(path + ".tmp", path)
-    except OSError:
-      pass
-
   def _writer_loop(self):
     while True:
       with self.cond:
@@ -232,11 +218,11 @@ class NaviState:
           continue
         self.dirty, self.last_write = False, time.monotonic()
       out = self.snapshot()
-      self._write_json(STATE_FILE, out)
+      write_json(STATE_FILE, out, ensure_ascii=False, separators=(",", ":"))
       route = out.get("route")
       if isinstance(route, dict) and ("polyline" in route or "polyline_near" in route):
         out = dict(out, route={k: v for k, v in route.items() if k not in ("polyline", "polyline_near")})
-      self._write_json(GUIDE_FILE, out)
+      write_json(GUIDE_FILE, out, ensure_ascii=False, separators=(",", ":"))
 
   def update_map(self, source, payload):
     if not map_picture() or not self.accepts(source) or not payload or len(payload) > MAX_MAP_FRAME_BYTES:

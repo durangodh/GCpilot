@@ -12,17 +12,13 @@ import sys
 import time
 
 from s20.brightnessd import ROM_MARKER
+from s20.util import android_argv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "android", "gc_buzz.sh")
 ANDROID_SCRIPT = "/data/local/tmp/gc_buzz.sh"
 ANDROID_LOG = "/data/local/tmp/gc_buzz.log"
 CHECK_S = 60.0
-
-
-def android_argv(*args: str) -> list[str]:
-  argv = ["chroot", "/proc/1/root", *args]
-  return argv if os.geteuid() == 0 else ["sudo", "-n"] + argv
 
 
 def install() -> bool:

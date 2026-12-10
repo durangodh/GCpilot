@@ -8,6 +8,7 @@ The time zone on the phone ROM, as g_blinker's timezoned on the EON (Timezone pa
 import os, subprocess, time
 
 from openpilot.common.params import Params
+from s20.util import android_argv
 
 DEFAULT = "Asia/Seoul"
 ZONEINFO = "/usr/share/zoneinfo"
@@ -29,11 +30,6 @@ def apply_env(params: Params | None = None) -> str:
   os.environ["TZ"] = tz_env(zone(params))
   time.tzset()
   return os.environ["TZ"]
-
-
-def android_argv(*args: str) -> list[str]:
-  argv = ["chroot", "/proc/1/root", *args]
-  return argv if os.geteuid() == 0 else ["sudo", "-n"] + argv
 
 
 def android_zone() -> str:

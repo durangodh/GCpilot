@@ -9,9 +9,10 @@ is lowered to the cap and, while it is, the cruise deceleration bound widens fro
 clipped to [-2.5, -1.2] (g_blinker longitudinal_limits) so the car follows the planned profile. What the limiter sees
 goes to /dev/shm/s20navi_ctrl.json for the HUD (s20/hud/remote_hud.py), also with the setting off.
 """
-import json, os, time
+import os, time
 
 from s20.navi import params_extra
+from s20.util import write_json
 from s20.navi.speed import GuideReader, NaviSpeed, speed_events
 
 CTRL_FILE = os.path.join(os.getenv("S20_NAVI_DIR", "/dev/shm"), "s20navi_ctrl.json")
@@ -58,12 +59,7 @@ class NaviPlannerHook:
       active = True
     if now - self.last_write > 0.25:
       self.last_write = now
-      try:
-        with open(CTRL_FILE + ".tmp", "w") as f:
-          json.dump(dict(info, active=active, enabled=enabled, t=time.time(), map_curve_ok=self.noo.map_ok,
-                         cap_all_kph=round(cap_kph, 1) if (enabled and cap_kph is not None) else None,
-                         apply_kph=round(apply_kph, 1) if apply_kph is not None else None, apply_source=apply_src), f)
-        os.replace(CTRL_FILE + ".tmp", CTRL_FILE)
-      except OSError:
-        pass
+      write_json(CTRL_FILE, dict(info, active=active, enabled=enabled, t=time.time(), map_curve_ok=self.noo.map_ok,
+                                 cap_all_kph=round(cap_kph, 1) if (enabled and cap_kph is not None) else None,
+                                 apply_kph=round(apply_kph, 1) if apply_kph is not None else None, apply_source=apply_src))
     return v_cruise, a_cruise_min

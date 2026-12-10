@@ -6,7 +6,9 @@ interface this reads the frame from openpilot's `can` stream and writes /dev/shm
 (the HUD link sends it to the HUD app).
 TPMS11: UNIT bits 11-12, PRESSURE_FL / FR / RL / RR bytes 2..5; g_blinker scale: UNIT > 0 -> x 0.725 x UNIT, else x 1 (psi).
 """
-import json, os, time
+import os, time
+
+from s20.util import write_json
 
 TPMS11 = 0x593
 OUT = os.path.join(os.getenv("S20_NAVI_DIR", "/dev/shm"), "s20_tpms.json")
@@ -33,12 +35,7 @@ def main():
     now = time.monotonic()
     if last is not None and now - last_write >= 1.0:
       last_write = now
-      try:
-        with open(OUT + ".tmp", "w") as f:
-          json.dump({"t": time.time(), "psi": last}, f)
-        os.replace(OUT + ".tmp", OUT)
-      except OSError:
-        pass
+      write_json(OUT, {"t": time.time(), "psi": last})
 
 
 if __name__ == "__main__":

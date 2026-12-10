@@ -23,6 +23,7 @@ import struct
 import subprocess
 import time
 
+from s20.util import android_argv
 from s20.glb.bt_remote_core import Gestures, LinkTracker, axis_direction, learning_allowed
 from s20.glb.hud_remote import (ALL_COMMANDS, STATUS_FILE, RemoteCommandSync, allowed_commands,
                                               atomic_json)
@@ -213,12 +214,6 @@ class InputNode:
           if new:
             self._press(f'axis:{axis}:{"+" if new > 0 else "-"}', 1, at)
           self.axes[axis] = new
-
-
-def android_argv(*args):
-  """a command run as root in Android (the phone ROM's rootfs is a chroot in it), as s20/buzzd.py"""
-  argv = ['chroot', '/proc/1/root', *args]
-  return argv if os.geteuid() == 0 else ['sudo', '-n'] + argv
 
 
 def enable_bluetooth(log):

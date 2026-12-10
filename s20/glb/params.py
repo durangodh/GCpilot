@@ -7,6 +7,7 @@ code keeps its exact semantics. Every name used must also be a PERSISTENT key in
 import os
 
 from s20.navi import params_extra
+from s20.util import write_atomic
 
 
 class Params:
@@ -29,13 +30,7 @@ class Params:
 
   def put(self, key: str, value) -> None:
     data = value if isinstance(value, bytes) else str(value).encode()
-    path = self._path(key)
-    try:
-      with open(path + ".tmp", "wb") as f:
-        f.write(data)
-      os.replace(path + ".tmp", path)
-    except OSError:
-      pass
+    write_atomic(self._path(key), data)
 
   def put_bool(self, key: str, value: bool) -> None:
     self.put(key, b"1" if value else b"0")

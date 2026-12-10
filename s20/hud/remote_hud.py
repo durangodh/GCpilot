@@ -18,6 +18,7 @@ field shows as unknown instead of stopping the link. On only with S20Hud (settin
 import base64, json, math, os, socket, struct, threading, time, uuid
 
 from s20.navi import params_extra
+from s20.util import write_atomic, write_json
 from s20.ui.tune_view import applied_tune
 from s20.ui.glb_alerts import words
 from s20.controls.cruise_gap import cruise_gap
@@ -72,13 +73,8 @@ class NaviLayout:
     now = time.monotonic() if now is None else now
     if value == self.last_written and now - self.last_write_time < 1.0:
       return
-    try:
-      with open(LAYOUT_FILE + ".tmp", "w") as fh:
-        fh.write(str(value))
-      os.replace(LAYOUT_FILE + ".tmp", LAYOUT_FILE)
+    if write_atomic(LAYOUT_FILE, str(value)):
       self.last_written, self.last_write_time = value, now
-    except OSError:
-      pass
 
 
 _navi_layout = NaviLayout()
@@ -618,12 +614,7 @@ class MapFrameServer:
 
 
 def write_status(connected, ip):
-  try:
-    with open(STATUS_FILE + ".tmp", "w") as fh:
-      json.dump({"t": time.time(), "connected": connected, "ip": ip or ""}, fh)
-    os.replace(STATUS_FILE + ".tmp", STATUS_FILE)
-  except OSError:
-    pass
+  write_json(STATUS_FILE, {"t": time.time(), "connected": connected, "ip": ip or ""})
 
 
 def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):

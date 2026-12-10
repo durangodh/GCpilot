@@ -1,4 +1,5 @@
 #include "selfdrive/ui/qt/onroad/custom_hud.h"
+#include "selfdrive/ui/qt/onroad/navi_ctrl.h"
 #include "selfdrive/ui/qt/onroad/buttons.h"
 #include "selfdrive/ui/qt/onroad/traffic_light.h"
 #include "selfdrive/ui/qt/util.h"
@@ -179,34 +180,24 @@ QString readPowerSupply(const QString &file) {
 }
 
 // GC pilot: the nav apps of the phone ROM (TMAP / NAVER / Kakao modules) go to s20navid, not to naviData. Their speed
-// camera / bump / section enforcement is what the planner's limiter (s20/navi/planner_hook.py) writes to this file
-// four times a second, like the HUD app shows it (s20/hud/remote_hud.py speed_fields). Read at most 4 times a second.
-struct NaviCtrl {
+// camera / bump / section enforcement comes from the planner's limiter file (readNaviCtrl, navi_ctrl.h), like the HUD
+// app shows it (s20/hud/remote_hud.py speed_fields).
+struct NaviCam {
   bool fresh = false;
   bool bump = false;
   int limit = 0, dist = 0, road_limit = 0;
 };
 
-NaviCtrl naviCtrl() {
-  static NaviCtrl last;
-  static QElapsedTimer timer;
-  if (timer.isValid() && timer.elapsed() < 250) return last;
-  timer.start();
-  last = NaviCtrl();
-  QFile f("/dev/shm/s20navi_ctrl.json");
-  if (!f.open(QIODevice::ReadOnly)) return last;
-  const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-  const double age = QDateTime::currentMSecsSinceEpoch() / 1000.0 - o.value("t").toDouble(0);
-  if (o.isEmpty() || age < -2.0 || age > 2.0) return last;
-  last.fresh = true;
-  last.road_limit = std::max(0, (int)std::lround(o.value("road_limit_kph").toDouble(0)));
-  const QString src = o.value("source").toString();
-  const int dist = std::max(0, (int)std::lround(o.value("dist").toDouble(0)));
-  const int limit = std::max(0, (int)std::lround(o.value("limit").toDouble(0)));
-  if ((src == "cam" || src == "section" || src == "boost" || src == "bump") && dist > 0 && limit > 0) {
+NaviCam naviCtrl() {
+  const NaviCtrl c = readNaviCtrl();
+  NaviCam last;
+  last.fresh = c.fresh;
+  last.road_limit = c.road_limit;
+  const QString &src = c.source;
+  if (c.fresh && (src == "cam" || src == "section" || src == "boost" || src == "bump") && c.dist > 0 && c.limit > 0) {
     last.bump = src == "bump";
-    last.limit = limit;
-    last.dist = dist;
+    last.limit = c.limit;
+    last.dist = c.dist;
   }
   return last;
 }
@@ -295,7 +286,7 @@ void CustomHudRenderer::drawSetSpeed(QPainter &p, const QRect &rect) {
     limit_speed = ex_state.getNavSpeedLimit();
     left_dist = 0;
     // GC pilot: the phone's nav app through s20navid (see naviCtrl)
-    const NaviCtrl ctrl = naviCtrl();
+    const NaviCam ctrl = naviCtrl();
     if (ctrl.fresh) {
       if (ctrl.limit > 0) {
         limit_speed = ctrl.limit;
