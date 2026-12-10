@@ -21,6 +21,7 @@ from openpilot.common.params import Params
 import time
 
 CAMERA_SPEED_FACTOR = 1.05
+S20_CTRL_FILE = "/dev/shm/s20navi_ctrl.json"  # GC pilot: s20/navi/planner_hook.py CTRL_FILE
 ROAD_LIMIT_SERVICE = b'EON:ROAD_LIMIT_SERVICE:v2'
 REAR_CAMERA_TYPES = {75, 76, 86, 87, 88, 89}
 terminate_flag = threading.Event()
@@ -469,6 +470,8 @@ class SpeedLimiter:
     self.active_cam = False
     self.active_cam_time = time.monotonic()
     self.active_cam_end_time = 0
+    self.s20_cam = False
+    self.s20_read = -1.0
 
   def recv(self):
     try:
@@ -500,12 +503,31 @@ class SpeedLimiter:
       return self.naviData.active and (self.naviData.camLimitSpeedLeftDist > 0 or self.naviData.sectionLeftDist > 0)
     return False
 
+  def s20_cam_active(self):
+    """GC pilot: naviData has no publisher on the phone ROM (navi_controller is not run): a speed camera or section
+    limit ahead from the navigation speed limiter instead (s20/navi/planner_hook.py's ctrl file, fresh < 2 s)"""
+    now = time.monotonic()
+    if now - self.s20_read < 0.25:
+      return self.s20_cam
+    self.s20_read = now
+    try:
+      with open(S20_CTRL_FILE) as f:
+        c = json.load(f)
+      self.s20_cam = (isinstance(c, dict) and abs(time.time() - float(c.get("t", 0.0))) < 2.0 and  # noqa: TID251 (file stamps wall time)
+                      c.get("source") in ("cam", "section") and float(c.get("cap_kph") or 0.0) >= 10.0)
+    except (OSError, ValueError, TypeError):
+      self.s20_cam = False
+    return self.s20_cam
+
   def get_cam_alert(self):
     self.recv()
-    if self.naviData is not None:
-      left_dist = self.naviData.camLimitSpeedLeftDist
-      limit_speed = self.naviData.camLimitSpeed
-      self.active_cam = limit_speed > 0 and left_dist > 0
+    if self.naviData is not None or os.path.exists(S20_CTRL_FILE):
+      if self.naviData is not None:
+        left_dist = self.naviData.camLimitSpeedLeftDist
+        limit_speed = self.naviData.camLimitSpeed
+        self.active_cam = limit_speed > 0 and left_dist > 0
+      else:
+        self.active_cam = self.s20_cam_active()
 
       if self.haptic_feedback_speed_camera:
         now = time.monotonic()

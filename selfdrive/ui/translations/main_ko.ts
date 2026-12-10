@@ -2989,6 +2989,42 @@ This may take up to a minute.</source>
 <context>
     <name>NooPanel</name>
     <message>
+        <source>Overtake</source>
+        <translation>추월</translation>
+    </message>
+    <message>
+        <source>Overtake a slower car</source>
+        <translation>느린 앞차 추월</translation>
+    </message>
+    <message>
+        <source>On roads with a limit of 80 km/h or more, a car 20-100 m ahead that stays this much slower than the set speed for 1.5 s: one lane change to the left, through the same checks as a route lane change (road edge, blind spot, speed). Not within 2 km of a turn, fork or tollgate. The brake, the wheel the other way or the other blinker cancels it. 0: off. Default 0</source>
+        <translation>제한속도 80km/h 이상 도로에서 20~100m 앞차가 설정 속도보다 이만큼 느린 상태로 1.5초 지나면 왼쪽으로 한 번 차선을 바꿉니다. 경로 차선변경과 같은 확인(도로 끝, 사각지대, 속도)을 거칩니다. 회전·분기·톨게이트 2km 안에서는 하지 않습니다. 브레이크, 반대쪽 핸들이나 반대쪽 깜빡이로 취소됩니다. 0: 끔. 기본 0</translation>
+    </message>
+    <message>
+        <source>Overtake start</source>
+        <translation>추월 시작</translation>
+    </message>
+    <message>
+        <source>Nudge: the blinker comes on and a nudge of the wheel to the left starts the lane change. Auto: it starts by itself.</source>
+        <translation>넛지: 깜빡이가 켜지고 핸들을 왼쪽으로 살짝 밀면 차선을 바꿉니다. 자동: 스스로 시작합니다.</translation>
+    </message>
+    <message>
+        <source>Back to the right</source>
+        <translation>오른쪽 차선 복귀</translation>
+    </message>
+    <message>
+        <source>After passing, once there is room, one lane change back to the right.</source>
+        <translation>추월한 뒤 자리가 나면 오른쪽으로 한 번 돌아옵니다.</translation>
+    </message>
+    <message>
+        <source>Overtake from</source>
+        <translation>추월 최저 속도</translation>
+    </message>
+    <message>
+        <source>Lowest own speed for an overtake. Default 60</source>
+        <translation>추월하는 내 차의 최저 속도. 기본 60</translation>
+    </message>
+    <message>
         <source>Navigation lane change and turns</source>
         <translation>내비 연동 차선변경·회전</translation>
     </message>
@@ -3287,6 +3323,14 @@ This may take up to a minute.</source>
 </context>
 <context>
     <name>HudPanel</name>
+    <message>
+        <source>Signal stop / go</source>
+        <translation>신호 정지 / 출발</translation>
+    </message>
+    <message>
+        <source>신호 정지 while openpilot stops for a red light, 신호 출발 for 2 s as it moves off at the green one.</source>
+        <translation>오픈파일럿이 빨간불에 멈추면 &apos;신호 정지&apos;, 초록불에 출발하면 2초 동안 &apos;신호 출발&apos;을 표시합니다.</translation>
+    </message>
     <message>
         <source>Stock HUD (M-CAN)</source>
         <translation>순정 HUD (엠캔)</translation>

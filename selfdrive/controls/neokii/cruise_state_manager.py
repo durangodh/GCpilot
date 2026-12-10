@@ -11,6 +11,9 @@ from openpilot.selfdrive.controls.neokii.navi_controller import SpeedLimiter
 
 V_CRUISE_MIN_CRUISE_STATE = 5  # GC pilot: set speed from 5 km/h (SET, -, RES, at a stop too)
 
+# GC pilot: a long press from the Bluetooth remote is held this many frames (100 Hz), past the 70 of update_buttons()
+REMOTE_LONG_FRAMES = 75
+
 V_CRUISE_DELTA_MI = 5 * CV.MPH_TO_KPH
 V_CRUISE_DELTA_KM = 10
 ButtonType = car.CarState.ButtonEvent.Type
@@ -78,6 +81,28 @@ class CruiseStateManager:
       from s20.controls.cruise_resume import CruiseResume
       self.resume = CruiseResume()
 
+    # GC pilot: g_blinker's Bluetooth remote cruise buttons (s20/glb/hud_remote.py RemoteButtonSource; g_blinker's
+    # hyundai interface adds them to the wheel buttons): RES / SET / GAP / cancel, short and long, as the wheel's
+    self.remote = None
+    self.remote_button = 0
+    if os.path.exists("/etc/npilot-rootfs-version"):
+      from s20.glb.hud_remote import RemoteButtonSource
+      self.remote = RemoteButtonSource(long_delay=REMOTE_LONG_FRAMES)
+
+  def update_remote(self, buttons_dict):
+    """the remote's press as the wheel's raw button value (0 none). The panda allows openpilot longitudinal only
+    after the real wheel's SET / RES (CLU11), so with cruise off the remote's RES / SET are not taken: it changes the
+    set speed, the gap and cancels, but does not engage."""
+    raw = {v: k for k, v in buttons_dict.items()}
+    for name, pressed in self.remote.poll():
+      btn = getattr(ButtonType, name, None)
+      if not pressed:
+        self.remote_button = 0
+      elif btn in (ButtonType.accelCruise, ButtonType.decelCruise) and not self.enabled:
+        continue
+      else:
+        self.remote_button = raw.get(btn, 0)
+
   def is_resume_spam_allowed(self, CP):
     if is_radar_disabler(CP):
       return False
@@ -97,6 +122,10 @@ class CruiseStateManager:
     self.prev_main_buttons = main_buttons[-1]
 
     cruise_button = cruise_buttons[-1]
+    if self.remote is not None:
+      self.update_remote(buttons_dict)
+      if cruise_button == 0:  # the wheel wins
+        cruise_button = self.remote_button
     if cruise_button != self.prev_cruise_button:
       self.button_events = [create_button_event(cruise_button, self.prev_cruise_button, buttons_dict)]
       if cruise_button != 0 and self.prev_cruise_button != 0:

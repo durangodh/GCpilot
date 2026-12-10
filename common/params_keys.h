@@ -172,6 +172,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"McanHudSignalTime", {PERSISTENT, BOOL, "1"}},
     {"McanHudLeadGo", {PERSISTENT, BOOL, "1"}},
     {"McanHudCameraText", {PERSISTENT, BOOL, "1"}},
+    {"McanHudSignalStopGo", {PERSISTENT, BOOL, "1"}},
     // GC pilot: Cruise panel, g_blinker's auto-resume (s20/controls/cruise_resume.py) and the nav speed cap
     // (s20/navi/planner_hook.py); defaults as s20/navi/params_extra.py
     {"AutoResumeFromGas", {PERSISTENT, INT, "1"}},

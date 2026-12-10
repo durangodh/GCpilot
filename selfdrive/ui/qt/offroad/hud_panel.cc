@@ -150,6 +150,7 @@ HudPanel::HudPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("McanHudClock", tr("Clock"), tr("A clock (오후 3:25) in place of the direction text, only on straights with 1 km or more to the next guidance and while stopped."), "", this));
   addItem(new ParamControl("McanHudEta", tr("Arrival time"), tr("On straights with 1 km or more to the next guidance, the arrival time (도착 오후 3:40) instead of the direction name. Off: as the clock setting."), "", this));
   addItem(new ParamControl("McanHudSignalTime", tr("Signal time left"), tr("While stopped at a red light with signal data (C-ITS) from the nav app, the time left (신호 23초)."), "", this));
+  addItem(new ParamControl("McanHudSignalStopGo", tr("Signal stop / go"), tr("신호 정지 while openpilot stops for a red light, 신호 출발 for 2 s as it moves off at the green one."), "", this));
   addItem(new ParamControl("McanHudLeadGo", tr("Lead car departed"), tr("While stopped, 앞차 출발 when the car ahead moves off and this car stays (up to 10 s)."), "", this));
 
   timer = new QTimer(this);
@@ -236,6 +237,13 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   // GC pilot: the route curve slowdown is on with Curve slowdown Map / Both (Options panel), no switch of its own here
   addItem(new HudStepper("MapTurnSpeedFactor", tr("Route curve speed"), tr("% of the speed worked out from the route's curve. Higher: faster through curves. Default 90"), 5, " %", 50, 150));
   addItem(new HudStepper("AutoCurveSpeedLowerLimit", tr("Lowest curve speed"), tr("The curve slowdown does not go below this. Default 30"), 5, " km/h", 5, 80));
+
+  // GC pilot: g_blinker's pre-emptive overtake (s20/glb/auto_overtake.py, run by the lane change helper)
+  addHeader(tr("Overtake"));
+  addItem(new HudStepper("S20OvertakeSpeed", tr("Overtake a slower car"), tr("On roads with a limit of 80 km/h or more, a car 20-100 m ahead that stays this much slower than the set speed for 1.5 s: one lane change to the left, through the same checks as a route lane change (road edge, blind spot, speed). Not within 2 km of a turn, fork or tollgate. The brake, the wheel the other way or the other blinker cancels it. 0: off. Default 0"), 5, " km/h", 0, 40));
+  addItem(new HudChoice("S20OvertakeStart", tr("Overtake start"), tr("Nudge: the blinker comes on and a nudge of the wheel to the left starts the lane change. Auto: it starts by itself."), {tr("Nudge"), tr("Auto")}, {0, 1}));
+  addItem(new ParamControl("S20OvertakeReturn", tr("Back to the right"), tr("After passing, once there is room, one lane change back to the right."), "", this));
+  addItem(new HudStepper("S20OvertakeMinSpeed", tr("Overtake from"), tr("Lowest own speed for an overtake. Default 60"), 10, " km/h", 30, 100));
 
   // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
   addHeader(tr("ESP32 blinker (B-CAN)"));

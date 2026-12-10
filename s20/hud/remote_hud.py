@@ -313,17 +313,21 @@ class TripReport:
 
 def add_blinker(pkt):
   """g_blinker: the Bluetooth remote's link / last command (s20/glb/bt_remote.py) and the ESP32 blinker's link / last
-  tap (s20/glb/bcan_blinker.py) for the HUD app"""
+  tap (s20/glb/bcan_blinker.py) for the HUD app, and the remote's voice button (g_blinker remote_hud: voiceReq /
+  voiceMode / voiceCall, the HUD app opens its voice assistant)"""
   try:
-    from s20.glb.hud_remote import hud_status as remote_status
+    from s20.glb.hud_remote import hud_status as remote_status, voice_is_call, voice_request
     from s20.glb.bcan_blinker_core import hud_status
-    remote, blinker = remote_status(), hud_status()
+    remote, blinker, voice = remote_status(), hud_status(), voice_request()
   except Exception:
     return
   if remote is not None:
     pkt["remote"] = remote
   if blinker is not None:
     pkt["blinker"] = blinker
+  if voice is not None:
+    pkt["voiceReq"], pkt["voiceMode"] = voice
+    pkt["voiceCall"] = voice_is_call()
 
 
 def battery_voltage(sm) -> float:
