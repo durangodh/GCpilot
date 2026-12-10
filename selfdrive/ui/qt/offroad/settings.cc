@@ -767,17 +767,15 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       "../assets/offroad/icon_road.png",
       true,
     },
-    {
-      "Autospeed",
-      tr("Autospeed"),
-      tr("Follows the driving model: stops at red lights, slows for the road and curves ahead. "
-         "Off keeps only lead following and the set speed."),
-      "../assets/offroad/icon_road.png",
-      false,
-    },
   });
+  // GC pilot: Autospeed 0 off / 1 always / 2 conditional (s20/controls/conditional_autospeed.py)
+  addItem(new HudChoice("Autospeed", tr("Autospeed"), tr("openpilot longitudinal control only. Off: only the car ahead and the set speed. Always: the driving model's speed is always used too (slows for the road, curves and red lights ahead, and speeds up gently). Conditional: like Off, and the driving model's speed is used only while one of the conditions below is on, and with Traffic lights Off also when it plans to stop or slow down a lot (a red light)."), {tr("Off"), tr("Always"), tr("Conditional")}, {0, 1, 2}));
   // GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
   addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic lights"), tr("openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model's plan, or the nav app's signal turning green). Not with the left blinker on, or turning left while the nav app's left arrow is off."), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
+  addItem(new ParamControl("AutospeedCurve", tr("Conditional: curve"), tr("Autospeed Conditional: a curve ahead or driving in a curve, above 18 km/h, no blinker, not while following a car."), "", this));
+  addItem(new ParamControl("AutospeedLead", tr("Conditional: slow or stopped car ahead"), tr("Autospeed Conditional: the car ahead is slower (keeping the gap needs braking) or stopped."), "", this));
+  addItem(new HudStepper("AutospeedSignalSpeed", tr("Conditional: blinker below"), tr("Autospeed Conditional: a blinker below this speed, for a turn (not with a lane on that side above the lane change speed). 0 is off. Default 0"), 5, " km/h", 0, 100));
+  addItem(new HudStepper("AutospeedBelowSpeed", tr("Conditional: below"), tr("Autospeed Conditional: below this speed with no car close ahead. 0 is off. Default 0"), 5, " km/h", 0, 100));
   // GC pilot: low-speed stop & go behind a lead (s20/controls/stop_go_assist.py)
   addItem(new HudChoice("StopGoLongAssist", tr("Stop and go assist"), tr("openpilot longitudinal control only, below 11 km/h behind a car. Stop: brakes harder when the planned braking is too weak to stop behind a stopped car. Start: within 3 s of a stop, starts with the car ahead as soon as the radar sees it pulling away (not at a red light). Soft stop: eases the last braking before the stop. Each choice keeps the ones before it on. Gas, brake or a lane change turn it off. Default Off"), {tr("Off"), tr("Stop"), tr("Stop + start"), tr("All")}, {0, 1, 2, 3}));
   addItem(new HudStepper("StopGoStopStrength", tr("Stop assist strength"), tr("The strongest braking of the stop assist: 1 is 0.7, 5 is 1.5, 10 is 2.5 m/s². 0 turns the stop assist off. Default 5"), 1, "", 0, 10));

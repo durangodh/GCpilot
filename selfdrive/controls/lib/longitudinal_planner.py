@@ -55,10 +55,14 @@ class LongitudinalPlanner:
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
-    # npilot: Autospeed option (Options panel). Off: no driving model candidate, the plan is the lead MPC and the set speed only
-    # (speed_controller then lowers the set speed for curves). Read once a second, unset reads as on (params_keys.h default).
+    # GC pilot: Autospeed option (Options panel). 0 off: no driving model candidate, the plan is the lead MPC and the set speed
+    # only (speed_controller then lowers the set speed for curves). 1 always: the model is always a candidate.
+    # 2 conditional: the model joins only while a condition holds (s20/controls/conditional_autospeed.py).
+    # Read once a second, unset reads as 1 (params_keys.h default).
     self.params = Params()
-    self.autospeed = True
+    self.autospeed = 1
+    from s20.controls.conditional_autospeed import ConditionalAutospeed
+    self.cond_autospeed = ConditionalAutospeed()
     self.param_count = 0
 
     # GC pilot: speed cameras / speed bumps / section enforcement from the nav app (s20/navi/planner_hook.py, as s20_dev)
@@ -78,7 +82,8 @@ class LongitudinalPlanner:
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
-      self.autospeed = self.params.get("Autospeed", return_default=True)
+      self.autospeed = int(self.params.get("Autospeed", return_default=True) or 0)
+      self.cond_autospeed.read_params(self.params)
       if self.signal_stop is not None:
         self.signal_stop.mode = self.params.get("TrafficLightDetectMode", return_default=True)
       self.stop_go.read_params(self.params)
@@ -168,7 +173,11 @@ class LongitudinalPlanner:
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
     # a signal start at a green: the MPC alone (s20/controls/signal_stop.py START_MAX_S), the model's action lags
     signal_start = self.signal_stop is not None and self.signal_stop.starting
-    if self.autospeed and not signal_start:
+    tl_off = self.signal_stop is None or not self.signal_stop.mode
+    cond_active = self.cond_autospeed.update(self.autospeed == 2 and sm['selfdriveState'].enabled, v_ego, t_follow, tl_off,
+                                             self.output_should_stop, sm)
+    use_model = self.autospeed == 1 or (self.autospeed == 2 and cond_active)
+    if use_model and not signal_start:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     lead_mpc = self.mpc.source == LongitudinalPlanSource.lead0
