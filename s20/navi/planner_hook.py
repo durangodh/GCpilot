@@ -60,7 +60,7 @@ class NaviPlannerHook:
       self.last_write = now
       try:
         with open(CTRL_FILE + ".tmp", "w") as f:
-          json.dump(dict(info, active=active, enabled=enabled, t=time.time(),
+          json.dump(dict(info, active=active, enabled=enabled, t=time.time(), map_curve_ok=self.noo.map_ok,
                          cap_all_kph=round(cap_kph, 1) if (enabled and cap_kph is not None) else None,
                          apply_kph=round(apply_kph, 1) if apply_kph is not None else None, apply_source=apply_src), f)
         os.replace(CTRL_FILE + ".tmp", CTRL_FILE)

@@ -33,6 +33,18 @@ CURVE_MAX_LOOKAHEAD_T = 5.0
 
 CURVE_VALID_IDXS = [i for i, t in enumerate(ModelConstants.T_IDXS) if CURVE_MIN_LOOKAHEAD_T <= t <= CURVE_MAX_LOOKAHEAD_T]
 MIN_CURVE_SPEED = 32. * CV.KPH_TO_MS
+# GC pilot: the planner's nav speed cap state (s20/navi/planner_hook.py), map_curve_ok: the nav route gives the curve speed
+NAVI_CTRL_FILE = os.path.join(os.getenv("S20_NAVI_DIR", "/dev/shm"), "s20navi_ctrl.json")
+
+
+def map_curve_ok(path=NAVI_CTRL_FILE, now=None):
+  try:
+    with open(path) as f:
+      d = json.load(f)
+    now = time.time() if now is None else now
+    return bool(d.get("map_curve_ok")) and abs(now - float(d.get("t", 0))) < 2.0
+  except (OSError, ValueError, TypeError):
+    return False
 
 EventName = log.OnroadEvent.EventName
 ButtonType = car.CarState.ButtonEvent.Type
@@ -112,8 +124,7 @@ class SpeedController:
   def read_param(self):
     # openpilot longitudinal slows for curves with the e2e plan (Autospeed always); with Autospeed off or conditional
     # (its curve condition can be off, and it lets go once a lead is followed) the set speed does it too
-    self.autospeed = int(self.params.get("Autospeed", return_default=True) or 0)
-    self.slow_on_curves = not self.CP.openpilotLongitudinalControl or self.autospeed != 1
+    self.update_curve_flags()
     self.sync_set_speed_while_gas_pressed = self.params.get_bool('SyncSetSpeedWhileGas')
 
     self.is_metric = self.params.get_bool('IsMetric')
@@ -309,12 +320,19 @@ class SpeedController:
     self.v_cruise_cluster_kph = self.v_cruise_kph
     return self.v_cruise_kph
 
+  def update_curve_flags(self):
+    self.autospeed = int(self.params.get("Autospeed", return_default=True) or 0)
+    curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
+    op_long = self.CP.openpilotLongitudinalControl
+    # curve slowdown "map" (CurveSpeedSource 1): the nav route's curves replace this camera one while a route gives them
+    map_curve = op_long and curve_source == 1 and map_curve_ok()
+    self.slow_on_curves = (not op_long or self.autospeed != 1) and not map_curve
+
   def update_v_cruise(self, CS, sm, enabled):
 
-    # npilot: the Autospeed option can change while driving, plannerd reads it once a second too (card runs at 100 Hz)
+    # GC pilot: the Autospeed option can change while driving, plannerd reads it once a second too (card runs at 100 Hz)
     if sm.frame % 100 == 0:
-      self.autospeed = int(self.params.get("Autospeed", return_default=True) or 0)
-      self.slow_on_curves = not self.CP.openpilotLongitudinalControl or self.autospeed != 1
+      self.update_curve_flags()
 
     self.v_cruise_kph_last = self.v_cruise_kph
     v_cruise_kph = self.v_cruise_kph

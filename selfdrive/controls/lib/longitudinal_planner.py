@@ -61,6 +61,9 @@ class LongitudinalPlanner:
     # Read once a second, unset reads as 1 (params_keys.h default).
     self.params = Params()
     self.autospeed = 1
+    # GC pilot: curve slowdown source (CurveSpeedSource): 0 the driving model, 1 the nav route's curves (the model while
+    # there is no route), 2 both (s20/glb/noo_speed.py does the route curve through s20_navi's speed cap)
+    self.curve_source = 0
     from s20.controls.conditional_autospeed import ConditionalAutospeed
     self.cond_autospeed = ConditionalAutospeed()
     self.param_count = 0
@@ -84,6 +87,7 @@ class LongitudinalPlanner:
     if self.param_count % int(round(1. / self.dt)) == 0:
       self.autospeed = int(self.params.get("Autospeed", return_default=True) or 0)
       self.cond_autospeed.read_params(self.params)
+      self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
       if self.signal_stop is not None:
         self.signal_stop.mode = self.params.get("TrafficLightDetectMode", return_default=True)
       self.stop_go.read_params(self.params)
@@ -159,6 +163,9 @@ class LongitudinalPlanner:
                                               action_t=action_t)
     output_should_stop_mpc = should_stop(v_ego, output_a_target_mpc)
     curve_offset = self.curve_speed.update(sm['modelV2'], sm['liveParameters'].roll)
+    map_curve = self.curve_source == 1 and self.s20_navi is not None and self.s20_navi.noo.map_ok
+    if map_curve:
+      curve_offset = 0.0
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
@@ -174,6 +181,7 @@ class LongitudinalPlanner:
     # a signal start at a green: the MPC alone (s20/controls/signal_stop.py START_MAX_S), the model's action lags
     signal_start = self.signal_stop is not None and self.signal_stop.starting
     tl_off = self.signal_stop is None or not self.signal_stop.mode
+    self.cond_autospeed.map_curve = map_curve
     cond_active = self.cond_autospeed.update(self.autospeed == 2 and sm['selfdriveState'].enabled, v_ego, t_follow, tl_off,
                                              self.output_should_stop, sm)
     use_model = self.autospeed == 1 or (self.autospeed == 2 and cond_active)

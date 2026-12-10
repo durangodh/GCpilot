@@ -89,6 +89,27 @@ class TestNooSpeed(Base):
     self.assertLess(kph, 70)
     self.assertGreaterEqual(kph, 30)  # AutoCurveSpeedLowerLimit
 
+  def test_route_curve_from_the_curve_slowdown_choice_without_noo(self):
+    write_route(self.route_file, distance=40.0, turn_type=11)
+    sp = self.speed()
+    self.assertEqual(sp.cap(70 / 3.6, False)[0], None)  # CurveSpeedSource 0 model, NOO off
+    self.assertFalse(sp.map_ok)
+    for source in (1, 2):
+      self.put(CurveSpeedSource=source)
+      sp = self.speed()
+      kph, _, src = sp.cap(70 / 3.6, False)
+      self.assertEqual(src, "route")
+      self.assertLess(kph, 70)
+      self.assertTrue(sp.map_ok)
+    self.put(NooMode=0, NooTurnSpeed=30)  # NOO turn decel still needs NOO
+    self.assertEqual(self.speed().cap(70 / 3.6, False)[2], "route")
+
+  def test_no_route_no_map(self):
+    self.put(CurveSpeedSource=1)
+    sp = self.speed()
+    self.assertEqual(sp.cap(70 / 3.6, False)[0], None)
+    self.assertFalse(sp.map_ok)
+
 
 class TestRouteSteer(Base):
   def steer(self):

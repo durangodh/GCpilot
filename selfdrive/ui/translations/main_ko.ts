@@ -333,6 +333,26 @@
         <translation>오토스피드 조건부: 가까운 앞차 없이 이 속도보다 느릴 때. 0은 끔. 기본 0</translation>
     </message>
     <message>
+        <source>Curve slowdown</source>
+        <translation>커브 감속</translation>
+    </message>
+    <message>
+        <source>openpilot longitudinal control only. Model: from the curves the driving model sees ahead. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed Always the driving model still slows for curves itself.</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로 감속합니다. 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다. 오토스피드가 &apos;항상&apos;이면 주행 모델이 커브에서 스스로 감속하는 것은 남아 있습니다.</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>모델</translation>
+    </message>
+    <message>
+        <source>Map</source>
+        <translation>지도</translation>
+    </message>
+    <message>
+        <source>Both</source>
+        <translation>둘 다</translation>
+    </message>
+    <message>
         <source>%1 · auto-detected</source>
         <translation>%1 · 자동 인식</translation>
     </message>

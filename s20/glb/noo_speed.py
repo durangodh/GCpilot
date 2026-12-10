@@ -6,6 +6,8 @@ hook (s20/navi/planner_hook.py):
   - route curve: TurnVisionControl with NOO on: cached_map_curve_speed_kph(MapTurnSpeedFactor,
     AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route polyline ("route"). The camera (model
     path) curve decel of the same setting is s20/glb/vision_curve.py.
+    The route curve also runs without NOO when CurveSpeedSource (Options panel, curve slowdown) is 1 map or 2 both;
+    map_ok tells whether the route gave a curve speed this cycle (a fresh route polyline, while route guidance runs).
 The functions are g_blinker's NavigationRouteData (s20/glb/navigation_route.py) unchanged.
 """
 import time
@@ -25,6 +27,7 @@ class NooSpeed:
     self.params = params
     self.next_read = 0.0
     self.s = {}
+    self.map_ok = False
 
   def _read(self):
     now = time.monotonic()
@@ -48,6 +51,7 @@ class NooSpeed:
         "turn_speed": _clip(num("NooTurnSpeed", 30), 20, 80), "end_time": float(_clip(num("NooTurnEndTime", 6), 1, 20)),
         "curve": p.get_bool("TurnVisionControl"), "factor": _clip(num("MapTurnSpeedFactor", 90), 50, 150) * 0.01,
         "lower": _clip(num("AutoCurveSpeedLowerLimit", 30), 5, 80),
+        "source": _clip(num("CurveSpeedSource", 0), 0, 2),
         # 0: like the camera decel (AutoNaviSpeedDecelRate), as g_blinker
         "curve_decel": (_clip(curve_decel, 10, 300) if curve_decel > 0 else _clip(num("AutoNaviSpeedDecelRate", 80), 10, 300)) * 0.01,
       }
@@ -57,17 +61,20 @@ class NooSpeed:
   def cap(self, v_ego, brake_pressed):
     """-> (limit km/h or None, planned decel m/s^2, source "noo" / "route" / "")"""
     self._read()
+    self.map_ok = False
     s = self.s
-    if not s or not s["noo"]:
+    if not s:
       return None, 0.0, ""
-    turn = s["mode"] in (0, 3) and not brake_pressed
-    if not (turn or s["curve"]):
+    turn = s["noo"] and s["mode"] in (0, 3) and not brake_pressed
+    route_curve = (s["noo"] and s["curve"]) or s["source"] in (1, 2)
+    if not (turn or route_curve):
       return None, 0.0, ""
     state = self.route.update()
     best, decel, source = None, 0.0, ""
-    if s["curve"]:
+    if route_curve:
       v = self.route.cached_map_curve_speed_kph(state, v_ego * 3.6, s["factor"], s["lower"], s["curve_decel"])
       if v is not None:
+        self.map_ok = True
         best, decel, source = v, s["curve_decel"], "route"
     if turn:
       limits = [x for x in self.route.speed_limits_kph(state, s["turn_speed"], s["end_time"], NOO_TURN_DECEL) if x is not None]

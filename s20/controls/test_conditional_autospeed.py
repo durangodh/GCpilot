@@ -129,3 +129,9 @@ def test_driving_in_a_curve():
   c = ConditionalAutospeed()
   assert run(c, sm(15.0, model(15.0), curvature=0.007))  # 1.6 m/s² now
   assert c.status == Status.CURVE
+
+
+def test_no_model_curve_while_the_map_does_curves():
+  c = ConditionalAutospeed()
+  c.map_curve = True
+  assert not run(c, sm(20.0, model(20.0, curvature=0.006)))

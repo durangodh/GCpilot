@@ -6,7 +6,8 @@ frogpilot_planner.py, FrogPilot-Testing 9723c5b), each one switched on its own i
 
   curve        AutospeedCurve       a curve ahead on the model's path (peak lateral accel over 0.6 m/s², 0.4 to let go,
                                     more than 1 s away) or driving in one (1.3 m/s² or more), above 5 m/s, no blinker.
-                                    Not while following a lead.
+                                    Not while following a lead, nor while the nav route's curves do the curve
+                                    slowdown (CurveSpeedSource 1, map_curve set by the planner).
   lead         AutospeedLead        a slower lead (keeping the gap needs 0.2 m/s² or more of braking, from the lead's
                                     planned speed) or a stopped one (planned below 1 m/s); held until the braking
                                     need is gone, or below 5 m/s until the lead pulls away.
@@ -74,6 +75,7 @@ class ConditionalAutospeed:
     self.signal_speed = 0.0
     self.below_speed = 0.0
     self.lane_change_speed = 50 * KPH_TO_MS
+    self.map_curve = False
 
     self.curvature_filter = FirstOrderFilter(0, 0.9, DT_MDL)
     self.slow_lead_filter = FirstOrderFilter(0, 0.45, DT_MDL)
@@ -150,7 +152,7 @@ class ConditionalAutospeed:
     return self.active
 
   def _check(self, v_ego, car_state, blinker):
-    if self.curve and self.curve_detected and (not self.lead_relevant or self.status == Status.CURVE):
+    if self.curve and not self.map_curve and self.curve_detected and (not self.lead_relevant or self.status == Status.CURVE):
       self.status = Status.CURVE
       return True
     if self.lead and self.slow_lead_detected:
