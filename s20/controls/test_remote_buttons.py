@@ -117,3 +117,28 @@ class TestVoiceRequest(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestOvertakeUsesGlbHelper(unittest.TestCase):
+  """the overtake lives only in g_blinker's DesireHelper: S20OvertakeSpeed > 0 picks it like NOO / the remote do"""
+
+  def helper(self, values):
+    from s20.glb import modeld_hook
+
+    class P:
+      def get(self, k):
+        return values.get(k)
+
+      def get_bool(self, k):
+        return values.get(k) == b"1"
+
+    h = modeld_hook.S20DesireHelper(object, params=P())
+    with mock.patch("s20.glb.desire_helper.DesireHelper", object):
+      h._check()
+    return h.use_glb
+
+  def test_overtake_alone(self):
+    self.assertFalse(self.helper({}))
+    self.assertFalse(self.helper({"S20OvertakeSpeed": b"0"}))
+    self.assertTrue(self.helper({"S20OvertakeSpeed": b"10"}))
+    self.assertTrue(self.helper({"NavigationOnOpenpilot": b"1"}))

@@ -3006,7 +3006,7 @@ This may take up to a minute.</source>
     </message>
     <message>
         <source>Nudge: the blinker comes on and a nudge of the wheel to the left starts the lane change. Auto: it starts by itself.</source>
-        <translation>넛지: 깜빡이가 켜지고 핸들을 왼쪽으로 살짝 밀면 차선을 바꿉니다. 자동: 스스로 시작합니다.</translation>
+        <translation>핸들: 깜빡이가 켜지고 핸들을 왼쪽으로 살짝 밀면 차선을 바꿉니다. 자동: 스스로 시작합니다.</translation>
     </message>
     <message>
         <source>Back to the right</source>

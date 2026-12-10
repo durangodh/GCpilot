@@ -296,7 +296,9 @@ class CarController(CarControllerBase):
     # HUD messages
     sys_warning, sys_state, left_lane_warning, right_lane_warning = process_hud_alert(CC.enabled, self.car_fingerprint,
                                                                                       hud_control)
-    left_lane_warning = right_lane_warning = SpeedLimiter.instance().get_cam_alert()
+    # the speed camera vibration on top of the lane departure warning, as g_blinker (it only sets both to 1 while on)
+    if SpeedLimiter.instance().get_cam_alert():
+      left_lane_warning = right_lane_warning = 1
 
     can_sends.append(hyundaican.create_lkas11(self.packer, self.frame, apply_torque, apply_steer_req,
                                               torque_fault, CS.lkas11, sys_warning, sys_state, CC.enabled,

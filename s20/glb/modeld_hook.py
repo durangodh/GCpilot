@@ -2,12 +2,21 @@
 modeld's DesireHelper on the phone ROM: the ROM's (selfdrive/controls/lib/desire_helper.py: blinker lane change with
 the road edge / BSD checks) by default, g_blinker's (s20/glb/desire_helper.py: its lane change assist and auto lane
 change, NOO and Bluetooth remote virtual blinker, NOO lane preparation and turn steering desire, pre-emptive overtake)
-while NavigationOnOpenpilot or BtRemoteEnabled is on (checked every second, like g_blinker's params). Also fills
+while NavigationOnOpenpilot or BtRemoteEnabled is on, or the overtake (S20OvertakeSpeed > 0), which only it does
+(checked every second, like g_blinker's params). Also fills
 s20Noo, the NOO fields g_blinker published on lateralPlan (the ESP32 blinker reads them), and the overtake state.
 """
 import time
 
 GLB_KEYS = ("NavigationOnOpenpilot", "BtRemoteEnabled")
+OVERTAKE_KEY = "S20OvertakeSpeed"  # km/h, 0 off
+
+
+def _int(raw) -> int:
+  try:
+    return int(float((raw or b"0").strip()))
+  except (TypeError, ValueError, AttributeError):
+    return 0
 
 
 class S20DesireHelper:
@@ -27,7 +36,7 @@ class S20DesireHelper:
       if self.params is None:
         from s20.glb.params import Params
         self.params = Params()
-      use = any(self.params.get_bool(k) for k in GLB_KEYS)
+      use = any(self.params.get_bool(k) for k in GLB_KEYS) or _int(self.params.get(OVERTAKE_KEY)) > 0
     except Exception:
       use = False
     if use and self.glb is None:
