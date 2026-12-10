@@ -2,13 +2,16 @@
 """
 Traffic lights on the screen, display only: nothing here goes to the controls.
 
-Twice a second the road camera's upper middle (where the lights hang) goes through a small Korean traffic light
-detector (s20/tld/tld_640.onnx, YOLOv8n 640, classes Green / Left / Red / Speed_Sign / Yellow). The light the
-screen shows is the one seen in at least 3 of the last 5 frames, written to /dev/shm/s20tld.json:
+The road camera's upper middle (where the lights hang) goes through a small Korean traffic light
+detector (s20/tld/tld_640.onnx, YOLOv8n 640, classes Green / Left / Red / Speed_Sign / Yellow) at most twice a
+second. The light the screen shows is the one seen in at least 2 of the last 3 looks, written to /dev/shm/s20tld.json:
 {t, color: red / yellow / green / "", left, score, ms, backend, err}. The onroad screen draws it at the top
-middle and hides it when the file is over 1.5 s old. Runs only onroad with TldDisplay on (settings -> display).
+middle and hides it when the file is over 4 s old. Runs only onroad with TldDisplay on (settings -> display).
 
-The model runs with onnxruntime when it is installed, else with the driving model's tinygrad (the GPU on the phone).
+CPU only, never the GPU: on the GPU next to the driving model it made the model drop frames and brought up
+"locationd Temporary Error" (2026-12-10, gone with the display off). onnxruntime when it is installed, else the
+driving model's tinygrad on the CPU (clang). One core (5: plannerd / radard, which run real-time and so always go
+first) at the lowest priority, and it waits twice as long as a look took, so it uses at most half of that core.
 """
 import json
 import os
@@ -21,14 +24,15 @@ import numpy as np
 MODEL = Path(__file__).resolve().parent / "tld_640.onnx"
 OUT = os.path.join(os.getenv("S20_NAVI_DIR", "/dev/shm"), "s20tld.json")
 SIZE = 640
-RATE_HZ = 2.0
+MIN_INTERVAL = 0.5   # s between looks, at least; else twice the time a look took
+CORE = 5
 CLASSES = ("green", "left", "red", "sign", "yellow")
 COLOR_IDS = (0, 2, 4)   # green, red, yellow
 LEFT_ID = 1
 CONF = 0.35
 LEFT_CONF = 0.40
 IOU = 0.5
-VOTE_FRAMES, VOTE_NEED = 5, 3
+VOTE_FRAMES, VOTE_NEED = 3, 2
 
 
 def crop_rgb(data, width: int, height: int, stride: int, uv_offset: int) -> np.ndarray:
@@ -138,14 +142,21 @@ def load_runner():
   try:
     import onnxruntime as ort
     so = ort.SessionOptions()
-    so.intra_op_num_threads = 2
+    so.intra_op_num_threads = 1  # one core (CORE)
     so.inter_op_num_threads = 1
     sess = ort.InferenceSession(str(MODEL), so, providers=["CPUExecutionProvider"])
     return "onnxruntime", lambda img: sess.run(None, {"images": img})[0]
   except ImportError:
     pass
 
-  from openpilot.selfdrive.modeld.runners import tinygrad_setup  # noqa: F401  the driving model's runtime and device
+  # the driving model's pinned tinygrad, but on the CPU (its tinygrad_setup would pick the GPU)
+  import sys
+  runtime = Path(__file__).resolve().parents[2] / "selfdrive" / "modeld" / "runners" / "tinygrad_runtime"
+  if str(runtime) not in sys.path:
+    sys.path.insert(0, str(runtime))
+  os.environ["DEV"] = "CPU"
+  for key in ("IMAGE", "FLOAT16", "NOLOCALS", "QCOM", "GPU"):
+    os.environ.pop(key, None)
   from tinygrad import Tensor, TinyJit, Device
   from tinygrad.nn.onnx import OnnxRunner
   model = OnnxRunner(str(MODEL))
@@ -160,7 +171,12 @@ def load_runner():
 def main():
   from msgq.visionipc import VisionIpcClient, VisionStreamType
   try:
-    os.nice(10)  # after the driving model and the controls
+    if CORE < (os.cpu_count() or 0):
+      os.sched_setaffinity(0, {CORE})
+  except (OSError, AttributeError):
+    pass
+  try:
+    os.nice(19)  # after everything else
   except OSError:
     pass
 
@@ -185,16 +201,17 @@ def main():
     now = time.monotonic()
     if buf is None or now < next_at:
       continue
-    next_at = now + 1.0 / RATE_HZ
-    t0 = time.monotonic()
+    t0 = now
     try:
       img = crop_rgb(buf.data, buf.width, buf.height, buf.stride, buf.uv_offset)
       color, left, score = pick(decode(run(img)))
       err = ""
     except Exception as e:
       color, left, score, err = "", False, 0.0, f"{type(e).__name__}: {e}"[:200]
+    took = time.monotonic() - t0
+    next_at = time.monotonic() + max(MIN_INTERVAL, 2.0 * took)
     shown, shown_left = vote.update(color, left)
-    write({"color": shown, "left": shown_left, "score": round(score, 2), "ms": int((time.monotonic() - t0) * 1000),
+    write({"color": shown, "left": shown_left, "score": round(score, 2), "ms": int(took * 1000),
            "backend": backend, "err": err})
 
 

@@ -42,15 +42,13 @@ def test_pick_prefers_big_sure_light_and_ignores_signs():
   assert tld.pick(tld.decode(_out([(3, 0.99, 320, 300, 90, 90)]))) == ("", False, 0.0)
 
 
-def test_vote_needs_three_of_five():
+def test_vote_needs_two_of_three():
   v = tld.Vote()
-  assert v.update("red", False) == ("", False)
   assert v.update("red", True) == ("", False)
-  assert v.update("green", True) == ("", False)
+  assert v.update("green", False) == ("", False)
   assert v.update("red", True) == ("red", True)
-  for _ in range(3):
-    shown = v.update("", False)
-  assert shown == ("", False)
+  assert v.update("", False) == ("", False)
+  assert v.update("", False) == ("", False)
 
 
 def test_crop_rgb_letterbox_and_colour():

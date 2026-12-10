@@ -29,7 +29,7 @@ CameraLight readCameraLight() {
   if (!f.open(QIODevice::ReadOnly)) return last;
   const QJsonObject o = QJsonDocument::fromJson(f.read(4096)).object();
   const double age = QDateTime::currentMSecsSinceEpoch() / 1000.0 - o.value("t").toDouble(0);
-  if (o.isEmpty() || age < -2.0 || age > 1.5) return last;
+  if (o.isEmpty() || age < -2.0 || age > 4.0) return last;
   last.fresh = true;
   last.color = o.value("color").toString();
   last.left = o.value("left").toBool(false);
