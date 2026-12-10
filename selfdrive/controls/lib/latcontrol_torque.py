@@ -37,6 +37,13 @@ LAT_ACCEL_REQUEST_BUFFER_SECONDS = 1.0
 # 모델의 헤딩 되먹임이 5~7초 주기로 핑퐁한다. 저속에서는 P가 쓰는 목표의 지연을 줄인다.
 # 5 m/s 이하는 지연 없음, 12 m/s 이상은 lat_delay 그대로, 그 사이는 비례.
 SETPOINT_DELAY_SPEEDS = [5., 12.]
+# GC pilot: g_blinker's very low speed wobble filter (v3, its latcontrol_torque.py 2026-11-24, LatLowSpeedCurvTauMs 300):
+# at a stop and a start, up to 1.5 m/s (5 km/h), fading out by 2.5 m/s, the target curvature goes through a 0.3 s low
+# pass while it is about straight (target and filtered under 0.02, a 50 m radius). In a turn the target goes through
+# as it is (g_blinker's v2 filtered up to 14 km/h and understeered in right turns at junctions).
+LOW_SPEED_FILTER_X = [1.5, 2.5]
+LOW_SPEED_FILTER_CURV_MAX = 0.02
+LOW_SPEED_CURV_TAU = 0.30  # s
 VERSION = 1
 
 class LatControlTorque(LatControl):
@@ -53,6 +60,7 @@ class LatControlTorque(LatControl):
     self.lat_accel_request_buffer = deque([0.] * self.lat_accel_request_buffer_len , maxlen=self.lat_accel_request_buffer_len)
     self.lookahead_frames = int(JERK_LOOKAHEAD_SECONDS / self.dt)
     self.jerk_filter = FirstOrderFilter(0.0, 1 / (2 * np.pi * LP_FILTER_CUTOFF_HZ), self.dt)
+    self.low_speed_curv_filtered = 0.0
 
     self.tune = nTune(CP, self)
 
@@ -66,12 +74,22 @@ class LatControlTorque(LatControl):
     self.pid.set_limits(self.lateral_accel_from_torque(self.steer_max, self.torque_params),
                         self.lateral_accel_from_torque(-self.steer_max, self.torque_params))
 
+  def low_speed_filter(self, active, v_ego, desired_curvature):
+    tau = float(np.interp(v_ego, LOW_SPEED_FILTER_X, [LOW_SPEED_CURV_TAU, 0.]))
+    straight = abs(desired_curvature) < LOW_SPEED_FILTER_CURV_MAX and abs(self.low_speed_curv_filtered) < LOW_SPEED_FILTER_CURV_MAX
+    if active and tau > 0. and straight:
+      self.low_speed_curv_filtered += self.dt / (tau + self.dt) * (desired_curvature - self.low_speed_curv_filtered)
+    else:
+      self.low_speed_curv_filtered = desired_curvature
+    return self.low_speed_curv_filtered
+
   def update(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, lat_delay):
     self.tune.updateTorque()
     pid_log = log.ControlsState.LateralTorqueState.new_message()
     pid_log.version = VERSION
     pid_log.latAccelFactor = float(self.torque_params.latAccelFactor)
     pid_log.friction = float(self.torque_params.friction)
+    desired_curvature = self.low_speed_filter(active, CS.vEgo, desired_curvature)
     measured_curvature = -VM.calc_curvature(math.radians(CS.steeringAngleDeg - params.angleOffsetDeg), CS.vEgo, params.roll)
     measurement = measured_curvature * CS.vEgo ** 2
     future_desired_lateral_accel = desired_curvature * CS.vEgo ** 2
