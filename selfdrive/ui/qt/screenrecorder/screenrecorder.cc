@@ -1,6 +1,7 @@
 #include "selfdrive/ui/qt/screenrecorder/screenrecorder.h"
 
 #include <QDir>
+#include <QFile>
 #include <QPainter>
 
 #include "selfdrive/ui/ui.h"
@@ -83,6 +84,15 @@ void ScreenRecoder::say(const QString &text, int ms) {
   msg_until = QDateTime::currentMSecsSinceEpoch() + ms;
 }
 
+// GC pilot: soundd says it (selfdrive/ui/soundd.py VOICE_FILE: "<seq> <name>")
+static void sayVoice(const char *name) {
+  static qint64 seq = QDateTime::currentMSecsSinceEpoch();
+  QFile f("/dev/shm/s20_voice");
+  if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    f.write(QString("%1 %2\n").arg(++seq).arg(name).toUtf8());
+  }
+}
+
 void ScreenRecoder::toggle() {
   if (!recording) {
     if (proc->state() != QProcess::NotRunning) {
@@ -91,10 +101,10 @@ void ScreenRecoder::toggle() {
       return;
     }
     start();
-    say(QString::fromUtf8("화면 녹화 시작"));
+    sayVoice("start_record");  // "녹화를 시작합니다"
   } else {
     stop();
-    say(QString::fromUtf8("화면 녹화 종료"));
+    sayVoice("stop_record");  // "녹화를 종료합니다"
   }
 }
 

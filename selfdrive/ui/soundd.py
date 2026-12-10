@@ -30,6 +30,11 @@ AudibleAlert = car.CarControl.HUDControl.AudibleAlert
 ENGAGE_ONLY_SOUNDS = (AudibleAlert.engage, AudibleAlert.disengage)
 PARAMS_READ_S = 1.0
 
+# GC pilot: voice prompts asked by the UI through VOICE_FILE ("<seq> <name>"), played over any alert sound: the screen
+# recording's "녹화를 시작합니다" / "녹화를 종료합니다" (the S20 app's start_record.wav / stop_record.wav, made 48 kHz)
+VOICE_FILE = "/dev/shm/s20_voice"
+VOICES = ("start_record", "stop_record")
+
 
 sound_list: dict[int, tuple[str, int | None, float]] = {
   # AudibleAlert, file name, play count (none for infinite)
@@ -90,6 +95,30 @@ class Soundd:
         length = wavefile.getnframes()
         self.loaded_sounds[sound] = np.frombuffer(wavefile.readframes(length), dtype=np.int16).astype(np.float32) / (2**16/2)
 
+    self.voices: dict[str, np.ndarray] = {}
+    for name in VOICES:
+      with wave.open(BASEDIR + "/selfdrive/assets/sounds/" + name + ".wav", 'r') as wavefile:
+        assert wavefile.getnchannels() == 1 and wavefile.getsampwidth() == 2 and wavefile.getframerate() == SAMPLE_RATE
+        self.voices[name] = np.frombuffer(wavefile.readframes(wavefile.getnframes()), dtype=np.int16).astype(np.float32) / (2**16/2)
+    self.voice: np.ndarray | None = None
+    self.voice_frame = 0
+    self.voice_seq = self.read_voice_request()[0]  # a request from before this start is not played
+
+  def read_voice_request(self) -> tuple[str, str]:
+    try:
+      with open(VOICE_FILE) as f:
+        seq, _, name = f.read().strip().partition(" ")
+      return seq, name
+    except OSError:
+      return "", ""
+
+  def update_voice(self):
+    seq, name = self.read_voice_request()
+    if seq and seq != self.voice_seq:
+      self.voice_seq = seq
+      if name in self.voices and not self.engage_only:  # SoundEngageOnly mutes the voice prompts too
+        self.voice, self.voice_frame = self.voices[name], 0  # a new prompt replaces one still playing
+
   def get_sound_data(self, frames): # get "frames" worth of data from the current alert sound, looping when required
 
     ret = np.zeros(frames, dtype=np.float32)
@@ -108,6 +137,13 @@ class Soundd:
         ret[written_frames:written_frames+frames_to_write] = sound_data[current_sound_frame:current_sound_frame+frames_to_write]
         written_frames += frames_to_write
         self.current_sound_frame += frames_to_write
+
+    if self.voice is not None:
+      n = min(frames, len(self.voice) - self.voice_frame)
+      ret[:n] = np.clip(ret[:n] + self.voice[self.voice_frame:self.voice_frame + n], -1., 1.)
+      self.voice_frame += n
+      if self.voice_frame >= len(self.voice):
+        self.voice = None
 
     return ret * self.current_volume
 
@@ -173,6 +209,7 @@ class Soundd:
           self.current_volume = self.calculate_volume(float(self.spl_filter_weighted.x))
 
         self.update_engage_only()
+        self.update_voice()
         self.get_audible_alert(sm)
 
         rk.keep_time()

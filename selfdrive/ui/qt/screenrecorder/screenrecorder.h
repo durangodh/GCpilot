@@ -19,7 +19,7 @@ public:
   void toggle();
   bool isRecording() const { return recording; }
   bool blinkOn() const { return blink_on; }
-  // GC pilot: a short message on g_blinker's screen under the clock (recording started / saved / busy / failed)
+  // GC pilot: a short message on g_blinker's screen right of the clock (still saving / failed); start and stop are spoken
   QString message() const { return QDateTime::currentMSecsSinceEpoch() < msg_until ? msg : QString(); }
   // GC pilot: the one recorder, so g_blinker's screen blinks its clock red while recording (glb_hud.cc)
   static ScreenRecoder *instance;
