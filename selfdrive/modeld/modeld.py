@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
 import time
+from functools import partial
 import numpy as np
 import cereal.messaging as messaging
 from cereal import car, log
@@ -35,7 +36,7 @@ ACTION_LAT_SMOOTH_SECONDS = 0.16
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
-                          lat_action_t: float, long_action_t: float, v_ego: float) -> log.ModelDataV2.Action:
+                          lat_action_t: float, long_action_t: float, v_ego: float, blendful=None) -> log.ModelDataV2.Action:
     if 'action' not in model_output:
       plan = model_output['plan'][0]
       desired_accel = get_accel_from_plan(plan[:,Plan.VELOCITY][:,0],
@@ -51,6 +52,9 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
       # 모델의 action 출력(action_t 입력 시점의 곡률·가속)을 그대로 쓴다: [0]은 횡가속(곡률 * v^2), [1]은 가속
       desired_accel = model_output['action'][0,1]
       desired_curvature = model_output['action'][0,0] / (max(2.5, v_ego))**2
+    # GC pilot: steering auto mode, sunnypilot's Blendful lane centre pull on the model's curvature (as sunnypilot modeld)
+    if blendful is not None:
+      desired_curvature += blendful(desired_curvature)
     stop = should_stop(v_ego, desired_accel)
     desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
 
@@ -141,6 +145,13 @@ def main(demo=False):
   # GC pilot: g_blinker's DesireHelper (NOO lane changes and turns) while NavigationOnOpenpilot is on
   from s20.glb.modeld_hook import S20DesireHelper
   DH = S20DesireHelper(DesireHelper)
+
+  # GC pilot: steering mode UseLanelines 0 e2e / 1 lane lines (plannerd's lane planner) / 2 auto: e2e with sunnypilot's
+  # Blendful pull toward the lane centre (s20/controls/blendful.py). Read once a second, so a change applies at once.
+  from s20.controls.blendful import Blendful
+  blendful = Blendful()
+  blendful_enabled = False
+  blendful_read = 0.0
 
   # nPilotOS: where the S20 main camera sits, from nTune cameraOffset (cm left of the car's centre line, 0: no shift).
   # nTune reloads its file when it changes (SIGIO), so a new value reaches the next frame's warp
@@ -276,7 +287,17 @@ def main(demo=False):
 
       if not sm['carControl'].latActive:
         prev_action.desiredCurvature = sm['controlsState'].curvature
-      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego)
+      if time.monotonic() - blendful_read > 1.0:
+        blendful_read = time.monotonic()
+        try:
+          blendful_enabled = int(params.get("UseLanelines") or 0) == 2
+        except (TypeError, ValueError):
+          blendful_enabled = False
+      # as sunnypilot: no pull while a desire (lane change, NOO turn) runs; GC pilot also lets go while not steering
+      blendful_active = (desire == log.Desire.none and DH.lane_change_state == log.LaneChangeState.off and
+                         sm['carControl'].latActive)
+      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego,
+                                     partial(blendful.update, model_output, v_ego, blendful_active, enabled=blendful_enabled))
       prev_action = action
       fill_model_msg(drivingdata_send, modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
@@ -293,6 +314,7 @@ def main(demo=False):
       drivingdata_send.drivingModelData.meta.laneChangeState = DH.lane_change_state
       drivingdata_send.drivingModelData.meta.laneChangeDirection = DH.lane_change_direction
 
+      modelv2_send.modelV2.blendfulTrust = float(blendful.trust)
       fill_pose_msg(posenet_send, model_output, meta_main.frame_id, vipc_dropped_frames, meta_main.timestamp_eof, live_calib_seen)
       pm.send('modelV2', modelv2_send)
       pm.send('drivingModelData', drivingdata_send)

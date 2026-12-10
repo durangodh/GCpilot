@@ -456,6 +456,7 @@ void GlbHudRenderer::readParams() {
   param_read_at = now;
   Params params;
   noo_enabled = paramInt(params, "NavigationOnOpenpilot", 0) != 0;
+  steer_mode = paramInt(params, "UseLanelines", 0);
   bump_speed = paramInt(params, "AutoNaviSpeedBumpSpeed", 35);
   if (bump_speed < 10 || bump_speed > 100) bump_speed = 35;
   show_gear_animation = paramInt(params, "ShowGearAnimation", 1);
@@ -490,7 +491,8 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   drawSpeedLimit(p);
   drawInfoLine(p);
   drawTrafficLight(p, width() / 2, 16);  // the nav / camera / driving model's traffic light, top middle
-  // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request
+  // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot stays, on its own
+  drawSteerModeDot(p);
   drawBottomIcons(p);
   // the ESP32 blinker status is on the HUD only (left off this screen on request)
   drawTextAnim(p);  // the popup always on top
@@ -1378,6 +1380,27 @@ void GlbHudRenderer::drawBottomLineContent(QPainter &p) {
 }
 
 // the time and date, local time, always shown
+// the steering mode dot, bottom middle (it was left of the bottom tuning line): lane lines blue (lateralPlan.useLaneLines),
+// e2e yellow, auto green, fuller the more the lane centre pull trusts the lines (modelV2.blendfulTrust)
+void GlbHudRenderer::drawSteerModeDot(QPainter &p) {
+  const SubMaster &sm = *(uiState()->sm);
+  QColor color(0xf5, 0xc2, 0x2b);
+  if (sm["lateralPlan"].getLateralPlan().getUseLaneLines()) {
+    color = QColor(0x2b, 0x8c, 0xf5);
+  } else if (steer_mode == 2) {
+    const float trust = std::clamp(sm["modelV2"].getModelV2().getBlendfulTrust(), 0.0f, 1.0f);
+    color = QColor(0x3c, 0xd2, 0x6e, 90 + int(165 * trust));
+  }
+  p.save();
+  p.setRenderHint(QPainter::Antialiasing);
+  const QPoint c(width() / 2, height() - 38);
+  const int r = 15;
+  p.setPen(QPen(QColor(0, 0, 0, 120), 2));
+  p.setBrush(color);
+  p.drawEllipse(c, r, r);
+  p.restore();
+}
+
 void GlbHudRenderer::drawBottomIcons(QPainter &p) {
   p.save();
   const int dt_x = 170;

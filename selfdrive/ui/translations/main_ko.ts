@@ -209,8 +209,20 @@
         <translation>제한속도 카메라가 있으면 스티어링 휠의 진동을 사용합니다.</translation>
     </message>
     <message>
-        <source>Use lane lines instead of e2e</source>
-        <translation>e2e 대신 차선 사용</translation>
+        <source>Steering by</source>
+        <translation>핸들 기준</translation>
+    </message>
+    <message>
+        <source>e2e: the driving model&apos;s steering. Lane lines: steers along the lane centre from the lane lines (a change applies from the next drive). Auto: the driving model&apos;s steering with a gentle pull toward the lane centre, stronger when the lane lines are clear, let go when they fade, in turns, lane changes, while the model goes around something and below 18 km/h (sunnypilot&apos;s Blendful, alpha). The dot at the bottom middle of the driving screen: e2e yellow, lane lines blue, auto green, fuller the stronger the pull.</source>
+        <translation>e2e: 주행 모델 조향을 그대로 씁니다. 차선: 차선으로 차로 가운데를 계산해 따라갑니다 (바꾸면 다음 주행부터 적용). 자동: 주행 모델 조향에 차로 가운데 쪽으로 살짝 당기는 힘을 더합니다. 차선이 선명할수록 세게 당기고, 차선이 흐리거나 회전·차선변경 중이거나 모델이 장애물을 피할 때, 시속 18km 미만에서는 힘을 뺍니다 (써니파일럿 Blendful, 시험 기능). 주행 화면 아래 가운데 점: e2e 노랑, 차선 파랑, 자동 초록 (당기는 힘이 셀수록 진하게).</translation>
+    </message>
+    <message>
+        <source>e2e</source>
+        <translation>e2e</translation>
+    </message>
+    <message>
+        <source>Lane lines</source>
+        <translation>차선</translation>
     </message>
     <message>
         <source> Changing this setting will restart openpilot if the car is powered on.</source>

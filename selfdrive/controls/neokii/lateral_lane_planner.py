@@ -60,7 +60,8 @@ class LateralLanePlanner:
     self.lat_mpc = LateralMpc()
     self.reset_mpc(np.zeros(4))
 
-    self.use_lane_lines = Params().get_bool('UseLanelines')
+    # GC pilot: UseLanelines 0 e2e / 1 lane lines (this planner) / 2 auto (e2e with modeld's Blendful pull)
+    self.use_lane_lines = int(Params().get('UseLanelines', return_default=True) or 0) == 1
 
   def reset_mpc(self, x0=None):
     if x0 is None:

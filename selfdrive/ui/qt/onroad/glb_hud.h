@@ -48,6 +48,7 @@ private:
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
   void drawBottomLine(QPainter &p);
+  void drawSteerModeDot(QPainter &p);
   void drawBottomLineContent(QPainter &p);
   void drawBottomIcons(QPainter &p);
   void drawBcanBlinker(QPainter &p);
@@ -61,6 +62,7 @@ private:
   int blink_timer = 0;
   uint64_t param_read_at = 0;
   bool noo_enabled = false;
+  int steer_mode = 0;  // UseLanelines: 0 e2e, 1 lane lines, 2 auto
   int bump_speed = 35;
   int show_gear_animation = 1;
   int show_left_hud = 1;

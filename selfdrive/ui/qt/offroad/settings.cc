@@ -786,15 +786,8 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
 
   // ---- Steering and driving model
   addHeader(tr("Steering and driving model"));
-  add_toggles({
-    {
-      "UseLanelines",
-      tr("Use lane lines instead of e2e"),
-      "",
-      "../assets/offroad/icon_openpilot.png",
-      true,
-    },
-  });
+  // GC pilot: e2e / lane lines (selfdrive/controls/neokii/lateral_lane_planner.py) / auto: e2e with sunnypilot's Blendful
+  addItem(new HudChoice("UseLanelines", tr("Steering by"), tr("e2e: the driving model's steering. Lane lines: steers along the lane centre from the lane lines (a change applies from the next drive). Auto: the driving model's steering with a gentle pull toward the lane centre, stronger when the lane lines are clear, let go when they fade, in turns, lane changes, while the model goes around something and below 18 km/h (sunnypilot's Blendful, alpha). The dot at the bottom middle of the driving screen: e2e yellow, lane lines blue, auto green, fuller the stronger the pull."), {tr("e2e"), tr("Lane lines"), tr("Auto")}, {0, 1, 2}));
 
   // ---- Lane change (GC pilot: g_blinker's blinker lane change, selfdrive/controls/lib/desire_helper.py)
   addHeader(tr("Lane change"));

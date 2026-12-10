@@ -1112,6 +1112,7 @@ struct ModelDataV2 {
 
   # e2e lateral planner
   action @26: Action;
+  blendfulTrust @27 :Float32;  # GC pilot: the lane centre pull's trust 0..1 (s20/controls/blendful.py, steering auto mode)
 
   gpuExecutionTimeDEPRECATED @17 :Float32;
   navEnabledDEPRECATED @22 :Bool;
