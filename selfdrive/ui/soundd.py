@@ -7,6 +7,7 @@ import wave
 from cereal import car, messaging
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.retry import retry
 from openpilot.common.swaglog import cloudlog
@@ -24,6 +25,10 @@ AMBIENT_DB = 30 # DB where MIN_VOLUME is applied
 DB_SCALE = 30 # AMBIENT_DB + DB_SCALE is where MAX_VOLUME is applied
 
 AudibleAlert = car.CarControl.HUDControl.AudibleAlert
+
+# GC pilot: SoundEngageOnly (UI panel) mutes every sound but these, warnings included
+ENGAGE_ONLY_SOUNDS = (AudibleAlert.engage, AudibleAlert.disengage)
+PARAMS_READ_S = 1.0
 
 
 sound_list: dict[int, tuple[str, int | None, float]] = {
@@ -63,6 +68,10 @@ class Soundd:
     self.current_sound_frame = 0
 
     self.selfdrive_timeout_alert = False
+
+    self.params = Params()
+    self.engage_only = False
+    self.params_read = -PARAMS_READ_S
 
     self.spl_filter_weighted = FirstOrderFilter(0, 2.5, FILTER_DT, initialized=False)
 
@@ -107,7 +116,18 @@ class Soundd:
       cloudlog.warning(f"soundd stream over/underflow: {status}")
     data_out[:frames, 0] = self.get_sound_data(frames)
 
+  def update_engage_only(self, now=None):
+    now = time.monotonic() if now is None else now
+    if now - self.params_read >= PARAMS_READ_S:
+      self.params_read = now
+      self.engage_only = self.params.get_bool("SoundEngageOnly")
+
   def update_alert(self, new_alert):
+    if self.engage_only:
+      if new_alert not in ENGAGE_ONLY_SOUNDS:
+        new_alert = AudibleAlert.none
+      if self.current_alert not in ENGAGE_ONLY_SOUNDS:
+        self.current_alert = AudibleAlert.none  # a muted sound stops at once, also one that was already playing
     current_alert_played_once = self.current_alert == AudibleAlert.none or self.current_sound_frame > len(self.loaded_sounds[self.current_alert])
     if self.current_alert != new_alert and (new_alert != AudibleAlert.none or current_alert_played_once):
       self.current_alert = new_alert
@@ -152,6 +172,7 @@ class Soundd:
           self.spl_filter_weighted.update(sm["soundPressure"].soundPressureWeightedDb)
           self.current_volume = self.calculate_volume(float(self.spl_filter_weighted.x))
 
+        self.update_engage_only()
         self.get_audible_alert(sm)
 
         rk.keep_time()

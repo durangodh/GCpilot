@@ -2958,6 +2958,14 @@ This may take up to a minute.</source>
 <context>
     <name>UiPanel</name>
     <message>
+        <source>Engage sounds only</source>
+        <translation>인게이지 소리만</translation>
+    </message>
+    <message>
+        <source>On: only the engage and disengage sounds play. Every other sound is silent, warnings too, such as take control now or the driver monitoring warning: watch the screen.</source>
+        <translation>켜짐: 인게이지와 디스인게이지 소리만 납니다. 다른 소리는 모두 꺼지고, &apos;핸들을 즉시 잡으세요&apos;나 운전자 모니터링 같은 경고 소리도 나지 않습니다. 화면을 꼭 확인하세요.</translation>
+    </message>
+    <message>
         <source>Driving screen</source>
         <translation>주행 화면</translation>
     </message>

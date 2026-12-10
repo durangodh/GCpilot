@@ -229,6 +229,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20GlbOnroad", {PERSISTENT, INT, "1"}},
     {"S20ShowLeftHud", {PERSISTENT, INT, "1"}},
     {"S20ShowNaviPanel", {PERSISTENT, INT, "1"}},
+    // GC pilot: only the engage and disengage sounds (selfdrive/ui/soundd.py)
+    {"SoundEngageOnly", {PERSISTENT, BOOL, "0"}},
     {"ShowGearAnimation", {PERSISTENT, INT, "1"}},
     {"ShowPathStatusColor", {PERSISTENT, INT, "1"}},
     {"EonClusterHudFps", {PERSISTENT, INT, "10"}},
