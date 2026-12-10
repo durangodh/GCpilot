@@ -9,8 +9,6 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
 from openpilot.common.pid import PIDController
 from openpilot.selfdrive.controls.ntune import nTune
-from openpilot.common.params import Params
-from s20.controls.lat_friction import LatFriction
 
 # At higher speeds (25+mph) we can assume:
 # Lateral acceleration achieved by a specific car correlates to
@@ -57,11 +55,6 @@ class LatControlTorque(LatControl):
     self.jerk_filter = FirstOrderFilter(0.0, 1 / (2 * np.pi * LP_FILTER_CUTOFF_HZ), self.dt)
 
     self.tune = nTune(CP, self)
-    # GC pilot: g_blinker's friction input (lat accel error + the model's jerk ahead), s20/controls/lat_friction.py
-    self.model_v2 = None  # controlsd sets this before update
-    self.lat_friction = LatFriction()
-    self.params = Params()
-    self.frame = 0
 
   def update_live_torque_params(self, latAccelFactor, latAccelOffset, friction):
     self.torque_params.latAccelFactor = latAccelFactor
@@ -75,9 +68,6 @@ class LatControlTorque(LatControl):
 
   def update(self, active, CS, VM, params, steer_limited_by_safety, desired_curvature, curvature_limited, lat_delay):
     self.tune.updateTorque()
-    if self.frame % 100 == 0:
-      self.lat_friction.read_params(self.params)
-    self.frame += 1
     pid_log = log.ControlsState.LateralTorqueState.new_message()
     pid_log.version = VERSION
     pid_log.latAccelFactor = float(self.torque_params.latAccelFactor)
@@ -105,12 +95,7 @@ class LatControlTorque(LatControl):
     ff = gravity_adjusted_future_lateral_accel
     # latAccelOffset corrects roll compensation bias from device roll misalignment relative to car roll
     ff -= self.torque_params.latAccelOffset
-    lookahead_jerk = self.lat_friction.lookahead_jerk(self.model_v2, CS.vEgo, future_desired_lateral_accel, lat_delay)
-    if lookahead_jerk is None:
-      friction_input = error + JERK_GAIN * desired_lateral_jerk
-    else:
-      friction_input = self.lat_friction.friction_input(future_desired_lateral_accel - measurement, lookahead_jerk)
-    ff += get_friction(friction_input, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
+    ff += get_friction(error + JERK_GAIN * desired_lateral_jerk, lateral_accel_deadzone, FRICTION_THRESHOLD, self.torque_params)
 
     if not active:
       output_torque = 0.0
