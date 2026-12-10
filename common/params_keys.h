@@ -152,7 +152,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"StopGoStartStrength", {PERSISTENT, INT, "5"}},
     {"LatAccelFrictionFactor", {PERSISTENT, INT, "70"}},
     {"LatJerkFrictionFactor", {PERSISTENT, INT, "40"}},
-    {"TldDisplay", {PERSISTENT, BOOL, "0"}},
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},
     {"UseLanelines", {PERSISTENT, BOOL}},
