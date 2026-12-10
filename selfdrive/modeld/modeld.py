@@ -28,11 +28,7 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 LAT_SMOOTH_SECONDS = 0.0
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
-# npilot: action 곡률(횡가속 / v^2)은 저속에서 차 상태와 무관한 흔들림이 이전 모델보다 크다(같은 영상 재실행 3~20 km/h,
-# 0.5~1.5 Hz 0.352 대 0.278). 저속에서만 약 1 Hz 저역 통과(시간 상수 0.16초)로 걸러 이전 모델 수준으로 맞춘다
-# (이 함수 그대로 재실행 출력에 적용: 0.284, 차선 복원 계수 그대로, 지연 +0.05초). 5 m/s 이하 전부, 8 m/s 이상 없음, 그 사이는 비례.
-ACTION_LAT_SMOOTH_SPEEDS = [5., 8.]
-ACTION_LAT_SMOOTH_SECONDS = 0.16
+# GC pilot: the low-speed curvature smoothing moved to controlsd as carrot's (drive_helpers.laneless_curvature_smooth_tau)
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
@@ -59,10 +55,8 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
     desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
 
     if v_ego > MIN_LAT_CONTROL_SPEED:
-      lat_smooth = LAT_SMOOTH_SECONDS
-      if 'action' in model_output:
-        lat_smooth += float(np.interp(v_ego, ACTION_LAT_SMOOTH_SPEEDS, [ACTION_LAT_SMOOTH_SECONDS, 0.]))
-      desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, lat_smooth)
+      # GC pilot: as carrot, no extra low-speed smoothing here; controlsd smooths (laneless_curvature_smooth_tau)
+      desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, LAT_SMOOTH_SECONDS)
     else:
       desired_curvature = prev_action.desiredCurvature
 

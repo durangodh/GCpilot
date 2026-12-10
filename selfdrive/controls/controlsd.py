@@ -11,7 +11,7 @@ from openpilot.common.swaglog import cloudlog
 
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.vehicle_model import VehicleModel
-from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature
+from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, laneless_curvature_smooth_tau, smooth_value
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, STEER_ANGLE_SATURATION_THRESHOLD
@@ -139,7 +139,13 @@ class Controls:
       live_delay = self.sm['liveDelay']
       self.desired_curvature, curvature_limited = LanePlanner.get_lag_adjusted_curvature(CS.vEgo, lat_plan.psis, lat_plan.curvatures, lat_plan.distances, lp.roll, live_delay.lateralDelay)
     else:
-      new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+      if CC.latActive:
+        # GC pilot: carrot's laneless smoothing here at 100 Hz (as carrot controlsd), not in modeld
+        target_curvature = model_v2.action.desiredCurvature
+        laneless_tau = laneless_curvature_smooth_tau(CS.vEgo, target_curvature, self.desired_curvature)
+        new_desired_curvature = smooth_value(target_curvature, self.desired_curvature, laneless_tau, DT_CTRL)
+      else:
+        new_desired_curvature = self.curvature
       self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
 
     lat_delay = self.sm["liveDelay"].lateralDelay + LAT_SMOOTH_SECONDS

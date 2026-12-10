@@ -28,6 +28,24 @@ def smooth_value(val, prev_val, tau, dt=DT_MDL):
   alpha = 1 - np.exp(-dt/tau) if tau > 0 else 1
   return alpha * val + (1 - alpha) * prev_val
 
+# GC pilot: carrot's laneless (e2e) curvature smoothing (carrot-wip drive_helpers.py, 2026-12-02 "damp low-speed
+# (<30 km/h) laneless steering wobble"): 0.10 s, plus up to 0.16 s on a straight or mild curve below 30 km/h, where
+# 1/v^2 turns model noise into a left-right wobble; back to 0.10 s in a real turn (|curvature| >= 0.015).
+LANELESS_CURVATURE_SMOOTH_TAU = 0.10
+LANELESS_LOW_SPEED_SMOOTH_EXTRA_TAU = 0.16
+LANELESS_LOW_SPEED_SMOOTH_BP_MS = (3.0, 30.0 / 3.6)  # ~11..30 km/h
+LANELESS_LOW_SPEED_CURV_BP = (0.006, 0.015)          # 1/m (R ~ 167..67 m): full damping straight, 0 on turns
+
+
+def laneless_curvature_smooth_tau(v_ego: float, target_curvature: float, prev_curvature: float) -> float:
+  speed_weight = float(np.interp(v_ego, LANELESS_LOW_SPEED_SMOOTH_BP_MS, [1.0, 0.0]))
+  if speed_weight <= 0.0:
+    return LANELESS_CURVATURE_SMOOTH_TAU
+  curv_mag = max(abs(float(target_curvature)), abs(float(prev_curvature)))
+  straight_weight = float(np.interp(curv_mag, LANELESS_LOW_SPEED_CURV_BP, [1.0, 0.0]))
+  return LANELESS_CURVATURE_SMOOTH_TAU + LANELESS_LOW_SPEED_SMOOTH_EXTRA_TAU * speed_weight * straight_weight
+
+
 def clip_curvature(v_ego, prev_curvature, new_curvature, roll):
   # This function respects ISO lateral jerk and acceleration limits + a max curvature
   v_ego = max(v_ego, MIN_SPEED)
