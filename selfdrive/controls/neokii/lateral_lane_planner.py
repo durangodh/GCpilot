@@ -5,7 +5,7 @@ from openpilot.common.numpy_fast import interp
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.lateral_mpc_lib.lat_mpc import LateralMpc
 from openpilot.selfdrive.controls.lib.lateral_mpc_lib.lat_mpc import N as LAT_MPC_N
-from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, MIN_SPEED
+from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, MIN_SPEED, CAR_ROTATION_RADIUS
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 import cereal.messaging as messaging
 from cereal import log
@@ -42,8 +42,6 @@ class LateralLanePlanner:
     self.DH = DesireHelper()
     self.LP = LanePlanner()
 
-    self.factor1 = CP.wheelbase - CP.centerToFront
-    self.factor2 = CP.centerToFront / (CP.wheelbase * CP.tireStiffnessRearPerMass)
     self.last_cloudlog_t = 0
     self.solution_invalid_cnt = 0
 
@@ -112,8 +110,7 @@ class LateralLanePlanner:
     assert len(y_pts) == LAT_MPC_N + 1
     assert len(heading_pts) == LAT_MPC_N + 1
     assert len(yaw_rate_pts) == LAT_MPC_N + 1
-    lateral_factor = np.clip(self.factor1 - (self.factor2 * self.v_plan**2), 0.0, np.inf)
-    p = np.column_stack([self.v_plan, lateral_factor])
+    p = np.column_stack([self.v_plan, CAR_ROTATION_RADIUS * np.ones_like(self.v_plan)])
 
     self.lat_mpc.run(self.x0,
                      p,
