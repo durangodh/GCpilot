@@ -63,9 +63,7 @@ void ScreenRecoder::paintEvent(QPaintEvent *event) {
   r -= QMargins(5, 5, 5, 5);
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
-  p.setPen(QPen(QColor::fromRgbF(1, 1, 1, 0.4), 10, Qt::SolidLine, Qt::FlatCap));
-  p.setBrush(Qt::NoBrush);
-  p.drawEllipse(r);
+  // GC pilot: no outer ring, only the inner button (on request)
 
   r -= QMargins(40, 40, 40, 40);
   p.setPen(Qt::NoPen);
