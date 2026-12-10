@@ -1,16 +1,9 @@
 # s20: g_blinker selfdrive/controls/lib/tests/test_noo_highway_route_steer.py copied verbatim; only imports, file paths and master enum names (log.LateralPlan.X -> log.X) changed.
-"""NOO highway-exit preparation window and NOO route steering (NooHighwayPrepare, NooRouteSteer).
+"""NOO highway-exit preparation window (NooHighwayPrepare) and the route geometry (NavigationRouteData).
 
-Only native/hardware imports of the lateral planner are replaced; the production route geometry
-(NavigationRouteData) and the planner's blend logic run unchanged.
+s20: the lateral planner blend half (NooRouteSteer, g_blinker's 0.8 lateral planner, not on master) is left out.
 """
-import pytest
-import importlib.util
 import math
-from pathlib import Path
-import sys
-from types import ModuleType, SimpleNamespace as NS
-from unittest.mock import patch
 
 import numpy as np
 
@@ -114,138 +107,6 @@ def test_route_kink_against_the_instruction_never_steers_that_way():
   state["direction"] = 1                                     # told to turn right, route bends left
   assert NavigationRouteData.route_curvature_profile(state, SAMPLES) is None
 
-
-# ── lateral planner blend ───────────────────────────────────────────────────
-
-def load_lateral_planner():
-  def stub(name, **attrs):
-    module = ModuleType(name)
-    module.__dict__.update(attrs)
-    return module
-
-  class Params:
-    def get(self, key, encoding=None):
-      return None
-
-    def get_bool(self, key):
-      return False
-
-  lane_change_state = NS(off=0, preLaneChange=1, laneChangeStarting=2, laneChangeFinishing=3)
-  cereal = stub("cereal", log=NS(LateralPlan=NS(LaneChangeState=lane_change_state,
-                                                Desire=NS(laneChangeLeft=3, laneChangeRight=4))))
-  modules = {
-    "common.realtime": stub("common.realtime", sec_since_boot=lambda: 0.0, DT_MDL=0.05),
-    "common.params": stub("common.params", Params=Params, put_nonblocking=lambda *a: None),
-    "selfdrive.controls.lib.lane_planner": stub("selfdrive.controls.lib.lane_planner", LanePlanner=object),
-    "selfdrive.swaglog": stub("selfdrive.swaglog", cloudlog=NS(warning=lambda *a: None)),
-    "selfdrive.controls.lib.lateral_mpc_lib": stub("selfdrive.controls.lib.lateral_mpc_lib"),
-    "selfdrive.controls.lib.lateral_mpc_lib.lat_mpc": stub(
-      "selfdrive.controls.lib.lateral_mpc_lib.lat_mpc", LateralMpc=object, N=16),
-    "selfdrive.controls.lib.drive_helpers": stub(
-      "selfdrive.controls.lib.drive_helpers", CONTROL_N=17, MIN_SPEED=1.0),
-    "selfdrive.controls.lib.desire_helper": stub(
-      "selfdrive.controls.lib.desire_helper", DesireHelper=object, AUTO_LCA_START_TIME=1.0),
-    "cereal": cereal, "cereal.messaging": stub("cereal.messaging"),
-    "selfdrive.controls.lib.lane_auto_center": stub(
-      "selfdrive.controls.lib.lane_auto_center", LaneAutoCenter=object),
-  }
-  source = Path(__file__).parents[1] / "lateral_planner.py"
-  if not source.exists():  # s20: g_blinker's 0.8 lateral planner (route-shape blend, NooRouteSteer) is not on master
-    return None
-  spec = importlib.util.spec_from_file_location("lateral_planner_under_test", source)
-  module = importlib.util.module_from_spec(spec)
-  with patch.dict(sys.modules, modules):
-    spec.loader.exec_module(module)
-  return module
-
-
-LP_MODULE = load_lateral_planner()
-
-
-def planner(mode, speed=4.0, state=None, cancel=False, trusted=True):
-  state = state or turn_state(near=left_turn_points())
-  lp = LP_MODULE.LateralPlanner.__new__(LP_MODULE.LateralPlanner)
-  lp.noo_route_steer = mode
-  lp.noo_map_blend = 0.0
-  lp.noo_map_profile_cache = None
-  lp.noo_map_path_cache = None
-  lp.v_ego = speed
-  lp.v_plan = np.full(33, speed)
-  guide = {k: v for k, v in state.items() if k != "route"}
-  lp.DH = NS(navigation_state=guide, noo_turn_direction=-1, noo_driver_cancel=cancel,
-             noo_pose_trusted=trusted)
-  lp.noo_map_navigation_route = NS(
-    update=lambda: state,
-    cached_route_curvature_profile=lambda s, d, max_curvature: NavigationRouteData.route_curvature_profile(
-      s, d, max_curvature=max_curvature))
-  return lp
-
-
-def run(lp, frames=20, pressed=False, active=True):
-  sm = {"carState": NS(steeringPressed=pressed), "carControl": NS(latActive=active)}
-  samples = lp.v_ego * np.array([10.0 * (i / 32.0) ** 2 for i in range(17)])
-  zeros = np.zeros(17)
-  out = None
-  for _ in range(frames):
-    out = lp.noo_route_steering(sm, samples, zeros.copy(), zeros.copy(), zeros.copy())
-  return out
-
-
-@pytest.mark.skipif(LP_MODULE is None, reason='EON 0.8 lateral planner only')
-def test_mode_2_blends_the_route_shape_into_the_reference():
-  lp = planner(2)
-  y, heading, yaw_rate = run(lp)
-  assert abs(lp.noo_map_blend - LP_MODULE.NOO_MAP_BLEND_MAX) < 1e-6   # 14 km/h: full blend
-  assert y[-1] > 0.0 and heading[-1] > 0.0 and yaw_rate.max() > 0.0   # toward the left turn
-  assert y[0] == 0.0                                                  # anchored at the model path
-
-
-@pytest.mark.skipif(LP_MODULE is None, reason='EON 0.8 lateral planner only')
-def test_mode_1_only_displays():
-  lp = planner(1)
-  y, heading, yaw_rate = run(lp)
-  assert lp.noo_map_blend > 0.5
-  assert not y.any() and not heading.any() and not yaw_rate.any()
-
-
-@pytest.mark.skipif(LP_MODULE is None, reason='EON 0.8 lateral planner only')
-def test_mode_0_does_nothing():
-  lp = planner(0)
-  y, _, _ = run(lp)
-  assert lp.noo_map_blend == 0.0 and not y.any()
-
-
-@pytest.mark.skipif(LP_MODULE is None, reason='EON 0.8 lateral planner only')
-def test_driver_touch_cancel_or_untrusted_pose_drops_it_at_once():
-  lp = planner(2)
-  run(lp)
-  y, _, _ = run(lp, frames=1, pressed=True)
-  assert lp.noo_map_blend == 0.0 and not y.any()
-  lp = planner(2, cancel=True)
-  assert not run(lp)[0].any()
-  lp = planner(2, trusted=False)
-  assert not run(lp)[0].any() and lp.noo_map_blend == 0.0
-  lp = planner(2)
-  assert not run(lp, active=False)[0].any()
-
-
-@pytest.mark.skipif(LP_MODULE is None, reason='EON 0.8 lateral planner only')
-def test_blend_fades_with_speed_and_stops_above_50_kph():
-  lp = planner(2, speed=35.0 / 3.6)
-  run(lp)
-  assert 0.0 < lp.noo_map_blend < LP_MODULE.NOO_MAP_BLEND_MAX
-  lp = planner(2, speed=55.0 / 3.6)
-  assert not run(lp)[0].any() and lp.noo_map_blend == 0.0
-
-
-@pytest.mark.skipif(LP_MODULE is None, reason='EON 0.8 lateral planner only')
-def test_outside_the_turn_window_nothing_is_added():
-  for distance in (1.0, 80.0):
-    lp = planner(2, state=turn_state(near=left_turn_points(), distance=distance))
-    assert not run(lp)[0].any()
-
-
-# ── Naver next-junction lanes (lane_ahead from the route's lane points) ─────
 
 def test_naver_route_lane_points_select_the_next_maneuver():
   # Module output: every lane point ahead, distance along the route from the car.

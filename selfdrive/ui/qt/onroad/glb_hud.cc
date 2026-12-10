@@ -216,47 +216,6 @@ SpeedCamera speedCamera(const SubMaster &sm) {
   return c;
 }
 
-// DH B-CAN blinker ESP32 status (s20/glb/bcan_blinker.py writes it every 0.5 s). Nothing when the feature is off or it
-// stopped (3 s). link: 0 no ESP32, 1 no B-CAN, 2 ready, 3 bus error. A one-touch request's result shows for 3 s.
-struct BcanBlinkerStatus {
-  bool valid = false;
-  int link = 0;
-  int rssi = 0;
-  bool event = false;
-  bool ok = false;
-  QString dir, why;
-};
-
-BcanBlinkerStatus readBcanBlinkerStatus() {
-  static BcanBlinkerStatus cached;
-  static uint64_t last_read = 0;
-  const uint64_t now = millis_since_boot();
-  if (last_read != 0 && now - last_read < 500) return cached;
-  last_read = now;
-
-  cached = BcanBlinkerStatus();
-  QFile f("/dev/shm/dh_bcan_blinker.json");
-  if (!f.open(QIODevice::ReadOnly)) return cached;
-  const QJsonDocument doc = QJsonDocument::fromJson(f.read(4096));
-  if (!doc.isObject()) return cached;
-  const QJsonObject o = doc.object();
-  const double wall = (double)QDateTime::currentMSecsSinceEpoch() / 1000.0;
-  const double ts = o.value("wall").toDouble(-1.0);
-  if (ts < 0.0 || wall - ts < 0.0 || wall - ts > 3.0) return cached;
-  cached.valid = true;
-  cached.link = o.value("link").toInt(0);
-  cached.rssi = o.value("rssi").toInt(0);
-  const QJsonObject ev = o.value("event").toObject();
-  const double ev_ts = ev.value("wall").toDouble(-1.0);
-  if (ev_ts >= 0.0 && wall - ev_ts >= 0.0 && wall - ev_ts <= 3.0) {
-    cached.event = true;
-    cached.ok = ev.value("ok").toBool(false);
-    cached.dir = ev.value("dir").toString();
-    cached.why = ev.value("why").toString();
-  }
-  return cached;
-}
-
 QString naviDistanceText(int meters) {
   if (meters < 0) return QString();
   if (meters < 1000) return QString("%1 m").arg(meters);
@@ -491,7 +450,7 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   drawMainHud(p);
   drawSpeedLimit(p);
   drawInfoLine(p);
-  drawTrafficLight(p, width() / 2, 16);  // the nav / camera / driving model's traffic light, top middle
+  drawTrafficLight(p, width() / 2, 16);  // the nav / driving model's traffic light, top middle
   // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot is in the left HUD
   // panel (drawMainHud), at the bottom middle when that panel is off
   if (!show_left_hud) drawSteerModeDot(p, QPoint(width() / 2, height() - 38));
@@ -703,7 +662,6 @@ void GlbHudRenderer::updateNavi() {
 // bottom right: instruction, turn card (picture + distance), ETA and distance left, road name or safety notice.
 // g_blinker's MAP mode (the nav app's map above this panel) is not drawn.
 void GlbHudRenderer::drawNaviPanel(QPainter &p) {
-  navi_panel_rect = QRect();
   const qint64 wall_now = QDateTime::currentMSecsSinceEpoch();
   const bool navi_fresh = navi_updated_at != 0 &&
                           wall_now - static_cast<qint64>(navi_updated_at) >= -5000 &&
@@ -726,7 +684,6 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
   const int panel_w = qRound(500 * ui_scale);
   const int compact_h = qRound(320 * ui_scale);
   const QRect compact_box(width() - right_margin - panel_w, height() - bottom_margin - compact_h, panel_w, compact_h);
-  navi_panel_rect = compact_box;
 
   int navigation_direction = 0;
   const NavigationKind navigation_kind = navigationKind(navi_turn_type, navi_instruction, &navigation_direction);
@@ -1323,69 +1280,7 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.restore();
 }
 
-void GlbHudRenderer::drawBottomLine(QPainter &p) {
-  const int cache_y = std::max(0, height() - 72);
-  drawCached(p, bottom_cache, bottom_last_render, QRect(0, cache_y, width(), height() - cache_y),
-             [&](QPainter &cp) { drawBottomLineContent(cp); });
-}
-
-// bottom line: g_blinker's lateral debug text (lateralPlan.latDebugText) is not on this ROM; the tuning values this
-// ROM showed at the bottom (TP torque state, LTP torqued's raw values, AO angle offset, SAD steer delay,
-// LAD long actuator delay) take its place, shrunk to fit like it. The dot left of it: lane lines (blue) or laneless
-// (yellow), lateralPlan.useLaneLines.
-void GlbHudRenderer::drawBottomLineContent(QPainter &p) {
-  p.save();
-
-  const SubMaster &sm = *(uiState()->sm);
-  const auto live_params = sm["liveParameters"].getLiveParameters();
-  const auto live_torque_params = sm["liveTorqueParameters"].getLiveTorqueParameters();
-  const auto torque_state = sm["controlsState"].getControlsState().getLateralControlState().getTorqueState();
-  const auto ex_state = sm["carState"].getCarState().getExState();
-  const auto live_delay = sm["liveDelay"].getLiveDelay();
-
-  const QString lat_debug = QString::asprintf("TP %.2f/%.2f  LTP %.2f/%.2f  AO %.2f/%.2f  SAD %.2f  LAD %.2f",
-      torque_state.getLatAccelFactor(), torque_state.getFriction(),
-      live_torque_params.getLatAccelFactorRaw(), live_torque_params.getFrictionCoefficientRaw(),
-      live_params.getAngleOffsetDeg(), live_params.getAngleOffsetAverageDeg(),
-      live_delay.getLateralDelay(), ex_state.getLongActuatorDelay());
-
-  const int line_y = height() - 62;
-  const int line_h = 48;
-  const int right_limit = width() - 240;
-  const int left_limit = 240;
-  const int avail = right_limit - left_limit;
-
-  if (avail > 100) {
-    if (lat_debug != bottom_font_text || avail != bottom_font_width) {
-      bottom_font_text = lat_debug;
-      bottom_font_width = avail;
-      bottom_font_size = 34;
-      for (; bottom_font_size > 22; bottom_font_size -= 2) {
-        glbFont(p, bottom_font_size, "Regular");
-        if (QFontMetrics(p.font()).boundingRect(lat_debug).width() <= avail) break;
-      }
-    }
-    glbFont(p, bottom_font_size, "Regular");
-    p.setPen(QColor(0xff, 0xff, 0xff, 200));
-    p.drawText(QRect(left_limit, line_y, avail, line_h), Qt::AlignHCenter | Qt::AlignVCenter, lat_debug);
-
-    const bool laneless = !sm["lateralPlan"].getLateralPlan().getUseLaneLines();
-    const int text_w = QFontMetrics(p.font()).boundingRect(lat_debug).width();
-    const int dot_r = 9;
-    const int dot_cx = left_limit + avail / 2 - text_w / 2 - dot_r - 12;
-    if (dot_cx - dot_r >= left_limit - 40) {
-      p.setPen(Qt::NoPen);
-      p.setBrush(laneless ? QColor(0xf5, 0xc2, 0x2b) : QColor(0x2b, 0x8c, 0xf5));
-      p.drawEllipse(QPoint(dot_cx, line_y + line_h / 2), dot_r, dot_r);
-      p.setBrush(Qt::NoBrush);
-    }
-  }
-
-  p.restore();
-}
-
-// the time and date, local time, always shown
-// the steering mode dot (it was left of the bottom tuning line): what steers now, lane lines blue, e2e
+// the steering mode dot: what steers now, lane lines blue, e2e
 // yellow. Lane lines mode (lateralPlan.useLaneLines) is always blue; auto is blue while the lane centre pull trusts the
 // lines at least half (modelV2.blendfulTrust), else yellow
 void GlbHudRenderer::drawSteerModeDot(QPainter &p, const QPoint &c) {
@@ -1402,6 +1297,7 @@ void GlbHudRenderer::drawSteerModeDot(QPainter &p, const QPoint &c) {
   p.restore();
 }
 
+// the time and date, local time, always shown
 void GlbHudRenderer::drawBottomIcons(QPainter &p) {
   p.save();
   const int dt_x = 170;
@@ -1419,7 +1315,7 @@ void GlbHudRenderer::drawBottomIcons(QPainter &p) {
   const QString date_str = now.toString("MM-dd") + "(" + QString::fromUtf8(weekdays_ko[wday]) + ")";
   ctText(p, dt_x, dt_y + 70, date_str, 60, QColor(255, 255, 255, 255), true, true);
 
-  // GC pilot: the recorder's message for 2.5 s after a tap on the clock, right of the clock (under it is the camera sign)
+  // GC pilot: the recorder's message (still saving / failed) for 2.5 s, right of the clock (under it is the camera sign)
   const QString rec_msg = rec != nullptr ? rec->message() : QString();
   if (!rec_msg.isEmpty()) {
     glbFont(p, 42, "Bold");
@@ -1429,57 +1325,8 @@ void GlbHudRenderer::drawBottomIcons(QPainter &p) {
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 170));
     p.drawRoundedRect(box, 32, 32);
-    ctTextIn(p, box, rec_msg, 42, rec->isRecording() ? QColor(255, 80, 80) : QColor(255, 255, 255));
+    ctTextIn(p, box, rec_msg, 42, QColor(255, 255, 255));
   }
-  p.restore();
-}
-
-// DH B-CAN blinker ESP32 state, right above the bottom-right info line (above the navi panel when that is shown)
-void GlbHudRenderer::drawBcanBlinker(QPainter &p) {
-  const BcanBlinkerStatus st = readBcanBlinkerStatus();
-  if (!st.valid) return;
-  // linked and nothing asked: no pill on this screen (the HUD still shows the link); requests and faults still show
-  if (st.link == 2 && !st.event) return;
-
-  const QColor dot = st.link == 2 ? QColor(70, 220, 120) : st.link == 3 ? QColor(255, 80, 80)
-                   : st.link == 1 ? QColor(255, 190, 60) : QColor(150, 150, 150);
-  const QColor edge = st.event ? (st.ok ? QColor(80, 200, 255) : QColor(255, 170, 60)) : dot;
-  QString label;
-  if (st.event) {
-    const QString side = st.dir == "L" ? QString::fromUtf8("깜빡이 좌") : QString::fromUtf8("깜빡이 우");
-    label = st.ok ? side + QString::fromUtf8(" 켬")
-                  : side + (st.why.isEmpty() ? QString::fromUtf8(" 실패") : QString::fromUtf8(" · ") + st.why);
-  } else if (st.link == 2) {
-    label = st.rssi < 0 ? QString::fromUtf8("깜빡이 연결됨 %1dBm").arg(st.rssi) : QString::fromUtf8("깜빡이 연결됨");
-  } else if (st.link == 1) {
-    label = QString::fromUtf8("깜빡이 B-CAN 없음");
-  } else if (st.link == 3) {
-    label = QString::fromUtf8("깜빡이 버스 오류");
-  } else {
-    label = QString::fromUtf8("깜빡이 연결 안 됨");
-  }
-
-  p.save();
-  p.setRenderHint(QPainter::Antialiasing);
-  glbFont(p, 30, "Regular");
-  // 360 px as g_blinker, wider when the label needs it (the Korean fallback font is wider than the EON's)
-  const int w = std::clamp(p.fontMetrics().horizontalAdvance(label) + 66, 360, 480), h = 46;
-  QRect box(width() - w - 20, height() - 72 - h - 10, w, h);
-  if (!navi_panel_rect.isEmpty() && box.intersects(navi_panel_rect)) {
-    // above the navi panel, left of the screen recording button (190 px) at its right edge (onroad_home.cc)
-    box.moveBottom(navi_panel_rect.top() - 10);
-    box.moveRight(navi_panel_rect.right() - 190 - 20);
-  }
-  p.setPen(QPen(edge, 3));
-  p.setBrush(QColor(0, 0, 0, 170));
-  p.drawRoundedRect(box, h / 2, h / 2);
-  p.setPen(Qt::NoPen);
-  p.setBrush(dot);
-  p.drawEllipse(QPoint(box.x() + 26, box.center().y()), 9, 9);
-  glbFont(p, 30, "Regular");
-  p.setPen(st.event ? edge : QColor(235, 235, 235));
-  p.drawText(box.adjusted(48, 0, -16, 0), Qt::AlignLeft | Qt::AlignVCenter,
-             p.fontMetrics().elidedText(label, Qt::ElideRight, box.width() - 64));
   p.restore();
 }
 

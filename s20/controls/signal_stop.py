@@ -26,7 +26,6 @@ import time
 import numpy as np
 
 DT_MDL = 0.05
-KPH_TO_MS = 1 / 3.6
 MS_TO_KPH = 3.6
 STEER_ENTRY_LIMIT_DEG = 50.0  # reference traffic_stop.TRAFFIC_STOP_ENTRY_STEERING_LIMIT_DEG
 GAS_IGNORE_S = 10.0           # gas while stopping: no signal stop for this long

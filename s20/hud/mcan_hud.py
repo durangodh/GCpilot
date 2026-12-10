@@ -708,7 +708,7 @@ class McanHud:
       elif front_camera and opts["camera_text"] and payload[0] in CLOCK_STRAIGHT_DISPLAYS:
         alert_text = camera_text(camera, False)
     status_text = None
-    # s20: openpilot stopping at a red light / going at the green one (S20SignalStopGo)
+    # s20: openpilot stopping at a red light / going at the green one (McanHudSignalStopGo)
     signal_text = None
     if opts["signal_stop_go"]:
       signal_text = SIGNAL_GO_TEXT if signal == "go" else SIGNAL_STOP_TEXT if signal == "stop" else None

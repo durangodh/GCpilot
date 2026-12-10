@@ -9,9 +9,6 @@ g_blinker's alerts on the S20 screen:
     (master's newer ones, GC pilot's own) stay as master shows them. Size none: nothing drawn. Then everything still English in Korean (alert_ko.py), calibration as g_blinker
     "캘리중: N%"
   - words(): the texts of present()
-  - navi_alert(): g_blinker cruise_helper's speed camera / bump alert (slowingDownSpeed / speedBump and their Notice
-    forms): while the navigation limit is below the cluster speed, "과속카메라감지" / "과속방지턱감지", plus " 감속중"
-    when openpilot is actually slowing for it (speed control on, openpilot longitudinal engaged). No sound, as g_blinker.
 """
 import json, os, re
 
@@ -103,12 +100,3 @@ def words(alert_type: str, text1: str, text2: str) -> tuple[str, str]:
   """the texts of present()"""
   return present(alert_type, text1, text2)[:2]
 
-
-def navi_alert(cam: dict | None, v_kph: float, long_active: bool) -> str:
-  if not cam or cam.get("source") not in ("cam", "bump", "section", "boost"):
-    return ""
-  cap = float(cam.get("cap_kph") or 0.0)
-  if cap < 10.0 or v_kph <= cap:
-    return ""
-  kind = "과속방지턱감지" if cam.get("source") == "bump" else "과속카메라감지"
-  return kind + (" 감속중" if cam.get("active") and long_active else "")

@@ -30,10 +30,10 @@ protected:
 private:
   bool recording = false;
   bool blink_on = false;
-  qint64 android_pid = 0;
+  qint64 android_pid = 0;  // screenrecord's pid, printed by the Android shell that starts it
   QString msg;
   qint64 msg_until = 0;
-  void say(const QString &text, int ms = 2500);  // screenrecord's pid, printed by the Android shell that starts it
+  void say(const QString &text, int ms = 2500);
 
   QProcess *proc;
   QTimer *blink_timer;

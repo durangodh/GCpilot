@@ -1,12 +1,10 @@
-"""s20: NOO turn decel / route curve decel (noo_speed.py) and route steering (route_steer.py) with g_blinker's
+"""s20: NOO turn decel / route curve decel (noo_speed.py) with g_blinker's
 NavigationRouteData on a route file as s20navid writes it (guidance + route polyline + vehicle position)."""
 import json, math, os, tempfile, time, unittest
-from types import SimpleNamespace as NS
 
 from s20.navi import params_extra
 from s20.glb.navigation_route import NavigationRouteData
 from s20.glb.noo_speed import NooSpeed
-from s20.glb.route_steer import NooRouteSteer
 from s20.glb.params import Params
 
 LAT0, LON0 = 37.2, 127.05
@@ -105,7 +103,7 @@ class TestNooSpeed(Base):
     self.assertEqual(self.speed().cap(70 / 3.6, False)[2], "route")
 
   def test_model_choice_has_no_route_curve(self):
-    self.put(NavigationOnOpenpilot=1, NooMode=2, TurnVisionControl=1, CurveSpeedSource=0)
+    self.put(NavigationOnOpenpilot=1, NooMode=2, CurveSpeedSource=0)
     write_route(self.route_file, distance=40.0, turn_type=11)
     self.assertEqual(self.speed().cap(70 / 3.6, False)[0], None)
 
@@ -114,56 +112,6 @@ class TestNooSpeed(Base):
     sp = self.speed()
     self.assertEqual(sp.cap(70 / 3.6, False)[0], None)
     self.assertFalse(sp.map_ok)
-
-
-class TestRouteSteer(Base):
-  def steer(self):
-    return NooRouteSteer(NavigationRouteData(self.route_file), self.p)
-
-  def noo(self, turn=1, cancel=False, trusted=True):
-    return NS(nooTurnDirection=turn, nooDriverCancel=cancel, poseTrusted=trusted)
-
-  def run_steer(self, rs, n, v_kph=15.0, model_k=0.0, **kw):
-    out = model_k
-    for _ in range(n):
-      out = rs.apply(model_k, v_kph / 3.6, True, kw.get("pressed", False), kw.get("noo", self.noo()), 0.3)
-    return out
-
-  def test_off_by_default_and_without_noo(self):
-    write_route(self.route_file)
-    self.assertEqual(self.run_steer(self.steer(), 100), 0.0)
-    self.put(NooRouteSteer=2)  # NOO itself off
-    self.assertEqual(self.run_steer(self.steer(), 100), 0.0)
-
-  def test_blends_route_curvature_toward_the_turn(self):
-    self.put(NavigationOnOpenpilot=1, NooRouteSteer=2)
-    write_route(self.route_file, distance=20.0)
-    rs = self.steer()
-    self.run_steer(rs, 100)  # 20 m before the turn: the share comes in, the route is still straight here
-    self.assertAlmostEqual(rs.blend, 0.6, places=2)
-    write_route(self.route_file, distance=4.0)  # entering the turn
-    rs = self.steer()
-    k = self.run_steer(rs, 100)  # 1 s: the 0.5 s blend-in is done
-    self.assertLess(k, 0.0)  # right turn: negative curvature (left +)
-    self.assertAlmostEqual(rs.blend, 0.6, places=2)  # full share at <= 20 km/h
-    self.assertLessEqual(abs(k), 0.6 * 0.06 + 1e-6)
-
-  def test_display_only_and_cancels(self):
-    self.put(NavigationOnOpenpilot=1, NooRouteSteer=1)
-    write_route(self.route_file, distance=20.0)
-    rs = self.steer()
-    self.assertEqual(self.run_steer(rs, 100, model_k=0.001), 0.001)  # display only
-    self.assertGreater(rs.blend, 0.5)
-    self.put(NooRouteSteer=2)
-    rs = self.steer()
-    self.run_steer(rs, 100)
-    self.assertEqual(self.run_steer(rs, 1, pressed=True), 0.0)  # wheel touch: at once
-    self.assertEqual(rs.blend, 0.0)
-    self.run_steer(rs, 100)
-    self.assertEqual(self.run_steer(rs, 1, noo=self.noo(cancel=True)), 0.0)  # driver cancel
-    self.assertEqual(self.run_steer(self.steer(), 100, v_kph=55), 0.0)  # above 50 km/h
-    self.assertEqual(self.run_steer(self.steer(), 100, noo=self.noo(turn=-1)), 0.0)  # wrong direction
-    self.assertEqual(self.run_steer(self.steer(), 100, noo=self.noo(trusted=False)), 0.0)  # no GPS trust
 
 
 if __name__ == "__main__":

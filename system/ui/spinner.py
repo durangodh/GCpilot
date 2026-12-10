@@ -11,7 +11,7 @@ from openpilot.system.ui.widgets import Widget
 
 # Constants
 PROGRESS_FONT_SIZE = 80
-DEGREES_PER_SECOND = 180.0  # logo fade period: two seconds
+FADE_DEG_PER_S = 180.0  # logo fade: one cycle every two seconds
 MARGIN_H = 100
 TEXTURE_SIZE = 360
 FONT_SIZE = 96
@@ -27,7 +27,7 @@ class Spinner(Widget):
     super().__init__()
     # GC pilot: its logo (as the boot animation) in place of the spinning comma
     self._logo_texture = gui_app.texture("images/spinner_gc.png", TEXTURE_SIZE, TEXTURE_SIZE)
-    self._rotation = 0.0
+    self._fade_phase = 0.0
     self._progress: int | None = None
     self._wrapped_lines: list[str] = []
 
@@ -56,8 +56,8 @@ class Spinner(Widget):
 
     # the logo breathes so a long step still shows life
     delta_time = rl.get_frame_time()
-    self._rotation = (self._rotation + DEGREES_PER_SECOND * delta_time) % 360.0
-    alpha = int(255 * (0.75 + 0.25 * math.cos(math.radians(self._rotation))))
+    self._fade_phase = (self._fade_phase + FADE_DEG_PER_S * delta_time) % 360.0
+    alpha = int(255 * (0.75 + 0.25 * math.cos(math.radians(self._fade_phase))))
     rl.draw_texture_v(self._logo_texture, logo_position, rl.Color(255, 255, 255, alpha))
 
     # GC pilot: "openpilot booting... N%" in place of the progress bar

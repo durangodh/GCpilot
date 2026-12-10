@@ -225,7 +225,7 @@ function printf(pattern, x) {
 }
 function show(r, n) {
   if (n == null) return '미설정';
-  if (r.kind === 'bool' || r.kind === 'toggle') return n ? '켜짐' : '꺼짐';
+  if (r.kind === 'bool') return n ? '켜짐' : '꺼짐';
   const c = (r.choices || []).find(c => c[0] === n);
   if (c) return c[1];
   if (r.format) return printf(r.format.pattern, n / r.format.div);
@@ -254,7 +254,7 @@ function settingRow(r) {
   if (r.locked) return item;
   const status = el('p', {className: 'hint', role: 'status'});
   const controls = el('div', {className: 'controls'});
-  if (r.kind === 'bool' || r.kind === 'toggle') {
+  if (r.kind === 'bool') {
     const on = el('button', {textContent: '켜기'}), off = el('button', {textContent: '끄기'});
     on.setAttribute('aria-pressed', String(r.value === 1));
     off.setAttribute('aria-pressed', String(r.value === 0));
@@ -588,12 +588,10 @@ async function loadRecords() {
         const title = f.name;
         const line = el('div', {className: 'item'}, el('span', {textContent: title + ' · ' + size(f.size) + (f.busy ? ' · 기록 중' : '')}));
         if (!f.busy) {
-          if (recKind !== 'mcan') {
-            const play = el('button', {textContent: '재생'});
-            play.addEventListener('click', () => openVideo(recKind, f.name, title));
-            line.append(play);
-          }
-          line.append(el('a', {href: '/files/' + recKind + '/' + encodeURIComponent(f.name) + (recKind === 'mcan' ? '' : '?save=1'), textContent: '저장'}));
+          const play = el('button', {textContent: '재생'});
+          play.addEventListener('click', () => openVideo(recKind, f.name, title));
+          line.append(play);
+          line.append(el('a', {href: '/files/' + recKind + '/' + encodeURIComponent(f.name) + '?save=1', textContent: '저장'}));
           const del = el('button', {textContent: '지우기', className: 'danger'});
           del.addEventListener('click', () => remove({kind: recKind, name: f.name}, 'delete-file', title + '을(를) 지울까요?', del));
           line.append(del);

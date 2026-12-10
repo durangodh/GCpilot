@@ -66,8 +66,6 @@ class LaneSide:
     self.bsd_hold_counter = 0
     self.available_geom = False
     self.available = False
-    self.available_last = False
-    self.released = False   # available again this frame (BSD gone, lane opened)
 
   def update(self, lane_outer, lane_current, road_edge, blindspot: bool):
     if lane_outer is None:
@@ -95,8 +93,6 @@ class LaneSide:
     # no model output: the geometry is unknown, it does not block (BSD still does)
     self.available_geom = (self.lane_available or self.edge_available) if lane_outer is not None else True
     self.available = self.available_geom and not self.bsd_active
-    self.released = self.available and not self.available_last
-    self.available_last = self.available
 
   @property
   def bsd_active(self) -> bool:

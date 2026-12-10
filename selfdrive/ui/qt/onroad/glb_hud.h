@@ -47,11 +47,8 @@ private:
   void drawSpeedLimit(QPainter &p);
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
-  void drawBottomLine(QPainter &p);
   void drawSteerModeDot(QPainter &p, const QPoint &c);
-  void drawBottomLineContent(QPainter &p);
   void drawBottomIcons(QPainter &p);
-  void drawBcanBlinker(QPainter &p);
   void textAnimStart(int x, int y, const QString &text, int size, const QColor &color, bool enabled);
   void drawTextAnim(QPainter &p);
 
@@ -82,13 +79,12 @@ private:
   int navi_remain_time = -1;
   int navi_speed_limit = 0;
   QString navi_safety_description;
-  QRect navi_panel_rect;  // where the navi panel was drawn this frame (empty when not)
 
   float lead_box_w = 0.0f, lead_box_x = 0.0f, lead_box_y = 0.0f;  // lead frame EMA
 
   // low-frequency text layers, redrawn 5 times a second like g_blinker's
-  QImage info_cache, bottom_cache, device_state_cache;
-  uint64_t info_last_render = 0, bottom_last_render = 0, device_state_last_render = 0;
+  QImage info_cache, device_state_cache;
+  uint64_t info_last_render = 0, device_state_last_render = 0;
 
   // the gear popup (g_blinker drawTextAnim)
   uint64_t anim_start = 0;
@@ -97,7 +93,4 @@ private:
   QColor anim_color = QColor(255, 255, 255, 255);
   QString gear_str_last;
 
-  QString bottom_font_text;
-  int bottom_font_width = 0;
-  int bottom_font_size = 34;
 };

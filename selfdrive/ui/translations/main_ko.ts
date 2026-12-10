@@ -281,22 +281,6 @@
         <translation>CAN-FD HDA2</translation>
     </message>
     <message>
-        <source>Driving Personality</source>
-        <translation>운전 성향</translation>
-    </message>
-    <message>
-        <source>How eagerly it accelerates. Standard is recommended. Distance is set with the wheel button.</source>
-        <translation>가속을 얼마나 적극적으로 할지예요. 표준 권장, 차간 거리는 운전대 버튼으로 정해요.</translation>
-    </message>
-    <message>
-        <source>Aggressive</source>
-        <translation>공격적</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
         <source>Autospeed</source>
         <translation>오토스피드</translation>
     </message>
@@ -2946,14 +2930,6 @@ This may take up to a minute.</source>
         <source> s</source>
         <translation> 초</translation>
     </message>
-    <message>
-        <source>With the nav app&apos;s route: steers and slows down for turns and changes lanes one at a time toward the lane for the next turn or exit, only when the camera&apos;s current lane, the lane count, the road edge and the blind spot are all clear. While on, lever lane changes keep the settings above but use this mode&apos;s lane checks. With the ESP32 blinker on, the car&apos;s blinker shows these turns and lane changes.</source>
-        <translation>내비 앱 경로를 따라 회전 구간에서 조향·감속하고, 다음 회전·출구 차로로 한 차로씩 차선변경합니다. 카메라의 현재 차로, 차로 수, 도로 경계, 사각지대가 모두 확실할 때만 합니다. 켜 두면 레버 차선변경도 위 설정 값은 그대로 쓰고 이 기능의 차로 확인 방식을 따릅니다. ESP32 깜빡이를 켜 두면 이 회전·차선변경 때 차 깜빡이도 켜집니다.</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
 </context>
 <context>
     <name>UiPanel</name>
@@ -3119,14 +3095,6 @@ This may take up to a minute.</source>
     <message>
         <source>On roads with a limit of 80 km/h or more, the lanes for an exit are prepared from up to this far: 300 m per lane to move plus 200 m. 0: about 350 m. Default 1000</source>
         <translation>제한속도 80 km/h 이상 도로에서 출구 차로 준비를 최대 이 거리부터 시작합니다(옮길 차로 수 × 300 m + 200 m). 0: 약 350 m. 기본 1000</translation>
-    </message>
-    <message>
-        <source>Route curve slowdown</source>
-        <translation>경로 커브 감속</translation>
-    </message>
-    <message>
-        <source>Slows down before curves of the nav route while following it (openpilot longitudinal only).</source>
-        <translation>경로를 따라갈 때 내비 경로의 커브 앞에서 감속합니다(오픈파일럿 롱컨트롤일 때만).</translation>
     </message>
     <message>
         <source>Route curve speed</source>

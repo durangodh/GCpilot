@@ -5,7 +5,7 @@ hook (s20/navi/planner_hook.py):
     NooTurnEndTime, NOO_TURN_DECEL) for the current and the next maneuver ("noo")
   - route curve: CurveSpeedSource (Options panel, curve slowdown) 1 map or 2 both, with or without NOO:
     cached_map_curve_speed_kph(MapTurnSpeedFactor, AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route
-    polyline ("route"). g_blinker's TurnVisionControl switch is not used any more (0 model: no route curve).
+    polyline ("route"). With 0 (model) there is no route curve.
     map_ok tells whether the route gave a curve speed this cycle (a fresh route polyline, while route guidance runs).
 The functions are g_blinker's NavigationRouteData (s20/glb/navigation_route.py) unchanged.
 """
@@ -48,7 +48,7 @@ class NooSpeed:
       self.s = {
         "noo": p.get_bool("NavigationOnOpenpilot"), "mode": _clip(num("NooMode", 0), 0, 3),
         "turn_speed": _clip(num("NooTurnSpeed", 30), 20, 80), "end_time": float(_clip(num("NooTurnEndTime", 6), 1, 20)),
-        "curve": p.get_bool("TurnVisionControl"), "factor": _clip(num("MapTurnSpeedFactor", 90), 50, 150) * 0.01,
+        "factor": _clip(num("MapTurnSpeedFactor", 90), 50, 150) * 0.01,
         "lower": _clip(num("AutoCurveSpeedLowerLimit", 30), 5, 80),
         "source": _clip(num("CurveSpeedSource", 0), 0, 2),
         # 0: like the camera decel (AutoNaviSpeedDecelRate), as g_blinker

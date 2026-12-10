@@ -212,8 +212,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},
     {"NooTurnSpeed", {PERSISTENT, INT, "30"}},
     {"NooTurnEndTime", {PERSISTENT, INT, "6"}},
-    {"NooRouteSteer", {PERSISTENT, INT, "0"}},
-    {"TurnVisionControl", {PERSISTENT, INT, "0"}},
     {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},

@@ -3,7 +3,7 @@ The phone ROM's openpilot names some services as older openpilot did; GC pilot's
 asks for them by the newer names. SubMaster here takes either name and drops services the ROM does not have
 (their seen / alive read as missing, which the HUD shows as unknown).
 """
-from cereal import messaging, log  # noqa: F401  (re-exported)
+from cereal import messaging
 from cereal.services import SERVICE_LIST
 
 ALIASES = {

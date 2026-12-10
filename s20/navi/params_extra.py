@@ -1,6 +1,6 @@
 """Settings openpilot's Params does not know (navigation speed control etc.), kept as plain files in the params
 directory like any param, so APM (`echo > /data/params/d/<name>`) and the S20 settings app can set them. Each must also
-be a PERSISTENT key in openpilot/common/params_keys.h, or manager's clear_all deletes it (s20/tests/test_params_keys.py). Names follow g_blinker where the setting came from there."""
+be a PERSISTENT key in openpilot/common/params_keys.h, or manager's clear_all deletes it. Names follow g_blinker where the setting came from there."""
 import os
 
 DEFAULTS = {
@@ -17,14 +17,6 @@ DEFAULTS = {
   # stock HUD turn-by-turn over M-CAN (s20/hud/mcan_hud.py, g_blinker McanHud*); McanHudTbt needs a drive restart
   "McanHudTbt": 0, "McanHudClock": 1, "McanHudEta": 1, "McanHudSignalTime": 1, "McanHudLeadGo": 1,
   "McanHudCameraText": 1, "McanHudSignalStopGo": 1,
-  "S20AlertVolume": 80,              # alert sound volume % in the screen app (comma's sounds; critical ones ramp to 100)
-  "S20AlertWarning": 0,              # warning sounds (prompts, pre-alert): off by request, the screen alert stays
-  "S20AlertCritical": 0,             # critical alert sounds (take control now, ...): off by request, the screen alert stays
-  "ShowCarrotHud": 1,                # g_blinker: the carrot HUD box (bottom left of the driving screen), 0 hides it
-  # carrot's lateral settings (s20/controls/carrot_lat.py); off / as learned by default
-  "LateralTorqueCustom": 0, "LateralTorqueAccelFactor": 2780, "LateralTorqueFriction": 98,
-  "LateralTorqueKpV": 80, "LateralTorqueKiV": 15, "LateralTorqueKf": 100,
-  "SteerRatioRate": 100, "CustomSR": 0, "SteerActuatorDelay": 0, "NNFF": 0,
 }
 # g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
 GLB_DEFAULTS = {
@@ -33,52 +25,26 @@ GLB_DEFAULTS = {
   "NavigationOnOpenpilot": (0, 0, 1), "NooMode": (0, 0, 3), "NooLaneChangeSpeed": (30, 10, 60), "NooTurnPocket": (1, 0, 1),
   "NooHighwayPrepare": (1000, 0, 2000), "NooLaneChangeDelay": (10, 0, 30), "RemoteLaneChangeDelay": (10, 0, 30),
   "BtRemoteEnabled": (0, 0, 1), "CruiseButtonLongDelay": (40, 30, 150),
-  "PrevCruiseGap": (4, 1, 4),  # MAD GAP button 1..4 (s20/controls/cruise_gap.py)
   "DhBcanBlinker": (0, 0, 1), "DhBcanBlinkerCancel": (0, 0, 1), "DhBcanBlinkerHold": (0, 0, 1),
-  # NOO turn decel / route curve decel / route steering (s20/glb/noo_speed.py, route_steer.py)
-  "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12), "NooRouteSteer": (0, 0, 2),
-  "TurnVisionControl": (0, 0, 1), "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
-  "AutoCurveSpeedDecelRate": (0, 0, 300), "AutoCurveSpeedFactor": (120, 50, 300),
-  "LatOffsetCm": (0, -15, 15),  # dragonpilot dp_lat_offset_cm: + left (s20/controls/lat_offset.py)
-  # steering: % of the model's curvature steered, the torque controller's friction ramp (0.01 m/s^2 of lateral accel
-  # error for the full friction; master 0.2); s20/controls/carrot_lat.py, controlsd
-  "S20PathFactor": (96, 90, 110), "S20FrictionThreshold": (30, 10, 50),
-  "S20LaneLines": (0, 0, 1),  # lane line mode: the lateral MPC along the lane centre (s20/controls/lane_planner.py)
+  # NOO turn decel / route curve decel (s20/glb/noo_speed.py)
+  "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12),
+  "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
+  "AutoCurveSpeedDecelRate": (0, 0, 300),
+  "LatOffsetCm": (0, -15, 15),  # only for migrate()'s DEFAULT_CHANGES: nothing else reads it
   # g_blinker's UI panel: the nav app's map image on the right of the driving screen (near a NOO turn, or the whole
   # route with ShowRouteMapAlways; s20/ui/navi_map.py), the gear popup when the gear changes (screen app only)
   "ShowMapboxMap": (1, 0, 1), "ShowRouteMapAlways": (0, 0, 1), "ShowGearAnimation": (1, 0, 1),
-  # longitudinal tuning / stock SCC set speed / recording / screen (s20/controls/long_tune.py, scc_speed.py)
-  "S20StopDistance": (60, 40, 90),  # openpilot long: stop distance behind a stopped lead, 0.1 m (6.0 m)
-  "S20ComfortBrake": (250, 200, 350),  # openpilot long: comfort braking, 0.01 m/s^2 (2.5)
-  "S20RoadVideo": (0, 0, 1),        # record the road / wide camera video (hardware HEVC, ~300 MB/min)
-  "S20SignalStopGo": (1, 0, 1),     # openpilot long: the model stops at red / goes at green lights, shown on screen (signal_stop.py)
-  "S20DriveMode": (3, 1, 4),        # openpilot long: 1 ECO, 2 SAFE, 3 NORM, 4 FAST, MAD GAP held 1 s steps it (drive_mode.py)
-  "S20DriveModeAuto": (1, 0, 1),    # SAFE in stopping / slow traffic, the chosen mode again when it flows (drive_mode.py)
-  "S20LeadSlowdown": (1, 0, 1),     # openpilot long: a lead closing in lowers the cruise speed early (lead_speed.py)
-  "S20McanLog": (0, 0, 1),          # record the M-CAN (panda bus 1) to /root/mcan_logs while onroad (s20/tools/mcan_logger.py)
   # pre-emptive overtake (s20/glb/auto_overtake.py): lead slower than the set speed by this many km/h (0 off),
   # start on the driver's nudge (0) or by itself (1), back to the right after passing, lowest speed (km/h)
   "S20OvertakeSpeed": (0, 0, 40), "S20OvertakeStart": (0, 0, 1), "S20OvertakeReturn": (1, 0, 1),
   "S20OvertakeMinSpeed": (60, 30, 100),
-  # g_blinker's Cruise panel (CruiseHelper; s20/controls/mad.py, scc_speed.py), names / defaults / ranges as g_blinker.
+  # g_blinker's Cruise panel (CruiseHelper; s20/controls/cruise_resume.py), names / defaults / ranges as g_blinker.
   # CruiseButtonLongDelay (above) and AutoNaviSpeedSafetyFactor (DEFAULTS) are in it too
-  "CruiseSpeedMin": (30, 5, 30), "SpeedFromPCM": (2, 1, 2), "AutoGasTokSpeed": (30, 5, 60),
-  "AutoGasCancelSpeed": (30, 0, 60), "AutoGasTapSpeedIncrement": (5, 0, 30), "CruiseButtonMode": (0, 0, 3),
-  "CruiseSpeedUnit": (10, 1, 20), "CruiseSpeedUnitBasic": (1, 1, 10),
-  "CruiseSpeed1": (30, 0, 145), "CruiseSpeed2": (50, 30, 145), "CruiseSpeed3": (70, 30, 145),
-  "CruiseSpeed4": (90, 30, 145), "CruiseSpeed5": (110, 30, 145),
-  "AutoSpeedUptoRoadSpeedLimit": (0, 0, 120), "AutoRoadSpeedAdjust": (0, -100, 100),
-  "AutoRoadSpeedLimitOffset": (0, -30, 30), "AutoGasResumeGuard": (1, 0, 1),
-  "SccSmootherSyncGasPressed": (0, 0, 1),  # was S20GasSetSpeed (migrate() copies it once)
+  "AutoGasTokSpeed": (30, 5, 60), "AutoGasTapSpeedIncrement": (5, 0, 30), "AutoGasResumeGuard": (1, 0, 1),
+  "SccSmootherSyncGasPressed": (0, 0, 1),  # only for migrate()'s RENAMED (was S20GasSetSpeed): nothing else reads it
   "AutoResumeFromGas": (1, 0, 2), "AutoResumeFromGasSpeedMode": (0, 0, 3), "AutoResumeFromBrakeRelease": (0, 0, 1),
   "AutoResumeFromBrakeCarSpeed": (30, 5, 60), "AutoResumeFromBrakeReleaseDist": (10, 2, 50),
 }
-CRUISE_KEYS = ("CruiseSpeedMin", "SpeedFromPCM", "AutoGasTokSpeed", "AutoGasCancelSpeed", "AutoGasTapSpeedIncrement",
-               "CruiseButtonMode", "CruiseSpeedUnit", "CruiseSpeedUnitBasic", "CruiseButtonLongDelay",
-               "CruiseSpeed1", "CruiseSpeed2", "CruiseSpeed3", "CruiseSpeed4", "CruiseSpeed5",
-               "AutoSpeedUptoRoadSpeedLimit", "AutoRoadSpeedAdjust", "AutoRoadSpeedLimitOffset", "AutoNaviSpeedSafetyFactor",
-               "AutoGasResumeGuard", "SccSmootherSyncGasPressed", "AutoResumeFromGas", "AutoResumeFromGasSpeedMode",
-               "AutoResumeFromBrakeRelease", "AutoResumeFromBrakeCarSpeed", "AutoResumeFromBrakeReleaseDist")
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast
 HUD_DEFAULTS = {
@@ -99,10 +65,8 @@ RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEn
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1),
           "McanHudTbt": (0, 1), "McanHudClock": (0, 1),
-          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1), "McanHudSignalStopGo": (0, 1), "S20AlertVolume": (20, 100), "S20AlertCritical": (0, 1), "S20AlertWarning": (0, 1), "ShowCarrotHud": (0, 1),
-          "LateralTorqueCustom": (0, 1), "LateralTorqueAccelFactor": (500, 5000), "LateralTorqueFriction": (0, 300),
-          "LateralTorqueKpV": (10, 300), "LateralTorqueKiV": (0, 100), "LateralTorqueKf": (50, 200),
-          "SteerRatioRate": (30, 200), "CustomSR": (0, 300), "SteerActuatorDelay": (0, 100), "NNFF": (0, 1)}
+          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1),
+          "McanHudSignalStopGo": (0, 1)}
 for _k, (_d, _lo, _hi) in (HUD_DEFAULTS | GLB_DEFAULTS).items():
   DEFAULTS[_k], RANGES[_k] = _d, (_lo, _hi)
 
@@ -141,11 +105,6 @@ def put_int(key: str, value: int, d: str | None = None) -> None:
 
 def values(d: str | None = None) -> dict:
   return {k: get_int(k, d) for k in DEFAULTS}
-
-
-def cruise_values(d: str | None = None) -> dict:
-  """g_blinker's Cruise panel settings (s20/controls/mad.py)"""
-  return {k: get_int(k, d) for k in CRUISE_KEYS}
 
 
 RENAMED = {"S20GasSetSpeed": "SccSmootherSyncGasPressed"}  # old S20 name -> g_blinker's
