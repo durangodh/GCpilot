@@ -317,6 +317,14 @@
         <translation>차선변경</translation>
     </message>
     <message>
+        <source>Traffic light display</source>
+        <translation>신호등 표시</translation>
+    </message>
+    <message>
+        <source>Shows the traffic light the camera sees at the top middle of the driving screen: red, yellow, green and the left arrow. On the screen only: it does not stop or start the car. It can be wrong, look at the light yourself. Uses some of the phone&apos;s GPU while driving.</source>
+        <translation>카메라에 보이는 신호등을 주행 화면 위쪽 가운데에 보여줍니다(빨강, 노랑, 초록, 좌회전 화살표). 화면 표시만 하고 차를 세우거나 출발시키지 않습니다. 틀릴 수 있으니 신호는 직접 보세요. 주행 중 폰 GPU를 조금 씁니다.</translation>
+    </message>
+    <message>
         <source>Lane change assist</source>
         <translation>차선변경 보조</translation>
     </message>
@@ -3674,6 +3682,13 @@ This may take up to a minute.</source>
     <message>
         <source>Not running</source>
         <translation>실행 안 됨</translation>
+    </message>
+</context>
+<context>
+    <name>TrafficLight</name>
+    <message>
+        <source>Traffic light: not working</source>
+        <translation>신호등 인식 안 됨</translation>
     </message>
 </context>
 </TS>

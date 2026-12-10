@@ -809,6 +809,8 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
   restartOnChange(metric, "IsMetric");
   addItem(metric);
   toggles["IsMetric"] = metric;
+  // GC pilot: traffic lights from the road camera, on the screen only (s20/tld/tld.py)
+  addItem(new ParamControl("TldDisplay", tr("Traffic light display"), tr("Shows the traffic light the camera sees at the top middle of the driving screen: red, yellow, green and the left arrow. On the screen only: it does not stop or start the car. It can be wrong, look at the light yourself. Uses some of the phone's GPU while driving."), "", this));
   add_toggles({
     {
       "HapticFeedbackWhenSpeedCamera",

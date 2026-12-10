@@ -76,6 +76,9 @@ def not_engaged(started: bool, params: Params, CP: car.CarParams) -> bool:
     return False
   return not started or not params.get_bool("IsEngaged")
 
+def tld(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and params.get_bool("TldDisplay")
+
 def or_(*fns):
   return lambda *args: operator.or_(*(fn(*args) for fn in fns))
 
@@ -168,6 +171,8 @@ procs = [
   PythonProcess("s20btremote", "s20.glb.bt_remote", always_run),
   # the tyre pressures (TPMS11) for the HUD app, as g_blinker's carstate read them (s20/sensord/s20tpmsd.py)
   PythonProcess("s20tpmsd", "s20.sensord.s20tpmsd", only_onroad),
+  # traffic lights from the road camera at the top middle of the screen, display only (s20/tld/tld.py)
+  PythonProcess("s20tld", "s20.tld.tld", tld),
   # GC web on port 7000: settings, update, logs and the road camera from another phone or PC (s20/web/gcweb.py)
   PythonProcess("s20gcweb", "s20.web.gcweb", always_run, enabled=NPILOT),
 ]

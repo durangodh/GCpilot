@@ -1,5 +1,6 @@
 #include "selfdrive/ui/qt/onroad/custom_hud.h"
 #include "selfdrive/ui/qt/onroad/buttons.h"
+#include "selfdrive/ui/qt/onroad/traffic_light.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/offroad/npilot_status.h"
 #include <cmath>
@@ -258,6 +259,7 @@ void CustomHudRenderer::drawHud(QPainter &p, const QRect &rect) {
   drawSteer(p, rect, device_bottom + 24);
   drawBottomChips(p, rect);
   drawInfoText(p, rect);
+  drawCameraTrafficLight(p, rect.width() / 2, 376);  // the camera's traffic light under the speed (TldDisplay)
 }
 
 void CustomHudRenderer::drawSetSpeed(QPainter &p, const QRect &rect) {
