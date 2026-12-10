@@ -1280,6 +1280,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   xState @42 :UInt8;        # 0 lead, 1 cruise, 2 e2eCruise, 3 e2eStop, 5 e2eStopped
   trafficState @43 :UInt8;  # the model's plan: 0 off, 1 red, 2 green
   signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s)
+  navSignal @45 :UInt8;     # the nav app's signal for ego's way (straight, or left turning left): 0 none, 1 red, 2 yellow, 3 green
 
 
   solverExecutionTime @35 :Float32;

@@ -259,7 +259,7 @@ void CustomHudRenderer::drawHud(QPainter &p, const QRect &rect) {
   drawSteer(p, rect, device_bottom + 24);
   drawBottomChips(p, rect);
   drawInfoText(p, rect);
-  drawCameraTrafficLight(p, rect.width() / 2, 376);  // the camera's traffic light under the speed (TldDisplay)
+  drawTrafficLight(p, rect.width() / 2, 376);  // the nav / camera / driving model's traffic light under the speed
 }
 
 void CustomHudRenderer::drawSetSpeed(QPainter &p, const QRect &rect) {

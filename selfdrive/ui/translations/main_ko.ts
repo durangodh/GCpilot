@@ -3690,5 +3690,9 @@ This may take up to a minute.</source>
         <source>Traffic light: not working</source>
         <translation>신호등 인식 안 됨</translation>
     </message>
+    <message>
+        <source>Traffic light: getting ready</source>
+        <translation>신호등 인식 준비 중</translation>
+    </message>
 </context>
 </TS>

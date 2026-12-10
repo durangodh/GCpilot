@@ -489,7 +489,7 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   drawMainHud(p);
   drawSpeedLimit(p);
   drawInfoLine(p);
-  drawCameraTrafficLight(p, width() / 2, 16);  // the camera's traffic light, top middle (TldDisplay)
+  drawTrafficLight(p, width() / 2, 16);  // the nav / camera / driving model's traffic light, top middle
   // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request
   drawBottomIcons(p);
   // the ESP32 blinker status is on the HUD only (left off this screen on request)

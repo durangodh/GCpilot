@@ -216,5 +216,6 @@ class LongitudinalPlanner:
       longitudinalPlan.xState = int(self.signal_stop.xState)
       longitudinalPlan.trafficState = int(self.signal_stop.trafficState)
       longitudinalPlan.signalStopGo = self.signal_stop.signal
+      longitudinalPlan.navSignal = {"red": 1, "yellow": 2, "green": 3}.get(self.signal_stop.nav_phase_last, 0)
 
     pm.send('longitudinalPlan', plan_send)
