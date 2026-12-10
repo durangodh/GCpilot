@@ -26,7 +26,7 @@ DB_SCALE = 30 # AMBIENT_DB + DB_SCALE is where MAX_VOLUME is applied
 
 AudibleAlert = car.CarControl.HUDControl.AudibleAlert
 
-# GC pilot: SoundEngageOnly (UI panel) mutes every sound but these, warnings included
+# GC pilot: SoundEngageOnly (UI panel) mutes every alert sound but these, warnings included (the recording voice stays)
 ENGAGE_ONLY_SOUNDS = (AudibleAlert.engage, AudibleAlert.disengage)
 PARAMS_READ_S = 1.0
 
@@ -116,7 +116,7 @@ class Soundd:
     seq, name = self.read_voice_request()
     if seq and seq != self.voice_seq:
       self.voice_seq = seq
-      if name in self.voices and not self.engage_only:  # SoundEngageOnly mutes the voice prompts too
+      if name in self.voices:  # also with SoundEngageOnly: the driver asked for it with a tap
         self.voice, self.voice_frame = self.voices[name], 0  # a new prompt replaces one still playing
 
   def get_sound_data(self, frames): # get "frames" worth of data from the current alert sound, looping when required

@@ -75,9 +75,12 @@ def test_voice_request_from_before_start_is_not_played(tmp_path, monkeypatch):
   assert s.voice is None
 
 
-def test_voice_muted_with_engage_only(tmp_path, monkeypatch):
+def test_voice_plays_with_engage_only(tmp_path, monkeypatch):
   s, _ = voice_soundd(tmp_path, monkeypatch, engage_only=True)
   (tmp_path / "voice").write_text("1 start_record\n")
   s.update_voice()
-  assert s.voice is None
+  assert s.voice is s.voices["start_record"]
+  s.update_alert(AudibleAlert.warningImmediate)
+  assert s.current_alert == AudibleAlert.none
+  assert abs(s.get_sound_data(4096)).max() > 0
   Params().put_bool("SoundEngageOnly", False)

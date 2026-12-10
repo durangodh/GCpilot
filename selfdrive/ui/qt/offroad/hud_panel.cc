@@ -219,7 +219,7 @@ UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
   auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: engaged green, steady yellow, accelerating orange, braking red, disengaged black. Off: blue."), "", this);
   status_color->showDescription();
   addItem(status_color);
-  addItem(new ParamControl("SoundEngageOnly", tr("Engage sounds only"), tr("On: only the engage and disengage sounds play. Every other sound is silent, warnings too, such as take control now or the driver monitoring warning: watch the screen."), "", this));
+  addItem(new ParamControl("SoundEngageOnly", tr("Engage sounds only"), tr("On: only the engage and disengage sounds play. Every other sound is silent, warnings too, such as take control now or the driver monitoring warning (the recording voice still plays): watch the screen."), "", this));
 }
 
 NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
