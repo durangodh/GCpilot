@@ -30,7 +30,6 @@ GLB_DEFAULTS = {
   "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12),
   "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
   "AutoCurveSpeedDecelRate": (0, 0, 300),
-  "LatOffsetCm": (0, -15, 15),  # only for migrate()'s DEFAULT_CHANGES: nothing else reads it
   # g_blinker's UI panel: the nav app's map image on the right of the driving screen (near a NOO turn, or the whole
   # route with ShowRouteMapAlways; s20/ui/navi_map.py), the gear popup when the gear changes (screen app only)
   "ShowMapboxMap": (1, 0, 1), "ShowRouteMapAlways": (0, 0, 1), "ShowGearAnimation": (1, 0, 1),
@@ -41,7 +40,6 @@ GLB_DEFAULTS = {
   # g_blinker's Cruise panel (CruiseHelper; s20/controls/cruise_resume.py), names / defaults / ranges as g_blinker.
   # CruiseButtonLongDelay (above) and AutoNaviSpeedSafetyFactor (DEFAULTS) are in it too
   "AutoGasTokSpeed": (30, 5, 60), "AutoGasTapSpeedIncrement": (5, 0, 30), "AutoGasResumeGuard": (1, 0, 1),
-  "SccSmootherSyncGasPressed": (0, 0, 1),  # only for migrate()'s RENAMED (was S20GasSetSpeed): nothing else reads it
   "AutoResumeFromGas": (1, 0, 2), "AutoResumeFromGasSpeedMode": (0, 0, 3), "AutoResumeFromBrakeRelease": (0, 0, 1),
   "AutoResumeFromBrakeCarSpeed": (30, 5, 60), "AutoResumeFromBrakeReleaseDist": (10, 2, 50),
 }
@@ -107,35 +105,6 @@ def values(d: str | None = None) -> dict:
   return {k: get_int(k, d) for k in DEFAULTS}
 
 
-RENAMED = {"S20GasSetSpeed": "SccSmootherSyncGasPressed"}  # old S20 name -> g_blinker's
-# settings whose default changed, in order: each is set once to its new default (the phone already has the old default
-# written by manager), S20SettingsVersion counts how many were applied. Append only.
-# (key, new value or a function of the saved value), each applied once in order (VERSION_KEY counts them)
-DEFAULT_CHANGES = (
-  ("S20NaviSpeedCtrl", 1),
-  ("LatOffsetCm", lambda v: -v),  # 2026-12-06: + is left now (it moved the car right): the car keeps where it was
-)
-VERSION_KEY = "S20SettingsVersion"
-
-
-def migrate(d: str | None = None) -> None:
-  """an S20 setting now under g_blinker's name keeps its value (once: the new file is written, the old one removed);
-  a setting whose default (or meaning) changed gets the new default / its value converted once (DEFAULT_CHANGES)"""
-  d = d or params_dir()
-  for old, new in RENAMED.items():
-    o, n = os.path.join(d, old), os.path.join(d, new)
-    try:
-      if os.path.exists(o):
-        if not os.path.exists(n):
-          with open(o) as f:
-            v = int(float(f.read().strip()))
-          put_int(new, v, d)
-        os.remove(o)
-    except (OSError, ValueError):
-      pass
-  _apply_default_changes(d)
-
-
 LANE_CHANGE_MODE_KEY = "S20LaneChangeMode"
 
 
@@ -160,25 +129,6 @@ def migrate_lane_change_mode(d: str | None = None) -> None:
     with open(marker + ".tmp", "w") as f:
       f.write("1")
     os.replace(marker + ".tmp", marker)
-  except OSError:
-    pass
-
-
-def _apply_default_changes(d: str) -> None:
-  path = os.path.join(d, VERSION_KEY)
-  try:
-    with open(path) as f:
-      done = int(float(f.read().strip()))
-  except (OSError, ValueError):
-    done = 0
-  if done >= len(DEFAULT_CHANGES):
-    return
-  try:
-    for key, value in DEFAULT_CHANGES[max(done, 0):]:
-      put_int(key, value(get_int(key, d)) if callable(value) else value, d)
-    with open(path + ".tmp", "w") as f:
-      f.write(str(len(DEFAULT_CHANGES)))
-    os.replace(path + ".tmp", path)
   except OSError:
     pass
 
