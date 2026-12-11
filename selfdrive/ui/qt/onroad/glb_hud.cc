@@ -587,31 +587,22 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
     p.drawRoundedRect(box, 15, 15);
   }
 
-  // TiphTech c3 / carrot PathEndDrawer: the lead's speed under its frame, red when it is slower than us, green
-  // when faster, blue about the same (with the cluster speed's scale, as the speed shown)
+  // the distance to the lead in white under its frame's bottom right (on request, in place of the lead's speed):
+  // the radar's, else the model's
   if (lead_one_shown) {
     const SubMaster &sm = *(uiState()->sm);
     const auto lead = sm["radarState"].getRadarState().getLeadOne();
-    const auto cs = sm["carState"].getCarState();
-    if (lead.getStatus() && !cs.getBrakeHoldActive()) {
-      float lead_speed = lead.getVLeadK();
-      float ego_speed = cs.getVEgo();
-      const float v_cluster = cs.getVEgoCluster();
-      if (ego_speed > 1.0f && v_cluster > 1.0f) {
-        lead_speed *= std::clamp(v_cluster / ego_speed, 0.8f, 1.25f);
-        ego_speed = v_cluster;
-      }
-      const float delta = lead_speed - ego_speed;
-      const QColor color = delta < -0.5f ? QColor(255, 110, 105) : delta > 0.5f ? QColor(80, 215, 130)
-                                                                                 : QColor(105, 175, 255);
-      const float disp = lead_speed * (is_metric ? 3.6f : 2.23694f);
-      const QString text = QString("%1 %2").arg(std::max(0, qRound(disp))).arg(is_metric ? "km/h" : "mph");
-      glbFont(p, 52, "Bold");
+    if (lead.getStatus()) {
+      const float dist = lead.getDRel() * (is_metric ? 1.0f : 3.28084f);
+      const QString text = QString::number(dist, 'f', dist < 100.0f ? 1 : 0) + (is_metric ? " m" : " ft");
+      const float w1 = lead_box_w;
+      const int right = qRound(lead_box_x + w1 / 2 + 10);
+      glbFont(p, 40, "Bold");
       const QFontMetrics fm(p.font());
-      const int tx = qRound(lead_box_x - fm.horizontalAdvance(text) / 2.0), ty = qRound(lead_box_y + 62);
+      const int tx = right - fm.horizontalAdvance(text), ty = qRound(lead_box_y + 44);
       p.setPen(QColor(0, 0, 0, 160));
       p.drawText(tx + 2, ty + 2, text);
-      p.setPen(color);
+      p.setPen(CT_WHITE);
       p.drawText(tx, ty, text);
     }
   }
