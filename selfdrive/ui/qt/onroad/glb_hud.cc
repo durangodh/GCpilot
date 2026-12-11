@@ -12,6 +12,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <cstring>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QJsonDocument>
@@ -37,12 +38,23 @@ inline QColor whiteA(int a) { return QColor(255, 255, 255, a); }
 
 constexpr int HEADER_H = 420;  // g_blinker header_h
 
-// g_blinker configFont(p, "Open Sans", size, style)
-void glbFont(QPainter &p, int size, const char *style) {
+// on request every style a step heavier than asked (Regular -> Medium ... ExtraBold -> Black)
+QFont glbFontOf(int size, const char *style) {
+  static const char *steps[][2] = {{"Regular", "Medium"}, {"Medium", "SemiBold"}, {"SemiBold", "Bold"},
+                                   {"Bold", "ExtraBold"}, {"ExtraBold", "Black"}};
+  const char *heavier = style;
+  for (const auto &st : steps) {
+    if (std::strcmp(style, st[0]) == 0) { heavier = st[1]; break; }
+  }
   QFont f("Open Sans");
   f.setPixelSize(size);
-  f.setStyleName(style);
-  p.setFont(f);
+  f.setStyleName(heavier);
+  return f;
+}
+
+// g_blinker configFont(p, "Open Sans", size, style)
+void glbFont(QPainter &p, int size, const char *style) {
+  p.setFont(glbFontOf(size, style));
 }
 
 // x = horizontal centre, y = bottom of the text box (nanovg NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM)
@@ -1010,10 +1022,12 @@ void textAt(QPainter &p, int x, int baseline, const QString &text, int size, con
 }
 
 int textWidth(const QString &text, int size, const char *style) {
-  QFont f("Open Sans");
-  f.setPixelSize(size);
-  f.setStyleName(style);
-  return QFontMetrics(f).horizontalAdvance(text);
+  return QFontMetrics(glbFontOf(size, style)).horizontalAdvance(text);
+}
+
+QString readPowerSupply(const char *file) {
+  QFile f(QString("/sys/class/power_supply/") + file);
+  return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
 }
 
 QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
@@ -1096,6 +1110,20 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString date_str = now.toString("MM-dd") + " (" + QString::fromUtf8(weekdays_ko[wday]) + ")";
     textAt(p, x0, base, date_str, 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
     textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
+    // on request, small by the clock: the phone's battery voltage (read once a second, as before 503a24d)
+    static uint64_t volt_read_at = 0;
+    static QString volt_str;
+    const uint64_t volt_now = millis_since_boot();
+    if (volt_read_at == 0 || volt_now - volt_read_at >= 1000) {
+      volt_read_at = volt_now;
+      volt_str = QString();
+      if (readPowerSupply("battery/present") != "0") {
+        bool ok = false;
+        const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
+        if (ok && v > 0) volt_str = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
+      }
+    }
+    if (!volt_str.isEmpty()) textAt(p, x1, base, volt_str, 28, "SemiBold", CT_WHITE, Qt::AlignRight, true);
     // the line under the clock row (none under the speeds)
     p.setPen(QPen(whiteA(204), 3));
     p.drawLine(x0, base + 26, x1, base + 26);
