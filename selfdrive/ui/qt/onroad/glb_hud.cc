@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QLinearGradient>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1275,22 +1276,50 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setBrush(rec_red ? QColor(255, 59, 48, 180) : whiteA(180));
     p.drawRoundedRect(QRectF(car.left() + 10, car.top() + 24, car_w - 20, 18), 4, 4);
 
-    // the stock cruise gap: the car ahead and four bars, lit from the bottom up to the set gap (g_blinker
-    // controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's)
+    // the stock HUD's cruise gap: the car ahead on a lane drawn in perspective, white edges and four blue bars lit
+    // from the bottom up to the set gap (g_blinker controlsState.longCruiseGap 1..4: the car's set gap,
+    // cruiseState.leadDistanceBars, else the personality's)
     int gap = car_state.getCruiseState().getLeadDistanceBars();
     if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
     gap = std::clamp(gap, 1, 4);
-    const QPointF g(x0 + half_w + half_w / 2, row_bottom - 48);  // the picture's middle
+    const qreal gx = x0 + half_w + half_w / 2.0;
+    const qreal lane_bottom = row_bottom, lane_top = row_bottom - 76;
+    const qreal hw_top = 22, hw_bottom = 62;     // the lane's half width, far (top) and near (bottom)
+    const qreal rail_top = 4, rail_bottom = 9;   // the white edge's width
+    auto half_width = [&](qreal y) { return hw_top + (hw_bottom - hw_top) * (y - lane_top) / (lane_bottom - lane_top); };
+    auto rail = [&](qreal y) { return rail_top + (rail_bottom - rail_top) * (y - lane_top) / (lane_bottom - lane_top); };
     p.save();
-    p.translate(g.x() - 64, g.y() - 48);
-    p.scale(2.0, 2.0);
+    p.setPen(Qt::NoPen);
+    // the white edges
+    p.setBrush(whiteA(230));
+    for (int side : {-1, 1}) {
+      const QPointF edge[4] = {
+        QPointF(gx + side * hw_top, lane_top), QPointF(gx + side * (hw_top - rail_top), lane_top),
+        QPointF(gx + side * (hw_bottom - rail_bottom), lane_bottom), QPointF(gx + side * hw_bottom, lane_bottom)};
+      p.drawPolygon(edge, 4);
+    }
+    // four bars between them, nearest at the bottom
+    const qreal bar_gap = 4, slice = (lane_bottom - lane_top - bar_gap * 3) / 4.0;
+    QLinearGradient blue(0, lane_top, 0, lane_bottom);
+    blue.setColorAt(0.0, QColor(130, 220, 250));
+    blue.setColorAt(1.0, QColor(30, 165, 235));
+    for (int i = 0; i < 4; ++i) {  // i 0 = the far (top) bar
+      const qreal ya = lane_top + i * (slice + bar_gap), yb = ya + slice;
+      const qreal pa = half_width(ya) - rail(ya) - 2, pb = half_width(yb) - rail(yb) - 2;
+      const QPointF bar[4] = {QPointF(gx - pa, ya), QPointF(gx + pa, ya), QPointF(gx + pb, yb), QPointF(gx - pb, yb)};
+      const bool lit = (3 - i) < gap;
+      if (lit) p.setBrush(blue); else p.setBrush(whiteA(45));
+      p.drawPolygon(bar, 4);
+    }
+    // the car ahead, seen from behind, on the far end of the lane
+    p.translate(gx - 32 * 1.9, lane_top - 4 - 19.5 * 1.9);
+    p.scale(1.9, 1.9);
     QPainterPath body;
     body.moveTo(21, 17); body.lineTo(21, 12); body.quadTo(21, 9, 24, 8.6); body.lineTo(26.5, 3.6);
     body.quadTo(27.3, 2, 29, 2); body.lineTo(35, 2); body.quadTo(36.7, 2, 37.5, 3.6); body.lineTo(40, 8.6);
     body.quadTo(43, 9, 43, 12); body.lineTo(43, 17); body.quadTo(43, 18, 42, 18); body.lineTo(40, 18);
     body.lineTo(40, 19.5); body.lineTo(37, 19.5); body.lineTo(37, 18); body.lineTo(27, 18); body.lineTo(27, 19.5);
     body.lineTo(24, 19.5); body.lineTo(24, 18); body.lineTo(22, 18); body.quadTo(21, 18, 21, 17);
-    p.setPen(Qt::NoPen);
     p.setBrush(CT_WHITE);
     p.drawPath(body);
     QPainterPath glass;
@@ -1298,12 +1327,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     glass.closeSubpath();
     p.setBrush(blackA(115));
     p.drawPath(glass);
-    for (int i = 0; i < 4; ++i) {
-      const qreal y = 24 + i * 6, hw = 10 + i * 5;  // narrow far (top), wide near (bottom)
-      const bool lit = (3 - i) < gap;
-      p.setPen(QPen(lit ? CT_WHITE : whiteA(72), 3.2, Qt::SolidLine, Qt::RoundCap));
-      p.drawLine(QPointF(32 - hw, y), QPointF(32 + hw, y));
-    }
+    p.setBrush(blackA(60));
+    p.drawRoundedRect(QRectF(26, 11.5, 12, 2.6), 1, 1);  // the plate
     p.restore();
   }
 
