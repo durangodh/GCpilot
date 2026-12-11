@@ -33,8 +33,6 @@ const QColor CT_WHITE(255, 255, 255, 255);
 const QColor CT_GREEN(0, 203, 0, 255);
 const QColor CT_OCHRE(218, 111, 37, 255);
 inline QColor blackA(int a) { return QColor(0, 0, 0, a); }
-inline QColor redA(int a) { return QColor(201, 34, 49, a); }
-inline QColor yellowA(int a) { return QColor(218, 202, 37, a); }
 inline QColor whiteA(int a) { return QColor(255, 255, 255, a); }
 
 constexpr int HEADER_H = 420;  // g_blinker header_h
@@ -45,17 +43,6 @@ void glbFont(QPainter &p, int size, const char *style) {
   f.setPixelSize(size);
   f.setStyleName(style);
   p.setFont(f);
-}
-
-void ctRect(QPainter &p, const QRect &r, const QColor &fill, int corner, int border_width = 0,
-            const QColor &border_color = QColor(255, 255, 255, 255)) {
-  p.save();
-  p.setRenderHint(QPainter::Antialiasing);
-  if (border_width > 0) p.setPen(QPen(border_color, border_width));
-  else                  p.setPen(Qt::NoPen);
-  p.setBrush(QBrush(fill));
-  p.drawRoundedRect(r, corner, corner);
-  p.restore();
 }
 
 // x = horizontal centre, y = bottom of the text box (nanovg NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM)
@@ -1240,51 +1227,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     }
   }
 
-  // the camera / section / bump the screen shows (also the box's number while one is near)
-  const SpeedCamera cam = speedCamera(sm);
-  const bool bump_detected = cam.cam_type == 22 && cam.cam_dist > 0;
-  const bool cam_detected = (!bump_detected && cam.cam_limit > 0 && cam.cam_dist > 0) ||
-                            (cam.sec_limit > 0 && cam.sec_dist > 0);
-
-  // where the line under the speeds was: the LIMIT box and the speed camera sign hang from it
+  // where the line under the speeds was: the speed camera sign hangs from it (no LIMIT box on the right)
   const int line_y = row_top + 176;
-
-  // LIMIT / CAM: the road's limit in a box on the right under the line (the camera sign is on the left), its label
-  // under it (g_blinker's)
-  {
-    int disp_speed = 0;
-    QColor limit_color;
-    QColor limit_text_color = CT_WHITE;
-    QString label = "LIMIT";
-    if (bump_detected) {
-      disp_speed = (int)(bump_speed * kph_to_disp + 0.5f);
-      limit_color = yellowA(210);
-      limit_text_color = blackA(230);
-      label = "BUMP";
-    } else if (cam_detected) {
-      const int limit = (cam.cam_dist > 0) ? cam.cam_limit : cam.sec_limit;
-      disp_speed = (int)(limit * kph_to_disp + 0.5f);
-      limit_color = (blink_timer <= 8) ? redA(210) : yellowA(210);
-      label = (cam.cam_dist > 0 && cam.cam_rear)
-          ? QString::fromUtf8(cam.cam_rear_hold ? "후면유지" : "후면")
-          : (cam.cam_dist > 0 ? QString("CAM") : QString::fromUtf8("구간"));
-    } else {
-      int limit = cam.road_limit;
-      if (limit <= 0 && navi_speed_limit > 0 && navi_updated_at != 0 &&
-          QDateTime::currentMSecsSinceEpoch() - (qint64)navi_updated_at <= 35000) {
-        limit = navi_speed_limit;  // the nav app's road limit while guiding
-      }
-      if (limit <= 0) limit = ex_state.getNavSpeedLimit();  // the car's own navigation
-      disp_speed = (int)(limit * kph_to_disp + 0.5f);
-      const bool over = (car_state.getVEgoCluster() * 3.6f > limit + 2) && limit > 0;
-      limit_color = over ? redA(210) : whiteA(217);
-      if (!over) limit_text_color = blackA(230);  // black on the white box
-    }
-    const QRect limit_box(x1 - 4 - 124, line_y + 44, 124, 74);
-    ctRect(p, limit_box, limit_color, 18, 2);
-    ctTextIn(p, limit_box, disp_speed > 0 ? QString::number(disp_speed) : QString("--"), 54, limit_text_color);
-    textAt(p, limit_box.center().x(), limit_box.bottom() + 46, label, 36, "ExtraBold", CT_WHITE, Qt::AlignHCenter, true);
-  }
 
   // the speed camera / section sign or the bump picture, on the left under the line
   drawSpeedLimit(p, QPoint(x0, line_y + 28));
