@@ -13,7 +13,6 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QLinearGradient>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -366,6 +365,28 @@ GlbHudRenderer::GlbHudRenderer() {
   (void)fonts_loaded;
 
   ic_speed_bg = QPixmap("../assets/images/speed_bg.png");
+  // the stock cluster's cruise gap picture, one copy per gap (1..4) with the unlit bars, far ones first, greyed
+  const QImage gap_src = QImage("../assets/images/cruise_gap.png").convertToFormat(QImage::Format_RGB32);
+  if (!gap_src.isNull()) {
+    const int bar_rows[4][2] = {{57, 66}, {67, 80}, {82, 98}, {101, 123}};  // top (far) bar first
+    for (int g = 1; g <= 4; ++g) {
+      QImage img = gap_src.copy();
+      for (int i = 0; i < 4; ++i) {
+        if ((3 - i) < g) continue;  // lit
+        for (int y = bar_rows[i][0]; y <= std::min(bar_rows[i][1], img.height() - 1); ++y) {
+          QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
+          for (int x = 0; x < img.width(); ++x) {
+            const int r = qRed(line[x]), gr = qGreen(line[x]), bl = qBlue(line[x]);
+            if (bl > r + 25 && bl > 60) {
+              const int v = (r + gr + bl) * 35 / 300;
+              line[x] = qRgb(v, v, v + 3);
+            }
+          }
+        }
+      }
+      gap_pics[g - 1] = QPixmap::fromImage(img);
+    }
+  }
   ic_speed_bump = QPixmap("../assets/images/speed_bump.png");
   ic_turn_l = QPixmap("../assets/images/turn_l.png");
   ic_turn_r = QPixmap("../assets/images/turn_r.png");
@@ -1276,119 +1297,23 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setBrush(rec_red ? QColor(255, 59, 48, 180) : whiteA(180));
     p.drawRoundedRect(QRectF(car.left() + 10, car.top() + 24, car_w - 20, 18), 4, 4);
 
-    // the stock cluster's cruise gap picture: on black, the road's dark shoulders, the car ahead, four blue bars
-    // lit from our car (bottom) up to the set gap, and our car's roof cut by the frame (drawn on a 152 x 160 grid;
-    // g_blinker controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's)
+    // the stock cluster's cruise gap picture (cruise_gap.png), its unlit bars greyed (gap_pics); g_blinker
+    // controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's
     int gap = car_state.getCruiseState().getLeadDistanceBars();
     if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
     gap = std::clamp(gap, 1, 4);
-    const qreal gs = 126.0 / 160.0;
-    const qreal gx = x0 + half_w + half_w / 2.0;
+    const QPixmap &pic = gap_pics[gap - 1];
     p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.translate(gx - 76 * gs, row_bottom + 14 - 160 * gs);
-    p.scale(gs, gs);
-    QPainterPath frame;
-    frame.addRoundedRect(QRectF(0, 0, 152, 160), 14, 14);
-    p.setPen(Qt::NoPen);
-    p.setBrush(blackA(235));
-    p.drawPath(frame);
-    p.setClipPath(frame);
-
-    // the shoulders: dark grey bands that fade into the dark far away
-    QLinearGradient shoulder(0, 26, 0, 160);
-    shoulder.setColorAt(0.0, QColor(60, 60, 62, 0));
-    shoulder.setColorAt(0.35, QColor(58, 58, 61, 200));
-    shoulder.setColorAt(1.0, QColor(84, 84, 88, 255));
-    p.setBrush(shoulder);
-    for (int side : {-1, 1}) {
-      const QPointF band[4] = {QPointF(76 + side * 24, 26), QPointF(76 + side * 17, 26),
-                               QPointF(76 + side * 46, 160), QPointF(76 + side * 74, 160)};
-      p.drawPolygon(band, 4);
+    if (!pic.isNull()) {
+      const int pic_h = 126, pic_w = qRound(pic_h * pic.width() / (qreal)pic.height());
+      const QRect pic_rect(qRound(x0 + half_w + half_w / 2.0 - pic_w / 2.0), row_bottom + 14 - pic_h, pic_w, pic_h);
+      p.setRenderHint(QPainter::Antialiasing);
+      p.setRenderHint(QPainter::SmoothPixmapTransform);
+      QPainterPath frame;
+      frame.addRoundedRect(QRectF(pic_rect), 12, 12);
+      p.setClipPath(frame);
+      p.drawPixmap(pic_rect, pic);
     }
-
-    // the four bars, nearest (bottom) first lit
-    auto bar_hw = [](qreal y) { return 24.0 + (y - 58.0) * 0.2946; };
-    const qreal bars[4][2] = {{58, 65.5}, {68, 79.5}, {82.5, 98}, {101, 122.5}};
-    for (int i = 0; i < 4; ++i) {  // i 0 = the far (top) bar
-      const qreal ya = bars[i][0], yb = bars[i][1];
-      const QPointF bar[4] = {QPointF(76 - bar_hw(ya), ya), QPointF(76 + bar_hw(ya), ya),
-                              QPointF(76 + bar_hw(yb), yb), QPointF(76 - bar_hw(yb), yb)};
-      p.setBrush((3 - i) < gap ? QColor(58, 134, 218) : QColor(44, 46, 50));
-      p.drawPolygon(bar, 4);
-    }
-
-    // the car ahead: a white sedan from behind and a little above (x 63.5-88.5, y 27-58)
-    {
-      p.setBrush(QColor(225, 227, 230));                                  // mirrors
-      p.drawEllipse(QRectF(61, 32.5, 4, 2.6));
-      p.drawEllipse(QRectF(87, 32.5, 4, 2.6));
-      QPainterPath body;
-      body.moveTo(63.6, 53); body.lineTo(64.2, 40); body.quadTo(64.8, 33, 67.4, 29.6); body.quadTo(69, 27.2, 72.5, 27.2);
-      body.lineTo(79.5, 27.2); body.quadTo(83, 27.2, 84.6, 29.6); body.quadTo(87.2, 33, 87.8, 40); body.lineTo(88.4, 53);
-      body.quadTo(88.4, 58, 84, 58); body.lineTo(68, 58); body.quadTo(63.6, 58, 63.6, 53); body.closeSubpath();
-      QLinearGradient white(0, 27, 0, 58);
-      white.setColorAt(0.0, QColor(250, 250, 250));
-      white.setColorAt(0.6, QColor(232, 234, 237));
-      white.setColorAt(1.0, QColor(185, 188, 193));
-      p.setBrush(white);
-      p.drawPath(body);
-      QPainterPath glass;                                                 // the rear window
-      glass.moveTo(67.6, 34.5); glass.lineTo(84.4, 34.5); glass.lineTo(85.6, 42.6); glass.lineTo(66.4, 42.6);
-      glass.closeSubpath();
-      QLinearGradient dark(0, 34.5, 0, 42.6);
-      dark.setColorAt(0.0, QColor(58, 64, 74));
-      dark.setColorAt(1.0, QColor(14, 16, 20));
-      p.setBrush(dark);
-      p.drawPath(glass);
-      p.setBrush(QColor(205, 25, 35));                                    // tail lights and the bar between them
-      QPainterPath lamps;
-      lamps.moveTo(64.4, 44.8); lamps.lineTo(70.5, 44.6); lamps.lineTo(69.8, 47.6); lamps.lineTo(64.5, 47.8);
-      lamps.closeSubpath();
-      lamps.moveTo(87.6, 44.8); lamps.lineTo(81.5, 44.6); lamps.lineTo(82.2, 47.6); lamps.lineTo(87.5, 47.8);
-      lamps.closeSubpath();
-      p.drawPath(lamps);
-      p.setBrush(QColor(205, 25, 35, 170));
-      p.drawRect(QRectF(70.5, 45.2, 11, 0.7));
-      p.setBrush(QColor(248, 248, 248));                                  // the plate
-      p.drawRect(QRectF(72.5, 49.5, 7, 2.6));
-      p.setBrush(QColor(96, 98, 104));                                    // the lower bumper
-      p.drawRoundedRect(QRectF(66.5, 55.2, 19, 1.8), 0.8, 0.8);
-    }
-
-    // our car: seen from above and behind, its silver roof between the dark side windows, cut by the frame
-    {
-      p.setBrush(QColor(176, 178, 182));                                  // mirrors
-      p.drawRoundedRect(QRectF(40, 120, 8.5, 4.6), 2, 2);
-      p.drawRoundedRect(QRectF(103.5, 120, 8.5, 4.6), 2, 2);
-      QPainterPath body;
-      body.moveTo(44, 162); body.lineTo(46, 128); body.quadTo(48, 115.5, 60, 114); body.lineTo(92, 114);
-      body.quadTo(104, 115.5, 106, 128); body.lineTo(108, 162); body.closeSubpath();
-      QLinearGradient silver(0, 114, 0, 150);
-      silver.setColorAt(0.0, QColor(214, 216, 220));
-      silver.setColorAt(1.0, QColor(140, 142, 147));
-      p.setBrush(silver);
-      p.drawPath(body);
-      p.setBrush(QColor(38, 40, 44));                                     // side windows
-      const QPointF left_glass[4] = {QPointF(49.5, 125), QPointF(55.5, 119.5), QPointF(57.5, 162), QPointF(50.5, 162)};
-      const QPointF right_glass[4] = {QPointF(102.5, 125), QPointF(96.5, 119.5), QPointF(94.5, 162), QPointF(101.5, 162)};
-      p.drawPolygon(left_glass, 4);
-      p.drawPolygon(right_glass, 4);
-      QPainterPath roof;
-      roof.moveTo(58, 162); roof.lineTo(56.5, 121); roof.quadTo(57.5, 117, 62, 116.6); roof.lineTo(90, 116.6);
-      roof.quadTo(94.5, 117, 95.5, 121); roof.lineTo(94, 162); roof.closeSubpath();
-      QLinearGradient roof_shade(0, 116, 0, 150);
-      roof_shade.setColorAt(0.0, QColor(226, 228, 232));
-      roof_shade.setColorAt(1.0, QColor(160, 162, 167));
-      p.setBrush(roof_shade);
-      p.drawPath(roof);
-    }
-    // the bottom fades into black, as on the cluster
-    QLinearGradient fade(0, 130, 0, 152);
-    fade.setColorAt(0.0, blackA(0));
-    fade.setColorAt(1.0, blackA(255));
-    p.setBrush(fade);
-    p.drawRect(QRectF(0, 130, 152, 30));
     p.restore();
   }
 

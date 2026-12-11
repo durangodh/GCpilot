@@ -54,6 +54,7 @@ private:
   void drawTextAnim(QPainter &p);
 
   QPixmap ic_speed_bg;
+  QPixmap gap_pics[4];  // the stock cruise gap picture for gap 1..4
   QPixmap ic_speed_bump;
   QPixmap ic_turn_l, ic_turn_r, ic_turn_u, ic_fork_l, ic_fork_r;
 
