@@ -352,39 +352,6 @@ GlbHudRenderer::GlbHudRenderer() {
   (void)fonts_loaded;
 
   ic_speed_bg = QPixmap("../assets/images/speed_bg.png");
-  // the stock cluster's cruise gap picture without its black (see-through), one copy per gap (1..4) with the unlit bars, far ones first, greyed
-  QImage gap_src = QImage("../assets/images/cruise_gap.png").convertToFormat(QImage::Format_ARGB32);
-  if (!gap_src.isNull()) {
-    // deeper (on request): the picture's see-through parts (its black taken out) made 1.8x as solid
-    for (int y = 0; y < gap_src.height(); ++y) {
-      QRgb *line = reinterpret_cast<QRgb *>(gap_src.scanLine(y));
-      for (int x = 0; x < gap_src.width(); ++x) {
-        line[x] = qRgba(qRed(line[x]), qGreen(line[x]), qBlue(line[x]), std::min(255, qAlpha(line[x]) * 9 / 5));
-      }
-    }
-    const int bar_rows[4][2] = {{57, 66}, {67, 80}, {82, 98}, {101, 123}};  // top (far) bar first
-    for (int g = 1; g <= 4; ++g) {
-      QImage img = gap_src.copy();
-      for (int i = 0; i < 4; ++i) {
-        const bool lit = (3 - i) < g;
-        for (int y = bar_rows[i][0]; y <= std::min(bar_rows[i][1], img.height() - 1); ++y) {
-          QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
-          for (int x = 0; x < img.width(); ++x) {
-            const int r = qRed(line[x]), gr = qGreen(line[x]), bl = qBlue(line[x]);
-            if (bl > r + 25 && bl > 60) {
-              if (lit) {  // a deeper blue (on request)
-                line[x] = qRgba(r * 3 / 5, gr * 17 / 20, std::min(255, bl * 23 / 20), qAlpha(line[x]));
-              } else {    // unlit: dark grey, solid
-                const int v = (r + gr + bl) * 35 / 300;
-                line[x] = qRgba(v, v, v + 3, qAlpha(line[x]) * 4 / 5);
-              }
-            }
-          }
-        }
-      }
-      gap_pics[g - 1] = QPixmap::fromImage(img);
-    }
-  }
   ic_speed_bump = QPixmap("../assets/images/speed_bump.png");
   ic_turn_l = QPixmap("../assets/images/turn_l.png");
   ic_turn_r = QPixmap("../assets/images/turn_r.png");
@@ -1033,7 +1000,7 @@ void GlbHudRenderer::drawNaviMap(QPainter &p, const QRect &compact_box, qreal ui
 // g_blinker's info box (475 px). Top down: address and CPU / GPU load; date, time and the SCC bus; gear, speed, set
 // speed (g_blinker's green arc over it), the speed applied now and why, the road's limit; a line; the speed camera /
 // section sign or the bump picture; at the bottom the tyre pressures around the car (a tap there records the screen),
-// the stock cruise gap picture, and the CPU / GPU temperatures with the phone's battery voltage and current.
+// the cruise gap bars, and the CPU / GPU temperatures with the phone's battery voltage and current.
 namespace {
 
 void textAt(QPainter &p, int x, int baseline, const QString &text, int size, const char *style, const QColor &color,
@@ -1294,7 +1261,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // tyre pressures around the car (g_blinker carState.tpms; here carState.exState.tpms), psi; the car records the
-  // screen when tapped and blinks red while it records. Right of it the stock cruise gap picture
+  // screen when tapped and blinks red while it records. Right of it the cruise gap bars
   {
     const int row_bottom = bottom_base - 72;
     const int car_w = 56, car_h = 100;
@@ -1332,19 +1299,29 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       p.drawText(cell, Qt::AlignCenter, rec_text.mid(i, 1));
     }
 
-    // the stock cluster's cruise gap picture (cruise_gap.png), its unlit bars greyed (gap_pics); g_blinker
-    // controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's
+    // the cruise gap as green bars in a green box (on request, in place of the stock cluster's picture, the same
+    // size): one bar a step from the bottom up, the rest faint. g_blinker controlsState.longCruiseGap 1..4: the car's
+    // set gap, cruiseState.leadDistanceBars, else the personality's
     int gap = car_state.getCruiseState().getLeadDistanceBars();
     if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
     gap = std::clamp(gap, 1, 4);
-    const QPixmap &pic = gap_pics[gap - 1];
     p.save();
-    const int pic_h = 144;
-    const int pic_w = pic.isNull() ? 118 : qRound(pic_h * pic.width() / (qreal)pic.height());
+    const int pic_h = 144, pic_w = 134;  // the old picture's size (cruise_gap.png 140x150 at 144 high)
     const int pic_x = x0 + half_w - 6;
-    if (!pic.isNull()) {
-      p.setRenderHint(QPainter::SmoothPixmapTransform);
-      p.drawPixmap(QRect(pic_x, row_bottom + 14 - pic_h, pic_w, pic_h), pic);
+    {
+      const QColor green(46, 204, 64);
+      const QRectF box(pic_x + 2, row_bottom + 14 - pic_h + 2, pic_w - 4, pic_h - 4);
+      p.setPen(QPen(green, 4));
+      p.setBrush(QColor(46, 204, 64, 45));
+      p.drawRoundedRect(box, 16, 16);
+      const qreal pad = 16, space = 10;
+      const qreal bar_h = (box.height() - 2 * pad - 3 * space) / 4;
+      p.setPen(Qt::NoPen);
+      for (int i = 0; i < 4; ++i) {  // i 0 the bottom bar
+        const QRectF bar(box.left() + pad, box.bottom() - pad - bar_h - i * (bar_h + space), box.width() - 2 * pad, bar_h);
+        p.setBrush(i < gap ? green : whiteA(38));
+        p.drawRoundedRect(bar, 5, 5);
+      }
     }
     // right of it, the radar's distance to the car ahead in white (-- with no radar lead)
     {
