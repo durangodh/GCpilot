@@ -114,7 +114,9 @@ def manager_cleanup() -> None:
 
 
 # npilot: 온로드 시험(NpilotOnroadTest) 중 띄우는 운전용 프로세스
-NPILOT_ONROAD_TEST_PROCS = {"npilot_camerad", "modeld", "calibrationd"}
+# GC pilot: soundd too, so the screen recording's spoken start / stop is heard in the test (no selfdrived there, so
+# it has no alert to play)
+NPILOT_ONROAD_TEST_PROCS = {"npilot_camerad", "modeld", "calibrationd", "soundd"}
 
 
 def manager_thread() -> None:

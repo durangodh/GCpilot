@@ -1,5 +1,7 @@
 #include "selfdrive/ui/qt/screenrecorder/screenrecorder.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QPainter>
@@ -11,6 +13,16 @@
 // chroot의 경로 앞에 rootfs 위치(npilot-start.sh의 ROOT)를 붙여 넘긴다.
 static const QString VIDEO_DIR = QString::fromStdString(Path::comma_home()) + "/media/0/videos";
 static const QString ANDROID_ROOTFS = "/data/npilot/rootfs";
+// GC pilot: what screenrecord printed and how it ended, to see why no file was made (SFTP: /tmp)
+static const QString LOG_FILE = "/tmp/gc_screenrecord.log";
+
+static void logLine(const QString &line) {
+  QFile f(LOG_FILE);
+  if (f.size() > 64 * 1024) f.remove();
+  if (f.open(QIODevice::WriteOnly | QIODevice::Append)) {
+    f.write((QDateTime::currentDateTime().toString("MM-dd HH:mm:ss ") + line.trimmed() + "\n").toUtf8());
+  }
+}
 
 ScreenRecoder *ScreenRecoder::instance = nullptr;
 
@@ -24,14 +36,18 @@ ScreenRecoder::ScreenRecoder(QWidget *parent) : QPushButton(parent) {
   proc->setProcessChannelMode(QProcess::MergedChannels);
   QObject::connect(proc, &QProcess::readyReadStandardOutput, [=]() {
     while (android_pid == 0 && proc->canReadLine()) {
-      android_pid = proc->readLine().trimmed().toLongLong();
+      const QString line = QString::fromUtf8(proc->readLine());
+      logLine(line);
+      android_pid = line.trimmed().toLongLong();
     }
-    proc->readAll();
+    const QByteArray out = proc->readAll();
+    if (!out.trimmed().isEmpty()) logLine(QString::fromUtf8(out));
     // stopped before the pid arrived
     if (android_pid > 0 && !recording) interrupt();
   });
   QObject::connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), [=](int code, QProcess::ExitStatus st) {
     android_pid = 0;
+    logLine(QString("ended: code %1%2").arg(code).arg(st == QProcess::NormalExit ? "" : " (crashed)"));
     if (recording) {
       recording = false;
       // screenrecord's 3 minute limit ends a file: continue in a new one
@@ -117,8 +133,13 @@ void ScreenRecoder::start() {
   QDir().mkpath(VIDEO_DIR);
   // 출력하는 pid는 screenrecord 것이고, 파일 이름의 시각은 Android의 date로 현지 시각이 된다.
   // screenrecord(root)가 만든 파일은 끝난 뒤 npilot(1000) 소유로 넘겨 sudo 없이 읽고 지울 수 있게 한다.
-  const QString cmd = QString("f=%1/$(date +%Y%m%d-%H%M%S).mp4 && "
-                              "{ /system/bin/screenrecord $f & p=$!; echo $p; wait $p; r=$?; chown 1000:1000 $f; exit $r; }").arg(ANDROID_ROOTFS + VIDEO_DIR);
+  // GC pilot: the rootfs's place in Android is read from this UI's /proc/<pid>/root (same pids in the chroot), the
+  // fixed place only when that gives nothing; a missing folder is said before screenrecord runs
+  const QString cmd = QString("R=$(readlink /proc/%3/root); case \"$R\" in \"\"|/) R=%1;; esac; d=$R%2; "
+                              "[ -d $d ] || { echo \"no folder $d\"; exit 3; }; f=$d/$(date +%Y%m%d-%H%M%S).mp4 && "
+                              "{ /system/bin/screenrecord $f & p=$!; echo $p; wait $p; r=$?; chown 1000:1000 $f; exit $r; }")
+                          .arg(ANDROID_ROOTFS, VIDEO_DIR).arg(QCoreApplication::applicationPid());
+  logLine("start: " + cmd);
 
   recording = true;
   blink_on = true;
