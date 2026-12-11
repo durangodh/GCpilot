@@ -228,6 +228,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20GlbOnroad", {PERSISTENT, INT, "1"}},
     {"S20ShowLeftHud", {PERSISTENT, INT, "1"}},
     {"S20ShowNaviPanel", {PERSISTENT, INT, "1"}},
+    // g_blinker's map above the nav panel (glb_hud.cc drawNaviMap, s20/navi/navid.py): near a turn, or the whole route
+    {"ShowMapboxMap", {PERSISTENT, INT, "1"}},
+    {"ShowRouteMapAlways", {PERSISTENT, INT, "0"}},
     // GC pilot: only the engage and disengage sounds (selfdrive/ui/soundd.py)
     {"SoundEngageOnly", {PERSISTENT, BOOL, "0"}},
     {"ShowGearAnimation", {PERSISTENT, INT, "1"}},

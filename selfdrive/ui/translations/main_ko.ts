@@ -2950,24 +2950,40 @@ This may take up to a minute.</source>
         <translation>새 주행 화면</translation>
     </message>
     <message>
-        <source>On: the driving screen with the clock, the left speed panel and the navi panel. Off: the previous screen.</source>
-        <translation>켜짐: 시계, 왼쪽 속도 패널, 내비 패널이 있는 주행 화면 / 꺼짐: 이전 화면</translation>
+        <source>On: the driving screen with the left info panel, the navi panel and the map. Off: the previous screen.</source>
+        <translation>켜짐: 왼쪽 정보 패널, 내비 패널, 지도가 있는 주행 화면 / 꺼짐: 이전 화면</translation>
     </message>
     <message>
         <source>Left HUD panel</source>
         <translation>왼쪽 HUD 패널</translation>
     </message>
     <message>
-        <source>On: shows the speed, cruise, gap, gear, personality and speed limit panel.</source>
-        <translation>켜짐: 속도·크루즈·GAP·기어·운전성향·제한속도 HUD를 표시합니다.</translation>
+        <source>On: shows the left panel with the speed, set speed, speed limit, speed camera, tyre pressures, cruise gap and device state.</source>
+        <translation>켜짐: 속도·설정속도·제한속도·단속카메라·타이어 공기압·차간·기기 상태가 있는 왼쪽 패널을 표시합니다.</translation>
     </message>
     <message>
         <source>Right navi panel</source>
         <translation>오른쪽 내비 패널</translation>
     </message>
     <message>
-        <source>On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route.</source>
-        <translation>켜짐: 내비 앱에 경로가 있을 때 오른쪽 아래에 회전 안내·도착 예정·남은 거리 패널을 표시합니다.</translation>
+        <source>On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route. Off: no map above it either.</source>
+        <translation>켜짐: 내비 앱에 경로가 있을 때 오른쪽 아래에 회전 안내·도착 예정·남은 거리 패널을 표시합니다. 끄면 그 위 지도도 나오지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Navi map</source>
+        <translation>내비 지도</translation>
+    </message>
+    <message>
+        <source>On: the nav app&apos;s map above the navi panel when a turn on the route is near (with Follow the nav route on).</source>
+        <translation>켜짐: 경로 안내 중 회전할 곳이 가까워지면 내비 패널 위에 내비 앱 지도를 보여 줍니다 (내비 경로 따라가기가 켜져 있을 때).</translation>
+    </message>
+    <message>
+        <source>Map for the whole route</source>
+        <translation>경로 중 항상 지도</translation>
+    </message>
+    <message>
+        <source>On: the map stays above the navi panel for the whole route (with Navi map on).</source>
+        <translation>켜짐: 경로 안내 중 내내 내비 패널 위에 지도를 보여 줍니다 (내비 지도가 켜져 있을 때).</translation>
     </message>
     <message>
         <source>Gear popup animation</source>
@@ -2982,8 +2998,8 @@ This may take up to a minute.</source>
         <translation>경로 상태 색상</translation>
     </message>
     <message>
-        <source>On: engaged green, steady yellow, accelerating orange, braking red, disengaged black. Off: blue.</source>
-        <translation>켜짐: 활성=녹색, 정속=노란색, 가속=주황색, 감속=빨간색, 비활성=검은색으로 표시합니다. / 꺼짐: 파란색</translation>
+        <source>On: no lead green, behind a lead yellow, accelerating orange, disengaged black (slowing shows red on the border&apos;s top half). Off: blue.</source>
+        <translation>켜짐: 앞차 없음 초록, 앞차 따라가기 노랑, 가속 주황, 해제 검정 (감속은 테두리 위쪽 빨강으로 표시) / 꺼짐: 파랑</translation>
     </message>
 </context>
 <context>

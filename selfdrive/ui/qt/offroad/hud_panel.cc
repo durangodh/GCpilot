@@ -213,11 +213,13 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
 // GC pilot: NOO panel, like g_blinker's NOO tab: navigation lane change / turns (s20/glb, modeld) and the ESP32 blinker
 UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
   addHeader(tr("Driving screen"));
-  addItem(new ParamControl("S20GlbOnroad", tr("New driving screen"), tr("On: the driving screen with the clock, the left speed panel and the navi panel. Off: the previous screen."), "", this));
-  addItem(new ParamControl("S20ShowLeftHud", tr("Left HUD panel"), tr("On: shows the speed, cruise, gap, gear, personality and speed limit panel."), "", this));
-  addItem(new ParamControl("S20ShowNaviPanel", tr("Right navi panel"), tr("On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route."), "", this));
+  addItem(new ParamControl("S20GlbOnroad", tr("New driving screen"), tr("On: the driving screen with the left info panel, the navi panel and the map. Off: the previous screen."), "", this));
+  addItem(new ParamControl("S20ShowLeftHud", tr("Left HUD panel"), tr("On: shows the left panel with the speed, set speed, speed limit, speed camera, tyre pressures, cruise gap and device state."), "", this));
+  addItem(new ParamControl("S20ShowNaviPanel", tr("Right navi panel"), tr("On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route. Off: no map above it either."), "", this));
+  addItem(new ParamControl("ShowMapboxMap", tr("Navi map"), tr("On: the nav app's map above the navi panel when a turn on the route is near (with Follow the nav route on)."), "", this));
+  addItem(new ParamControl("ShowRouteMapAlways", tr("Map for the whole route"), tr("On: the map stays above the navi panel for the whole route (with Navi map on)."), "", this));
   addItem(new ParamControl("ShowGearAnimation", tr("Gear popup animation"), tr("On: a new gear pops up in the middle of the screen."), "", this));
-  auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: engaged green, steady yellow, accelerating orange, braking red, disengaged black. Off: blue."), "", this);
+  auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: no lead green, behind a lead yellow, accelerating orange, disengaged black (slowing shows red on the border's top half). Off: blue."), "", this);
   status_color->showDescription();
   addItem(status_color);
   addItem(new ParamControl("SoundEngageOnly", tr("Engage sounds only"), tr("On: only the engage and disengage sounds play. Every other sound is silent, warnings too, such as take control now or the driver monitoring warning (the recording voice still plays): watch the screen."), "", this));
