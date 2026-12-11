@@ -464,7 +464,7 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
   }
 
   // the path, one filled area coloured by state (g_blinker ShowPathStatusColor, on; TiphTech c3 / carrot
-  // ShowPathColor 20, auto): no lead green, a lead held yellow, speeding up orange, slowing red, off black
+  // ShowPathColor 20, auto): no lead green, a lead held or slowing yellow, speeding up orange, off black
   const SubMaster &sm = *(uiState()->sm);
   QColor path_color = QColor(0, 255, 0, 120);  // engaged, no lead
   if (!show_path_status_color) {
@@ -476,9 +476,9 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
     const auto accels = sm["longitudinalPlan"].getLongitudinalPlan().getAccels();
     const float accel = accels.size() > 0 ? accels[0] : 0.0f;
     if (lead.getStatus()) {
-      if (std::abs(accel) < 0.5f) path_color = QColor(255, 255, 0, 120);  // steady
-      else if (accel >= 0.5f)     path_color = QColor(255, 153, 0, 120);  // accelerating
-      else                        path_color = QColor(255, 0, 0, 120);    // decelerating
+      // no red on the path (slowing shows on the border's top half): slowing stays yellow
+      if (accel >= 0.5f) path_color = QColor(255, 153, 0, 120);  // accelerating
+      else               path_color = QColor(255, 255, 0, 120);  // steady or slowing
     }
   }
   painter.setRenderHint(QPainter::Antialiasing);
