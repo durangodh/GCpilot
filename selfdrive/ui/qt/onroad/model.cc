@@ -135,7 +135,8 @@ void ModelRenderer::update_model(const cereal::ModelDataV2::Reader &model, const
 }
 
 // GC pilot: the g_blinker driving screen's projections (its selfdrive/ui/ui.cc update_model / update_leads): lane
-// lines and road edges as here; the path 1.0 m each side (its ShowPathWidth default) up to the lead; each lead's
+// lines and road edges as here; the path 0.9 m each side (TiphTech c3 / carrot, the car's half width) up to the
+// lead, and the tyre track and lane offset its edge bands are coloured by; each lead's
 // back 1.2 m left / right of it; radar distance of the first lead and the model's own lead distance.
 void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const cereal::XYZTData::Reader &position,
                               const cereal::RadarState::Reader &radar_state, bool radar_alive) {
@@ -161,7 +162,33 @@ void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const ce
     max_distance = std::clamp((float)lead_one.getDRel(), 0.0f, max_distance);
   }
   max_idx = get_path_length_idx(position, max_distance);
-  mapLineToPolygon(position, 1.0, path_offset_z, &d.track, max_idx, false, false);
+  mapLineToPolygon(position, 0.9, path_offset_z, &d.track, max_idx, false, false);
+
+  // TiphTech c3 (carrot.cc drawLaneCenterIndicator, lane_position.h): the tyre track up to the model's lead, and
+  // where the car is in its lane from the two lane lines next to it (both prob >= 0.3, a 2-5 m lane)
+  {
+    const auto &leads = model.getLeadsV3();
+    float tire_dist = 40.0f;
+    if (leads.size() > 0 && leads[0].getProb() > 0.5f && leads[0].getX().size() > 0) {
+      const float d_rel = leads[0].getX()[0];
+      if (d_rel > 3.0f && d_rel < tire_dist) tire_dist = d_rel;
+    }
+    mapLineToPolygon(position, 0.9, path_offset_z, &d.tire, get_path_length_idx(position, tire_dist), false, false);
+
+    d.lane_valid = false;
+    if (lane_lines.size() >= 3 && line_probs.size() >= 3 && lane_lines[1].getY().size() > 0 &&
+        lane_lines[2].getY().size() > 0) {
+      const float left_y = lane_lines[1].getY()[0], right_y = lane_lines[2].getY()[0];
+      const float left_prob = line_probs[1], right_prob = line_probs[2];
+      const float lane_width = right_y - left_y;
+      if (std::isfinite(left_y) && std::isfinite(right_y) && left_prob >= 0.3f && right_prob >= 0.3f &&
+          left_y < 0.0f && right_y > 0.0f && lane_width >= 2.0f && lane_width <= 5.0f) {
+        d.lane_valid = true;
+        d.lane_offset_m = (left_y + right_y) * 0.5f;
+        d.lane_danger = std::abs(d.lane_offset_m) / std::max(0.1f, lane_width * 0.5f - 0.9f);
+      }
+    }
+  }
 
   const auto &model_position = model.getPosition();
   for (int i = 0; i < 2; ++i) {

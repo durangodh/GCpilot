@@ -463,9 +463,10 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
     painter.drawPolygon(model.road_edges[i]);
   }
 
-  // the path as two bands (0-45 % and 55-100 % of its width) coloured by state (g_blinker ShowPathStatusColor, on)
+  // the path, one filled area coloured by state (g_blinker ShowPathStatusColor, on; TiphTech c3 / carrot
+  // ShowPathColor 20, auto): no lead green, a lead held yellow, speeding up orange, slowing red, off black
   const SubMaster &sm = *(uiState()->sm);
-  QColor path_color = QColor(0, 153, 0, 120);  // engaged, no lead
+  QColor path_color = QColor(0, 255, 0, 120);  // engaged, no lead
   if (!show_path_status_color) {
     path_color = QColor::fromHslF(197 / 360., 1.0, 0.55, 0.7);  // g_blinker with the status colour off
   } else if (!uiState()->engaged()) {
@@ -480,29 +481,91 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
       else                        path_color = QColor(255, 0, 0, 120);    // decelerating
     }
   }
+  painter.setRenderHint(QPainter::Antialiasing);
   painter.setBrush(path_color);
+  painter.drawPolygon(model.track);
 
-  const QPolygonF &track = model.track;
-  const int track_count = track.size();
-  const int half = track_count / 2;
-  if (half >= 2 && track_count % 2 == 0) {
-    // track: right edge far -> near, then left edge near -> far; pair the sides by distance
-    QPolygonF left_path(track_count), right_path(track_count);
-    for (int i = 0; i < half; ++i) {
-      const QPointF &left = track[half + i];
-      const QPointF &right = track[half - 1 - i];
-      left_path[i] = left;
-      left_path[track_count - 1 - i] = left + (right - left) * 0.45;
-      right_path[i] = left + (right - left) * 0.55;
-      right_path[track_count - 1 - i] = right;
+  drawTireTrack(painter, model);
+  painter.restore();
+}
+
+// TiphTech c3 (carrot.cc drawLaneCenterIndicator, CarrotTireTrajectory): a band along each edge of the tyre track,
+// a sixth of its width, full colour at the edge fading to nothing inward. Green; the side the car leans to goes
+// green -> yellow -> red with how close it is to the line, and from 0.5 m off the centre it blinks red / orange.
+void GlbHudRenderer::drawTireTrack(QPainter &p, const GlbModelData &model) {
+  const QPolygonF &tire = model.tire;
+  const int count = tire.size();
+  const int half = count / 2;
+  if (half < 2 || count % 2 != 0) return;
+
+  const float offset = model.lane_valid ? model.lane_offset_m : 0.0f;
+  const float danger = model.lane_valid ? model.lane_danger : 0.0f;
+  auto grad_color = [](float d) {
+    float r = 0.0f, g = 180.0f;
+    if (d <= 0.10f) {
+    } else if (d <= 0.60f) {
+      r = (d - 0.10f) / 0.50f * 255.0f;
+    } else if (d <= 1.00f) {
+      r = 255.0f;
+      g = 180.0f - (d - 0.60f) / 0.40f * 180.0f;
+    } else {
+      r = 255.0f;
+      g = 0.0f;
     }
-    painter.drawPolygon(left_path);
-    painter.drawPolygon(right_path);
-  } else {
-    painter.drawPolygon(track);
+    return QColor((int)r, (int)g, 0, 255);
+  };
+  const QColor green(0, 200, 0, 255);
+  QColor color_left = green, color_right = green;
+  if (std::abs(offset) >= 0.5f) {
+    const bool pulse = (static_cast<uint64_t>(millis_since_boot()) % 800) < 400;
+    const QColor side = pulse ? QColor(255, 0, 0, 255) : QColor(255, 100, 0, 200);
+    if (offset > 0.0f) color_left = side; else color_right = side;
+  } else if (offset > 0.02f) {
+    color_left = grad_color(danger);
+  } else if (offset < -0.02f) {
+    color_right = grad_color(danger);
   }
 
-  painter.restore();
+  p.save();
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setPen(Qt::NoPen);
+  auto band = [&](bool is_left, const QColor &color) {
+    QColor clear = color;
+    clear.setAlpha(0);
+    for (int i = 0; i + 1 < half; ++i) {
+      // near -> far pairs: left = tire[half + i], right = tire[half - 1 - i]
+      const QPointF l0 = tire[half + i], r0 = tire[half - 1 - i];
+      const QPointF l1 = tire[half + i + 1], r1 = tire[half - 2 - i];
+      const QPointF o0 = is_left ? l0 : r0, o1 = is_left ? l1 : r1;  // the outer edge
+      const QPointF c0 = is_left ? r0 : l0, c1 = is_left ? r1 : l1;  // the other edge
+      // pieces about 5 px tall, each with its own gradient across the band, as carrot does
+      const int pieces = std::max(1, (int)(std::abs(o1.y() - o0.y()) / 5.0));
+      for (int k = 0; k < pieces; ++k) {
+        const qreal t0 = (qreal)k / pieces, t1 = (qreal)(k + 1) / pieces;
+        const QPointF oa = o0 + (o1 - o0) * t0, ob = o0 + (o1 - o0) * t1;
+        const QPointF ca = c0 + (c1 - c0) * t0, cb = c0 + (c1 - c0) * t1;
+        const QPointF ia = oa + (ca - oa) / 6.0, ib = ob + (cb - ob) / 6.0;
+        const QPointF edge = ob - oa;
+        const qreal len = std::hypot(edge.x(), edge.y());
+        if (len < 0.5) continue;
+        const QPointF mid = (oa + ob) / 2.0;
+        // across the edge, towards the inside, as wide as the band
+        QPointF normal(edge.y() / len, -edge.x() / len);
+        const QPointF inward = (ia + ib) / 2.0 - mid;
+        if (normal.x() * inward.x() + normal.y() * inward.y() < 0) normal = -normal;
+        const qreal width = std::max<qreal>(1.0, normal.x() * inward.x() + normal.y() * inward.y());
+        QLinearGradient g(mid, mid + normal * width);
+        g.setColorAt(0.0, color);
+        g.setColorAt(1.0, clear);
+        p.setBrush(g);
+        const QPointF quad[4] = {oa, ia, ib, ob};
+        p.drawPolygon(quad, 4);
+      }
+    }
+  };
+  band(true, color_left);
+  band(false, color_right);
+  p.restore();
 }
 
 // lead frame width limits (a close lead does not cover the screen)
@@ -568,6 +631,35 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
       const QRect tag((int)(cx + 80 - 45), dy - 35, 90, 42);
       ctRect(p, tag, QColor(0, 0, 255, 255), 15);
       ctTextIn(p, tag, QString::number(model.lead_vision_dist * m_to_disp, 'f', 1), 40, QColor(255, 255, 255, 255));
+    }
+  }
+
+  // TiphTech c3 / carrot PathEndDrawer: the lead's speed under its frame, red when it is slower than us, green
+  // when faster, blue about the same (with the cluster speed's scale, as the speed shown)
+  if (lead_one_shown) {
+    const SubMaster &sm = *(uiState()->sm);
+    const auto lead = sm["radarState"].getRadarState().getLeadOne();
+    const auto cs = sm["carState"].getCarState();
+    if (lead.getStatus() && !cs.getBrakeHoldActive()) {
+      float lead_speed = lead.getVLeadK();
+      float ego_speed = cs.getVEgo();
+      const float v_cluster = cs.getVEgoCluster();
+      if (ego_speed > 1.0f && v_cluster > 1.0f) {
+        lead_speed *= std::clamp(v_cluster / ego_speed, 0.8f, 1.25f);
+        ego_speed = v_cluster;
+      }
+      const float delta = lead_speed - ego_speed;
+      const QColor color = delta < -0.5f ? QColor(255, 110, 105) : delta > 0.5f ? QColor(80, 215, 130)
+                                                                                 : QColor(105, 175, 255);
+      const float disp = lead_speed * (is_metric ? 3.6f : 2.23694f);
+      const QString text = QString("%1 %2").arg(std::max(0, qRound(disp))).arg(is_metric ? "km/h" : "mph");
+      glbFont(p, 52, "Bold");
+      const QFontMetrics fm(p.font());
+      const int tx = qRound(lead_box_x - fm.horizontalAdvance(text) / 2.0), ty = qRound(lead_box_y + 118);
+      p.setPen(QColor(0, 0, 0, 160));
+      p.drawText(tx + 2, ty + 2, text);
+      p.setPen(color);
+      p.drawText(tx, ty, text);
     }
   }
 

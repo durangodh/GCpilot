@@ -17,6 +17,12 @@ struct GlbModelData {
   float road_edge_stds[2] = {};
   // ModelRenderer's order: the right edge far -> near, then the left edge near -> far
   QPolygonF track;
+  // the tyre track (TiphTech c3 / carrot drawLaneCenterIndicator): the path 0.9 m each side up to the model's lead
+  // (leadsV3[0] prob > 0.5, 3-40 m) else 40 m, same order as track; the car's offset from the lane centre
+  QPolygonF tire;
+  bool lane_valid = false;
+  float lane_offset_m = 0.f;  // + : the car is left of the lane centre
+  float lane_danger = 0.f;    // |offset| / (lane width / 2 - 0.9 m): 0 centre, 1 on the line
   bool lead_status[2] = {};
   bool lead_radar[2] = {};
   QPointF lead_left[2], lead_right[2];  // the lead's back, 1.2 m left / right of it
@@ -42,6 +48,7 @@ private:
   void readParams();
   void drawLaneLines(QPainter &p, const GlbModelData &model);
   void drawLead(QPainter &p, const GlbModelData &model);
+  void drawTireTrack(QPainter &p, const GlbModelData &model);
   void updateNavi();
   void drawNaviPanel(QPainter &p);
   void drawMainHud(QPainter &p);
