@@ -285,8 +285,8 @@
         <translation>오토스피드</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Off: the radar follows the car ahead and the set speed; the driving model only stops at red lights (Traffic lights) and lowers the set speed for curves (Curve slowdown). Always: the driving model&apos;s speed is always used too (slows for the road, curves and red lights ahead, and speeds up gently). Default Off</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 끔: 레이더로 앞차와 설정 속도를 따라갑니다. 주행 모델은 빨간불 정지(신호등)와 커브에서 설정 속도를 낮추는 데(커브 감속)만 씁니다. 항상: 주행 모델 속도도 늘 같이 씁니다 (앞 도로·곡선·빨간불에 감속, 가속은 부드럽게). 기본 끔</translation>
+        <source>openpilot longitudinal control only. Off: the radar follows the car ahead and the set speed; the driving model only stops at red lights (Traffic lights) and lowers the set speed for curves (Curve slowdown). Always: the driving model&apos;s speed is always used too (slows for the road and curves ahead, and speeds up gently). Red lights only with the Traffic lights option, in both. Default Off</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 끔: 레이더로 앞차와 설정 속도를 따라갑니다. 주행 모델은 빨간불 정지(신호등)와 커브에서 설정 속도를 낮추는 데(커브 감속)만 씁니다. 항상: 주행 모델 속도도 늘 같이 씁니다 (앞 도로·곡선에 감속, 가속은 부드럽게). 빨간불 정지는 두 경우 모두 신호등 설정으로만 합니다. 기본 끔</translation>
     </message>
     <message>
         <source>Always</source>

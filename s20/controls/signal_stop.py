@@ -325,3 +325,33 @@ class SignalStop:
     if self.xState in (XState.e2eStop, XState.e2eStopped):
       return 1
     return 2 if self.go_count > 0 else 0
+
+
+class ModelRedLight:
+  """Autospeed Always with Traffic lights off: whether the driving model plans a red light stop right now, by the
+  same red as the traffic light stop (SignalStop.check_model_stopping: a plan that stops well short of the lead, within
+  120-150 m, nearly straight, below 82 km/h; at a standstill a plan that stays short and slow). The planner leaves the
+  model's speed out then, so red lights belong to the Traffic lights option alone (on request). Held HOLD_S after the
+  red ends, so the model's slowing does not come back for a frame or two between reds."""
+  HOLD_S = 1.0
+
+  def __init__(self):
+    self.sig = SignalStop()
+    self.hold = 0.0
+
+  def reset(self):
+    self.sig.reset()
+    self.hold = 0.0
+
+  def update(self, CS, radar_lead, model, v_cruise) -> bool:
+    x, y, v = model.position.x, model.position.y, model.velocity.x
+    if min(len(x), len(y), len(v)) < 33:
+      self.reset()
+      return False
+    lead = bool(radar_lead.status)
+    self.sig.check_model_stopping(v_cruise, v, CS.vEgo, CS.aEgo, x[-1], y, radar_lead.dRel if lead else 1000)
+    if self.sig.trafficState == TrafficState.red:
+      self.hold = self.HOLD_S
+    else:
+      self.hold = max(0.0, self.hold - DT_MDL)
+    return self.hold > 0.0

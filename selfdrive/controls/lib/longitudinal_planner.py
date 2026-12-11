@@ -85,6 +85,12 @@ class LongitudinalPlanner:
       from s20.controls.signal_stop import SignalStop
       from s20.glb.navigation_route import NavigationRouteData
       self.signal_stop = SignalStop(NavigationRouteData())
+    # GC pilot: Autospeed Always with Traffic lights off: no red light stop from the model either (s20/controls/signal_stop.py
+    # ModelRedLight), red lights belong to the Traffic lights option alone
+    self.model_red = None
+    if self.signal_stop is not None:
+      from s20.controls.signal_stop import ModelRedLight
+      self.model_red = ModelRedLight()
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
@@ -185,7 +191,13 @@ class LongitudinalPlanner:
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
     # a signal start at a green: the MPC alone (s20/controls/signal_stop.py START_MAX_S), the model's action lags
     signal_start = self.signal_stop is not None and self.signal_stop.starting
-    if self.autospeed == 1 and not signal_start:
+    model_red = False
+    if self.model_red is not None:
+      if self.autospeed == 1 and not self.signal_stop.mode:
+        model_red = self.model_red.update(sm['carState'], sm['radarState'].leadOne, sm['modelV2'], v_cruise)
+      else:
+        self.model_red.reset()
+    if self.autospeed == 1 and not signal_start and not model_red:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
