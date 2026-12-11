@@ -1127,21 +1127,15 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
 
   // the battery, read once a second
   static uint64_t power_read_at = 0;
-  static QString volt_str, amp_str;
-  static bool charging = false;
+  static QString volt_str;
   const uint64_t power_now = millis_since_boot();
   if (power_read_at == 0 || power_now - power_read_at >= 1000) {
     power_read_at = power_now;
-    volt_str = amp_str = QString();
+    volt_str = QString();
     if (readPowerSupply("battery/present") != "0") {
       bool ok = false;
       const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
       if (ok && v > 0) volt_str = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
-      const int ma = readPowerSupply("battery/current_avg").toInt(&ok);
-      if (ok) {
-        amp_str = QString("%1%2 mA").arg(ma > 0 ? "+" : "").arg(ma);
-        charging = ma > 0;
-      }
     }
   }
 
@@ -1154,7 +1148,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString date_str = now.toString("MM-dd") + " (" + QString::fromUtf8(weekdays_ko[wday]) + ")";
     textAt(p, x0, base, date_str, 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
     textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
-    if (!volt_str.isEmpty()) textAt(p, x1, base, volt_str, 34, "SemiBold", CT_WHITE, Qt::AlignRight, true);
+    if (!volt_str.isEmpty()) textAt(p, x1, base, volt_str, 28, "SemiBold", CT_WHITE, Qt::AlignRight, true);
   }
 
   // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
@@ -1294,7 +1288,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   // the speed camera / section sign or the bump picture, on the left under the line
   drawSpeedLimit(p, QPoint(x0, line_y + 28));
 
-  // bottom line: CPU / GPU temperatures, the phone's battery voltage and current (as the sidebar: + charging)
+  // bottom line: CPU / GPU load and temperatures
   const int bottom_base = panel.bottom() - 28;
   {
     float cpu_temp = 0.f;
@@ -1314,10 +1308,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       cpu = (int)std::round((float)cpu / (float)std::size(cpu_usage));
     }
     const int gpu = device_state.getGpuUsagePercent();
-    // "CPU 17% 41°" left, "GPU 57% 43°" right; under them the battery current on the right (its voltage is up by
-    // the clock)
+    // "CPU 17% 41°" left, "GPU 57% 43°" right (the battery voltage is up by the clock)
     const int fs = 30;
-    const int line1 = bottom_base - 46;
+    const int line1 = bottom_base;
     auto unit_line = [&](int x, Qt::Alignment align, const QString &name, const QString &load, const QString &temp,
                          bool hot_temp) {
       const int w = textWidth(name, fs, "Regular") + textWidth(load, fs, "SemiBold") + 12 + textWidth(temp, fs, "SemiBold");
@@ -1332,17 +1325,14 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString gpu_t = gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("°") : QString("--");
     unit_line(x0, Qt::AlignLeft, "CPU ", QString::number(cpu) + "%", cpu_t, cpu_temp > 80);
     unit_line(x1, Qt::AlignRight, "GPU ", gpu >= 0 ? QString::number(gpu) + "%" : QString("--"), gpu_t, gpu_temp > 80);
-    if (!amp_str.isEmpty()) {
-      textAt(p, x1, bottom_base, amp_str, fs, "SemiBold", charging ? QColor(127, 211, 154) : CT_WHITE, Qt::AlignRight);
-    }
     p.setPen(QPen(whiteA(128), 2));
-    p.drawLine(x0, bottom_base - 90, x1, bottom_base - 90);
+    p.drawLine(x0, bottom_base - 44, x1, bottom_base - 44);
   }
 
   // tyre pressures around the car (g_blinker carState.tpms; here carState.exState.tpms), psi; the car records the
   // screen when tapped and blinks red while it records. Right of it the stock cruise gap picture
   {
-    const int row_bottom = bottom_base - 118;
+    const int row_bottom = bottom_base - 72;
     const int car_w = 56, car_h = 100;
     const int cy = row_bottom - car_h / 2;
     const int half_w = (x1 - x0) / 2;
