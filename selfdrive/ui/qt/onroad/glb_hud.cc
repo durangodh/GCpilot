@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLinearGradient>
+#include <QRadialGradient>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1311,24 +1312,72 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       if (lit) p.setBrush(blue); else p.setBrush(whiteA(45));
       p.drawPolygon(bar, 4);
     }
-    // the car ahead, seen from behind, on the far end of the lane
-    p.translate(gx - 32 * 1.9, lane_top - 4 - 19.5 * 1.9);
-    p.scale(1.9, 1.9);
-    QPainterPath body;
-    body.moveTo(21, 17); body.lineTo(21, 12); body.quadTo(21, 9, 24, 8.6); body.lineTo(26.5, 3.6);
-    body.quadTo(27.3, 2, 29, 2); body.lineTo(35, 2); body.quadTo(36.7, 2, 37.5, 3.6); body.lineTo(40, 8.6);
-    body.quadTo(43, 9, 43, 12); body.lineTo(43, 17); body.quadTo(43, 18, 42, 18); body.lineTo(40, 18);
-    body.lineTo(40, 19.5); body.lineTo(37, 19.5); body.lineTo(37, 18); body.lineTo(27, 18); body.lineTo(27, 19.5);
-    body.lineTo(24, 19.5); body.lineTo(24, 18); body.lineTo(22, 18); body.quadTo(21, 18, 21, 17);
-    p.setBrush(CT_WHITE);
+    // the car ahead, seen from behind, on the far end of the lane: a white sedan with shading, the rear window,
+    // tail lights joined by a thin light bar, the plate, the bumper and its shadow (drawn on a 64 x 42 grid)
+    p.setRenderHint(QPainter::Antialiasing);
+    p.translate(gx - 32 * 0.92, lane_top + 3 - 42 * 0.92);
+    p.scale(0.92, 0.92);
+    p.setPen(Qt::NoPen);
+    QRadialGradient shadow(32, 39, 30);
+    shadow.setColorAt(0.0, blackA(150));
+    shadow.setColorAt(1.0, blackA(0));
+    p.setBrush(shadow);
+    p.drawEllipse(QRectF(1, 35, 62, 8));
+    p.setBrush(QColor(22, 22, 25));                                  // the tyres
+    p.drawRoundedRect(QRectF(6, 31, 10, 10), 2.5, 2.5);
+    p.drawRoundedRect(QRectF(48, 31, 10, 10), 2.5, 2.5);
+    QPainterPath cabin;                                              // roof and pillars
+    cabin.moveTo(10, 22); cabin.lineTo(15.5, 8); cabin.quadTo(17, 4.5, 21, 4.2); cabin.lineTo(43, 4.2);
+    cabin.quadTo(47, 4.5, 48.5, 8); cabin.lineTo(54, 22); cabin.closeSubpath();
+    QLinearGradient cabin_shade(0, 4, 0, 22);
+    cabin_shade.setColorAt(0.0, QColor(252, 252, 252));
+    cabin_shade.setColorAt(1.0, QColor(214, 217, 222));
+    p.setBrush(cabin_shade);
+    p.drawPath(cabin);
+    QPainterPath mirror;                                             // side mirrors
+    mirror.addRoundedRect(QRectF(5, 15.5, 7, 3.6), 1.5, 1.5);
+    mirror.addRoundedRect(QRectF(52, 15.5, 7, 3.6), 1.5, 1.5);
+    p.setBrush(QColor(200, 203, 208));
+    p.drawPath(mirror);
+    QPainterPath body;                                               // trunk and rear quarter panels
+    body.moveTo(3, 24); body.quadTo(3, 21, 7, 20.6); body.lineTo(57, 20.6); body.quadTo(61, 21, 61, 24);
+    body.lineTo(61, 33); body.quadTo(61, 36, 58, 36); body.lineTo(6, 36); body.quadTo(3, 36, 3, 33);
+    body.closeSubpath();
+    QLinearGradient body_shade(0, 20.6, 0, 36);
+    body_shade.setColorAt(0.0, QColor(250, 250, 250));
+    body_shade.setColorAt(0.55, QColor(228, 230, 234));
+    body_shade.setColorAt(1.0, QColor(176, 180, 186));
+    p.setBrush(body_shade);
     p.drawPath(body);
-    QPainterPath glass;
-    glass.moveTo(27.5, 4.4); glass.lineTo(36.5, 4.4); glass.lineTo(38.2, 8.2); glass.lineTo(25.8, 8.2);
-    glass.closeSubpath();
-    p.setBrush(blackA(115));
+    QPainterPath glass;                                              // the rear window
+    glass.moveTo(17.5, 8.6); glass.quadTo(18.5, 6.6, 21.5, 6.4); glass.lineTo(42.5, 6.4);
+    glass.quadTo(45.5, 6.6, 46.5, 8.6); glass.lineTo(50.5, 19.4); glass.lineTo(13.5, 19.4); glass.closeSubpath();
+    QLinearGradient glass_shade(0, 6.4, 0, 19.4);
+    glass_shade.setColorAt(0.0, QColor(70, 82, 96));
+    glass_shade.setColorAt(1.0, QColor(18, 22, 28));
+    p.setBrush(glass_shade);
     p.drawPath(glass);
-    p.setBrush(blackA(60));
-    p.drawRoundedRect(QRectF(26, 11.5, 12, 2.6), 1, 1);  // the plate
+    p.setPen(QPen(whiteA(70), 0.8));                                 // a reflection on the glass
+    p.drawLine(QPointF(21, 9.5), QPointF(30, 9.5));
+    p.setPen(Qt::NoPen);
+    QLinearGradient lamp(0, 22.5, 0, 27);
+    lamp.setColorAt(0.0, QColor(255, 80, 80));
+    lamp.setColorAt(1.0, QColor(170, 10, 20));
+    p.setBrush(lamp);                                                // tail lights
+    QPainterPath lamps;
+    lamps.moveTo(4.2, 23.2); lamps.lineTo(20, 22.6); lamps.lineTo(19, 26.6); lamps.lineTo(4.6, 27); lamps.closeSubpath();
+    lamps.moveTo(59.8, 23.2); lamps.lineTo(44, 22.6); lamps.lineTo(45, 26.6); lamps.lineTo(59.4, 27); lamps.closeSubpath();
+    p.drawPath(lamps);
+    p.setBrush(QColor(200, 30, 40, 200));                            // the light bar between them
+    p.drawRect(QRectF(20, 23.4, 24, 1.1));
+    p.setPen(QPen(QColor(150, 155, 162), 0.6));                      // the trunk lid's edge
+    p.drawLine(QPointF(8, 21.6), QPointF(56, 21.6));
+    p.setPen(QPen(QColor(120, 124, 130), 0.6));
+    p.setBrush(QColor(245, 245, 245));                               // the plate
+    p.drawRoundedRect(QRectF(25, 27.6, 14, 5), 0.8, 0.8);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(50, 52, 58));                                  // the lower bumper
+    p.drawRoundedRect(QRectF(7, 33.6, 50, 2.6), 1.2, 1.2);
     p.restore();
   }
 
