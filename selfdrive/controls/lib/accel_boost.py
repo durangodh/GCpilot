@@ -28,7 +28,9 @@ class AccelBoost:
     self.bias_filter.x = 0.0
 
   def update(self, sm, output_a_target_e2e, curve_offset):
-    bias, gain = get_accel_boost(sm['selfdriveState'].personality)
+    # GC pilot: 4 steps by the distance button's gap (s20/controls/cruise_gap.py)
+    from s20.controls.cruise_gap import gap_accel_boost
+    bias, gain = gap_accel_boost(sm['carState'].cruiseState.leadDistanceBars)
     pos = sm['modelV2'].position
     # m/s the plan's average speed over the next 10 s (distance / time) runs ahead of the current speed
     plan_ahead = pos.x[-1] / pos.t[-1] - max(sm['carState'].vEgo, 1.0) if len(pos.x) else PLAN_GATE[0]

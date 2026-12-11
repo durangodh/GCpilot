@@ -123,7 +123,7 @@ class LongitudinalPlanner:
     t_follow = get_T_FOLLOW_by_gap(sm['carState'].cruiseState.leadDistanceBars)
 
     personality = sm['selfdriveState'].personality
-    # GC pilot: the jerk factor of the gap (1 sport 0.5, 2 normal 0.7, 3 steady / 4 safe 1.0)
+    # GC pilot: the jerk factor of the gap (s20/controls/cruise_gap.py: 1 0.5, 2 0.75, 3 / 4 1.0)
     self.mpc.set_weights(prev_accel_constraint, personality=personality, gap=sm['carState'].cruiseState.leadDistanceBars)
     # neokii: start from the measured speed so the plan reacts to how the car actually follows it,
     # keep the planned accel for openpilot longitudinal since aEgo is noisy
