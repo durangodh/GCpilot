@@ -353,20 +353,31 @@ GlbHudRenderer::GlbHudRenderer() {
 
   ic_speed_bg = QPixmap("../assets/images/speed_bg.png");
   // the stock cluster's cruise gap picture without its black (see-through), one copy per gap (1..4) with the unlit bars, far ones first, greyed
-  const QImage gap_src = QImage("../assets/images/cruise_gap.png").convertToFormat(QImage::Format_ARGB32);
+  QImage gap_src = QImage("../assets/images/cruise_gap.png").convertToFormat(QImage::Format_ARGB32);
   if (!gap_src.isNull()) {
+    // deeper (on request): the picture's see-through parts (its black taken out) made 1.8x as solid
+    for (int y = 0; y < gap_src.height(); ++y) {
+      QRgb *line = reinterpret_cast<QRgb *>(gap_src.scanLine(y));
+      for (int x = 0; x < gap_src.width(); ++x) {
+        line[x] = qRgba(qRed(line[x]), qGreen(line[x]), qBlue(line[x]), std::min(255, qAlpha(line[x]) * 9 / 5));
+      }
+    }
     const int bar_rows[4][2] = {{57, 66}, {67, 80}, {82, 98}, {101, 123}};  // top (far) bar first
     for (int g = 1; g <= 4; ++g) {
       QImage img = gap_src.copy();
       for (int i = 0; i < 4; ++i) {
-        if ((3 - i) < g) continue;  // lit
+        const bool lit = (3 - i) < g;
         for (int y = bar_rows[i][0]; y <= std::min(bar_rows[i][1], img.height() - 1); ++y) {
           QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
           for (int x = 0; x < img.width(); ++x) {
             const int r = qRed(line[x]), gr = qGreen(line[x]), bl = qBlue(line[x]);
             if (bl > r + 25 && bl > 60) {
-              const int v = (r + gr + bl) * 35 / 300;
-              line[x] = qRgba(v, v, v + 3, qAlpha(line[x]) * 3 / 5);
+              if (lit) {  // a deeper blue (on request)
+                line[x] = qRgba(r * 3 / 5, gr * 17 / 20, std::min(255, bl * 23 / 20), qAlpha(line[x]));
+              } else {    // unlit: dark grey, solid
+                const int v = (r + gr + bl) * 35 / 300;
+                line[x] = qRgba(v, v, v + 3, qAlpha(line[x]) * 4 / 5);
+              }
             }
           }
         }
