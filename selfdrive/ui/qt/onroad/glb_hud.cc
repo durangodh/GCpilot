@@ -1306,12 +1306,13 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
     gap = std::clamp(gap, 1, 4);
     p.save();
-    const int box_w = 100, box_h = 96;
+    // on one line with the record car (its top and bottom), the gear box beside it the same size
+    const int box_w = 100, box_h = car_h;
     const int box_x = x0 + half_w - 4;
-    const int mid_y = cy + 16;  // the tyre pressures' middle
+    const int mid_y = cy;
+    const QColor green(46, 204, 64);
     {
-      const QColor green(46, 204, 64);
-      const QRectF box(box_x, mid_y - box_h / 2, box_w, box_h);
+      const QRectF box(QRectF(box_x, car.top(), box_w, box_h).adjusted(1.5, 1.5, -1.5, -1.5));
       p.setPen(QPen(green, 3));
       p.setBrush(QColor(46, 204, 64, 45));
       p.drawRoundedRect(box, 12, 12);
@@ -1324,8 +1325,16 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
         p.drawRoundedRect(bar, 4, 4);
       }
     }
-    // right of it, the gear (on request, in place of the lead distance): P R N, the gear step in D (g_blinker)
-    textAt(p, (box_x + box_w + x1) / 2, mid_y + 30, gear_str_last, 84, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+    // right of it, the gear in a green box (on request, in place of the lead distance): P R N, the gear step in D
+    // (g_blinker)
+    {
+      const int gear_x = (box_x + box_w + x1) / 2 - box_w / 2;
+      const QRectF gbox(gear_x, car.top(), box_w, box_h);
+      p.setPen(QPen(green, 3));
+      p.setBrush(QColor(46, 204, 64, 45));
+      p.drawRoundedRect(gbox.adjusted(1.5, 1.5, -1.5, -1.5), 12, 12);
+      textAt(p, gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+    }
     p.restore();
   }
 
