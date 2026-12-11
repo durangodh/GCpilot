@@ -67,6 +67,16 @@ class AutoGap:
   def __init__(self):
     self.step = 1
     self.t_follow = None
+    self.times = list(GAP_T_FOLLOW)  # s a step, the Options panel's AutoGapTime1..4 (read_params)
+
+  def read_params(self, params):
+    """AutoGapTime1..4, x0.01 s (0.7-3.0 s)"""
+    for i in range(4):
+      try:
+        v = int(params.get(f"AutoGapTime{i + 1}", return_default=True) or 0)
+      except (TypeError, ValueError):
+        v = 0
+      self.times[i] = min(3.0, max(0.7, v / 100.)) if v > 0 else GAP_T_FOLLOW[i]
 
   def update(self, v_kph: float, dt: float, lead_room: float = float('inf')) -> float:
     """lead_room: lead_t_follow of the lead, inf with none"""
@@ -74,7 +84,7 @@ class AutoGap:
       self.step += 1
     while self.step > 1 and v_kph < AUTO_GAP_UP_KPH[self.step - 2] - AUTO_GAP_HYST_KPH:
       self.step -= 1
-    target = GAP_T_FOLLOW[self.step - 1]
+    target = self.times[self.step - 1]
     if self.t_follow is None:
       self.t_follow = target
     elif target < self.t_follow:

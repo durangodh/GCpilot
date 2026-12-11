@@ -79,3 +79,19 @@ def test_lead_t_follow():
   d = t * v + stop
   assert abs(lead_t_follow(d, v, v, stop, brake) - t) < 1e-9
   assert lead_t_follow(10.0, 0.5, 0.0, stop, brake) == float('inf')
+
+
+class FakeParams:
+  def __init__(self, values):
+    self.values = values
+
+  def get(self, key, return_default=False):
+    return self.values.get(key)
+
+
+def test_auto_gap_times_from_params():
+  g = AutoGap()
+  g.read_params(FakeParams({"AutoGapTime1": 90, "AutoGapTime2": 130, "AutoGapTime3": 500, "AutoGapTime4": None}))
+  assert g.times == [0.9, 1.3, 3.0, 1.8]  # 5.0 s kept at 3.0, none the default
+  run(g, 40)
+  assert g.t_follow == 1.3

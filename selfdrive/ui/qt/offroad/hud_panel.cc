@@ -54,8 +54,9 @@ void HudChoice::showEvent(QShowEvent *e) {
   refresh();
 }
 
-HudStepper::HudStepper(const QString &param, const QString &title, const QString &desc, int step, const QString &unit, int lo, int hi)
-    : AbstractControl(title, desc, ""), key(param.toStdString()), step(step), lo(lo), hi(hi), unit(unit) {
+HudStepper::HudStepper(const QString &param, const QString &title, const QString &desc, int step, const QString &unit, int lo, int hi,
+                       int div)
+    : AbstractControl(title, desc, ""), key(param.toStdString()), step(step), lo(lo), hi(hi), div(div), unit(unit) {
   const QString btn_style = R"(
     QPushButton {
       font-size: 52px;
@@ -96,7 +97,7 @@ void HudStepper::change(int delta) {
 }
 
 void HudStepper::refresh() {
-  label->setText(QString::number(read()) + unit);
+  label->setText((div > 1 ? QString::number(read() / (double)div, 'f', 2) : QString::number(read())) + unit);
 }
 
 void HudStepper::showEvent(QShowEvent *e) {

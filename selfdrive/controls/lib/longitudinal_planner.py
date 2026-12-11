@@ -80,6 +80,7 @@ class LongitudinalPlanner:
     if self.param_count % int(round(1. / self.dt)) == 0:
       self.autospeed = self.params.get("Autospeed", return_default=True)
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
+      self.auto_gap.read_params(self.params)
     self.param_count += 1
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)

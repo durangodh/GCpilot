@@ -31,7 +31,9 @@ private:
 class HudStepper : public AbstractControl {
   Q_OBJECT
 public:
-  HudStepper(const QString &param, const QString &title, const QString &desc, int step, const QString &unit, int lo, int hi);
+  // div > 1: the value is shown divided by it, 2 decimals (x0.01 s as seconds)
+  HudStepper(const QString &param, const QString &title, const QString &desc, int step, const QString &unit, int lo, int hi,
+             int div = 1);
   void refresh();
 
 protected:
@@ -42,7 +44,7 @@ private:
   void change(int delta);
 
   std::string key;
-  int step, lo, hi;
+  int step, lo, hi, div;
   QString unit;
   QLabel *label;
   QPushButton *minus, *plus;

@@ -1,3 +1,4 @@
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <string>
@@ -776,6 +777,19 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
+  // GC pilot: the following time of each speed step (s20/controls/cruise_gap.py AutoGap), read once a second while driving
+  const std::array<std::pair<const char *, QString>, 4> gap_times = {{
+    {"AutoGapTime1", tr("Following time · up to 30 km/h")},
+    {"AutoGapTime2", tr("Following time · 31-60 km/h")},
+    {"AutoGapTime3", tr("Following time · 61-110 km/h")},
+    {"AutoGapTime4", tr("Following time · from 111 km/h")},
+  }};
+  const std::array<QString, 4> gap_defaults = {"1.00", "1.20", "1.50", "1.80"};
+  for (int i = 0; i < 4; ++i) {
+    addItem(new HudStepper(gap_times[i].first, gap_times[i].second,
+                           tr("openpilot longitudinal control only. How far behind the car ahead, in seconds, at these speeds. Larger: farther. Changes apply while driving. Default %1 s").arg(gap_defaults[i]),
+                           5, tr(" s"), 70, 300, 100));
+  }
   // GC pilot: curve slowdown from the driving model or the nav route (s20/glb/noo_speed.py)
   addItem(new HudChoice("CurveSpeedSource", tr("Curve slowdown"), tr("openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app's route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed on the driving model still slows for curves itself."), {tr("Model"), tr("Map"), tr("Both")}, {0, 1, 2}));
   // GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py), no setting

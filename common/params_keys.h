@@ -147,6 +147,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
     {"Autospeed", {PERSISTENT, BOOL, "1"}},
     {"CurveSpeedSource", {PERSISTENT, INT, "0"}},
+    {"AutoGapTime1", {PERSISTENT, INT, "100"}},  // GC pilot: the following time of each speed step, x0.01 s
+    {"AutoGapTime2", {PERSISTENT, INT, "120"}},
+    {"AutoGapTime3", {PERSISTENT, INT, "150"}},
+    {"AutoGapTime4", {PERSISTENT, INT, "180"}},
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},
     {"UseLanelines", {PERSISTENT, INT, "0"}},

@@ -289,6 +289,30 @@
         <translation>주행 모델을 따라 신호등에서 서고 앞 도로·곡선에 맞춰 감속해요. 끄면 앞차 따라가기와 설정 속도만 남아요.</translation>
     </message>
     <message>
+        <source>Following time · up to 30 km/h</source>
+        <translation>차간 시간 · 30km/h 이하</translation>
+    </message>
+    <message>
+        <source>Following time · 31-60 km/h</source>
+        <translation>차간 시간 · 31~60km/h</translation>
+    </message>
+    <message>
+        <source>Following time · 61-110 km/h</source>
+        <translation>차간 시간 · 61~110km/h</translation>
+    </message>
+    <message>
+        <source>Following time · from 111 km/h</source>
+        <translation>차간 시간 · 111km/h 이상</translation>
+    </message>
+    <message>
+        <source>openpilot longitudinal control only. How far behind the car ahead, in seconds, at these speeds. Larger: farther. Changes apply while driving. Default %1 s</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 이 속도에서 앞차와의 간격(초)입니다. 크게: 더 멀리, 작게: 더 가까이. 주행 중에도 바로 반영됩니다. 기본 %1초</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation>초</translation>
+    </message>
+    <message>
         <source>Curve slowdown</source>
         <translation>커브 감속</translation>
     </message>
