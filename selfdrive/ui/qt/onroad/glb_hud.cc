@@ -577,7 +577,6 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
   p.setRenderHint(QPainter::Antialiasing);
 
   const bool is_metric = uiState()->scene.is_metric;
-  const float m_to_disp = is_metric ? 1.0f : 3.28084f;
 
   // the second lead's frame (behind, first)
   if (model.lead_status[1] && std::isfinite(model.lead_left[1].x()) && std::isfinite(model.lead_left[1].y()) &&
@@ -619,19 +618,6 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
     p.setPen(QPen(stroke, 3));
     p.setBrush(QColor(0, 0, 0, 10));
     p.drawRoundedRect(box, 15, 15);
-
-    // two distances: radar left, vision right
-    const int dy = (int)ly + 60;
-    if (model.lead_radar_dist > 0.0f) {
-      const QRect tag((int)(cx - 80 - 45), dy - 35, 90, 42);
-      ctRect(p, tag, QColor(255, 175, 3, 255), 15);
-      ctTextIn(p, tag, QString::number(model.lead_radar_dist * m_to_disp, 'f', 1), 40, QColor(255, 255, 255, 255));
-    }
-    if (model.lead_vision_dist > 0.0f) {
-      const QRect tag((int)(cx + 80 - 45), dy - 35, 90, 42);
-      ctRect(p, tag, QColor(0, 0, 255, 255), 15);
-      ctTextIn(p, tag, QString::number(model.lead_vision_dist * m_to_disp, 'f', 1), 40, QColor(255, 255, 255, 255));
-    }
   }
 
   // TiphTech c3 / carrot PathEndDrawer: the lead's speed under its frame, red when it is slower than us, green
@@ -655,7 +641,7 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
       const QString text = QString("%1 %2").arg(std::max(0, qRound(disp))).arg(is_metric ? "km/h" : "mph");
       glbFont(p, 52, "Bold");
       const QFontMetrics fm(p.font());
-      const int tx = qRound(lead_box_x - fm.horizontalAdvance(text) / 2.0), ty = qRound(lead_box_y + 118);
+      const int tx = qRound(lead_box_x - fm.horizontalAdvance(text) / 2.0), ty = qRound(lead_box_y + 62);
       p.setPen(QColor(0, 0, 0, 160));
       p.drawText(tx + 2, ty + 2, text);
       p.setPen(color);
@@ -1396,11 +1382,24 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     gap = std::clamp(gap, 1, 4);
     const QPixmap &pic = gap_pics[gap - 1];
     p.save();
+    const int pic_h = 126;
+    const int pic_w = pic.isNull() ? 118 : qRound(pic_h * pic.width() / (qreal)pic.height());
+    const int pic_x = x0 + half_w + 6;
     if (!pic.isNull()) {
-      const int pic_h = 126, pic_w = qRound(pic_h * pic.width() / (qreal)pic.height());
-      const QRect pic_rect(qRound(x0 + half_w + half_w / 2.0 - pic_w / 2.0), row_bottom + 14 - pic_h, pic_w, pic_h);
       p.setRenderHint(QPainter::SmoothPixmapTransform);
-      p.drawPixmap(pic_rect, pic);
+      p.drawPixmap(QRect(pic_x, row_bottom + 14 - pic_h, pic_w, pic_h), pic);
+    }
+    // right of it, the radar's distance to the car ahead in white (-- with no radar lead)
+    {
+      const auto lead = sm["radarState"].getRadarState().getLeadOne();
+      const bool metric = uiState()->scene.is_metric;
+      const bool has = lead.getStatus() && lead.getRadar();
+      const float dist = lead.getDRel() * (metric ? 1.0f : 3.28084f);
+      const QString value = !has ? QString("--") : QString::number(dist, 'f', dist < 100.0f ? 1 : 0);
+      const int tx = (pic_x + pic_w + x1) / 2;
+      const int mid_y = row_bottom + 14 - pic_h / 2;
+      textAt(p, tx, mid_y + 10, value, 34, "SemiBold", has ? CT_WHITE : whiteA(128), Qt::AlignHCenter, true);
+      textAt(p, tx, mid_y + 42, metric ? "m" : "ft", 22, "Regular", whiteA(200), Qt::AlignHCenter, true);
     }
     p.restore();
   }
