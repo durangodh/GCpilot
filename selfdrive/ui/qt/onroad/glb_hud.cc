@@ -1215,6 +1215,18 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
     if (!ic_speed_bg.isNull()) p.drawPixmap(QRect(right_x0 + 6, row_top + 50, 80, 20), ic_speed_bg, QRect(198, 0, 71, 17));
     textAt(p, right_x0 + 4, speed_base, cruise_str, 60, "Bold", CT_GREEN, Qt::AlignLeft, true);
+    // under it, like LIMIT: what sets the speed now (longitudinalPlan.longitudinalPlanSource while openpilot does
+    // the speed): E2E when the driving model's plan, else ACC; OFF dimmed when openpilot does not
+    {
+      const bool long_active = sm["carControl"].getCarControl().getLongActive();
+      const auto source = sm["longitudinalPlan"].getLongitudinalPlan().getLongitudinalPlanSource();
+      const QString mode = !long_active ? QString("OFF")
+                         : source == cereal::LongitudinalPlan::LongitudinalPlanSource::E2E ? QString("E2E") : QString("ACC");
+      glbFont(p, 60, "Bold");
+      const int set_w = QFontMetrics(p.font()).horizontalAdvance(cruise_str);
+      textAt(p, right_x0 + 4 + set_w / 2, row_top + 158, mode, 26, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
+             Qt::AlignHCenter, true);
+    }
 
     // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
     // apply_kph / apply_source, else carState.exState.applyMaxSpeed when it differs from the set speed
