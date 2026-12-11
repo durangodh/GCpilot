@@ -1136,7 +1136,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
   }
 
-  // gear, speed, set speed, the speed applied now, the road's limit; all on the speed's baseline
+  // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
   const int row_top = panel.y() + 172;
   const int speed_base = row_top + 146;
   {
@@ -1156,14 +1156,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       case cereal::CarState::GearShifter::ECO:     gear_str = "E"; break;
       default: gear_str = "M"; break;
     }
-    const int gx = x0 + 14;
-    const bool in_p = gear_str == "P", in_r = gear_str == "R", in_n = gear_str == "N";
-    const QColor dim = whiteA(128);
-    textAt(p, gx, speed_base - 114, "P", 32, in_p ? "Bold" : "Regular", in_p ? CT_WHITE : dim, Qt::AlignHCenter);
-    textAt(p, gx, speed_base - 76, "R", 32, in_r ? "Bold" : "Regular", in_r ? CT_WHITE : dim, Qt::AlignHCenter);
-    textAt(p, gx, speed_base - 38, "N", 32, in_n ? "Bold" : "Regular", in_n ? CT_WHITE : dim, Qt::AlignHCenter);
-    const QString last = (in_p || in_r || in_n) ? QString("D") : gear_str;
-    textAt(p, gx, speed_base, last, 38, "Bold", (in_p || in_r || in_n) ? dim : CT_WHITE, Qt::AlignHCenter);
+    // the gear column is left out on request; a new gear still pops up (ShowGearAnimation)
+    const int gx = x0 + 90;
 
     // a new gear pops up (g_blinker drawTextAnim)
     if (!gear_str_last.isEmpty() && gear_str_last != gear_str) {
@@ -1178,7 +1172,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const float v_ego_disp = std::max(0.0f, (float)car_state.getVEgoCluster()) * ms_to_disp;
     const QString speed_str = QString::number((int)(v_ego_disp + 0.5f));
     const int size = speed_str.size() >= 3 ? 100 : 168;
-    const int col_x = x0 + 42;
+    const int col_x = x0;  // where the gear column was
     const int col_w = std::max(150, textWidth(speed_str, size, "SemiBold"));
     textAt(p, col_x + col_w / 2, speed_base, speed_str, size, "SemiBold", CT_WHITE, Qt::AlignHCenter, true);
     right_x0 = col_x + col_w + 12;
@@ -1193,7 +1187,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
     if (!ic_speed_bg.isNull()) p.drawPixmap(QRect(right_x0 + 6, row_top + 54, 92, 23), ic_speed_bg, QRect(198, 0, 71, 17));
     textAt(p, right_x0 + 4, speed_base, cruise_str, 70, "Bold", CT_GREEN, Qt::AlignLeft, true);
-    // under it, like LIMIT: what sets the speed now (longitudinalPlan.longitudinalPlanSource while openpilot does
+    // beside it, like LIMIT: what sets the speed now (longitudinalPlan.longitudinalPlanSource while openpilot does
     // the speed): E2E when the driving model's plan, else ACC; OFF dimmed when openpilot does not
     {
       const bool long_active = sm["carControl"].getCarControl().getLongActive();
@@ -1202,8 +1196,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
                          : source == cereal::LongitudinalPlan::LongitudinalPlanSource::E2E ? QString("E2E") : QString("ACC");
       glbFont(p, 70, "Bold");
       const int set_w = QFontMetrics(p.font()).horizontalAdvance(cruise_str);
-      textAt(p, right_x0 + 4 + set_w / 2, row_top + 184, mode, 32, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
-             Qt::AlignHCenter, true);
+      textAt(p, right_x0 + 4 + set_w + 10, speed_base, mode, 32, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
+             Qt::AlignLeft, true);
     }
 
     // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
@@ -1235,7 +1229,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
                             (cam.sec_limit > 0 && cam.sec_dist > 0);
 
   // the line under the speeds
-  const int line_y = row_top + 212;
+  const int line_y = row_top + 176;
   p.setPen(QPen(whiteA(204), 3));
   p.drawLine(x0, line_y, x1, line_y);
 
