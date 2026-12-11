@@ -1068,7 +1068,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   const QRect top_box(panel.x(), top_y, panel.width(), (228 + 146 + 34));
   const QRect bottom_box(panel.x(), panel.bottom() - 28 - 222, panel.width(), 28 + 222 + 1);
   p.setPen(QPen(whiteA(217), 3));
-  p.setBrush(blackA(140));  // on request darker behind the text so it reads over a bright road
+  p.setBrush(blackA(70));  // on request a light shade behind the text (140 was too dark)
   p.drawRoundedRect(top_box, 36, 36);
   p.drawRoundedRect(bottom_box, 36, 36);
 
