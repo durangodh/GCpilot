@@ -135,7 +135,7 @@ void ModelRenderer::update_model(const cereal::ModelDataV2::Reader &model, const
 }
 
 // GC pilot: the g_blinker driving screen's projections (its selfdrive/ui/ui.cc update_model / update_leads): lane
-// lines and road edges as here; the path a thin strip down the middle (0.12 m each side, on request) up to the
+// lines and road edges as here; the path 0.9 m each side (TiphTech c3 / carrot, the car's half width) up to the
 // lead, and the tyre track and lane offset its edge bands are coloured by; each lead's
 // back 1.2 m left / right of it; radar distance of the first lead and the model's own lead distance.
 void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const cereal::XYZTData::Reader &position,
@@ -162,7 +162,7 @@ void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const ce
     max_distance = std::clamp((float)lead_one.getDRel(), 0.0f, max_distance);
   }
   max_idx = get_path_length_idx(position, max_distance);
-  mapLineToPolygon(position, 0.12, path_offset_z, &d.track, max_idx, false, false);
+  mapLineToPolygon(position, 0.9, path_offset_z, &d.track, max_idx, false, false);
 
   // TiphTech c3 (carrot.cc drawLaneCenterIndicator, lane_position.h): the tyre track up to the model's lead, and
   // where the car is in its lane from the two lane lines next to it (both prob >= 0.3, a 2-5 m lane)
