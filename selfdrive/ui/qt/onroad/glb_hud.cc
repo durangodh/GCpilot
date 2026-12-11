@@ -1064,7 +1064,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   // (bottom_base - 72 - 144 + 14 is the picture's top); the speed camera sign between them has no box
   const QRect panel(20, 20, 476, height() - 36);
   // on request the speed camera sign is on top and the speed box under it (top_y: the speed box's top)
-  const int top_y = panel.y() + 270;
+  const int top_y = panel.y() + 300;
   const QRect top_box(panel.x(), top_y, panel.width(), (228 + 146 + 34));
   const QRect bottom_box(panel.x(), panel.bottom() - 28 - 222, panel.width(), 28 + 222 + 1);
   p.setPen(QPen(whiteA(217), 3));
