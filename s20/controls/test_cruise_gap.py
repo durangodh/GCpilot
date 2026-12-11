@@ -1,6 +1,6 @@
 from cereal import log
 
-from s20.controls.cruise_gap import AutoGap, cruise_gap, gap_accel_boost, gap_jerk_factor, gap_personality, gap_t_follow, GAP_NAMES
+from s20.controls.cruise_gap import AutoGap, lead_t_follow, cruise_gap, gap_accel_boost, gap_jerk_factor, gap_personality, gap_t_follow, GAP_NAMES
 from openpilot.selfdrive.controls.lib.accel_boost import get_accel_boost
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_jerk_factor
 
@@ -28,9 +28,9 @@ def test_no_gap_is_standard():
   assert cruise_gap(0) == 3 and cruise_gap(None) == 3 and cruise_gap(-1) == 3 and cruise_gap(7) == 4
 
 
-def run(g, kph, seconds=0.05):
+def run(g, kph, seconds=0.05, room=float('inf')):
   for _ in range(max(1, int(round(seconds / 0.05)))):
-    g.update(kph, 0.05)
+    g.update(kph, 0.05, room)
   return g.step
 
 
@@ -48,11 +48,34 @@ def test_auto_gap_goes_down_3_kph_lower():
   assert run(g, 112) == 4 and run(g, 108) == 4 and run(g, 107) == 3
 
 
-def test_auto_gap_time_moves_smoothly():
+def test_auto_gap_shorter_quickly_longer_slowly():
   g = AutoGap()
-  run(g, 20)
-  assert g.t_follow == 1.0
-  run(g, 40, 0.5)  # 0.3 s a second
-  assert 1.14 < g.t_follow < 1.16
+  run(g, 40)
+  assert g.t_follow == 1.2
+  run(g, 70, 1.0)  # longer: 0.1 s a second
+  assert 1.29 < g.t_follow < 1.31
+  run(g, 70, 3.0)
+  assert g.t_follow == 1.5
+  run(g, 40, 0.5)  # shorter: 0.3 s a second
+  assert 1.34 < g.t_follow < 1.36
   run(g, 40, 2.0)
   assert g.t_follow == 1.2
+
+
+def test_auto_gap_longer_only_as_far_as_the_lead_is():
+  g = AutoGap()
+  run(g, 40)
+  run(g, 70, 1.0, room=1.25)  # the lead is only 1.25 s away: no further
+  assert g.t_follow == 1.25
+  run(g, 70, 1.0, room=1.1)  # closer still: it stays, it does not shrink for the lead
+  assert g.t_follow == 1.25
+  run(g, 70, 10.0, room=2.0)
+  assert g.t_follow == 1.5
+
+
+def test_lead_t_follow():
+  # the MPC's desired distance: v^2 / 2b + t v + stop - v_lead^2 / 2b
+  v, t, stop, brake = 20.0, 1.5, 5.0, 2.7
+  d = t * v + stop
+  assert abs(lead_t_follow(d, v, v, stop, brake) - t) < 1e-9
+  assert lead_t_follow(10.0, 0.5, 0.0, stop, brake) == float('inf')

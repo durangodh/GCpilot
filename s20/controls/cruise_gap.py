@@ -6,10 +6,11 @@ the plan reacts (jerk factor) and the accel added to the model's with Autospeed 
 Shown on the S20 screen by GAP_NAMES.
 
 The following time is set by the speed (AutoGap, on request), in the phone ROM's 4 steps (CRUISE_GAP_V): up to
-30 km/h 1, 31-60 km/h 2, 61-110 km/h 3, from 111 km/h 4; a step goes down 3 km/h under where it went up, and the
-time moves 0.3 s a second. The S20 screen's gap bars show its step.
+30 km/h 1, 31-60 km/h 2, 61-110 km/h 3, from 111 km/h 4; a step goes down 3 km/h under where it went up. The time
+gets shorter 0.3 s a second; it gets longer only 0.1 s a second, and only as far as the lead is already away (the
+MPC's desired distance with the longer time), so a longer step never slows the car down to open the gap.
+The S20 screen's gap bars show its step.
 """
-import numpy as np
 
 from cereal import log
 
@@ -25,7 +26,8 @@ GAP_DEFAULT = 3  # the phone ROM's standard
 
 AUTO_GAP_UP_KPH = (30.5, 60.5, 110.5)  # above it the next step: 31, 61, 111 km/h
 AUTO_GAP_HYST_KPH = 3.0
-T_FOLLOW_RATE = 0.3  # s per s
+T_FOLLOW_RATE = 0.3        # s per s, shorter
+T_FOLLOW_WIDEN_RATE = 0.1  # s per s, longer
 
 
 def cruise_gap(lead_distance_bars) -> int:
@@ -53,13 +55,21 @@ def gap_personality(lead_distance_bars):
   return GAP_PERSONALITY[cruise_gap(lead_distance_bars) - 1]
 
 
+def lead_t_follow(d_rel: float, v_ego: float, v_lead: float, stop_distance: float, comfort_brake: float) -> float:
+  """the following time the lead's distance gives now (long_mpc's desired distance solved for the time)"""
+  if v_ego < 1.0:
+    return float('inf')
+  return (d_rel - stop_distance - (v_ego ** 2 - v_lead ** 2) / (2 * comfort_brake)) / v_ego
+
+
 class AutoGap:
   """the following time's step by the speed (km/h), with the time moving smoothly to the step's"""
   def __init__(self):
     self.step = 1
     self.t_follow = None
 
-  def update(self, v_kph: float, dt: float) -> float:
+  def update(self, v_kph: float, dt: float, lead_room: float = float('inf')) -> float:
+    """lead_room: lead_t_follow of the lead, inf with none"""
     while self.step < 4 and v_kph > AUTO_GAP_UP_KPH[self.step - 1]:
       self.step += 1
     while self.step > 1 and v_kph < AUTO_GAP_UP_KPH[self.step - 2] - AUTO_GAP_HYST_KPH:
@@ -67,6 +77,8 @@ class AutoGap:
     target = GAP_T_FOLLOW[self.step - 1]
     if self.t_follow is None:
       self.t_follow = target
-    else:
-      self.t_follow += float(np.clip(target - self.t_follow, -T_FOLLOW_RATE * dt, T_FOLLOW_RATE * dt))
+    elif target < self.t_follow:
+      self.t_follow = max(target, self.t_follow - T_FOLLOW_RATE * dt)
+    elif target > self.t_follow:
+      self.t_follow = float(min(target, self.t_follow + T_FOLLOW_WIDEN_RATE * dt, max(self.t_follow, lead_room)))
     return self.t_follow

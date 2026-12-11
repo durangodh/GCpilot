@@ -13,7 +13,7 @@ from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
-from s20.controls.cruise_gap import AutoGap
+from s20.controls.cruise_gap import AutoGap, lead_t_follow
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop, smooth_value
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -124,7 +124,11 @@ class LongitudinalPlanner:
     # GC pilot: following time by the speed (s20/controls/cruise_gap.py AutoGap; the distance button sets the
     # personality), on the cluster's speed as shown
     v_kph = (sm['carState'].vEgoCluster if sm['carState'].vEgoCluster > 0. else v_ego) * CV.MS_TO_KPH
-    t_follow = self.auto_gap.update(v_kph, self.dt)
+    lead = sm['radarState'].leadOne
+    lead_room = float('inf')
+    if lead.status:
+      lead_room = lead_t_follow(lead.dRel, v_ego, lead.vLead, ntune_scc_get('stopDistance'), ntune_scc_get('comfortBrake'))
+    t_follow = self.auto_gap.update(v_kph, self.dt, lead_room)
 
     personality = sm['selfdriveState'].personality
     # GC pilot: the jerk factor of the gap (s20/controls/cruise_gap.py: 1 0.5, 2 0.75, 3 / 4 1.0)
