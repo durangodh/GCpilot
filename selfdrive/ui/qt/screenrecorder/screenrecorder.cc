@@ -133,11 +133,13 @@ void ScreenRecoder::start() {
   QDir().mkpath(VIDEO_DIR);
   // 출력하는 pid는 screenrecord 것이고, 파일 이름의 시각은 Android의 date로 현지 시각이 된다.
   // screenrecord(root)가 만든 파일은 끝난 뒤 npilot(1000) 소유로 넘겨 sudo 없이 읽고 지울 수 있게 한다.
-  // GC pilot: the rootfs's place in Android is read from this UI's /proc/<pid>/root (same pids in the chroot), the
-  // fixed place only when that gives nothing; a missing folder is said before screenrecord runs
-  const QString cmd = QString("R=$(readlink /proc/%3/root); case \"$R\" in \"\"|/) R=%1;; esac; d=$R%2; "
+  // GC pilot: the folder through this UI's own /proc/<pid>/root (same pids in the chroot): Android's
+  // /data/npilot/rootfs<dir> was a different folder on the phone (screenrecord ended well, the chroot's folder stayed
+  // empty), as the chroot's mounts are not Android's. The fixed place only when that is not there
+  const QString cmd = QString("d=/proc/%3/root%2; [ -d $d ] || d=%1%2; echo \"dir $d\"; "
                               "[ -d $d ] || { echo \"no folder $d\"; exit 3; }; f=$d/$(date +%Y%m%d-%H%M%S).mp4 && "
-                              "{ /system/bin/screenrecord $f & p=$!; echo $p; wait $p; r=$?; chown 1000:1000 $f; exit $r; }")
+                              "{ /system/bin/screenrecord $f & p=$!; echo $p; wait $p; r=$?; chown 1000:1000 $f; "
+                              "ls -l $f; exit $r; }")
                           .arg(ANDROID_ROOTFS, VIDEO_DIR).arg(QCoreApplication::applicationPid());
   logLine("start: " + cmd);
 
