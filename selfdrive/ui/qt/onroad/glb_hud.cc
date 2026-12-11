@@ -1149,10 +1149,13 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     textAt(p, x0, base, date_str, 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
     textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
     if (!volt_str.isEmpty()) textAt(p, x1, base, volt_str, 28, "SemiBold", CT_WHITE, Qt::AlignRight, true);
+    // the line under the clock row (none under the speeds)
+    p.setPen(QPen(whiteA(204), 3));
+    p.drawLine(x0, base + 26, x1, base + 26);
   }
 
   // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
-  const int row_top = panel.y() + 172;
+  const int row_top = panel.y() + 200;  // a gap under the clock row's line
   const int speed_base = row_top + 146;
   {
     // gear: P R N and the gear step in D (g_blinker), the one in use white
@@ -1243,10 +1246,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   const bool cam_detected = (!bump_detected && cam.cam_limit > 0 && cam.cam_dist > 0) ||
                             (cam.sec_limit > 0 && cam.sec_dist > 0);
 
-  // the line under the speeds
+  // where the line under the speeds was: the LIMIT box and the speed camera sign hang from it
   const int line_y = row_top + 176;
-  p.setPen(QPen(whiteA(204), 3));
-  p.drawLine(x0, line_y, x1, line_y);
 
   // LIMIT / CAM: the road's limit in a box on the right under the line (the camera sign is on the left), its label
   // under it (g_blinker's)
