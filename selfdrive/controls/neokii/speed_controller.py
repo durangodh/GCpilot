@@ -122,8 +122,8 @@ class SpeedController:
     return count
 
   def read_param(self):
-    # openpilot longitudinal slows for curves with the e2e plan (Autospeed always); with Autospeed off or conditional
-    # (its curve condition can be off, and it lets go once a lead is followed) the set speed does it too
+    # openpilot longitudinal slows for curves with the e2e plan (Autospeed always); with Autospeed off (as carrot, the
+    # old conditional 2 reads as off) the set speed does it
     self.update_curve_flags()
     self.sync_set_speed_while_gas_pressed = self.params.get_bool('SyncSetSpeedWhileGas')
 

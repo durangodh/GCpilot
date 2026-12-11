@@ -285,48 +285,12 @@
         <translation>오토스피드</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Off: only the car ahead and the set speed. Always: the driving model&apos;s speed is always used too (slows for the road, curves and red lights ahead, and speeds up gently). Conditional: like Off, and the driving model&apos;s speed is used only while one of the conditions below is on, and with Traffic lights Off also when it plans to stop or slow down a lot (a red light).</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 끔: 앞차와 설정 속도만 따라갑니다. 항상: 주행 모델 속도도 늘 같이 씁니다 (앞 도로·곡선·빨간불에 감속, 가속은 부드럽게). 조건부: 평소엔 끔처럼 달리고, 아래 조건 중 하나가 맞을 때만 주행 모델 속도를 씁니다. 신호등이 끔이면 모델이 멈추거나 크게 감속하려 할 때(빨간불)도 씁니다.</translation>
+        <source>openpilot longitudinal control only. Off: the radar follows the car ahead and the set speed; the driving model only stops at red lights (Traffic lights) and lowers the set speed for curves (Curve slowdown). Always: the driving model&apos;s speed is always used too (slows for the road, curves and red lights ahead, and speeds up gently). Default Off</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 끔: 레이더로 앞차와 설정 속도를 따라갑니다. 주행 모델은 빨간불 정지(신호등)와 커브에서 설정 속도를 낮추는 데(커브 감속)만 씁니다. 항상: 주행 모델 속도도 늘 같이 씁니다 (앞 도로·곡선·빨간불에 감속, 가속은 부드럽게). 기본 끔</translation>
     </message>
     <message>
         <source>Always</source>
         <translation>항상</translation>
-    </message>
-    <message>
-        <source>Conditional</source>
-        <translation>조건부</translation>
-    </message>
-    <message>
-        <source>Conditional: curve</source>
-        <translation>조건부: 커브</translation>
-    </message>
-    <message>
-        <source>Autospeed Conditional: a curve ahead or driving in a curve, above 18 km/h, no blinker, not while following a car.</source>
-        <translation>오토스피드 조건부: 앞에 커브가 있거나 커브를 도는 중일 때 (시속 18km 이상, 깜빡이 없을 때, 앞차를 따라가는 중이 아닐 때).</translation>
-    </message>
-    <message>
-        <source>Conditional: slow or stopped car ahead</source>
-        <translation>조건부: 느린 앞차·선 앞차</translation>
-    </message>
-    <message>
-        <source>Autospeed Conditional: the car ahead is slower (keeping the gap needs braking) or stopped.</source>
-        <translation>오토스피드 조건부: 앞차가 느리거나(거리 유지에 브레이크가 필요할 때) 서 있을 때.</translation>
-    </message>
-    <message>
-        <source>Conditional: blinker below</source>
-        <translation>조건부: 깜빡이 (이 속도 미만)</translation>
-    </message>
-    <message>
-        <source>Autospeed Conditional: a blinker below this speed, for a turn (not with a lane on that side above the lane change speed). 0 is off. Default 0</source>
-        <translation>오토스피드 조건부: 이 속도보다 느릴 때 깜빡이를 켜면 (회전용. 차선변경 속도 이상이고 그쪽에 차선이 있으면 제외). 0은 끔. 기본 0</translation>
-    </message>
-    <message>
-        <source>Conditional: below</source>
-        <translation>조건부: 저속 (이 속도 미만)</translation>
-    </message>
-    <message>
-        <source>Autospeed Conditional: below this speed with no car close ahead. 0 is off. Default 0</source>
-        <translation>오토스피드 조건부: 가까운 앞차 없이 이 속도보다 느릴 때. 0은 끔. 기본 0</translation>
     </message>
     <message>
         <source>Curve slowdown</source>
