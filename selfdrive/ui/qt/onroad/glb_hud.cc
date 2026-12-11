@@ -405,7 +405,7 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot (lane lines blue, e2e
   // yellow) just right of the left panel's bottom (drawMainHud's QRect panel(20, 20, 476, height() - 36)), at the
   // bottom middle when that panel is off
-  if (show_left_hud) drawSteerModeDot(p, QPoint(20 + 476 + 34, 20 + (height() - 36) - 30));
+  if (show_left_hud) drawSteerModeDot(p, QPoint(20 + 476 + 50, 20 + (height() - 36) - 30));
   else               drawSteerModeDot(p, QPoint(width() / 2, height() - 44));
   drawBottomIcons(p);
   // the ESP32 blinker status is on the HUD only (left off this screen on request)
@@ -1049,20 +1049,21 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   // the speeds (row_top + 146 is the speed's baseline), the bottom one from above the tyre pressures / gap picture down
   // (bottom_base - 72 - 144 + 14 is the picture's top); the speed camera sign between them has no box
   const QRect panel(20, 20, 476, height() - 36);
-  const QRect top_box(panel.x(), panel.y(), panel.width(), (228 + 146 + 34));
+  // on request the speed camera sign is on top and the speed box under it (top_y: the speed box's top)
+  const int top_y = panel.y() + 270;
+  const QRect top_box(panel.x(), top_y, panel.width(), (228 + 146 + 34));
   const QRect bottom_box(panel.x(), panel.bottom() - 28 - 222, panel.width(), 28 + 222 + 1);
   p.setPen(QPen(whiteA(217), 3));
-  p.setBrush(blackA(26));
+  p.setBrush(blackA(140));  // on request darker behind the text so it reads over a bright road
   p.drawRoundedRect(top_box, 36, 36);
   p.drawRoundedRect(bottom_box, 36, 36);
 
   const int x0 = panel.x() + 26;       // the content's left edge
   const int x1 = panel.right() - 26;   // and right edge
-  const QColor soft(229, 231, 235, 255);
 
   // address (the phone's on the car's network) and the SCC bus on the right
   {
-    const int base = panel.y() + 64;
+    const int base = top_y + 64;
     QString ip = deviceAddress();
     if (ip.isEmpty()) ip = "--";
     // the Wi-Fi mark
@@ -1075,20 +1076,20 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setBrush(CT_WHITE);
     p.drawEllipse(c, 3.2, 3.2);
     p.restore();
-    textAt(p, x0 + 42, base, ip, 31, "SemiBold", soft);
+    textAt(p, x0 + 42, base, ip, 32, "Bold", CT_WHITE, Qt::AlignLeft, true);
 
     const int scc_bus = (int)sm["carParams"].getCarParams().getSccBus();
     const QString scc = QString("SCC ") + (scc_bus < 0 ? QString("none") : QString::number(scc_bus));
     const QColor scc_color(127, 211, 154, 255);
-    textAt(p, x1, base, scc, 31, "Bold", scc_color, Qt::AlignRight);
+    textAt(p, x1, base, scc, 32, "Bold", scc_color, Qt::AlignRight, true);
     p.setPen(Qt::NoPen);
     p.setBrush(scc_color);
-    p.drawEllipse(QPointF(x1 - textWidth(scc, 31, "Bold") - 16, base - 11), 8, 8);
+    p.drawEllipse(QPointF(x1 - textWidth(scc, 32, "Bold") - 16, base - 11), 8, 8);
   }
 
   // date (weekday) and the time
   {
-    const int base = panel.y() + 128;
+    const int base = top_y + 128;
     const QDateTime now = QDateTime::currentDateTime();
     static const char *weekdays_ko[] = {"일", "월", "화", "수", "목", "금", "토"};
     const int wday = now.date().dayOfWeek() % 7;  // Qt: 1 Mon ... 7 Sun -> 0 Sun ... 6 Sat
@@ -1102,7 +1103,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
 
   // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
   bool gear_changed = false;
-  const int row_top = panel.y() + 228;  // a gap under the clock row's line
+  const int row_top = top_y + 228;  // a gap under the clock row's line
   const int speed_base = row_top + 146;
   {
     // gear: P R N and the gear step in D (g_blinker), the one in use white
@@ -1159,8 +1160,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       const int set_w = QFontMetrics(p.font()).horizontalAdvance(cruise_str);
       // on request, its right edge on the panel's right line (with the cam / applied speed over it), never over
       // the set speed
-      const int mode_right = std::max(x1 - 4, right_x0 + 4 + set_w + 10 + textWidth(mode, 32, "ExtraBold"));
-      textAt(p, mode_right, speed_base, mode, 32, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
+      const int mode_right = std::max(x1 - 4, right_x0 + 4 + set_w + 10 + textWidth(mode, 36, "ExtraBold"));
+      textAt(p, mode_right, speed_base, mode, 36, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
              Qt::AlignRight, true);
     }
 
@@ -1186,11 +1187,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     }
   }
 
-  // where the line under the speeds was: the speed camera sign hangs from it (no LIMIT box on the right)
-  const int line_y = row_top + 176;
-
-  // the speed camera / section sign or the bump picture, on the left under the line
-  drawSpeedLimit(p, QPoint(x0, line_y + 28));
+  // the speed camera / section sign or the bump picture: on request on top, over the speed box
+  drawSpeedLimit(p, QPoint(x0, panel.y() + 6));
 
   // bottom line: CPU / GPU temperatures and the driving personality (on request, no load)
   const int bottom_base = panel.bottom() - 22;
