@@ -13,6 +13,7 @@ public:
   BorderCorners(QWidget *parent, int border, int radius);
   QColor color;
   bool left_bsd = false, right_bsd = false;  // GC pilot: blind spot side bars (as g_blinker)
+  bool braking = false;  // GC pilot: the top half red while slowing (TiphTech c3 brake halo)
 
 protected:
   void paintEvent(QPaintEvent *event) override;
@@ -39,6 +40,14 @@ private:
   BorderCorners *corners = nullptr;  // nPilotOS
   int border = UI_BORDER_SIZE;
   bool left_bsd = false, right_bsd = false;  // GC pilot: a car in the blind spot (carState, LCA11)
+
+  // GC pilot (TiphTech c3 brake_halo.h / carrot.cc onroad_halo_state): the border's top half red while slowing:
+  // the brake pedal, the cruise asking to slow (accels[0] <= -0.1, off above -0.03), or the car slowing by
+  // 0.6 m/s2 or more for 150 ms (off under 0.4 for 400 ms)
+  bool updateBraking(const UIState &s);
+  bool braking = false;
+  bool decel_active = false, cruise_braking = false;
+  uint64_t decel_since = 0;
 
   void resizeEvent(QResizeEvent *event) override;
   void mousePressEvent(QMouseEvent *e) override;

@@ -14,6 +14,17 @@
 constexpr int kNpilotBorder = 26, kNpilotScreenRadius = 114;
 // GC pilot (as g_blinker): a car in the left / right blind spot paints that side of the border yellow
 static const QColor kBsdColor(255, 215, 0);
+// GC pilot (TiphTech c3 halo.h): the top half of the border while slowing, blending into the colour below it
+static const QColor kBrakeColor(255, 35, 30);
+
+static QLinearGradient brakeGradient(const QRectF &r, const QColor &below) {
+  QLinearGradient g(0, r.top(), 0, r.bottom());
+  g.setColorAt(0.0, kBrakeColor);
+  g.setColorAt(0.42, kBrakeColor);
+  g.setColorAt(0.58, below);
+  g.setColorAt(1.0, below);
+  return g;
+}
 
 BorderCorners::BorderCorners(QWidget *parent, int border, int radius) : QWidget(parent), border(border), radius(radius) {
   setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -27,7 +38,8 @@ void BorderCorners::paintEvent(QPaintEvent *event) {
   const int r = std::max(radius - border, 0);
   inner.addRoundedRect(QRectF(rect()).adjusted(border, border, -border, -border), r, r);
   const QPainterPath band = ring.subtracted(inner);
-  p.fillPath(band, color);
+  if (braking) p.fillPath(band, brakeGradient(rect(), color));
+  else p.fillPath(band, color);
   // the blind spot sides: the side's border and its round inner corners
   const int side = border + r;
   if (left_bsd) {
@@ -164,8 +176,12 @@ void OnroadWindow::updateState(const UIState &s) {
   left_bsd = left;
   right_bsd = right;
 
+  const bool brake_now = updateBraking(s);
+  const bool brake_changed = brake_now != braking;
+  braking = brake_now;
+
   QColor bgColor = glb_onroad ? glbBorderColor(s) : bg_colors[s.status];
-  if (bg != bgColor || bsd_changed) {
+  if (bg != bgColor || bsd_changed || brake_changed) {
     // repaint border
     bg = bgColor;
     update();
@@ -173,9 +189,44 @@ void OnroadWindow::updateState(const UIState &s) {
       corners->color = bg;
       corners->left_bsd = left_bsd;
       corners->right_bsd = right_bsd;
+      corners->braking = braking;
       corners->update();
     }
   }
+}
+
+bool OnroadWindow::updateBraking(const UIState &s) {
+  const SubMaster &sm = *s.sm;
+  if (!s.scene.started || !sm.alive("carState")) {
+    decel_active = cruise_braking = false;
+    decel_since = 0;
+    return false;
+  }
+  const auto cs = sm["carState"].getCarState();
+  const uint64_t now = millis_since_boot();
+  const float a_ego = cs.getAEgo();
+  if (!std::isfinite(a_ego)) {
+    decel_active = false;
+    decel_since = 0;
+  } else {
+    const bool requested = -a_ego >= (decel_active ? 0.4f : 0.6f);
+    if (requested == decel_active) {
+      decel_since = 0;
+    } else if (decel_since == 0 || now < decel_since) {
+      decel_since = now;
+    } else if (now - decel_since >= (decel_active ? 400U : 150U)) {
+      decel_active = requested;
+      decel_since = 0;
+    }
+  }
+  float cruise_accel = 0.0f;
+  if (sm.alive("longitudinalPlan")) {
+    const auto accels = sm["longitudinalPlan"].getLongitudinalPlan().getAccels();
+    if (accels.size() > 0) cruise_accel = accels[0];
+  }
+  cruise_braking = cs.getCruiseState().getEnabled() && std::isfinite(cruise_accel) &&
+                   -cruise_accel >= (cruise_braking ? 0.03f : 0.1f);
+  return cs.getBrakePressed() || cruise_braking || decel_active;
 }
 
 void OnroadWindow::offroadTransition(bool offroad) {
@@ -255,7 +306,9 @@ void OnroadWindow::layoutButtons() {
 
 void OnroadWindow::paintEvent(QPaintEvent *event) {
   QPainter p(this);
-  p.fillRect(rect(), QColor(bg.red(), bg.green(), bg.blue(), 255));
+  const QColor base(bg.red(), bg.green(), bg.blue(), 255);
+  if (braking) p.fillRect(rect(), brakeGradient(rect(), base));
+  else p.fillRect(rect(), base);
   if (left_bsd) {
     p.fillRect(QRect(0, 0, border, height()), kBsdColor);
   }
