@@ -1,0 +1,141 @@
+name: Build Remote HUD APK
+
+concurrency:
+  group: remote-hud-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rom_dev]
+    paths:
+      - "s20/apps/android_hud/**"
+      - "s20/apps/android_common/**"
+      - "s20/apps/tests/MusicSessionStateCheck.java"
+      - ".github/workflows/build-remote-hud.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build number (continues after the old repository's builds)
+        run: echo "BUILD=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          # The action's old default includes the removed SDK "tools" package.
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Restore permanent Remote HUD signing key
+        shell: bash
+        env:
+          REMOTE_HUD_KEYSTORE_BASE64: ${{ secrets.REMOTE_HUD_KEYSTORE_BASE64 }}
+          REMOTE_HUD_KEYSTORE_PASSWORD: ${{ secrets.REMOTE_HUD_KEYSTORE_PASSWORD }}
+          REMOTE_HUD_KEY_ALIAS: ${{ secrets.REMOTE_HUD_KEY_ALIAS }}
+          REMOTE_HUD_KEY_PASSWORD: ${{ secrets.REMOTE_HUD_KEY_PASSWORD }}
+        run: |
+          for required in REMOTE_HUD_KEYSTORE_BASE64 REMOTE_HUD_KEYSTORE_PASSWORD \
+            REMOTE_HUD_KEY_ALIAS REMOTE_HUD_KEY_PASSWORD; do
+            if [ -z "${!required}" ]; then
+              echo "$required secret is missing" >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$REMOTE_HUD_KEYSTORE_BASE64" \
+            | base64 --decode > "$RUNNER_TEMP/remote-hud-signing.p12"
+          chmod 600 "$RUNNER_TEMP/remote-hud-signing.p12"
+          echo "REMOTE_HUD_KEYSTORE_PATH=$RUNNER_TEMP/remote-hud-signing.p12" >> "$GITHUB_ENV"
+          echo "REMOTE_HUD_VERSION_CODE=$((100000 + BUILD))" >> "$GITHUB_ENV"
+          echo "REMOTE_HUD_VERSION_NAME=1.80-r${BUILD}" >> "$GITHUB_ENV"
+      # v0.19+ builds the checked-in tree as-is.
+      # The old sed / apply_runtime_tuning.py / apply_s9_3d_patch.py steps are gone:
+      # they rewrote v0.17 sources into v0.18 at build time, which is why the
+      # installed APK always ran ahead of the repository.
+      - name: Check navigation without map frames
+        working-directory: s20/apps/android_hud
+        run: |
+          python3 tests/test_navigation_render.py --java-home "$JAVA_HOME" --work "$RUNNER_TEMP/hud-navigation-check"
+          javac -d "$RUNNER_TEMP/hud-eta-check" app/src/main/java/ai/comma/remotehud/NavigationEtaClock.java tests/NavigationEtaClockCheck.java
+          java -cp "$RUNNER_TEMP/hud-eta-check" ai.comma.remotehud.NavigationEtaClockCheck
+          python3 tests/test_s9_stats.py --java-home "$JAVA_HOME" --work "$RUNNER_TEMP/hud-stats-check"
+      - name: Check embedded music metadata
+        run: |
+          javac -d "$RUNNER_TEMP/hud-music-check" s20/apps/android_common/src/ai/comma/hudcommon/MusicSessionState.java s20/apps/tests/MusicSessionStateCheck.java
+          java -cp "$RUNNER_TEMP/hud-music-check" ai.comma.hudcommon.MusicSessionStateCheck
+          python3 s20/apps/android_hud/tests/test_music_bridge.py
+      - name: Check navigation selection
+        # Exercise retransmission and old acknowledgements before packaging.
+        working-directory: s20/apps/android_hud
+        run: |
+          javac -d "$RUNNER_TEMP/hud-selection-check" app/src/main/java/ai/comma/remotehud/NavSelectionProtocol.java tests/NavSelectionProtocolCheck.java
+          java -cp "$RUNNER_TEMP/hud-selection-check" ai.comma.remotehud.NavSelectionProtocolCheck
+      - name: Check map theme transitions
+        working-directory: s20/apps/android_hud
+        run: |
+          javac -d "$RUNNER_TEMP/hud-geometry-check" app/src/main/java/ai/comma/remotehud/HudGeometrySmoothing.java tests/HudGeometrySmoothingCheck.java
+          java -cp "$RUNNER_TEMP/hud-geometry-check" ai.comma.remotehud.HudGeometrySmoothingCheck
+          javac -d "$RUNNER_TEMP/hud-theme-check" app/src/main/java/ai/comma/remotehud/MapThemePolicy.java tests/MapThemePolicyCheck.java
+          java -cp "$RUNNER_TEMP/hud-theme-check" ai.comma.remotehud.MapThemePolicyCheck
+          javac -d "$RUNNER_TEMP/hud-gps-check" app/src/main/java/ai/comma/remotehud/GpsSourcePolicy.java tests/GpsSourcePolicyCheck.java
+          java -cp "$RUNNER_TEMP/hud-gps-check" ai.comma.remotehud.GpsSourcePolicyCheck
+      - name: Build debug APK
+        working-directory: s20/apps/android_hud
+        env:
+          REMOTE_HUD_KEYSTORE_PASSWORD: ${{ secrets.REMOTE_HUD_KEYSTORE_PASSWORD }}
+          REMOTE_HUD_KEY_ALIAS: ${{ secrets.REMOTE_HUD_KEY_ALIAS }}
+          REMOTE_HUD_KEY_PASSWORD: ${{ secrets.REMOTE_HUD_KEY_PASSWORD }}
+        run: |
+          # Keep the single version assignment above. Installed r672 already has
+          # versionCode 100672; a smaller base silently blocks in-app updates.
+          gradle :app:assembleDebug --stacktrace
+      - name: Verify existing HUD signing certificate
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          apk = pathlib.Path("s20/apps/android_hud/app/build/outputs/apk/debug/app-debug.apk")
+          signer = sorted((pathlib.Path(os.environ["ANDROID_HOME"]) / "build-tools").glob("*/apksigner"))[-1]
+          report = subprocess.check_output([str(signer), "verify", "--verbose", "--print-certs", str(apk)], text=True)
+          print(report)
+          matches = re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F]{64})", report)
+          assert matches, "No signer certificate in apksigner output"
+          assert len(set(x.lower() for x in matches)) == 1, "Multiple signer certificates"
+          cert = matches[0].lower()
+          assert cert == "8864e2b9ad307f5f189de9c747697854275089fc81296d6fbb5b2a9576d23c06", cert
+          print("Verified existing HUD certificate SHA-256: " + cert)
+          aapt = signer.with_name("aapt")
+          badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+          package = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging)
+          assert package, "Missing APK version metadata"
+          expected_code = 100000 + int(os.environ["BUILD"])
+          expected_name = "1.80-r" + os.environ["BUILD"]
+          assert package[1] == "ai.comma.remotehud", package[1]
+          assert int(package[2]) == expected_code and expected_code > 100672, package[2]
+          assert package[3] == expected_name, package[3]
+          print("Verified upgrade version:", package[2], package[3])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eon-remote-hud-s9-debug
+          path: s20/apps/android_hud/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish in-app updater APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="$RUNNER_TEMP/EON-Remote-HUD-fixed-latest.apk"
+          cp s20/apps/android_hud/app/build/outputs/apk/debug/app-debug.apk "$asset"
+          if ! gh release view remote-hud-auto >/dev/null 2>&1; then
+            gh release create remote-hud-auto \
+              --title "EON Remote HUD automatic updates" \
+              --notes "Same-signature APK used by the in-app update button."
+          fi
+          gh release upload remote-hud-auto "$asset" --clobber

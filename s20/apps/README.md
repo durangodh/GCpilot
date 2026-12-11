@@ -1,6 +1,6 @@
 # HUD 폰 앱 · 내비 모듈
 
-GC pilot 이 쓰는 안드로이드 앱 소스. 빌드는 GitHub Actions (`.github/workflows/build-*.yml`, `s20_dev` 에 이 폴더가
+GC pilot 이 쓰는 안드로이드 앱 소스. 빌드는 GitHub Actions (`.github/workflows/build-*.yml`, `rom_dev` 에 이 폴더가
 바뀌어 푸시되면 자동), 결과 APK 는 GCpilot 릴리스에 올라간다.
 
 | 폴더 | 앱 | 릴리스 태그 / 파일 | 워크플로 |

@@ -21,7 +21,7 @@ from s20.navi import params_extra
 from s20.util import write_atomic, write_json
 from s20.ui.tune_view import applied_tune
 from s20.ui.glb_alerts import words
-from s20.controls.cruise_gap import cruise_gap
+from s20.controls.cruise_gap import GAP_NAMES, cruise_gap
 
 PORT, MAP_PORT = 7210, 7211
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
@@ -416,6 +416,8 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
     "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or gap_shown,
     "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(plan_pers or bars) - 1],  # the HUD app's 1 SAFE, 2 ECO, 3 NORM, 4 FAST
+    # the HUD app shows this Korean personality name when present (older apps keep the English label)
+    "drivingModeText": "" if mad_mode else GAP_NAMES[cruise_gap(plan_pers or bars) - 1],
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
     "latAccelFactor": round(fin(tune["laf"], -1), 3),

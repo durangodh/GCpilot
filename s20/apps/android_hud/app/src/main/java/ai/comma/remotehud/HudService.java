@@ -5696,7 +5696,11 @@ public final class HudService extends Service {
 
         // 주행모드
         int mode = s.optInt("drivingMode", 3);
-        String modeText = mode == 1 ? "SAFE" : mode == 2 ? "ECO" : mode == 4 ? "FAST" : "NORM";
+        // S20 이 한글 주행 성향 이름(민첩·경쾌·표준·편안)을 보내면 그걸 쓰고, 없으면 예전 영어 이름.
+        String modeText = s.optString("drivingModeText", "");
+        if (modeText.isEmpty()) {
+            modeText = mode == 1 ? "SAFE" : mode == 2 ? "ECO" : mode == 4 ? "FAST" : "NORM";
+        }
         int modeColor = mode == 1 ? Color.argb(210, 255, 175, 3) : mode == 2 ? Color.argb(210, 0, 203, 0)
                 : mode == 4 ? Color.argb(210, 201, 34, 49) : Color.argb(210, 191, 191, 191);
         eonBoxRect(c, p, 15f, 400f, 105f, 70f, modeColor, 2f, white);

@@ -1,0 +1,90 @@
+name: Build GC web app
+
+concurrency:
+  group: gc-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rom_dev]
+    paths:
+      - "s20/apps/gc_web/**"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build number (as the other GC pilot apps; above the old EON web app's 3)
+        run: |
+          echo "BUILD=$((GITHUB_RUN_NUMBER + 1000))" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Set version
+        run: |
+          echo "GC_WEB_VERSION_CODE=$BUILD" >> "$GITHUB_ENV"
+          echo "GC_WEB_VERSION_NAME=1.0-b${BUILD}" >> "$GITHUB_ENV"
+      - name: Build debug APK
+        working-directory: s20/apps/gc_web
+        run: gradle :app:assembleDebug --stacktrace
+      - name: Sign with permanent Remote HUD key
+        env:
+          HUD_KEY_DATA: ${{ secrets.REMOTE_HUD_KEYSTORE_BASE64 }}
+          HUD_STORE_PASSWORD: ${{ secrets.REMOTE_HUD_KEYSTORE_PASSWORD }}
+          HUD_KEY_ALIAS: ${{ secrets.REMOTE_HUD_KEY_ALIAS }}
+          HUD_KEY_PASSWORD: ${{ secrets.REMOTE_HUD_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64, os, pathlib, re, subprocess
+          for key in ("HUD_KEY_DATA", "HUD_STORE_PASSWORD", "HUD_KEY_ALIAS", "HUD_KEY_PASSWORD"):
+            if not os.environ.get(key):
+              raise RuntimeError(key + " missing")
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          keystore = temp / "gc-web-signing.p12"
+          keystore.write_bytes(base64.b64decode(os.environ["HUD_KEY_DATA"], validate=True))
+          keystore.chmod(0o600)
+          tools = pathlib.Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+          source = pathlib.Path("s20/apps/gc_web/app/build/outputs/apk/debug/app-debug.apk")
+          output = temp / "GC-Web-latest.apk"
+          subprocess.run([str(tools / "apksigner"), "sign", "--ks", str(keystore),
+                          "--ks-key-alias", os.environ["HUD_KEY_ALIAS"],
+                          "--ks-pass", "env:HUD_STORE_PASSWORD", "--key-pass", "env:HUD_KEY_PASSWORD",
+                          "--out", str(output), str(source)], check=True)
+          keystore.unlink()
+          report = subprocess.check_output([str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(output)], text=True)
+          print(report)
+          certs = {c.lower() for c in re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F]{64})", report)}
+          # the old EON web app's certificate: GC web installs over it
+          assert certs == {"8864e2b9ad307f5f189de9c747697854275089fc81296d6fbb5b2a9576d23c06"}, certs
+          badging = subprocess.check_output([str(tools / "aapt"), "dump", "badging", str(output)], text=True)
+          package = re.search(r"package: name='([^']+)' versionCode='(\d+)'", badging)
+          assert package and package.group(1) == "ai.comma.eonweb" and int(package.group(2)) == int(os.environ["BUILD"]), badging[:300]
+          print("GC web", package.group(1), "versionCode", package.group(2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gc-web
+          path: ${{ runner.temp }}/GC-Web-latest.apk
+      - name: Publish to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="$RUNNER_TEMP/GC-Web-latest.apk"
+          if ! gh release view gc-web >/dev/null 2>&1; then
+            gh release create gc-web --title "GC web app" \
+              --notes "GC 웹 앱: 다른 폰에서 S20(GC 파일럿)의 설정·주행 기록·영상·업데이트. 같은 와이파이·핫스팟에서 S20 을 자동으로 찾습니다."
+          fi
+          gh release upload gc-web "$asset#GC-Web-latest.apk (b${BUILD})" --clobber
