@@ -365,8 +365,8 @@ GlbHudRenderer::GlbHudRenderer() {
   (void)fonts_loaded;
 
   ic_speed_bg = QPixmap("../assets/images/speed_bg.png");
-  // the stock cluster's cruise gap picture, one copy per gap (1..4) with the unlit bars, far ones first, greyed
-  const QImage gap_src = QImage("../assets/images/cruise_gap.png").convertToFormat(QImage::Format_RGB32);
+  // the stock cluster's cruise gap picture without its black (see-through), one copy per gap (1..4) with the unlit bars, far ones first, greyed
+  const QImage gap_src = QImage("../assets/images/cruise_gap.png").convertToFormat(QImage::Format_ARGB32);
   if (!gap_src.isNull()) {
     const int bar_rows[4][2] = {{57, 66}, {67, 80}, {82, 98}, {101, 123}};  // top (far) bar first
     for (int g = 1; g <= 4; ++g) {
@@ -379,7 +379,7 @@ GlbHudRenderer::GlbHudRenderer() {
             const int r = qRed(line[x]), gr = qGreen(line[x]), bl = qBlue(line[x]);
             if (bl > r + 25 && bl > 60) {
               const int v = (r + gr + bl) * 35 / 300;
-              line[x] = qRgb(v, v, v + 3);
+              line[x] = qRgba(v, v, v + 3, qAlpha(line[x]) * 3 / 5);
             }
           }
         }
@@ -1307,11 +1307,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     if (!pic.isNull()) {
       const int pic_h = 126, pic_w = qRound(pic_h * pic.width() / (qreal)pic.height());
       const QRect pic_rect(qRound(x0 + half_w + half_w / 2.0 - pic_w / 2.0), row_bottom + 14 - pic_h, pic_w, pic_h);
-      p.setRenderHint(QPainter::Antialiasing);
       p.setRenderHint(QPainter::SmoothPixmapTransform);
-      QPainterPath frame;
-      frame.addRoundedRect(QRectF(pic_rect), 12, 12);
-      p.setClipPath(frame);
       p.drawPixmap(pic_rect, pic);
     }
     p.restore();
