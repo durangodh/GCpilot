@@ -3,7 +3,6 @@ import os
 import numpy as np
 
 import cereal.messaging as messaging
-from cereal import log
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
@@ -18,7 +17,6 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDX
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop, smooth_value
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
-from s20.controls.signal_stop import TrafficState, XState
 
 J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
 J_CRUISE_BP = [0., 10.0, 25., 40.]
@@ -87,9 +85,6 @@ class LongitudinalPlanner:
       from s20.controls.signal_stop import SignalStop
       from s20.glb.navigation_route import NavigationRouteData
       self.signal_stop = SignalStop(NavigationRouteData())
-    # GC pilot: low-speed stop & go behind a lead (StopGoLongAssist, Options panel)
-    from s20.controls.stop_go_assist import StopGoAssist
-    self.stop_go = StopGoAssist(dt)
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
@@ -97,7 +92,6 @@ class LongitudinalPlanner:
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
       if self.signal_stop is not None:
         self.signal_stop.mode = self.params.get("TrafficLightDetectMode", return_default=True)
-      self.stop_go.read_params(self.params)
     self.param_count += 1
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
@@ -194,18 +188,8 @@ class LongitudinalPlanner:
     if self.autospeed == 1 and not signal_start:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
-    lead_mpc = self.mpc.source == LongitudinalPlanSource.lead0
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
-    # GC pilot: stop guard / departure go / soft stop behind a lead (s20/controls/stop_go_assist.py)
-    red_light = self.signal_stop is not None and (self.signal_stop.trafficState == TrafficState.red or
-                                                  self.signal_stop.xState in (XState.e2eStop, XState.e2eStopped))
-    blocked = (reset_state or sm['controlsState'].forceDecel or
-               sm['modelV2'].meta.laneChangeState != log.LaneChangeState.off)
-    output_a_target, self.output_should_stop = self.stop_go.update(
-      output_a_target, self.output_should_stop, sm['carState'], sm['radarState'].leadOne, sm['radarState'].leadTwo,
-      lead_mpc, self.mpc.source == LongitudinalPlanSource.lead0, v_cruise, ACCEL_MAX, ntune_scc_get('stopDistance'),
-      blocked, red_light)
     # neokii: crawling up close to a stopped lead -> stop now,
     # the car barely follows small decel requests below ~2 km/h and the plan keeps re-solving from the crawl
     lead = sm['radarState'].leadOne
