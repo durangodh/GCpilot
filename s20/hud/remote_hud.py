@@ -155,8 +155,8 @@ def lead(rs, name):
           "p": round(max(0.0, min(1.0, fin(f(ld, "modelProb")))), 2)}
 
 
-# the distance button's gap on the HUD's driving mode box (the HUD app: 1 SAFE, 2 ECO, 3 NORM, 4 FAST):
-# gap 1 FAST, 2 NORM, 3 ECO, 4 SAFE
+# the driving personality on the HUD's driving mode box (the HUD app: 1 SAFE, 2 ECO, 3 NORM, 4 FAST), in its order:
+# 1 agile FAST, 2 lively NORM, 3 standard ECO, 4 relaxed SAFE (s20/controls/cruise_gap.py GAP_NAMES)
 GAP_DRIVING_MODE = (4, 3, 2, 1)
 
 
@@ -395,9 +395,14 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     mad_mode = int(sm["s20Mad"].driveMode) if sm.alive["s20Mad"] else 0
   except Exception:  # noqa: BLE001
     mad_gap = mad_mode = 0
-  # the gap the planner follows (g_blinker's cruise gap 1..4): the distance button's cruiseState.leadDistanceBars,
-  # as the S20 screen draws it
+  # the gap the planner follows (g_blinker's cruise gap 1..4) and the personality, as the S20 screen draws them:
+  # longitudinalPlan.autoGap (by the speed with gap auto mode) and personalityStep; the distance button's
+  # cruiseState.leadDistanceBars before the plan comes
   bars = int(fin(f(cs, "cruiseState", "leadDistanceBars", default=0)))
+  lp_ok = bool(sm.seen["longitudinalPlan"])
+  plan_gap = int(fin(f(lp, "autoGap", default=0))) if lp_ok else 0
+  plan_pers = int(fin(f(lp, "personalityStep", default=0))) if lp_ok else 0
+  gap_shown = plan_gap if 1 <= plan_gap <= 4 else bars if 1 <= bars <= 4 else max(1, min(4, personality + 1))
   lane_lines = model_lines(m, "laneLines", "laneLineProbs", 0.0, preserve=True)
   lane_w = 3.5
   ll = list(f(m, "laneLines", default=[]) or [])
@@ -409,8 +414,8 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "t": int(time.time() * 1000),
     "drivingValid": model_ok, "speedValid": car_ok or model_ok, "worldValid": model_ok,
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
-    "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or (bars if 1 <= bars <= 4 else max(1, min(4, personality + 1))),
-    "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(bars) - 1],  # the gap as the HUD app's 1 SAFE, 2 ECO, 3 NORM, 4 FAST
+    "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or gap_shown,
+    "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(plan_pers or bars) - 1],  # the HUD app's 1 SAFE, 2 ECO, 3 NORM, 4 FAST
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
     "latAccelFactor": round(fin(tune["laf"], -1), 3),

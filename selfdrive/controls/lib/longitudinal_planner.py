@@ -13,7 +13,7 @@ from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
-from s20.controls.cruise_gap import AutoGap, lead_t_follow
+from s20.controls.cruise_gap import AutoGap, cruise_gap, lead_t_follow, personality_step
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop, smooth_value
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -63,6 +63,9 @@ class LongitudinalPlanner:
     self.curve_source = 0
     self.param_count = 0
     self.auto_gap = AutoGap()
+    self.gap_auto = True
+    self.ui_personality = 3
+    self.personality_step = 3
 
     # GC pilot: speed cameras / speed bumps / section enforcement from the nav app (s20/navi/planner_hook.py, as s20_dev)
     self.s20_navi = None
@@ -81,6 +84,8 @@ class LongitudinalPlanner:
       self.autospeed = self.params.get("Autospeed", return_default=True)
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
       self.auto_gap.read_params(self.params)
+      self.gap_auto = self.params.get("GapAutoMode", return_default=True)
+      self.ui_personality = self.params.get("GcPersonality", return_default=True)
     self.param_count += 1
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
@@ -122,18 +127,21 @@ class LongitudinalPlanner:
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
 
-    # GC pilot: following time by the speed (s20/controls/cruise_gap.py AutoGap; the distance button sets the
-    # personality), on the cluster's speed as shown
+    # GC pilot: gap auto mode (s20/controls/cruise_gap.py): the following time by the speed (AutoGap, on the cluster's
+    # speed as shown) and the distance button sets the personality; off, the button sets the time's step and the
+    # Options panel the personality
     v_kph = (sm['carState'].vEgoCluster if sm['carState'].vEgoCluster > 0. else v_ego) * CV.MS_TO_KPH
     lead = sm['radarState'].leadOne
     lead_room = float('inf')
     if lead.status:
       lead_room = lead_t_follow(lead.dRel, v_ego, lead.vLead, ntune_scc_get('stopDistance'), ntune_scc_get('comfortBrake'))
-    t_follow = self.auto_gap.update(v_kph, self.dt, lead_room)
+    bars = sm['carState'].cruiseState.leadDistanceBars
+    t_follow = self.auto_gap.update(v_kph, self.dt, lead_room, None if self.gap_auto else cruise_gap(bars))
+    self.personality_step = personality_step(self.gap_auto, bars, self.ui_personality)
 
     personality = sm['selfdriveState'].personality
-    # GC pilot: the jerk factor of the gap (s20/controls/cruise_gap.py: 1 0.5, 2 0.75, 3 / 4 1.0)
-    self.mpc.set_weights(prev_accel_constraint, personality=personality, gap=sm['carState'].cruiseState.leadDistanceBars)
+    # GC pilot: the jerk factor of the personality's step (s20/controls/cruise_gap.py: 1 0.5, 2 0.75, 3 / 4 1.0)
+    self.mpc.set_weights(prev_accel_constraint, personality=personality, gap=self.personality_step)
     # neokii: start from the measured speed so the plan reacts to how the car actually follows it,
     # keep the planned accel for openpilot longitudinal since aEgo is noisy
     if self.CP.openpilotLongitudinalControl:
@@ -168,7 +176,7 @@ class LongitudinalPlanner:
 
     # upstream 8ca7fef60: Standard / Aggressive (the Options panel's Driving Personality) boost the model's accel
     # while its plan runs ahead of the current speed and no curve slowdown is on
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset, self.personality_step)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
@@ -207,6 +215,8 @@ class LongitudinalPlanner:
     longitudinalPlan.shouldStop = bool(self.output_should_stop)
     longitudinalPlan.allowBrake = True
     longitudinalPlan.autoGap = self.auto_gap.step
+    longitudinalPlan.personalityStep = self.personality_step
+    longitudinalPlan.gapAuto = bool(self.gap_auto)
     if self.signal_display is not None:
       longitudinalPlan.trafficState = int(self.signal_display.trafficState)
       longitudinalPlan.navSignal = self.signal_display.nav_signal

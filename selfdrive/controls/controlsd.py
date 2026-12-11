@@ -196,6 +196,11 @@ class Controls:
       hudControl.leadRelSpeed = lead_one.vRel
     #hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.leadDistanceBars = CS.cruiseState.leadDistanceBars
+    # GC pilot: engaged, the cluster's gap shows the planner's following step (s20/controls/cruise_gap.py: by the speed
+    # with gap auto mode), as the S20 screen
+    plan_gap = self.sm['longitudinalPlan'].autoGap
+    if CC.enabled and self.CP.openpilotLongitudinalControl and 1 <= plan_gap <= 4:
+      hudControl.leadDistanceBars = plan_gap
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 
     hudControl.rightLaneVisible = True

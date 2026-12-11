@@ -777,17 +777,20 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
-  // GC pilot: the following time of each speed step (s20/controls/cruise_gap.py AutoGap), read once a second while driving
+  // GC pilot: gap auto mode and the personality without it (s20/controls/cruise_gap.py), read once a second while driving
+  addItem(new ParamControl("GapAutoMode", tr("Gap auto mode"), tr("openpilot longitudinal control only. On: the following distance follows the speed (steps 1-4 below at up to 30 / 31-60 / 61-110 / from 111 km/h) and the distance button sets the driving personality. Off: the distance button sets the following step and the driving personality is set below. Also a tap on the gap bars of the driving screen. Changes apply while driving."), "../assets/offroad/icon_road.png", this));
+  addItem(new HudChoice("GcPersonality", tr("Driving personality"), tr("With gap auto mode off. Agile: speeds up and closes in briskly. Lively: between Agile and Standard. Standard: the default. Relaxed: gentle, no added accel. Changes apply while driving."), {tr("Agile"), tr("Lively"), tr("Standard"), tr("Relaxed")}, {1, 2, 3, 4}));
+  // the following time of each step (AutoGap), read once a second while driving
   const std::array<std::pair<const char *, QString>, 4> gap_times = {{
-    {"AutoGapTime1", tr("Following time · up to 30 km/h")},
-    {"AutoGapTime2", tr("Following time · 31-60 km/h")},
-    {"AutoGapTime3", tr("Following time · 61-110 km/h")},
-    {"AutoGapTime4", tr("Following time · from 111 km/h")},
+    {"AutoGapTime1", tr("Following time step 1 · auto up to 30 km/h")},
+    {"AutoGapTime2", tr("Following time step 2 · auto 31-60 km/h")},
+    {"AutoGapTime3", tr("Following time step 3 · auto 61-110 km/h")},
+    {"AutoGapTime4", tr("Following time step 4 · auto from 111 km/h")},
   }};
   const std::array<QString, 4> gap_defaults = {"1.00", "1.20", "1.50", "1.80"};
   for (int i = 0; i < 4; ++i) {
     addItem(new HudStepper(gap_times[i].first, gap_times[i].second,
-                           tr("openpilot longitudinal control only. How far behind the car ahead, in seconds, at these speeds. Larger: farther. Changes apply while driving. Default %1 s").arg(gap_defaults[i]),
+                           tr("openpilot longitudinal control only. How far behind the car ahead, in seconds, at this step: at these speeds with gap auto mode, else at this distance button step. Larger: farther. Changes apply while driving. Default %1 s").arg(gap_defaults[i]),
                            5, tr(" s"), 70, 300, 100));
   }
   // GC pilot: curve slowdown from the driving model or the nav route (s20/glb/noo_speed.py)

@@ -133,7 +133,7 @@ def create_acc_commands(packer, enabled, accel, upper_jerk, idx, hud_control, se
 
   scc11_values = {
     "MainMode_ACC": CS.out.cruiseState.available,
-    "TauGapSet": CS.out.cruiseState.leadDistanceBars,
+    "TauGapSet": hud_control.leadDistanceBars or CS.out.cruiseState.leadDistanceBars,  # GC pilot: the cluster's gap
     "VSetDis": set_speed if cruise_enabled else 0,
     "AliveCounterACC": idx % 0x10,
     "ObjValid": 1, # close lead makes controls tighter

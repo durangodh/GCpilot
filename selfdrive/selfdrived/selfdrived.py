@@ -448,9 +448,10 @@ class SelfdriveD:
       if self.sm['modelV2'].frameDropPerc > 20:
         self.events.add(EventName.modeldLagging)
 
-    # GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py: 1 aggressive,
-    # 2 / 3 standard, 4 relaxed; the planner takes the gap's own 4 steps)
-    self.personality = gap_personality(CS.cruiseState.leadDistanceBars)
+    # GC pilot: the driving personality of the planner's step (s20/controls/cruise_gap.py: 1 aggressive, 2 / 3 standard,
+    # 4 relaxed; the planner takes the 4 steps itself), the distance button's gap before the plan comes
+    step = self.sm['longitudinalPlan'].personalityStep
+    self.personality = gap_personality(step if step > 0 else CS.cruiseState.leadDistanceBars)
 
     # Decrement personality on distance button press
     #if self.CP.openpilotLongitudinalControl:

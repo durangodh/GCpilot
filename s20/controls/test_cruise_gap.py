@@ -95,3 +95,16 @@ def test_auto_gap_times_from_params():
   assert g.times == [0.9, 1.3, 3.0, 1.8]  # 5.0 s kept at 3.0, none the default
   run(g, 40)
   assert g.t_follow == 1.3
+
+
+def test_gap_auto_off_the_button_sets_the_step():
+  from s20.controls.cruise_gap import personality_step
+  g = AutoGap()
+  for _ in range(100):
+    g.update(120, 0.05, step=2)  # off: the button's step 2 at any speed
+  assert g.step == 2 and g.t_follow == 1.2
+  run(g, 120)  # back on: by the speed again
+  assert g.step == 4
+  assert personality_step(True, 1, 4) == 1   # on: the button's
+  assert personality_step(False, 1, 4) == 4  # off: the Options panel's
+  assert personality_step(False, 1, None) == 3  # unset: standard

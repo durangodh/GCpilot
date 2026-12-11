@@ -5,11 +5,12 @@ the plan reacts (jerk factor) and the accel added to the model's with Autospeed 
   4 upstream's relaxed (no added accel), softer than standard.
 Shown on the S20 screen by GAP_NAMES.
 
-The following time is set by the speed (AutoGap, on request), in the phone ROM's 4 steps (CRUISE_GAP_V): up to
+Gap auto mode (GapAutoMode, on by default): the following time is set by the speed (AutoGap), in 4 steps: up to
 30 km/h 1, 31-60 km/h 2, 61-110 km/h 3, from 111 km/h 4; a step goes down 3 km/h under where it went up. The time
 gets shorter 0.3 s a second; it gets longer only 0.1 s a second, and only as far as the lead is already away (the
 MPC's desired distance with the longer time), so a longer step never slows the car down to open the gap.
-The S20 screen's gap bars show its step.
+The S20 screen's gap bars show its step. Off: the distance button sets the following time's step and the Options
+panel's GcPersonality the personality. AutoGapTime1..4 are the steps' times in both.
 """
 
 from cereal import log
@@ -78,11 +79,14 @@ class AutoGap:
         v = 0
       self.times[i] = min(3.0, max(0.7, v / 100.)) if v > 0 else GAP_T_FOLLOW[i]
 
-  def update(self, v_kph: float, dt: float, lead_room: float = float('inf')) -> float:
-    """lead_room: lead_t_follow of the lead, inf with none"""
-    while self.step < 4 and v_kph > AUTO_GAP_UP_KPH[self.step - 1]:
+  def update(self, v_kph: float, dt: float, lead_room: float = float('inf'), step: int | None = None) -> float:
+    """lead_room: lead_t_follow of the lead, inf with none. step: a fixed step 1..4 (gap auto mode off), else by the
+    speed"""
+    if step is not None:
+      self.step = min(4, max(1, int(step)))
+    while step is None and self.step < 4 and v_kph > AUTO_GAP_UP_KPH[self.step - 1]:
       self.step += 1
-    while self.step > 1 and v_kph < AUTO_GAP_UP_KPH[self.step - 2] - AUTO_GAP_HYST_KPH:
+    while step is None and self.step > 1 and v_kph < AUTO_GAP_UP_KPH[self.step - 2] - AUTO_GAP_HYST_KPH:
       self.step -= 1
     target = self.times[self.step - 1]
     if self.t_follow is None:
@@ -92,3 +96,10 @@ class AutoGap:
     elif target > self.t_follow:
       self.t_follow = float(min(target, self.t_follow + T_FOLLOW_WIDEN_RATE * dt, max(self.t_follow, lead_room)))
     return self.t_follow
+
+
+def personality_step(gap_auto: bool, lead_distance_bars, ui_personality) -> int:
+  """the driving personality 1..4: the distance button's with gap auto mode, else the Options panel's"""
+  if gap_auto:
+    return cruise_gap(lead_distance_bars)
+  return cruise_gap(ui_personality)

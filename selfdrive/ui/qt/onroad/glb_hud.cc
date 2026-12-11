@@ -1017,14 +1017,17 @@ int textWidth(const QString &text, int size, const char *style) {
 }
 
 QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
+QRect gap_button_rect;     // the gap bars' box
 
 }  // namespace
 
 QRect GlbHudRenderer::recordButtonRect() { return record_button_rect; }
+QRect GlbHudRenderer::gapButtonRect() { return gap_button_rect; }
 
 void GlbHudRenderer::drawMainHud(QPainter &p) {
   if (!show_left_hud) {  // g_blinker LEFT HUD PANEL off
     record_button_rect = QRect();
+    gap_button_rect = QRect();
     return;
   }
   p.save();
@@ -1098,6 +1101,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
+  bool gear_changed = false;
   const int row_top = panel.y() + 228;  // a gap under the clock row's line
   const int speed_base = row_top + 146;
   {
@@ -1117,13 +1121,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       case cereal::CarState::GearShifter::ECO:     gear_str = "E"; break;
       default: gear_str = "M"; break;
     }
-    // the gear column is left out on request; a new gear still pops up (ShowGearAnimation)
-    const int gx = x0 + 90;
-
-    // a new gear pops up (g_blinker drawTextAnim)
-    if (!gear_str_last.isEmpty() && gear_str_last != gear_str) {
-      textAnimStart(gx, speed_base + 10, gear_str, 70, CT_WHITE, show_gear_animation != 0);
-    }
+    // the gear column is left out on request: the gear is in its box by the gap bars, a new gear pops up into it
+    // (ShowGearAnimation, below)
+    gear_changed = !gear_str_last.isEmpty() && gear_str_last != gear_str;
     gear_str_last = gear_str;
   }
 
@@ -1218,7 +1218,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     labeled("GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE);
 
     static const char *personality_names[] = {"민첩", "경쾌", "표준", "편안"};
-    int bars = car_state.getCruiseState().getLeadDistanceBars();
+    // the planner's personality step (the distance button's with gap auto mode, else the Options panel's)
+    int bars = sm["longitudinalPlan"].getLongitudinalPlan().getPersonalityStep();
+    if (bars < 1 || bars > 4) bars = car_state.getCruiseState().getLeadDistanceBars();
     if (bars < 1 || bars > 4) bars = 3;  // none: standard
     const QString name = QString::fromUtf8(personality_names[bars - 1]);
     const int box_w = textWidth(name, fs, "Bold") + 28, box_h = 40;
@@ -1284,6 +1286,13 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const int box_x = x0 + half_w - 4;
     const int mid_y = cy;
     const QColor green(46, 204, 64);
+    gap_button_rect = QRect(box_x - 6, car.top() - 34, box_w + 12, box_h + 40);  // a tap: gap auto mode on / off
+    const auto lplan = sm["longitudinalPlan"].getLongitudinalPlan();
+    if (lplan.getGapAuto()) {  // gap auto mode: AUTO over the box
+      glbFont(p, 22, "Bold");
+      p.setPen(green);
+      p.drawText(QRect(box_x, car.top() - 30, box_w, 26), Qt::AlignCenter, "AUTO");
+    }
     {
       const QRectF box(QRectF(box_x, car.top(), box_w, box_h).adjusted(1.5, 1.5, -1.5, -1.5));
       p.setPen(QPen(green, 3));
@@ -1307,6 +1316,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       p.setBrush(QColor(46, 204, 64, 45));
       p.drawRoundedRect(gbox.adjusted(1.5, 1.5, -1.5, -1.5), 12, 12);
       textAt(p, gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+      // a new gear pops up from the screen's middle into this box (g_blinker drawTextAnim)
+      if (gear_changed) textAnimStart(gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, CT_WHITE, show_gear_animation != 0);
     }
     p.restore();
   }
