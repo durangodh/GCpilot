@@ -1316,9 +1316,15 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setPen(QPen(car_line, 3));
     p.setBrush(rec_red ? QColor(255, 59, 48, 90) : QColor(0, 0, 0, 0));
     p.drawRoundedRect(QRectF(car).adjusted(1.5, 1.5, -1.5, -1.5), 14, 14);
-    p.setPen(Qt::NoPen);
-    p.setBrush(rec_red ? QColor(255, 59, 48, 180) : whiteA(180));
-    p.drawRoundedRect(QRectF(car.left() + 11, car.top() + 27, car_w - 22, 20), 4, 4);
+    // "REC" down the middle, a letter a line (on request, in place of the small box)
+    glbFont(p, 26, "Bold");
+    p.setPen(rec_red ? QColor(255, 255, 255) : whiteA(217));
+    const QString rec_text = "REC";
+    const int letter_h = 29;
+    for (int i = 0; i < rec_text.size(); ++i) {
+      const QRect cell(car.left(), car.center().y() - letter_h * 3 / 2 + i * letter_h, car_w, letter_h);
+      p.drawText(cell, Qt::AlignCenter, rec_text.mid(i, 1));
+    }
 
     // the stock cluster's cruise gap picture (cruise_gap.png), its unlit bars greyed (gap_pics); g_blinker
     // controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's
