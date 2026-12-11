@@ -14,7 +14,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLinearGradient>
-#include <QRadialGradient>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1277,107 +1276,119 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setBrush(rec_red ? QColor(255, 59, 48, 180) : whiteA(180));
     p.drawRoundedRect(QRectF(car.left() + 10, car.top() + 24, car_w - 20, 18), 4, 4);
 
-    // the stock HUD's cruise gap: the car ahead on a lane drawn in perspective, white edges and four blue bars lit
-    // from the bottom up to the set gap (g_blinker controlsState.longCruiseGap 1..4: the car's set gap,
-    // cruiseState.leadDistanceBars, else the personality's)
+    // the stock cluster's cruise gap picture: on black, the road's dark shoulders, the car ahead, four blue bars
+    // lit from our car (bottom) up to the set gap, and our car's roof cut by the frame (drawn on a 152 x 160 grid;
+    // g_blinker controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's)
     int gap = car_state.getCruiseState().getLeadDistanceBars();
     if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
     gap = std::clamp(gap, 1, 4);
+    const qreal gs = 126.0 / 160.0;
     const qreal gx = x0 + half_w + half_w / 2.0;
-    const qreal lane_bottom = row_bottom, lane_top = row_bottom - 76;
-    const qreal hw_top = 22, hw_bottom = 62;     // the lane's half width, far (top) and near (bottom)
-    const qreal rail_top = 4, rail_bottom = 9;   // the white edge's width
-    auto half_width = [&](qreal y) { return hw_top + (hw_bottom - hw_top) * (y - lane_top) / (lane_bottom - lane_top); };
-    auto rail = [&](qreal y) { return rail_top + (rail_bottom - rail_top) * (y - lane_top) / (lane_bottom - lane_top); };
     p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    p.translate(gx - 76 * gs, row_bottom + 14 - 160 * gs);
+    p.scale(gs, gs);
+    QPainterPath frame;
+    frame.addRoundedRect(QRectF(0, 0, 152, 160), 14, 14);
     p.setPen(Qt::NoPen);
-    // the white edges
-    p.setBrush(whiteA(230));
+    p.setBrush(blackA(235));
+    p.drawPath(frame);
+    p.setClipPath(frame);
+
+    // the shoulders: dark grey bands that fade into the dark far away
+    QLinearGradient shoulder(0, 26, 0, 160);
+    shoulder.setColorAt(0.0, QColor(60, 60, 62, 0));
+    shoulder.setColorAt(0.35, QColor(58, 58, 61, 200));
+    shoulder.setColorAt(1.0, QColor(84, 84, 88, 255));
+    p.setBrush(shoulder);
     for (int side : {-1, 1}) {
-      const QPointF edge[4] = {
-        QPointF(gx + side * hw_top, lane_top), QPointF(gx + side * (hw_top - rail_top), lane_top),
-        QPointF(gx + side * (hw_bottom - rail_bottom), lane_bottom), QPointF(gx + side * hw_bottom, lane_bottom)};
-      p.drawPolygon(edge, 4);
+      const QPointF band[4] = {QPointF(76 + side * 24, 26), QPointF(76 + side * 17, 26),
+                               QPointF(76 + side * 46, 160), QPointF(76 + side * 74, 160)};
+      p.drawPolygon(band, 4);
     }
-    // four bars between them, nearest at the bottom
-    const qreal bar_gap = 4, slice = (lane_bottom - lane_top - bar_gap * 3) / 4.0;
-    QLinearGradient blue(0, lane_top, 0, lane_bottom);
-    blue.setColorAt(0.0, QColor(130, 220, 250));
-    blue.setColorAt(1.0, QColor(30, 165, 235));
+
+    // the four bars, nearest (bottom) first lit
+    auto bar_hw = [](qreal y) { return 24.0 + (y - 58.0) * 0.2946; };
+    const qreal bars[4][2] = {{58, 65.5}, {68, 79.5}, {82.5, 98}, {101, 122.5}};
     for (int i = 0; i < 4; ++i) {  // i 0 = the far (top) bar
-      const qreal ya = lane_top + i * (slice + bar_gap), yb = ya + slice;
-      const qreal pa = half_width(ya) - rail(ya) - 2, pb = half_width(yb) - rail(yb) - 2;
-      const QPointF bar[4] = {QPointF(gx - pa, ya), QPointF(gx + pa, ya), QPointF(gx + pb, yb), QPointF(gx - pb, yb)};
-      const bool lit = (3 - i) < gap;
-      if (lit) p.setBrush(blue); else p.setBrush(whiteA(45));
+      const qreal ya = bars[i][0], yb = bars[i][1];
+      const QPointF bar[4] = {QPointF(76 - bar_hw(ya), ya), QPointF(76 + bar_hw(ya), ya),
+                              QPointF(76 + bar_hw(yb), yb), QPointF(76 - bar_hw(yb), yb)};
+      p.setBrush((3 - i) < gap ? QColor(58, 134, 218) : QColor(44, 46, 50));
       p.drawPolygon(bar, 4);
     }
-    // the car ahead, seen from behind, on the far end of the lane: a white sedan with shading, the rear window,
-    // tail lights joined by a thin light bar, the plate, the bumper and its shadow (drawn on a 64 x 42 grid)
-    p.setRenderHint(QPainter::Antialiasing);
-    p.translate(gx - 32 * 0.92, lane_top + 3 - 42 * 0.92);
-    p.scale(0.92, 0.92);
-    p.setPen(Qt::NoPen);
-    QRadialGradient shadow(32, 39, 30);
-    shadow.setColorAt(0.0, blackA(150));
-    shadow.setColorAt(1.0, blackA(0));
-    p.setBrush(shadow);
-    p.drawEllipse(QRectF(1, 35, 62, 8));
-    p.setBrush(QColor(22, 22, 25));                                  // the tyres
-    p.drawRoundedRect(QRectF(6, 31, 10, 10), 2.5, 2.5);
-    p.drawRoundedRect(QRectF(48, 31, 10, 10), 2.5, 2.5);
-    QPainterPath cabin;                                              // roof and pillars
-    cabin.moveTo(10, 22); cabin.lineTo(15.5, 8); cabin.quadTo(17, 4.5, 21, 4.2); cabin.lineTo(43, 4.2);
-    cabin.quadTo(47, 4.5, 48.5, 8); cabin.lineTo(54, 22); cabin.closeSubpath();
-    QLinearGradient cabin_shade(0, 4, 0, 22);
-    cabin_shade.setColorAt(0.0, QColor(252, 252, 252));
-    cabin_shade.setColorAt(1.0, QColor(214, 217, 222));
-    p.setBrush(cabin_shade);
-    p.drawPath(cabin);
-    QPainterPath mirror;                                             // side mirrors
-    mirror.addRoundedRect(QRectF(5, 15.5, 7, 3.6), 1.5, 1.5);
-    mirror.addRoundedRect(QRectF(52, 15.5, 7, 3.6), 1.5, 1.5);
-    p.setBrush(QColor(200, 203, 208));
-    p.drawPath(mirror);
-    QPainterPath body;                                               // trunk and rear quarter panels
-    body.moveTo(3, 24); body.quadTo(3, 21, 7, 20.6); body.lineTo(57, 20.6); body.quadTo(61, 21, 61, 24);
-    body.lineTo(61, 33); body.quadTo(61, 36, 58, 36); body.lineTo(6, 36); body.quadTo(3, 36, 3, 33);
-    body.closeSubpath();
-    QLinearGradient body_shade(0, 20.6, 0, 36);
-    body_shade.setColorAt(0.0, QColor(250, 250, 250));
-    body_shade.setColorAt(0.55, QColor(228, 230, 234));
-    body_shade.setColorAt(1.0, QColor(176, 180, 186));
-    p.setBrush(body_shade);
-    p.drawPath(body);
-    QPainterPath glass;                                              // the rear window
-    glass.moveTo(17.5, 8.6); glass.quadTo(18.5, 6.6, 21.5, 6.4); glass.lineTo(42.5, 6.4);
-    glass.quadTo(45.5, 6.6, 46.5, 8.6); glass.lineTo(50.5, 19.4); glass.lineTo(13.5, 19.4); glass.closeSubpath();
-    QLinearGradient glass_shade(0, 6.4, 0, 19.4);
-    glass_shade.setColorAt(0.0, QColor(70, 82, 96));
-    glass_shade.setColorAt(1.0, QColor(18, 22, 28));
-    p.setBrush(glass_shade);
-    p.drawPath(glass);
-    p.setPen(QPen(whiteA(70), 0.8));                                 // a reflection on the glass
-    p.drawLine(QPointF(21, 9.5), QPointF(30, 9.5));
-    p.setPen(Qt::NoPen);
-    QLinearGradient lamp(0, 22.5, 0, 27);
-    lamp.setColorAt(0.0, QColor(255, 80, 80));
-    lamp.setColorAt(1.0, QColor(170, 10, 20));
-    p.setBrush(lamp);                                                // tail lights
-    QPainterPath lamps;
-    lamps.moveTo(4.2, 23.2); lamps.lineTo(20, 22.6); lamps.lineTo(19, 26.6); lamps.lineTo(4.6, 27); lamps.closeSubpath();
-    lamps.moveTo(59.8, 23.2); lamps.lineTo(44, 22.6); lamps.lineTo(45, 26.6); lamps.lineTo(59.4, 27); lamps.closeSubpath();
-    p.drawPath(lamps);
-    p.setBrush(QColor(200, 30, 40, 200));                            // the light bar between them
-    p.drawRect(QRectF(20, 23.4, 24, 1.1));
-    p.setPen(QPen(QColor(150, 155, 162), 0.6));                      // the trunk lid's edge
-    p.drawLine(QPointF(8, 21.6), QPointF(56, 21.6));
-    p.setPen(QPen(QColor(120, 124, 130), 0.6));
-    p.setBrush(QColor(245, 245, 245));                               // the plate
-    p.drawRoundedRect(QRectF(25, 27.6, 14, 5), 0.8, 0.8);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(50, 52, 58));                                  // the lower bumper
-    p.drawRoundedRect(QRectF(7, 33.6, 50, 2.6), 1.2, 1.2);
+
+    // the car ahead: a white sedan from behind and a little above (x 63.5-88.5, y 27-58)
+    {
+      p.setBrush(QColor(225, 227, 230));                                  // mirrors
+      p.drawEllipse(QRectF(61, 32.5, 4, 2.6));
+      p.drawEllipse(QRectF(87, 32.5, 4, 2.6));
+      QPainterPath body;
+      body.moveTo(63.6, 53); body.lineTo(64.2, 40); body.quadTo(64.8, 33, 67.4, 29.6); body.quadTo(69, 27.2, 72.5, 27.2);
+      body.lineTo(79.5, 27.2); body.quadTo(83, 27.2, 84.6, 29.6); body.quadTo(87.2, 33, 87.8, 40); body.lineTo(88.4, 53);
+      body.quadTo(88.4, 58, 84, 58); body.lineTo(68, 58); body.quadTo(63.6, 58, 63.6, 53); body.closeSubpath();
+      QLinearGradient white(0, 27, 0, 58);
+      white.setColorAt(0.0, QColor(250, 250, 250));
+      white.setColorAt(0.6, QColor(232, 234, 237));
+      white.setColorAt(1.0, QColor(185, 188, 193));
+      p.setBrush(white);
+      p.drawPath(body);
+      QPainterPath glass;                                                 // the rear window
+      glass.moveTo(67.6, 34.5); glass.lineTo(84.4, 34.5); glass.lineTo(85.6, 42.6); glass.lineTo(66.4, 42.6);
+      glass.closeSubpath();
+      QLinearGradient dark(0, 34.5, 0, 42.6);
+      dark.setColorAt(0.0, QColor(58, 64, 74));
+      dark.setColorAt(1.0, QColor(14, 16, 20));
+      p.setBrush(dark);
+      p.drawPath(glass);
+      p.setBrush(QColor(205, 25, 35));                                    // tail lights and the bar between them
+      QPainterPath lamps;
+      lamps.moveTo(64.4, 44.8); lamps.lineTo(70.5, 44.6); lamps.lineTo(69.8, 47.6); lamps.lineTo(64.5, 47.8);
+      lamps.closeSubpath();
+      lamps.moveTo(87.6, 44.8); lamps.lineTo(81.5, 44.6); lamps.lineTo(82.2, 47.6); lamps.lineTo(87.5, 47.8);
+      lamps.closeSubpath();
+      p.drawPath(lamps);
+      p.setBrush(QColor(205, 25, 35, 170));
+      p.drawRect(QRectF(70.5, 45.2, 11, 0.7));
+      p.setBrush(QColor(248, 248, 248));                                  // the plate
+      p.drawRect(QRectF(72.5, 49.5, 7, 2.6));
+      p.setBrush(QColor(96, 98, 104));                                    // the lower bumper
+      p.drawRoundedRect(QRectF(66.5, 55.2, 19, 1.8), 0.8, 0.8);
+    }
+
+    // our car: seen from above and behind, its silver roof between the dark side windows, cut by the frame
+    {
+      p.setBrush(QColor(176, 178, 182));                                  // mirrors
+      p.drawRoundedRect(QRectF(40, 120, 8.5, 4.6), 2, 2);
+      p.drawRoundedRect(QRectF(103.5, 120, 8.5, 4.6), 2, 2);
+      QPainterPath body;
+      body.moveTo(44, 162); body.lineTo(46, 128); body.quadTo(48, 115.5, 60, 114); body.lineTo(92, 114);
+      body.quadTo(104, 115.5, 106, 128); body.lineTo(108, 162); body.closeSubpath();
+      QLinearGradient silver(0, 114, 0, 150);
+      silver.setColorAt(0.0, QColor(214, 216, 220));
+      silver.setColorAt(1.0, QColor(140, 142, 147));
+      p.setBrush(silver);
+      p.drawPath(body);
+      p.setBrush(QColor(38, 40, 44));                                     // side windows
+      const QPointF left_glass[4] = {QPointF(49.5, 125), QPointF(55.5, 119.5), QPointF(57.5, 162), QPointF(50.5, 162)};
+      const QPointF right_glass[4] = {QPointF(102.5, 125), QPointF(96.5, 119.5), QPointF(94.5, 162), QPointF(101.5, 162)};
+      p.drawPolygon(left_glass, 4);
+      p.drawPolygon(right_glass, 4);
+      QPainterPath roof;
+      roof.moveTo(58, 162); roof.lineTo(56.5, 121); roof.quadTo(57.5, 117, 62, 116.6); roof.lineTo(90, 116.6);
+      roof.quadTo(94.5, 117, 95.5, 121); roof.lineTo(94, 162); roof.closeSubpath();
+      QLinearGradient roof_shade(0, 116, 0, 150);
+      roof_shade.setColorAt(0.0, QColor(226, 228, 232));
+      roof_shade.setColorAt(1.0, QColor(160, 162, 167));
+      p.setBrush(roof_shade);
+      p.drawPath(roof);
+    }
+    // the bottom fades into black, as on the cluster
+    QLinearGradient fade(0, 130, 0, 152);
+    fade.setColorAt(0.0, blackA(0));
+    fade.setColorAt(1.0, blackA(255));
+    p.setBrush(fade);
+    p.drawRect(QRectF(0, 130, 152, 30));
     p.restore();
   }
 
