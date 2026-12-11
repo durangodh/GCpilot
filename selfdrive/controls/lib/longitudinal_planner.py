@@ -12,7 +12,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, get_T_FOLLOW_by_gap
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
+from s20.controls.cruise_gap import AutoGap
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop, smooth_value
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -61,6 +62,7 @@ class LongitudinalPlanner:
     # there is no route), 2 both (s20/glb/noo_speed.py does the route curve through s20_navi's speed cap)
     self.curve_source = 0
     self.param_count = 0
+    self.auto_gap = AutoGap()
 
     # GC pilot: speed cameras / speed bumps / section enforcement from the nav app (s20/navi/planner_hook.py, as s20_dev)
     self.s20_navi = None
@@ -119,8 +121,10 @@ class LongitudinalPlanner:
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
 
-    # neokii: following time by the car's distance bars
-    t_follow = get_T_FOLLOW_by_gap(sm['carState'].cruiseState.leadDistanceBars)
+    # GC pilot: following time by the speed (s20/controls/cruise_gap.py AutoGap; the distance button sets the
+    # personality), on the cluster's speed as shown
+    v_kph = (sm['carState'].vEgoCluster if sm['carState'].vEgoCluster > 0. else v_ego) * CV.MS_TO_KPH
+    t_follow = self.auto_gap.update(v_kph, self.dt)
 
     personality = sm['selfdriveState'].personality
     # GC pilot: the jerk factor of the gap (s20/controls/cruise_gap.py: 1 0.5, 2 0.75, 3 / 4 1.0)
@@ -197,6 +201,7 @@ class LongitudinalPlanner:
     longitudinalPlan.aTarget = float(self.output_a_target)
     longitudinalPlan.shouldStop = bool(self.output_should_stop)
     longitudinalPlan.allowBrake = True
+    longitudinalPlan.autoGap = self.auto_gap.step
     if self.signal_display is not None:
       longitudinalPlan.trafficState = int(self.signal_display.trafficState)
       longitudinalPlan.navSignal = self.signal_display.nav_signal

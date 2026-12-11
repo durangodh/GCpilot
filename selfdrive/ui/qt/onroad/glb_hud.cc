@@ -990,7 +990,7 @@ void GlbHudRenderer::drawNaviMap(QPainter &p, const QRect &compact_box, qreal ui
 // g_blinker's info box (475 px). Top down: address and CPU / GPU load; date, time and the SCC bus; gear, speed, set
 // speed (g_blinker's green arc over it), the speed applied now and why, the road's limit; a line; the speed camera /
 // section sign or the bump picture; at the bottom the tyre pressures around the car (a tap there records the screen),
-// the cruise gap bars, and the CPU / GPU temperatures with the phone's battery voltage and current.
+// the cruise gap bars and the gear, and the CPU / GPU temperatures with the driving personality.
 namespace {
 
 void textAt(QPainter &p, int x, int baseline, const QString &text, int size, const char *style, const QColor &color,
@@ -1014,11 +1014,6 @@ int textWidth(const QString &text, int size, const char *style) {
   f.setPixelSize(size);
   f.setStyleName(style);
   return QFontMetrics(f).horizontalAdvance(text);
-}
-
-QString readPowerSupply(const char *file) {
-  QFile f(QString("/sys/class/power_supply/") + file);
-  return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
 }
 
 QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
@@ -1086,29 +1081,6 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setPen(Qt::NoPen);
     p.setBrush(scc_color);
     p.drawEllipse(QPointF(x1 - textWidth(scc, 31, "Bold") - 16, base - 11), 8, 8);
-  }
-
-  // the battery, read once a second
-  static uint64_t power_read_at = 0;
-  static QString volt_str, amp_str;
-  static bool charging = false;
-  const uint64_t power_now = millis_since_boot();
-  if (power_read_at == 0 || power_now - power_read_at >= 1000) {
-    power_read_at = power_now;
-    volt_str = amp_str = QString();
-    charging = false;
-    if (readPowerSupply("battery/present") != "0") {
-      bool ok = false;
-      const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
-      if (ok && v > 0) volt_str = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
-      // the phone's battery current_avg is mA (+ charging); µA on kernels that report it so
-      const double c = readPowerSupply("battery/current_avg").toDouble(&ok);
-      if (ok) {
-        const double a = std::abs(c) > 20000 ? c / 1e6 : c / 1e3;
-        amp_str = QString("%1%2A").arg(a > 0.005 ? "+" : "").arg(a, 0, 'f', 2);
-        charging = a > 0.005;
-      }
-    }
   }
 
   // date (weekday) and the time
@@ -1217,7 +1189,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   // the speed camera / section sign or the bump picture, on the left under the line
   drawSpeedLimit(p, QPoint(x0, line_y + 28));
 
-  // bottom line: CPU / GPU temperatures, the phone's battery voltage and current (on request, no load)
+  // bottom line: CPU / GPU temperatures and the driving personality (on request, no load)
   const int bottom_base = panel.bottom() - 28;
   {
     float cpu_temp = 0.f;
@@ -1230,31 +1202,33 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     for (float t : device_state.getGpuTempC()) gpu_temp = std::max(gpu_temp, t);
 
     const QColor hot = (blink_timer <= 8) ? QColor(255, 60, 60) : CT_WHITE;
-    // "CPU 41°  GPU 43°  4.19V  +0.52A" spread over the line (the current green while charging)
+    // "CPU 41°  GPU 43°" left, the driving personality (the distance button's gap, s20/controls/cruise_gap.py
+    // GAP_NAMES) in a small box on the right (on request, in place of the battery's voltage and current)
     const int fs = 26;
     const QString cpu_t = QString::number((int)std::round(cpu_temp)) + QString::fromUtf8("°");
     const QString gpu_t = gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("°") : QString("--");
-    const QString volt = volt_str.isEmpty() ? QString("--V") : volt_str;
-    const QString amp = amp_str.isEmpty() ? QString("--A") : amp_str;
-    struct Item { QString name, value; QColor color; };
-    const Item items[] = {
-      {"CPU ", cpu_t, cpu_temp > 80 ? hot : CT_WHITE},
-      {"GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE},
-      {"", volt, CT_WHITE},
-      {"", amp, charging ? QColor(127, 211, 154) : CT_WHITE},
-    };
-    int widths[4], total = 0;
-    for (int i = 0; i < 4; ++i) {
-      widths[i] = textWidth(items[i].name, fs, "Regular") + textWidth(items[i].value, fs, "SemiBold");
-      total += widths[i];
-    }
-    const int space = std::max(8, (x1 - x0 - total) / 3);
     int tx = x0;
-    for (int i = 0; i < 4; ++i) {
-      textAt(p, tx, bottom_base, items[i].name, fs, "Regular", soft);
-      textAt(p, tx + textWidth(items[i].name, fs, "Regular"), bottom_base, items[i].value, fs, "SemiBold", items[i].color);
-      tx += widths[i] + space;
-    }
+    auto labeled = [&](const QString &name, const QString &value, const QColor &color) {
+      textAt(p, tx, bottom_base, name, fs, "Regular", soft);
+      tx += textWidth(name, fs, "Regular");
+      textAt(p, tx, bottom_base, value, fs, "SemiBold", color);
+      tx += textWidth(value, fs, "SemiBold") + 24;
+    };
+    labeled("CPU ", cpu_t, cpu_temp > 80 ? hot : CT_WHITE);
+    labeled("GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE);
+
+    static const char *personality_names[] = {"민첩", "경쾌", "표준", "편안"};
+    int bars = car_state.getCruiseState().getLeadDistanceBars();
+    if (bars < 1 || bars > 4) bars = 3;  // none: standard
+    const QString name = QString::fromUtf8(personality_names[bars - 1]);
+    const int box_w = textWidth(name, fs, "Bold") + 28, box_h = 40;
+    const QRectF pbox(x1 - box_w, bottom_base - 30, box_w, box_h);
+    p.setPen(QPen(whiteA(217), 2));
+    p.setBrush(whiteA(26));
+    p.drawRoundedRect(pbox, 10, 10);
+    glbFont(p, fs, "Bold");
+    p.setPen(CT_WHITE);
+    p.drawText(pbox, Qt::AlignCenter, name);
     p.setPen(QPen(whiteA(128), 2));
     p.drawLine(x0, bottom_base - 44, x1, bottom_base - 44);
   }
@@ -1299,10 +1273,10 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     }
 
     // the cruise gap as green bars in a green box (on request, in place of the stock cluster's picture; smaller, about
-    // the bars' old size): one bar a step from the bottom up, the rest faint. g_blinker controlsState.longCruiseGap
-    // 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's
-    int gap = car_state.getCruiseState().getLeadDistanceBars();
-    if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
+    // the bars' old size): one bar a step from the bottom up, the rest faint.
+    // GC pilot: the following time's step by the speed (longitudinalPlan.autoGap, s20/controls/cruise_gap.py AutoGap)
+    int gap = sm["longitudinalPlan"].getLongitudinalPlan().getAutoGap();
+    if (gap <= 0) gap = car_state.getCruiseState().getLeadDistanceBars();
     gap = std::clamp(gap, 1, 4);
     p.save();
     // on one line with the record car (its top and bottom), the gear box beside it the same size

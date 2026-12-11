@@ -2,9 +2,9 @@ import pytest
 import itertools
 from parameterized import parameterized_class
 
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_safe_obstacle_distance, get_stopped_equivalence_factor, \
-                                                                           get_T_FOLLOW_by_gap
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_safe_obstacle_distance, get_stopped_equivalence_factor
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
+from s20.controls.cruise_gap import AutoGap
 
 
 def desired_follow_distance(v_ego, v_lead, t_follow):
@@ -33,6 +33,7 @@ class TestFollowingDistance:
   def test_following_distance(self):
     v_lead = float(self.speed)
     simulation_steady_state = run_following_distance_simulation(v_lead, lead_distance_bars=self.lead_distance_bars)
-    correct_steady_state = desired_follow_distance(v_lead, v_lead, get_T_FOLLOW_by_gap(self.lead_distance_bars))
+    # GC pilot: the following time is set by the speed, the distance bars set the personality (s20/controls/cruise_gap.py)
+    correct_steady_state = desired_follow_distance(v_lead, v_lead, AutoGap().update(v_lead * 3.6, 0.05))
     abs_err_margin = 0.5 if v_lead > 0.0 else 1.15
     assert simulation_steady_state == pytest.approx(correct_steady_state, abs=0.2 * correct_steady_state + abs_err_margin)

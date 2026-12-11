@@ -56,9 +56,11 @@ class CruiseStateManager:
     self.enabled = False
     self.speed = V_CRUISE_MIN_CRUISE_STATE * CV.KPH_TO_MS
     gap = self.params.get('SccGapAdjust')
-    self.leadDistanceBars = int(gap) if gap is not None else 4
+    # GC pilot: the gap is the driving personality now (s20/controls/cruise_gap.py), standard (3) when unset;
+    # the last one is kept in SccGapAdjust
+    self.leadDistanceBars = int(gap) if gap is not None else 3
     if self.leadDistanceBars < 1 or self.leadDistanceBars > 4:
-      self.leadDistanceBars = 4
+      self.leadDistanceBars = 3
 
     self.prev_speed = 0
     self.prev_main_buttons = 0
