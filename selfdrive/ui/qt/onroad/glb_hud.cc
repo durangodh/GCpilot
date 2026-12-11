@@ -1157,8 +1157,11 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
                          : source == cereal::LongitudinalPlan::LongitudinalPlanSource::E2E ? QString("E2E") : QString("ACC");
       glbFont(p, 70, "Bold");
       const int set_w = QFontMetrics(p.font()).horizontalAdvance(cruise_str);
-      textAt(p, right_x0 + 4 + set_w + 10, speed_base, mode, 32, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
-             Qt::AlignLeft, true);
+      // on request, its right edge on the panel's right line (with the cam / applied speed over it), never over
+      // the set speed
+      const int mode_right = std::max(x1 - 4, right_x0 + 4 + set_w + 10 + textWidth(mode, 32, "ExtraBold"));
+      textAt(p, mode_right, speed_base, mode, 32, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
+             Qt::AlignRight, true);
     }
 
     // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
@@ -1190,7 +1193,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   drawSpeedLimit(p, QPoint(x0, line_y + 28));
 
   // bottom line: CPU / GPU temperatures and the driving personality (on request, no load)
-  const int bottom_base = panel.bottom() - 28;
+  const int bottom_base = panel.bottom() - 22;
   {
     float cpu_temp = 0.f;
     const auto cpu_temp_c = device_state.getCpuTempC();
@@ -1204,15 +1207,15 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QColor hot = (blink_timer <= 8) ? QColor(255, 60, 60) : CT_WHITE;
     // "CPU 41°  GPU 43°" left, the driving personality (the distance button's gap, s20/controls/cruise_gap.py
     // GAP_NAMES) in a small box on the right (on request, in place of the battery's voltage and current)
-    const int fs = 26;
+    const int fs = 32;  // on request, bigger and white so it reads at a glance
     const QString cpu_t = QString::number((int)std::round(cpu_temp)) + QString::fromUtf8("°");
     const QString gpu_t = gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("°") : QString("--");
     int tx = x0;
     auto labeled = [&](const QString &name, const QString &value, const QColor &color) {
-      textAt(p, tx, bottom_base, name, fs, "Regular", soft);
-      tx += textWidth(name, fs, "Regular");
-      textAt(p, tx, bottom_base, value, fs, "SemiBold", color);
-      tx += textWidth(value, fs, "SemiBold") + 24;
+      textAt(p, tx, bottom_base, name, fs, "SemiBold", whiteA(230));
+      tx += textWidth(name, fs, "SemiBold");
+      textAt(p, tx, bottom_base, value, fs, "Bold", color);
+      tx += textWidth(value, fs, "Bold") + 20;
     };
     labeled("CPU ", cpu_t, cpu_temp > 80 ? hot : CT_WHITE);
     labeled("GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE);
@@ -1223,8 +1226,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     if (bars < 1 || bars > 4) bars = car_state.getCruiseState().getLeadDistanceBars();
     if (bars < 1 || bars > 4) bars = 3;  // none: standard
     const QString name = QString::fromUtf8(personality_names[bars - 1]);
-    const int box_w = textWidth(name, fs, "Bold") + 28, box_h = 40;
-    const QRectF pbox(x1 - box_w, bottom_base - 30, box_w, box_h);
+    const int box_w = textWidth(name, fs, "Bold") + 22, box_h = 46;
+    const QRectF pbox(x1 - box_w, bottom_base - 36, box_w, box_h);
     p.setPen(QPen(whiteA(217), 2));
     p.setBrush(whiteA(26));
     p.drawRoundedRect(pbox, 10, 10);
@@ -1232,13 +1235,13 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.setPen(CT_WHITE);
     p.drawText(pbox, Qt::AlignCenter, name);
     p.setPen(QPen(whiteA(128), 2));
-    p.drawLine(x0, bottom_base - 44, x1, bottom_base - 44);
+    p.drawLine(x0, bottom_base - 50, x1, bottom_base - 50);
   }
 
   // tyre pressures around the car (g_blinker carState.tpms; here carState.exState.tpms), psi; the car records the
   // screen when tapped and blinks red while it records. Right of it the cruise gap bars
   {
-    const int row_bottom = bottom_base - 72;
+    const int row_bottom = bottom_base - 78;  // the row stays where it was (panel bottom - 100)
     const int car_w = 56, car_h = 100;
     const int cy = row_bottom - car_h / 2;
     const int half_w = (x1 - x0) / 2;
