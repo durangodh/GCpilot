@@ -285,20 +285,16 @@
         <translation>오토스피드</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Off: the radar follows the car ahead and the set speed; the driving model only stops at red lights (Traffic lights) and lowers the set speed for curves (Curve slowdown). Always: the driving model&apos;s speed is always used too (slows for the road and curves ahead, and speeds up gently). Red lights only with the Traffic lights option, in both. Default Off</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 끔: 레이더로 앞차와 설정 속도를 따라갑니다. 주행 모델은 빨간불 정지(신호등)와 커브에서 설정 속도를 낮추는 데(커브 감속)만 씁니다. 항상: 주행 모델 속도도 늘 같이 씁니다 (앞 도로·곡선에 감속, 가속은 부드럽게). 빨간불 정지는 두 경우 모두 신호등 설정으로만 합니다. 기본 끔</translation>
-    </message>
-    <message>
-        <source>Always</source>
-        <translation>항상</translation>
+        <source>Follows the driving model: stops at red lights, slows for the road and curves ahead. Off keeps only lead following and the set speed.</source>
+        <translation>주행 모델을 따라 신호등에서 서고 앞 도로·곡선에 맞춰 감속해요. 끄면 앞차 따라가기와 설정 속도만 남아요.</translation>
     </message>
     <message>
         <source>Curve slowdown</source>
         <translation>커브 감속</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed Always the driving model still slows for curves itself.</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로만 감속합니다 (경로 커브 감속 없음). 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다. 오토스피드가 &apos;항상&apos;이면 주행 모델이 커브에서 스스로 감속하는 것은 남아 있습니다.</translation>
+        <source>openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed on the driving model still slows for curves itself.</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로만 감속합니다 (경로 커브 감속 없음). 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다. 오토스피드가 켜져 있으면 주행 모델이 커브에서 스스로 감속하는 것은 남아 있습니다.</translation>
     </message>
     <message>
         <source>Model</source>
@@ -375,26 +371,6 @@
     <message>
         <source>Auto mode: time from the blinker to the start. Default 1.0s</source>
         <translation>자동 방식일 때 깜빡이를 켜고 차선변경을 시작할 때까지의 시간입니다. 기본 1.0초</translation>
-    </message>
-    <message>
-        <source>Traffic lights</source>
-        <translation>신호등</translation>
-    </message>
-    <message>
-        <source>openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model&apos;s plan, or the nav app&apos;s signal turning green). Not with the left blinker on, or turning left while the nav app&apos;s left arrow is off.</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 정지: 앞차가 없고 시속 82km 미만일 때, 주행 모델이 빨간불로 멈추려는 위치에 차를 세웁니다. 악셀을 밟으면 취소되고 10초 동안 신호 정지를 하지 않습니다. 정지·출발: 신호에 서 있다가 초록불이 되면(모델 판단 또는 내비 신호가 초록으로 바뀔 때) 스스로 출발합니다. 좌측 깜빡이를 켰거나, 좌회전 중 내비의 좌회전 신호가 꺼져 있으면 출발하지 않습니다.</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>끔</translation>
-    </message>
-    <message>
-        <source>Stop</source>
-        <translation>정지</translation>
-    </message>
-    <message>
-        <source>Stop and go</source>
-        <translation>정지·출발</translation>
     </message>
 </context>
 <context>

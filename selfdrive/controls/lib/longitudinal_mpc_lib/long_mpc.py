@@ -231,7 +231,6 @@ def gen_long_ocp():
 
 class LongitudinalMpc:
   def __init__(self, dt=DT_MDL):
-    self.a_max = ACCEL_MAX
     self.dt = dt
     self.solver = AcadosOcpSolverCython(MODEL_NAME, ACADOS_SOLVER_TYPE, N)
     self.lead_prob_filters = [FirstOrderFilter(0.0, 0.2, dt) for _ in range(2)]
@@ -353,7 +352,7 @@ class LongitudinalMpc:
 
     return radar_xv
 
-  def update(self, modelV2, radarstate, t_follow, navi_obstacles=None, stop_obstacle=None):
+  def update(self, modelV2, radarstate, t_follow, navi_obstacles=None):
     stop_distance = ntune_scc_get('stopDistance')
     comfort_brake = ntune_scc_get('comfortBrake')
 
@@ -385,10 +384,6 @@ class LongitudinalMpc:
         if obstacle.valid and len(obstacle.obstacle) == N+1:
           x_obstacles = np.column_stack([x_obstacles, obstacle.obstacle])
 
-    # GC pilot: a traffic light stop point as a stopped obstacle (s20/controls/signal_stop.py)
-    if stop_obstacle is not None:
-      x_obstacles = np.column_stack([x_obstacles, np.full(N+1, stop_obstacle)])
-
     # neokii: stronger danger zone when the lead is close
     if radarstate.leadOne.status:
       lead_danger_factor = np.interp(radarstate.leadOne.dRel, [STOP_DISTANCE, 10.], [0.85, LEAD_DANGER_FACTOR])
@@ -401,7 +396,7 @@ class LongitudinalMpc:
     self.solver.set(N, "yref", self.yref[N][:COST_E_DIM])
 
     self.params[:,0] = ACCEL_MIN
-    self.params[:,1] = self.a_max  # GC pilot: the planner's speed cap with Autospeed off (longitudinal_planner.py)
+    self.params[:,1] = ACCEL_MAX
     self.params[:,2] = np.min(x_obstacles, axis=1)
     self.params[:,3] = np.copy(self.a_prev)
     self.params[:,4] = t_follow

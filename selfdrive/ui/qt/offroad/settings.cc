@@ -767,13 +767,17 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       "../assets/offroad/icon_road.png",
       true,
     },
+    {
+      "Autospeed",
+      tr("Autospeed"),
+      tr("Follows the driving model: stops at red lights, slows for the road and curves ahead. "
+         "Off keeps only lead following and the set speed."),
+      "../assets/offroad/icon_road.png",
+      false,
+    },
   });
-  // GC pilot: Autospeed 0 off / 1 always, as carrot (longitudinal_planner.py); conditional was taken out
-  addItem(new HudChoice("Autospeed", tr("Autospeed"), tr("openpilot longitudinal control only. Off: the radar follows the car ahead and the set speed; the driving model only stops at red lights (Traffic lights) and lowers the set speed for curves (Curve slowdown). Always: the driving model's speed is always used too (slows for the road and curves ahead, and speeds up gently). Red lights only with the Traffic lights option, in both. Default Off"), {tr("Off"), tr("Always")}, {0, 1}));
-  // GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
-  addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic lights"), tr("openpilot longitudinal control only. Stop: with no car ahead, below 82 km/h, the car stops where the driving model plans a stop for a red light. Gas cancels it, then no traffic light stop for 10 s. Stop and go: stopped at a light, it also starts by itself at the green (the model's plan, or the nav app's signal turning green). Not with the left blinker on, or turning left while the nav app's left arrow is off."), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
   // GC pilot: curve slowdown from the driving model or the nav route (s20/glb/noo_speed.py)
-  addItem(new HudChoice("CurveSpeedSource", tr("Curve slowdown"), tr("openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app's route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed Always the driving model still slows for curves itself."), {tr("Model"), tr("Map"), tr("Both")}, {0, 1, 2}));
+  addItem(new HudChoice("CurveSpeedSource", tr("Curve slowdown"), tr("openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app's route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed on the driving model still slows for curves itself."), {tr("Model"), tr("Map"), tr("Both")}, {0, 1, 2}));
   // GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py), no setting
 
   // ---- Steering and driving model

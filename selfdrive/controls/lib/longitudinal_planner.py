@@ -25,21 +25,11 @@ CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
-# GC pilot: the most accel with Autospeed off (radar lead and the set speed only), by speed, as carrot's acc mode
-# (carrot_functions.get_carrot_accel: A_CRUISE_MAX_BP_CARROT and the CruiseMaxVals0-6 defaults, normal drive mode):
-# strong from a stop, gentler the faster. Otherwise ACCEL_MAX (2.0) at any speed felt too sudden
-A_ACC_MAX_BP = [0., 10 * CV.KPH_TO_MS, 40 * CV.KPH_TO_MS, 60 * CV.KPH_TO_MS, 80 * CV.KPH_TO_MS, 110 * CV.KPH_TO_MS,
-                140 * CV.KPH_TO_MS]
-A_ACC_MAX_VALS = [1.6, 2.0, 1.6, 1.3, 1.1, 0.95, 0.8]
 
 
-def get_acc_max_accel(v_ego):
-  return float(np.interp(v_ego, A_ACC_MAX_BP, A_ACC_MAX_VALS))
-
-
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_cruise_min=A_CRUISE_MIN, a_cruise_max=ACCEL_MAX):
+def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_cruise_min=A_CRUISE_MIN):
   target_accel = smooth_value(v_cruise - v_ego, a_cruise_prev, tau=1.0, dt=dt)
-  target_accel = np.clip(target_accel, a_cruise_min, a_cruise_max)
+  target_accel = np.clip(target_accel, a_cruise_min, ACCEL_MAX)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
   target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + j_cruise * dt))
 
@@ -63,12 +53,10 @@ class LongitudinalPlanner:
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
-    # GC pilot: Autospeed option (Options panel), as carrot: 0 off (default): no driving model candidate, the plan is the
-    # lead MPC and the set speed only; the model only gives the traffic light stop / go (signal_stop, a stop point for the
-    # MPC) and the curve slowdown of the set speed (speed_controller). 1 always: the model is always a candidate (carrot's
-    # experimental mode). The old 2 (conditional, taken out) reads as off. Read once a second.
+    # npilot: Autospeed option (Options panel). Off: no driving model candidate, the plan is the lead MPC and the set speed only
+    # (speed_controller then lowers the set speed for curves). Read once a second, unset reads as on (params_keys.h default).
     self.params = Params()
-    self.autospeed = 1
+    self.autospeed = True
     # GC pilot: curve slowdown source (CurveSpeedSource): 0 the driving model, 1 the nav route's curves (the model while
     # there is no route), 2 both (s20/glb/noo_speed.py does the route curve through s20_navi's speed cap)
     self.curve_source = 0
@@ -79,25 +67,17 @@ class LongitudinalPlanner:
     if os.path.exists("/etc/npilot-rootfs-version"):
       from s20.navi.planner_hook import NaviPlannerHook
       self.s20_navi = NaviPlannerHook()
-    # GC pilot: traffic light stop / go (TrafficLightDetectMode, Options panel)
-    self.signal_stop = None
-    if self.s20_navi is not None and CP.openpilotLongitudinalControl:
-      from s20.controls.signal_stop import SignalStop
+    # GC pilot: the driving screen's top middle traffic light, display only (s20/controls/signal_display.py)
+    self.signal_display = None
+    if self.s20_navi is not None:
+      from s20.controls.signal_display import SignalDisplay
       from s20.glb.navigation_route import NavigationRouteData
-      self.signal_stop = SignalStop(NavigationRouteData())
-    # GC pilot: Autospeed Always with Traffic lights off: no red light stop from the model either (s20/controls/signal_stop.py
-    # ModelRedLight), red lights belong to the Traffic lights option alone
-    self.model_red = None
-    if self.signal_stop is not None:
-      from s20.controls.signal_stop import ModelRedLight
-      self.model_red = ModelRedLight()
+      self.signal_display = SignalDisplay(NavigationRouteData())
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
-      self.autospeed = int(self.params.get("Autospeed", return_default=True) or 0)
+      self.autospeed = self.params.get("Autospeed", return_default=True)
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
-      if self.signal_stop is not None:
-        self.signal_stop.mode = self.params.get("TrafficLightDetectMode", return_default=True)
     self.param_count += 1
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
@@ -117,10 +97,8 @@ class LongitudinalPlanner:
       v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min,
                                                        sm['carState'].brakePressed)
 
-    stop_obstacle = None
-    if self.signal_stop is not None:
-      v_cruise, stop_obstacle = self.signal_stop.update(sm['carState'], sm['radarState'].leadOne, sm['modelV2'], v_cruise,
-                                                        ntune_scc_get('comfortBrake'), ntune_scc_get('stopDistance'))
+    if self.signal_display is not None:
+      self.signal_display.update(sm['carState'], sm['radarState'].leadOne, sm['modelV2'])
 
     long_control_off = sm['controlsState'].longControlState == LongCtrlState.off
 
@@ -147,14 +125,11 @@ class LongitudinalPlanner:
     personality = sm['selfdriveState'].personality
     # GC pilot: the jerk factor of the gap (1 sport 0.5, 2 normal 0.7, 3 steady / 4 safe 1.0)
     self.mpc.set_weights(prev_accel_constraint, personality=personality, gap=sm['carState'].cruiseState.leadDistanceBars)
-    # GC pilot: Autospeed off: the speed's most accel for the lead MPC and the set speed (A_ACC_MAX_VALS, as carrot)
-    a_acc_max = get_acc_max_accel(v_ego) if self.autospeed != 1 else ACCEL_MAX
-    self.mpc.a_max = a_acc_max
     # neokii: start from the measured speed so the plan reacts to how the car actually follows it,
     # keep the planned accel for openpilot longitudinal since aEgo is noisy
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(v_ego, self.output_a_target)
-      self.mpc.update(sm['modelV2'], sm['radarState'], t_follow, sm['naviObstacles'], stop_obstacle)
+      self.mpc.update(sm['modelV2'], sm['radarState'], t_follow, sm['naviObstacles'])
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
       self.mpc.update(None, sm['radarState'], t_follow, sm['naviObstacles'])
@@ -179,8 +154,7 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min,
-                                     a_acc_max)
+    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     # upstream 8ca7fef60: Standard / Aggressive (the Options panel's Driving Personality) boost the model's accel
@@ -189,15 +163,7 @@ class LongitudinalPlanner:
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
-    # a signal start at a green: the MPC alone (s20/controls/signal_stop.py START_MAX_S), the model's action lags
-    signal_start = self.signal_stop is not None and self.signal_stop.starting
-    model_red = False
-    if self.model_red is not None:
-      if self.autospeed == 1 and not self.signal_stop.mode:
-        model_red = self.model_red.update(sm['carState'], sm['radarState'].leadOne, sm['modelV2'], v_cruise)
-      else:
-        self.model_red.reset()
-    if self.autospeed == 1 and not signal_start and not model_red:
+    if self.autospeed:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
@@ -231,10 +197,8 @@ class LongitudinalPlanner:
     longitudinalPlan.aTarget = float(self.output_a_target)
     longitudinalPlan.shouldStop = bool(self.output_should_stop)
     longitudinalPlan.allowBrake = True
-    if self.signal_stop is not None:
-      longitudinalPlan.xState = int(self.signal_stop.xState)
-      longitudinalPlan.trafficState = int(self.signal_stop.trafficState)
-      longitudinalPlan.signalStopGo = self.signal_stop.signal
-      longitudinalPlan.navSignal = {"red": 1, "yellow": 2, "green": 3}.get(self.signal_stop.nav_phase_last, 0)
+    if self.signal_display is not None:
+      longitudinalPlan.trafficState = int(self.signal_display.trafficState)
+      longitudinalPlan.navSignal = self.signal_display.nav_signal
 
     pm.send('longitudinalPlan', plan_send)
