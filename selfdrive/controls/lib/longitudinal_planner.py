@@ -27,11 +27,21 @@ CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
+# GC pilot: the most accel with Autospeed off (radar lead and the set speed only), by speed, as carrot's acc mode
+# (carrot_functions.get_carrot_accel: A_CRUISE_MAX_BP_CARROT and the CruiseMaxVals0-6 defaults, normal drive mode):
+# strong from a stop, gentler the faster. Otherwise ACCEL_MAX (2.0) at any speed felt too sudden
+A_ACC_MAX_BP = [0., 10 * CV.KPH_TO_MS, 40 * CV.KPH_TO_MS, 60 * CV.KPH_TO_MS, 80 * CV.KPH_TO_MS, 110 * CV.KPH_TO_MS,
+                140 * CV.KPH_TO_MS]
+A_ACC_MAX_VALS = [1.6, 2.0, 1.6, 1.3, 1.1, 0.95, 0.8]
 
 
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_cruise_min=A_CRUISE_MIN):
+def get_acc_max_accel(v_ego):
+  return float(np.interp(v_ego, A_ACC_MAX_BP, A_ACC_MAX_VALS))
+
+
+def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_cruise_min=A_CRUISE_MIN, a_cruise_max=ACCEL_MAX):
   target_accel = smooth_value(v_cruise - v_ego, a_cruise_prev, tau=1.0, dt=dt)
-  target_accel = np.clip(target_accel, a_cruise_min, ACCEL_MAX)
+  target_accel = np.clip(target_accel, a_cruise_min, a_cruise_max)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
   target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + j_cruise * dt))
 
@@ -137,6 +147,9 @@ class LongitudinalPlanner:
     personality = sm['selfdriveState'].personality
     # GC pilot: the jerk factor of the gap (1 sport 0.5, 2 normal 0.7, 3 steady / 4 safe 1.0)
     self.mpc.set_weights(prev_accel_constraint, personality=personality, gap=sm['carState'].cruiseState.leadDistanceBars)
+    # GC pilot: Autospeed off: the speed's most accel for the lead MPC and the set speed (A_ACC_MAX_VALS, as carrot)
+    a_acc_max = get_acc_max_accel(v_ego) if self.autospeed != 1 else ACCEL_MAX
+    self.mpc.a_max = a_acc_max
     # neokii: start from the measured speed so the plan reacts to how the car actually follows it,
     # keep the planned accel for openpilot longitudinal since aEgo is noisy
     if self.CP.openpilotLongitudinalControl:
@@ -166,7 +179,8 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
+    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min,
+                                     a_acc_max)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     # upstream 8ca7fef60: Standard / Aggressive (the Options panel's Driving Personality) boost the model's accel

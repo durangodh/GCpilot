@@ -231,6 +231,7 @@ def gen_long_ocp():
 
 class LongitudinalMpc:
   def __init__(self, dt=DT_MDL):
+    self.a_max = ACCEL_MAX
     self.dt = dt
     self.solver = AcadosOcpSolverCython(MODEL_NAME, ACADOS_SOLVER_TYPE, N)
     self.lead_prob_filters = [FirstOrderFilter(0.0, 0.2, dt) for _ in range(2)]
@@ -400,7 +401,7 @@ class LongitudinalMpc:
     self.solver.set(N, "yref", self.yref[N][:COST_E_DIM])
 
     self.params[:,0] = ACCEL_MIN
-    self.params[:,1] = ACCEL_MAX
+    self.params[:,1] = self.a_max  # GC pilot: the planner's speed cap with Autospeed off (longitudinal_planner.py)
     self.params[:,2] = np.min(x_obstacles, axis=1)
     self.params[:,3] = np.copy(self.a_prev)
     self.params[:,4] = t_follow
