@@ -45,7 +45,7 @@ private:
   void mouseDoubleClickEvent(QMouseEvent *e) override;
   void layoutButtons();
   // GC pilot: g_blinker's driving screen (S20GlbOnroad): its border colours, text-only alerts; recording by a tap
-  // on its clock (no recording button, the clock blinks red while recording)
+  // on the car between the tyre pressures (no recording button, the car blinks red while recording)
   bool glb_onroad = true;
   QColor glbBorderColor(const UIState &s) const;
 

@@ -31,6 +31,8 @@ class GlbHudRenderer {
 public:
   GlbHudRenderer();
   void draw(QPainter &p, const QRect &rect, const GlbModelData &model);
+  // the car between the tyre pressures in the left panel: a tap there starts / stops the screen recording
+  static QRect recordButtonRect();
 
 private:
   int width() const { return surface.width(); }
@@ -43,8 +45,7 @@ private:
   void updateNavi();
   void drawNaviPanel(QPainter &p);
   void drawMainHud(QPainter &p);
-  void drawDeviceState(QPainter &p);
-  void drawSpeedLimit(QPainter &p);
+  void drawSpeedLimit(QPainter &p, const QPoint &origin);
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
   void drawSteerModeDot(QPainter &p, const QPoint &c);
@@ -65,6 +66,21 @@ private:
   int show_left_hud = 1;
   int show_navi_panel = 1;
   int show_path_status_color = 1;
+  int show_map_image = 1;         // ShowMapboxMap
+  int show_route_map_always = 0;  // ShowRouteMapAlways
+
+  // g_blinker's MAP mode: the nav app's map (/dev/shm/carrot_navi_map.jpg) above the nav panel
+  void drawNaviMap(QPainter &p, const QRect &compact_box, qreal ui_scale, bool map_request, qint64 wall_now);
+  void resetNaviMap();
+  bool map_mode = false;
+  qint64 map_enter_since = 0;
+  qint64 map_exit_since = 0;
+  QPixmap map_pixmap;
+  uint64_t map_checked_at = 0;
+  qint64 map_modified_at = 0;
+  QImage map_scaled;
+  qint64 map_scaled_modified_at = -1;
+  QSize map_scaled_size;
 
   // the nav app's guidance (s20navid's /dev/shm/s20navi_guide.json), read twice a second
   uint64_t navi_last_read = 0;
@@ -83,8 +99,8 @@ private:
   float lead_box_w = 0.0f, lead_box_x = 0.0f, lead_box_y = 0.0f;  // lead frame EMA
 
   // low-frequency text layers, redrawn 5 times a second like g_blinker's
-  QImage info_cache, device_state_cache;
-  uint64_t info_last_render = 0, device_state_last_render = 0;
+  QImage info_cache;
+  uint64_t info_last_render = 0;
 
   // the gear popup (g_blinker drawTextAnim)
   uint64_t anim_start = 0;

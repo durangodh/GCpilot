@@ -12,6 +12,7 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -32,12 +33,8 @@ const QColor CT_WHITE(255, 255, 255, 255);
 const QColor CT_GREEN(0, 203, 0, 255);
 const QColor CT_OCHRE(218, 111, 37, 255);
 inline QColor blackA(int a) { return QColor(0, 0, 0, a); }
-inline QColor greenA(int a) { return QColor(0, 203, 0, a); }
-inline QColor orangeA(int a) { return QColor(255, 175, 3, a); }
 inline QColor redA(int a) { return QColor(201, 34, 49, a); }
 inline QColor yellowA(int a) { return QColor(218, 202, 37, a); }
-inline QColor blueA(int a) { return QColor(0, 0, 255, a); }
-inline QColor greyA(int a) { return QColor(191, 191, 191, a); }
 inline QColor whiteA(int a) { return QColor(255, 255, 255, a); }
 
 constexpr int HEADER_H = 420;  // g_blinker header_h
@@ -389,6 +386,8 @@ void GlbHudRenderer::readParams() {
   show_left_hud = paramInt(params, "S20ShowLeftHud", 1);
   show_navi_panel = paramInt(params, "S20ShowNaviPanel", 1);
   show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
+  show_map_image = paramInt(params, "ShowMapboxMap", 1);
+  show_route_map_always = paramInt(params, "ShowRouteMapAlways", 0);
 }
 
 void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &model) {
@@ -414,7 +413,6 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   updateNavi();
   drawNaviPanel(p);
   drawMainHud(p);
-  drawSpeedLimit(p);
   drawInfoLine(p);
   drawTrafficLight(p, width() / 2, 16);  // the nav / driving model's traffic light, top middle
   // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot is in the left HUD
@@ -626,7 +624,7 @@ void GlbHudRenderer::updateNavi() {
 }
 
 // bottom right: instruction, turn card (picture + distance), ETA and distance left, road name or safety notice.
-// g_blinker's MAP mode (the nav app's map above this panel) is not drawn.
+// g_blinker's MAP mode (drawNaviMap) adds the nav app's map above it near a turn, or always with ShowRouteMapAlways.
 void GlbHudRenderer::drawNaviPanel(QPainter &p) {
   const qint64 wall_now = QDateTime::currentMSecsSinceEpoch();
   const bool navi_fresh = navi_updated_at != 0 &&
@@ -638,7 +636,10 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
   // fresh, meaningful guidance counts as a route too (the app's empty default guidance does not)
   const bool guidance_present = navi_distance > 0 || navi_turn_type > 0 || !navi_instruction.trimmed().isEmpty();
   const bool route_active = navi_remain_distance > 0 || (navigation_fresh && guidance_present);
-  if (!show_navi_panel || !navi_fresh || !route_active) return;
+  if (!show_navi_panel || !navi_fresh || !route_active) {
+    resetNaviMap();
+    return;
+  }
 
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
@@ -815,11 +816,165 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
   p.setPen(Qt::white);
   p.drawText(road_box.adjusted(qRound(6 * ui_scale), 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, visible_road_text);
 
+  // g_blinker (c3-wip AutoTurnMapChange): a turn or fork from 160-350 m by the road's speed, a U-turn from 1000 m
+  const qreal map_speed = std::clamp<qreal>(navi_speed_limit > 0 ? navi_speed_limit : 50, 30.0, 100.0);
+  qreal map_start_distance = map_speed <= 50.0 ? 160.0 + (map_speed - 30.0) * 2.0 : 200.0 + (map_speed - 50.0) * 3.0;
+  if (navigation_kind == NavigationKind::UTURN) map_start_distance = 1000.0;
+  const bool navigation_map_request = navigation_available && navi_distance <= map_start_distance;
+  drawNaviMap(p, compact_box, ui_scale, show_map_image && (show_route_map_always || navigation_map_request), wall_now);
+
   p.restore();
 }
 
+void GlbHudRenderer::resetNaviMap() {
+  map_mode = false;
+  map_enter_since = 0;
+  map_exit_since = 0;
+  map_checked_at = 0;
+}
+
+// g_blinker onroad_navi.inc: MAP mode starts 0.2 s after it is asked for and ends 5 s after; the newest map picture
+// (checked 5 times a second) is drawn only while it is at most 2.5 s old, cropped under the phone's status bar.
+void GlbHudRenderer::drawNaviMap(QPainter &p, const QRect &compact_box, qreal ui_scale, bool map_request, qint64 wall_now) {
+  if (!show_map_image) {
+    resetNaviMap();
+    return;
+  }
+  if (map_request) {
+    map_exit_since = 0;
+    if (map_enter_since == 0) map_enter_since = wall_now;
+    if (wall_now - map_enter_since >= 200) map_mode = true;
+  } else {
+    map_enter_since = 0;
+    if (map_mode) {
+      if (map_exit_since == 0) map_exit_since = wall_now;
+      if (wall_now - map_exit_since >= 5000) {
+        map_mode = false;
+        map_exit_since = 0;
+      }
+    } else {
+      map_exit_since = 0;
+    }
+  }
+  if (!map_mode) {
+    map_checked_at = 0;
+    return;
+  }
+
+  static const QString map_path = "/dev/shm/carrot_navi_map.jpg";
+  const uint64_t map_now = millis_since_boot();
+  if (map_checked_at == 0 || map_now - map_checked_at >= 200) {
+    map_checked_at = map_now;
+    const QFileInfo map_info(map_path);
+    if (!map_info.exists() || !map_info.isFile() || map_info.size() <= 0) {
+      map_pixmap = QPixmap();
+      map_modified_at = 0;
+    } else {
+      const qint64 modified_at = map_info.lastModified().toMSecsSinceEpoch();
+      if (map_pixmap.isNull() || modified_at != map_modified_at) {
+        QPixmap candidate;
+        if (candidate.load(map_path, "JPEG")) {
+          map_pixmap = candidate;
+          map_modified_at = modified_at;
+        } else {
+          map_pixmap = QPixmap();
+          map_modified_at = 0;
+        }
+      }
+    }
+  }
+
+  const qint64 map_age = wall_now - map_modified_at;
+  if (map_pixmap.isNull() || map_age < 0 || map_age > 2500) return;
+
+  // below the top status line (LT / SR), 10 px above the nav panel, as wide as it
+  const int map_top = qRound(80 * ui_scale);
+  const int map_h = compact_box.top() - qRound(10 * ui_scale) - map_top;
+  if (map_h < 40) return;
+  const QRect map_panel(compact_box.x(), map_top, compact_box.width(), map_h);
+  const int radius = qRound(30 * ui_scale);
+
+  if (map_scaled_modified_at != map_modified_at || map_scaled_size != map_panel.size()) {
+    const qreal status_bar_h = std::min<qreal>(map_pixmap.height() / 8.0, map_pixmap.width() * 0.05);
+    const QRectF content(0.0, status_bar_h, map_pixmap.width(), map_pixmap.height() - status_bar_h);
+    const qreal target_aspect = static_cast<qreal>(map_panel.width()) / map_panel.height();
+    qreal source_w = content.width();
+    qreal source_h = content.height();
+    if (source_w / source_h > target_aspect) {
+      source_w = source_h * target_aspect;
+    } else {
+      source_h = source_w / target_aspect;
+    }
+    const QRectF source_rect(content.center().x() - source_w / 2.0, content.center().y() - source_h / 2.0,
+                             source_w, source_h);
+    const QPixmap scaled = map_pixmap.copy(source_rect.toRect()).scaled(map_panel.size(), Qt::IgnoreAspectRatio,
+                                                                        Qt::SmoothTransformation);
+    QImage rounded(map_panel.size(), QImage::Format_ARGB32_Premultiplied);
+    rounded.fill(Qt::transparent);
+    QPainter map_painter(&rounded);
+    map_painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(QRectF(QPointF(0, 0), map_panel.size()), radius, radius);
+    map_painter.setClipPath(clip);
+    map_painter.drawPixmap(0, 0, scaled);
+    map_painter.end();
+    map_scaled = rounded;
+    map_scaled_modified_at = map_modified_at;
+    map_scaled_size = map_panel.size();
+  }
+
+  p.setPen(QPen(QColor(255, 255, 255, 220), std::max(1, qRound(2 * ui_scale))));
+  p.setBrush(QColor(0, 0, 0, 150));
+  p.drawRoundedRect(map_panel, radius, radius);
+  p.drawImage(map_panel.topLeft(), map_scaled);
+}
+
+// GC pilot: the left panel (the renewed driving screen): one see-through box with a white frame, as wide as
+// g_blinker's info box (475 px). Top down: address and CPU / GPU load; date, time and the SCC bus; gear, speed, set
+// speed (g_blinker's green arc over it), the speed applied now and why, the road's limit; a line; the speed camera /
+// section sign or the bump picture; at the bottom the tyre pressures around the car (a tap there records the screen),
+// the stock cruise gap picture, and the CPU / GPU temperatures with the phone's battery voltage and current.
+namespace {
+
+void textAt(QPainter &p, int x, int baseline, const QString &text, int size, const char *style, const QColor &color,
+            Qt::Alignment align = Qt::AlignLeft, bool shadow = false) {
+  if (text.isEmpty()) return;
+  glbFont(p, size, style);
+  const int w = QFontMetrics(p.font()).horizontalAdvance(text);
+  int left = x;
+  if (align & Qt::AlignRight) left = x - w;
+  else if (align & Qt::AlignHCenter) left = x - w / 2;
+  if (shadow) {
+    p.setPen(blackA(200));
+    p.drawText(left + 3, baseline + 4, text);
+  }
+  p.setPen(color);
+  p.drawText(left, baseline, text);
+}
+
+int textWidth(const QString &text, int size, const char *style) {
+  QFont f("Open Sans");
+  f.setPixelSize(size);
+  f.setStyleName(style);
+  return QFontMetrics(f).horizontalAdvance(text);
+}
+
+QString readPowerSupply(const char *file) {
+  QFile f(QString("/sys/class/power_supply/") + file);
+  return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+
+QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
+
+}  // namespace
+
+QRect GlbHudRenderer::recordButtonRect() { return record_button_rect; }
+
 void GlbHudRenderer::drawMainHud(QPainter &p) {
-  if (!show_left_hud) return;  // g_blinker LEFT HUD PANEL off
+  if (!show_left_hud) {  // g_blinker LEFT HUD PANEL off
+    record_button_rect = QRect();
+    return;
+  }
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   p.setRenderHint(QPainter::TextAntialiasing);
@@ -829,102 +984,91 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   const SubMaster &sm = *(s->sm);
   const auto car_state = sm["carState"].getCarState();
   const auto ex_state = car_state.getExState();
-  const auto long_plan = sm["longitudinalPlan"].getLongitudinalPlan();
+  const auto device_state = sm["deviceState"].getDeviceState();
 
   const bool is_metric = s->scene.is_metric;
   const float ms_to_disp = is_metric ? MS_TO_KPH : MS_TO_MPH;
   const float kph_to_disp = is_metric ? 1.0f : KM_TO_MILE;
 
-  const int x = 140;
-  const int y = height() - 500;
-  const int bx = x;
-  const int by = y + 270;
+  const QRect panel(20, 20, 476, height() - 36);
+  p.setPen(QPen(whiteA(217), 3));
+  p.setBrush(blackA(26));
+  p.drawRoundedRect(panel, 40, 40);
 
-  // speed camera / section / bump
-  const SpeedCamera cam = speedCamera(sm);
-  const bool bump_detected = cam.cam_type == 22 && cam.cam_dist > 0;
-  const bool cam_detected = (!bump_detected && cam.cam_limit > 0 && cam.cam_dist > 0) ||
-                            (cam.sec_limit > 0 && cam.sec_dist > 0);
+  const int x0 = panel.x() + 26;       // the content's left edge
+  const int x1 = panel.right() - 26;   // and right edge
+  const QColor soft(229, 231, 235, 255);
 
-  // panel
-  ctRect(p, QRect(bx - 120, by - 270, 475, 495), blackA(90), 30, 2, CT_WHITE);
-
-  // current speed
-  const float v_ego_disp = std::max(0.0f, (float)car_state.getVEgoCluster()) * ms_to_disp;
-  ctText(p, bx, by + 50, QString::number((int)(v_ego_disp + 0.5f)), 120, CT_WHITE, true, true);
-  if (!ic_speed_bg.isNull()) {
-    p.setOpacity(1.0);
-    p.drawPixmap(QRect(bx - 100, by - 60, 350, 150), ic_speed_bg);
-  }
-
-  // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
-  // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled)
-  float cruise_max = ex_state.getCruiseMaxSpeed();
-  if (cruise_max <= 0.f) cruise_max = car_state.getVCruiseCluster();
-  const bool is_cruise_set = s->engaged() && cruise_max >= 10.0f && cruise_max < 255.0f;
-  const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
-  ctText(p, bx + 170, by + 20, cruise_str, 60, CT_GREEN, true, true);
-
-  // the steering mode dot, between the temperatures and the set speed (on request)
-  drawSteerModeDot(p, QPoint(bx + 120, by - 95));
-
-  // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
-  // apply_kph / apply_source, else carState.exState.applyMaxSpeed when it differs from the set speed
-  float show_speed = 0.0f;  // kph
-  QString apply_source;
-  const NaviCtrl ctrl = readNaviCtrl();
-  if (is_cruise_set && ctrl.fresh && ctrl.apply_kph > 0 && !ctrl.apply_source.isEmpty() &&
-      std::abs(ctrl.apply_kph - cruise_max) > 0.5f) {
-    show_speed = ctrl.apply_kph;
-    apply_source = ctrl.apply_source;
-  } else {
-    const float apply_max = ex_state.getApplyMaxSpeed();
-    if (is_cruise_set && apply_max > 0 && std::abs(apply_max - cruise_max) > 0.5f) {
-      show_speed = apply_max;
-    }
-  }
-  if (show_speed > 0.0f) {
-    ctText(p, bx + 250, by - 50, QString::number((int)(show_speed * kph_to_disp + 0.5f)), 50, CT_OCHRE, true, true);
-    if (!apply_source.isEmpty()) {
-      ctText(p, bx + 250, by - 100, apply_source, 30, CT_OCHRE, true, true);
-    }
-  }
-
-  // the distance button's gap in g_blinker's driving mode box, as the HUD shows it (its colours): 1 FAST red,
-  // 2 NORM grey, 3 ECO green, 4 SAFE orange (s20/controls/cruise_gap.py)
+  // address (the phone's on the car's network) and the CPU / GPU load
   {
-    int g = car_state.getCruiseState().getLeadDistanceBars();
-    if (g <= 0 || g > 4) g = 4;
-    static const char *names[] = {"FAST", "NORM", "ECO", "SAFE"};
-    const QColor colors[] = {redA(210), greyA(210), greenA(210), orangeA(210)};
-    const int dx = bx - 50;
-    const int dy = by + 175;
-    const QRect mode_box(dx - 55, dy - 38, 110, 48);
-    ctRect(p, mode_box, colors[g - 1], 15, 2, CT_WHITE);
-    ctTextIn(p, mode_box, QString::fromUtf8(names[g - 1]), 32, CT_WHITE);
-  }
+    const int base = panel.y() + 56;
+    QString ip = deviceAddress();
+    if (ip.isEmpty()) ip = "--";
+    // the Wi-Fi mark
+    p.save();
+    p.setPen(QPen(CT_WHITE, 3.5, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    const QPointF c(x0 + 13, base - 2);
+    for (int r : {20, 13, 6}) p.drawArc(QRectF(c.x() - r, c.y() - r, r * 2, r * 2), 45 * 16, 90 * 16);
+    p.setPen(Qt::NoPen);
+    p.setBrush(CT_WHITE);
+    p.drawEllipse(c, 2.6, 2.6);
+    p.restore();
+    textAt(p, x0 + 34, base, ip, 22, "SemiBold", soft);
 
-  // gap bars (g_blinker controlsState.longCruiseGap 1..4): the car's set gap (cruiseState.leadDistanceBars), else the
-  // personality's (aggressive 1, standard 2, relaxed 3)
-  int gap = car_state.getCruiseState().getLeadDistanceBars();
-  if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
-  {
-    const int dx = bx + 270;
-    const int dy = by + 185;
-    const float ddy = 80 / 4.0f;
-    for (int i = 0; i < gap && i < 4; i++) {
-      ctRect(p, QRect(dx, (int)(dy - ddy * (i + 1) + 2), 70, (int)ddy - 2), greenA(210), 4, 3, CT_WHITE);
+    const auto cpu_usage = device_state.getCpuUsagePercent();
+    int cpu = 0;
+    if (std::size(cpu_usage) > 0) {
+      for (int i = 0; i < (int)std::size(cpu_usage); ++i) cpu += cpu_usage[i];
+      cpu = (int)std::round((float)cpu / (float)std::size(cpu_usage));
     }
+    const int gpu = device_state.getGpuUsagePercent();
+    const QString gpu_str = gpu >= 0 ? QString::number(gpu) + "%" : QString("--");
+    // "CPU 23% · GPU 31%" on the right, the numbers bold
+    const QString cpu_str = QString::number(cpu) + "%";
+    const QString mid = QString::fromUtf8(" · GPU ");
+    const int total = textWidth("CPU ", 22, "SemiBold") + textWidth(cpu_str, 22, "Bold") +
+                      textWidth(mid, 22, "SemiBold") + textWidth(gpu_str, 22, "Bold");
+    int tx = x1 - total;
+    textAt(p, tx, base, "CPU ", 22, "SemiBold", soft);
+    tx += textWidth("CPU ", 22, "SemiBold");
+    textAt(p, tx, base, cpu_str, 22, "Bold", CT_WHITE);
+    tx += textWidth(cpu_str, 22, "Bold");
+    textAt(p, tx, base, mid, 22, "SemiBold", soft);
+    tx += textWidth(mid, 22, "SemiBold");
+    textAt(p, tx, base, gpu_str, 22, "Bold", CT_WHITE);
   }
 
-  // gear (in D the gear step, as g_blinker)
+  // date (weekday), the time, and the SCC bus on the right
   {
+    const int base = panel.y() + 106;
+    const QDateTime now = QDateTime::currentDateTime();
+    static const char *weekdays_ko[] = {"일", "월", "화", "수", "목", "금", "토"};
+    const int wday = now.date().dayOfWeek() % 7;  // Qt: 1 Mon ... 7 Sun -> 0 Sun ... 6 Sat
+    const QString date_str = now.toString("MM-dd") + " (" + QString::fromUtf8(weekdays_ko[wday]) + ")";
+    textAt(p, x0, base, date_str, 26, "Bold", CT_WHITE, Qt::AlignLeft, true);
+    textAt(p, x0 + textWidth(date_str, 26, "Bold") + 24, base, now.toString("HH:mm"), 26, "Bold", CT_WHITE, Qt::AlignLeft, true);
+
+    const int scc_bus = (int)sm["carParams"].getCarParams().getSccBus();
+    const QString scc = QString("SCC ") + (scc_bus < 0 ? QString("none") : QString::number(scc_bus));
+    const QColor scc_color(127, 211, 154, 255);
+    textAt(p, x1, base, scc, 24, "Bold", scc_color, Qt::AlignRight);
+    p.setPen(Qt::NoPen);
+    p.setBrush(scc_color);
+    p.drawEllipse(QPointF(x1 - textWidth(scc, 24, "Bold") - 14, base - 8), 7, 7);
+  }
+
+  // gear, speed, set speed, the speed applied now, the road's limit; all on the speed's baseline
+  const int row_top = panel.y() + 150;
+  const int speed_base = row_top + 128;
+  {
+    // gear: P R N and the gear step in D (g_blinker), the one in use white
     QString gear_str = "M";
     switch (car_state.getGearShifter()) {
       case cereal::CarState::GearShifter::UNKNOWN: gear_str = "U"; break;
       case cereal::CarState::GearShifter::PARK:    gear_str = "P"; break;
       case cereal::CarState::GearShifter::DRIVE:  // g_blinker: the gear step in D
-        gear_str = car_state.getExState().getGearStep() > 0 ? QString::number(car_state.getExState().getGearStep()) : "D";
+        gear_str = ex_state.getGearStep() > 0 ? QString::number(ex_state.getGearStep()) : "D";
         break;
       case cereal::CarState::GearShifter::NEUTRAL: gear_str = "N"; break;
       case cereal::CarState::GearShifter::REVERSE: gear_str = "R"; break;
@@ -934,64 +1078,90 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       case cereal::CarState::GearShifter::ECO:     gear_str = "E"; break;
       default: gear_str = "M"; break;
     }
-    const int dx = bx + 305;
-    const int dy = by + 60;
-    const QRect gear_box(dx - 35, dy - 70, 70, 80);
-    ctRect(p, gear_box, greenA(210), 15, 3, CT_WHITE);
-    ctTextIn(p, gear_box, gear_str, 70, CT_WHITE);
+    const int gx = x0 + 12;
+    const bool in_p = gear_str == "P", in_r = gear_str == "R", in_n = gear_str == "N";
+    const QColor dim = whiteA(128);
+    textAt(p, gx, speed_base - 99, "P", 26, in_p ? "Bold" : "Regular", in_p ? CT_WHITE : dim, Qt::AlignHCenter);
+    textAt(p, gx, speed_base - 66, "R", 26, in_r ? "Bold" : "Regular", in_r ? CT_WHITE : dim, Qt::AlignHCenter);
+    textAt(p, gx, speed_base - 33, "N", 26, in_n ? "Bold" : "Regular", in_n ? CT_WHITE : dim, Qt::AlignHCenter);
+    const QString last = (in_p || in_r || in_n) ? QString("D") : gear_str;
+    textAt(p, gx, speed_base, last, 32, "Bold", (in_p || in_r || in_n) ? dim : CT_WHITE, Qt::AlignHCenter);
 
-    // a new gear pops up
+    // a new gear pops up (g_blinker drawTextAnim)
     if (!gear_str_last.isEmpty() && gear_str_last != gear_str) {
-      textAnimStart(gear_box.center().x(), gear_box.bottom(), gear_str, 70, CT_WHITE, show_gear_animation != 0);
+      textAnimStart(gx, speed_base + 10, gear_str, 70, CT_WHITE, show_gear_animation != 0);
     }
     gear_str_last = gear_str;
   }
 
-  // what the speed follows (g_blinker longitudinalPlan.e2eReason ACC / SIG / VIS / GO / E2E / FCW): this ROM's
-  // longitudinalPlan.longitudinalPlanSource while openpilot does the speed (carControl.longActive), FCW on fcw
+  int right_x0 = x0 + 230;  // where the set speed starts
   {
-    const int dx = bx + 200;
-    const int dy = by + 175;
-    const QRect reason_box(dx - 55, dy - 38, 110, 48);
-    QString reason_text = "OFF";
-    QColor reason_color = greyA(150);
-    if (long_plan.getFcw()) {
-      reason_text = "FCW"; reason_color = redA(230);
-    } else if (sm["carControl"].getCarControl().getLongActive()) {
-      switch (long_plan.getLongitudinalPlanSource()) {
-        case cereal::LongitudinalPlan::LongitudinalPlanSource::CRUISE:
-          reason_text = "ACC"; reason_color = greyA(210); break;
-        case cereal::LongitudinalPlan::LongitudinalPlanSource::E2E:
-          reason_text = "E2E"; reason_color = orangeA(210); break;
-        default:
-          reason_text = "LEAD"; reason_color = blueA(210); break;
-      }
-    }
-    ctRect(p, reason_box, reason_color, 15, 2);
-    ctTextIn(p, reason_box, reason_text, reason_text.size() > 3 ? 32 : 40, CT_WHITE);
+    // current speed: smaller with three digits so the set speed beside it keeps its place
+    const float v_ego_disp = std::max(0.0f, (float)car_state.getVEgoCluster()) * ms_to_disp;
+    const QString speed_str = QString::number((int)(v_ego_disp + 0.5f));
+    const int size = speed_str.size() >= 3 ? 88 : 152;
+    const int col_x = x0 + 40;
+    const int col_w = std::max(144, textWidth(speed_str, size, "SemiBold"));
+    textAt(p, col_x + col_w / 2, speed_base, speed_str, size, "SemiBold", CT_WHITE, Qt::AlignHCenter, true);
+    right_x0 = col_x + col_w + 12;
   }
 
-  // LIMIT / CAM
   {
-    const int dx = bx + 75;
-    const int dy = by + 175;
+    // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
+    // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled), g_blinker's green arc over it
+    float cruise_max = ex_state.getCruiseMaxSpeed();
+    if (cruise_max <= 0.f) cruise_max = car_state.getVCruiseCluster();
+    const bool is_cruise_set = s->engaged() && cruise_max >= 10.0f && cruise_max < 255.0f;
+    const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
+    if (!ic_speed_bg.isNull()) p.drawPixmap(QRect(right_x0 + 6, row_top + 50, 80, 20), ic_speed_bg, QRect(198, 0, 71, 17));
+    textAt(p, right_x0 + 4, speed_base, cruise_str, 60, "Bold", CT_GREEN, Qt::AlignLeft, true);
+
+    // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
+    // apply_kph / apply_source, else carState.exState.applyMaxSpeed when it differs from the set speed
+    float show_speed = 0.0f;  // kph
+    QString apply_source;
+    const NaviCtrl ctrl = readNaviCtrl();
+    if (is_cruise_set && ctrl.fresh && ctrl.apply_kph > 0 && !ctrl.apply_source.isEmpty() &&
+        std::abs(ctrl.apply_kph - cruise_max) > 0.5f) {
+      show_speed = ctrl.apply_kph;
+      apply_source = ctrl.apply_source;
+    } else {
+      const float apply_max = ex_state.getApplyMaxSpeed();
+      if (is_cruise_set && apply_max > 0 && std::abs(apply_max - cruise_max) > 0.5f) {
+        show_speed = apply_max;
+      }
+    }
+    if (show_speed > 0.0f) {
+      textAt(p, x1 - 4, row_top + 50, QString::number((int)(show_speed * kph_to_disp + 0.5f)), 50, "Bold", CT_OCHRE,
+             Qt::AlignRight, true);
+      textAt(p, x1 - 8, row_top + 4, apply_source, 30, "Bold", CT_OCHRE, Qt::AlignRight, true);
+    }
+  }
+
+  // the camera / section / bump the screen shows (also the box's number while one is near)
+  const SpeedCamera cam = speedCamera(sm);
+  const bool bump_detected = cam.cam_type == 22 && cam.cam_dist > 0;
+  const bool cam_detected = (!bump_detected && cam.cam_limit > 0 && cam.cam_dist > 0) ||
+                            (cam.sec_limit > 0 && cam.sec_dist > 0);
+
+  // LIMIT / CAM: the road's limit in a box under the applied speed, its label under it (g_blinker's, moved)
+  {
     int disp_speed = 0;
     QColor limit_color;
     QColor limit_text_color = CT_WHITE;
-
+    QString label = "LIMIT";
     if (bump_detected) {
       disp_speed = (int)(bump_speed * kph_to_disp + 0.5f);
       limit_color = yellowA(210);
       limit_text_color = blackA(230);
-      ctText(p, dx, dy - 45, "BUMP", 30, CT_WHITE, true);
+      label = "BUMP";
     } else if (cam_detected) {
       const int limit = (cam.cam_dist > 0) ? cam.cam_limit : cam.sec_limit;
       disp_speed = (int)(limit * kph_to_disp + 0.5f);
       limit_color = (blink_timer <= 8) ? redA(210) : yellowA(210);
-      const QString cam_label = (cam.cam_dist > 0 && cam.cam_rear)
+      label = (cam.cam_dist > 0 && cam.cam_rear)
           ? QString::fromUtf8(cam.cam_rear_hold ? "후면유지" : "후면")
           : (cam.cam_dist > 0 ? QString("CAM") : QString::fromUtf8("구간"));
-      ctText(p, dx, dy - 45, cam_label, 30, CT_WHITE, true);
     } else {
       int limit = cam.road_limit;
       if (limit <= 0 && navi_speed_limit > 0 && navi_updated_at != 0 &&
@@ -1001,92 +1171,151 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       if (limit <= 0) limit = ex_state.getNavSpeedLimit();  // the car's own navigation
       disp_speed = (int)(limit * kph_to_disp + 0.5f);
       const bool over = (car_state.getVEgoCluster() * 3.6f > limit + 2) && limit > 0;
-      limit_color = over ? redA(210) : whiteA(210);
+      limit_color = over ? redA(210) : whiteA(217);
       if (!over) limit_text_color = blackA(230);  // black on the white box
-      ctText(p, dx, dy - 45, "LIMIT", 30, CT_WHITE, true);
     }
-    const QRect limit_box(dx - 55, dy - 38, 110, 48);
-    ctRect(p, limit_box, limit_color, 15, 2);
-    ctTextIn(p, limit_box, QString::number(disp_speed), 40, limit_text_color);
+    const QRect limit_box(x1 - 4 - 84, row_top + 80, 84, 48);
+    ctRect(p, limit_box, limit_color, 14, 2);
+    ctTextIn(p, limit_box, disp_speed > 0 ? QString::number(disp_speed) : QString("--"), 36, limit_text_color);
+    textAt(p, limit_box.center().x(), limit_box.bottom() + 30, label, 26, "ExtraBold", CT_WHITE, Qt::AlignHCenter, true);
   }
 
-  // CPU temperature / tyre pressures / CPU load
-  drawDeviceState(p);
+  // the line under the speeds
+  const int line_y = row_top + 204;
+  p.setPen(QPen(whiteA(204), 3));
+  p.drawLine(x0, line_y, x1, line_y);
 
-  p.restore();
-}
+  // the speed camera / section sign or the bump picture, on the left under the line
+  drawSpeedLimit(p, QPoint(x0, line_y + 28));
 
-void GlbHudRenderer::drawDeviceState(QPainter &p) {
-  const int bx = 140;
-  const int by = height() - 230;
-  const QRect cache_rect(20, by - 245, 470, 110);
-
-  drawCached(p, device_state_cache, device_state_last_render, cache_rect, [&](QPainter &panel) {
-    const SubMaster &sm = *(uiState()->sm);
-    const auto device_state = sm["deviceState"].getDeviceState();
-    const auto car_state = sm["carState"].getCarState();
+  // bottom line: CPU / GPU temperatures, the phone's battery voltage and current (as the sidebar: + charging)
+  const int bottom_base = panel.bottom() - 30;
+  {
     float cpu_temp = 0.f;
     const auto cpu_temp_c = device_state.getCpuTempC();
     if (std::size(cpu_temp_c) > 0) {
       for (int i = 0; i < (int)std::size(cpu_temp_c); ++i) cpu_temp += cpu_temp_c[i];
       cpu_temp /= (float)std::size(cpu_temp_c);
     }
-    // right box: the GPU temperature instead of g_blinker's CPU load (the GPU runs the driving model); the zones' hottest
     float gpu_temp = 0.f;
     for (float t : device_state.getGpuTempC()) gpu_temp = std::max(gpu_temp, t);
 
-    int dx = bx - 35;
-    const int dy = by - 200;
-    const QColor box = greenA(190);
-
-    QRect ds_box(dx - 65, dy - 38, 130, 90);
-    ctRect(panel, ds_box, (cpu_temp > 80 && blink_timer <= 8) ? redA(255) : box, 15, 2);
-    ctTextIn(panel, QRect(ds_box.x(), ds_box.y(), ds_box.width(), 34), "CPU", 25, CT_WHITE);
-    ctTextIn(panel, QRect(ds_box.x(), ds_box.y() + 34, ds_box.width(), 56),
-             QString::number((int)std::round(cpu_temp)) + QString::fromUtf8("°C"), 40, CT_WHITE);
-
-    // tyre pressures (g_blinker carState.tpms; here carState.exState.tpms), psi
-    dx += 150;
-    ds_box.moveLeft(dx - 65);
-    const auto tpms = car_state.getExState().getTpms();
-    const std::array<float, 4> pressures = {tpms.getFl(), tpms.getFr(), tpms.getRl(), tpms.getRr()};
-    ctRect(panel, ds_box, blackA(220), 15, 2, whiteA(170));
-
-    panel.save();
-    panel.setPen(QPen(whiteA(120), 1));
-    panel.drawLine(ds_box.center().x(), ds_box.top() + 3, ds_box.center().x(), ds_box.bottom() - 3);
-    panel.drawLine(ds_box.left() + 3, ds_box.center().y(), ds_box.right() - 3, ds_box.center().y());
-    panel.restore();
-
-    const int cell_w = ds_box.width() / 2;
-    const int cell_h = ds_box.height() / 2;
-    const std::array<QRect, 4> cells = {
-      QRect(ds_box.left(), ds_box.top(), cell_w, cell_h),
-      QRect(ds_box.left() + cell_w, ds_box.top(), ds_box.width() - cell_w, cell_h),
-      QRect(ds_box.left(), ds_box.top() + cell_h, cell_w, ds_box.height() - cell_h),
-      QRect(ds_box.left() + cell_w, ds_box.top() + cell_h, ds_box.width() - cell_w, ds_box.height() - cell_h)
-    };
-    for (int i = 0; i < 4; ++i) {
-      QString pressure = tpmsText(pressures[i]);
-      if (pressure.isEmpty()) pressure = "--";
-      ctTextIn(panel, cells[i], pressure, 40, tpmsColor(pressures[i]), true);
+    // the battery, read once a second
+    static uint64_t power_read_at = 0;
+    static QString volt_str, amp_str;
+    static bool charging = false;
+    const uint64_t now = millis_since_boot();
+    if (power_read_at == 0 || now - power_read_at >= 1000) {
+      power_read_at = now;
+      volt_str = amp_str = QString();
+      if (readPowerSupply("battery/present") != "0") {
+        bool ok = false;
+        const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
+        if (ok && v > 0) volt_str = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
+        const int ma = readPowerSupply("battery/current_avg").toInt(&ok);
+        if (ok) {
+          amp_str = QString("%1%2 mA").arg(ma > 0 ? "+" : "").arg(ma);
+          charging = ma > 0;
+        }
+      }
     }
 
-    dx += 150;
-    ds_box.moveLeft(dx - 65);
-    ctRect(panel, ds_box, (gpu_temp > 80 && blink_timer <= 8) ? redA(255) : box, 15, 2);
-    ctTextIn(panel, QRect(ds_box.x(), ds_box.y(), ds_box.width(), 34), "GPU", 25, CT_WHITE);
-    ctTextIn(panel, QRect(ds_box.x(), ds_box.y() + 34, ds_box.width(), 56),
-             gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("\u00B0C") : QString("--"),
-             40, CT_WHITE);
-  });
+    const QColor hot = (blink_timer <= 8) ? QColor(255, 60, 60) : CT_WHITE;
+    int tx = x0;
+    textAt(p, tx, bottom_base, "CPU ", 23, "Regular", soft);
+    tx += textWidth("CPU ", 23, "Regular");
+    const QString cpu_t = QString::number((int)std::round(cpu_temp)) + QString::fromUtf8("°");
+    textAt(p, tx, bottom_base, cpu_t, 23, "SemiBold", cpu_temp > 80 ? hot : CT_WHITE);
+    tx += textWidth(cpu_t, 23, "SemiBold") + 24;
+    textAt(p, tx, bottom_base, "GPU ", 23, "Regular", soft);
+    tx += textWidth("GPU ", 23, "Regular");
+    const QString gpu_t = gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("°") : QString("--");
+    textAt(p, tx, bottom_base, gpu_t, 23, "SemiBold", gpu_temp > 80 ? hot : CT_WHITE);
+    tx += textWidth(gpu_t, 23, "SemiBold") + 24;
+    if (!volt_str.isEmpty()) {
+      textAt(p, tx, bottom_base, volt_str, 23, "SemiBold", CT_WHITE);
+    }
+    if (!amp_str.isEmpty()) {
+      textAt(p, x1, bottom_base, amp_str, 23, "SemiBold", charging ? QColor(127, 211, 154) : CT_WHITE, Qt::AlignRight);
+    }
+    p.setPen(QPen(whiteA(128), 2));
+    p.drawLine(x0, bottom_base - 50, x1, bottom_base - 50);
+  }
+
+  // tyre pressures around the car (g_blinker carState.tpms; here carState.exState.tpms), psi; the car records the
+  // screen when tapped and blinks red while it records. Right of it the stock cruise gap picture
+  {
+    const int row_bottom = bottom_base - 78;
+    const int car_w = 48, car_h = 88;
+    const int cy = row_bottom - car_h / 2;
+    const int half_w = (x1 - x0) / 2;
+    const int cx = x0 + half_w / 2;
+    const QRect car(cx - car_w / 2, row_bottom - car_h, car_w, car_h);
+    record_button_rect = QRect(x0 - 10, car.top() - 24, half_w + 20, car_h + 48);
+
+    const auto tpms = ex_state.getTpms();
+    const std::array<float, 4> pressures = {tpms.getFl(), tpms.getFr(), tpms.getRl(), tpms.getRr()};
+    auto pressure = [&](int i) {
+      const QString t = tpmsText(pressures[i]);
+      return t.isEmpty() ? QString("--") : t;
+    };
+    const int lx = car.left() - 14, rx = car.right() + 14;
+    textAt(p, lx, cy - 12, pressure(0), 28, "SemiBold", tpmsColor(pressures[0]), Qt::AlignRight, true);
+    textAt(p, rx, cy - 12, pressure(1), 28, "SemiBold", tpmsColor(pressures[1]), Qt::AlignLeft, true);
+    textAt(p, lx, cy + 36, pressure(2), 28, "SemiBold", tpmsColor(pressures[2]), Qt::AlignRight, true);
+    textAt(p, rx, cy + 36, pressure(3), 28, "SemiBold", tpmsColor(pressures[3]), Qt::AlignLeft, true);
+
+    const ScreenRecoder *rec = ScreenRecoder::instance;
+    const bool rec_red = rec != nullptr && rec->isRecording() && rec->blinkOn();
+    const QColor car_line = rec_red ? QColor(255, 59, 48) : whiteA(217);
+    p.setPen(QPen(car_line, 3));
+    p.setBrush(rec_red ? QColor(255, 59, 48, 90) : QColor(0, 0, 0, 0));
+    p.drawRoundedRect(QRectF(car).adjusted(1.5, 1.5, -1.5, -1.5), 14, 14);
+    p.setPen(Qt::NoPen);
+    p.setBrush(rec_red ? QColor(255, 59, 48, 180) : whiteA(180));
+    p.drawRoundedRect(QRectF(car.left() + 10, car.top() + 24, car_w - 20, 18), 4, 4);
+
+    // the stock cruise gap: the car ahead and four bars, lit from the bottom up to the set gap (g_blinker
+    // controlsState.longCruiseGap 1..4: the car's set gap, cruiseState.leadDistanceBars, else the personality's)
+    int gap = car_state.getCruiseState().getLeadDistanceBars();
+    if (gap <= 0) gap = (int)sm["selfdriveState"].getSelfdriveState().getPersonality() + 1;
+    gap = std::clamp(gap, 1, 4);
+    const QPointF g(x0 + half_w + half_w / 2, row_bottom - 48);  // the picture's middle
+    p.save();
+    p.translate(g.x() - 64, g.y() - 48);
+    p.scale(2.0, 2.0);
+    QPainterPath body;
+    body.moveTo(21, 17); body.lineTo(21, 12); body.quadTo(21, 9, 24, 8.6); body.lineTo(26.5, 3.6);
+    body.quadTo(27.3, 2, 29, 2); body.lineTo(35, 2); body.quadTo(36.7, 2, 37.5, 3.6); body.lineTo(40, 8.6);
+    body.quadTo(43, 9, 43, 12); body.lineTo(43, 17); body.quadTo(43, 18, 42, 18); body.lineTo(40, 18);
+    body.lineTo(40, 19.5); body.lineTo(37, 19.5); body.lineTo(37, 18); body.lineTo(27, 18); body.lineTo(27, 19.5);
+    body.lineTo(24, 19.5); body.lineTo(24, 18); body.lineTo(22, 18); body.quadTo(21, 18, 21, 17);
+    p.setPen(Qt::NoPen);
+    p.setBrush(CT_WHITE);
+    p.drawPath(body);
+    QPainterPath glass;
+    glass.moveTo(27.5, 4.4); glass.lineTo(36.5, 4.4); glass.lineTo(38.2, 8.2); glass.lineTo(25.8, 8.2);
+    glass.closeSubpath();
+    p.setBrush(blackA(115));
+    p.drawPath(glass);
+    for (int i = 0; i < 4; ++i) {
+      const qreal y = 24 + i * 6, hw = 10 + i * 5;  // narrow far (top), wide near (bottom)
+      const bool lit = (3 - i) < gap;
+      p.setPen(QPen(lit ? CT_WHITE : whiteA(72), 3.2, Qt::SolidLine, Qt::RoundCap));
+      p.drawLine(QPointF(32 - hw, y), QPointF(32 + hw, y));
+    }
+    p.restore();
+  }
+
+  p.restore();
 }
 
-// top left: the speed camera / section sign or the speed bump picture, with the distance under it
-void GlbHudRenderer::drawSpeedLimit(QPainter &p) {
+// under the line: the speed camera / section sign or the speed bump picture, the distance under it (g_blinker's
+// sizes, moved into the panel)
+void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
   p.save();
-
   const SpeedCamera cam = speedCamera(*(uiState()->sm));
+
   bool section_shown = false;
   int limit_speed = 0;
   int left_dist = 0;
@@ -1103,35 +1332,29 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p) {
     section_shown = true;
   }
 
-  if (bump_detected) {
-    const int icon_size = 154;
-    const int x = 30;
-    const int y = 270;
-    const int icon_width = 123;
-    const QRect icon_rect(x + (icon_size - icon_width) / 2, y, icon_width, icon_size);
+  const int radius_ = 154;
+  const int x = origin.x();
+  const int y = origin.y();
+  QString str_left_dist;
+  if (left_dist >= 1000) str_left_dist = QString::number(left_dist / 1000.f, 'f', 1) + "km";
+  else if (left_dist > 0) str_left_dist = QString::number(left_dist) + "m";
 
+  if (bump_detected) {
+    const int icon_width = 123;
+    const QRect icon_rect(x + (radius_ - icon_width) / 2, y, icon_width, radius_);
     if (!ic_speed_bump.isNull()) {
       p.drawPixmap(icon_rect, ic_speed_bump, ic_speed_bump.rect());
     } else {
       glbFont(p, 38, "Bold");
       p.setPen(QColor(255, 210, 0, 255));
-      p.drawText(QRect(x, y, icon_size, icon_size), Qt::AlignCenter, "BUMP");
+      p.drawText(QRect(x, y, radius_, radius_), Qt::AlignCenter, "BUMP");
     }
-
-    QString str_left_dist;
-    if (left_dist >= 1000) str_left_dist = QString::number(left_dist / 1000.f, 'f', 1) + "km";
-    else if (left_dist > 0) str_left_dist = QString::number(left_dist) + "m";
-
     if (!str_left_dist.isEmpty()) {
       glbFont(p, 48, "Bold");
       p.setPen(QColor(255, 255, 255, 230));
-      p.drawText(QRect(x - 24, y + icon_size + 2, icon_size + 48, 60), Qt::AlignCenter, str_left_dist);
+      p.drawText(QRect(x - 24, y + radius_ + 2, radius_ + 48, 60), Qt::AlignCenter, str_left_dist);
     }
   } else if (limit_speed > 10 && limit_speed < 130) {
-    const int radius_ = 154;
-    const int x = 30;
-    const int y = 270;
-
     p.setPen(Qt::NoPen);
     p.setBrush(QBrush(QColor(255, 0, 0, 255)));
     QRect rect = QRect(x, y, radius_, radius_);
@@ -1142,10 +1365,6 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p) {
     rect.adjust(tickness, tickness, -tickness, -tickness);
     p.drawEllipse(rect);
 
-    const QString str_limit_speed = QString::number(limit_speed);
-    QString str_left_dist;
-    if (left_dist >= 1000) str_left_dist = QString::number(left_dist / 1000.f, 'f', 1) + "km";
-    else if (left_dist > 0) str_left_dist = QString::number(left_dist) + "m";
     // a rear camera: "후면 273m" coming up, "후면유지 120m" (the hold left) after it
     if (cam.cam_rear && left_dist > 0 && left_dist == cam.cam_dist)
       str_left_dist = QString::fromUtf8(cam.cam_rear_hold ? "후면유지 " : "후면 ") + str_left_dist;
@@ -1154,7 +1373,7 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p) {
 
     glbFont(p, 64, "Bold");
     p.setPen(QColor(0, 0, 0, 230));
-    p.drawText(rect, Qt::AlignCenter, str_limit_speed);
+    p.drawText(rect, Qt::AlignCenter, QString::number(limit_speed));
 
     if (str_left_dist.length() > 0) {
       const bool long_label = cam.cam_rear || section_shown;
@@ -1178,20 +1397,13 @@ void GlbHudRenderer::drawInfoLine(QPainter &p) {
   drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 72), [&](QPainter &cp) { drawInfoLineContent(cp); });
 }
 
-// top line: the device's address and the SCC bus on the left, the steering tune on the right
+// top right: the steering tune (the address, SCC bus and CPU / GPU load are in the left panel)
 void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.save();
 
   const SubMaster &sm = *(uiState()->sm);
-  const auto car_params = sm["carParams"].getCarParams();
   const auto live_params = sm["liveParameters"].getLiveParameters();
   const auto torque_state = sm["controlsState"].getControlsState().getLateralControlState().getTorqueState();
-
-  QString ip_head = deviceAddress();
-  if (ip_head.isEmpty()) ip_head = "--";
-
-  const int scc_bus = (int)car_params.getSccBus();
-  const QString scc_num = (scc_bus < 0) ? QString("none") : QString::number(scc_bus);
 
   // LT: torque lat accel factor / friction controlsd uses; SR: the steer ratio controlsd applies (carControl) / paramsd's
   QString right_str;
@@ -1200,48 +1412,8 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
 
   glbFont(p, 34, "Regular");
   const QRect line(35, 12, width() - 55, 48);
-
   p.setPen(QColor(0xff, 0xff, 0xff, 200));
   p.drawText(line, Qt::AlignRight | Qt::AlignVCenter, right_str);
-
-  const QFontMetrics fm_r(p.font());
-  int cap = fm_r.capHeight();
-  if (cap <= 0) cap = (int)(fm_r.ascent() * 0.72f);
-  const int base_y = line.center().y() + cap / 2;
-  int tx = line.x();
-
-  const QString name_part = ip_head + "  ";
-  p.setPen(QColor(0xff, 0xff, 0xff, 200));
-  p.drawText(tx, base_y, name_part);
-  tx += fm_r.horizontalAdvance(name_part);
-
-  // "SCC" white and bold
-  glbFont(p, 34, "Bold");
-  const QFontMetrics fm_b(p.font());
-  p.setPen(QColor(255, 255, 255, 255));
-  p.drawText(tx, base_y, "SCC ");
-  tx += fm_b.horizontalAdvance("SCC ");
-
-  // the bus in a red badge
-  const int num_w = fm_b.horizontalAdvance(scc_num);
-  const QRect badge(tx, line.center().y() - 21, num_w + 22, 42);
-  ctRect(p, badge, QColor(190, 0, 0, 255), 8);
-  ctTextIn(p, badge, scc_num, 34, QColor(255, 255, 255, 255));
-  tx = badge.right() + 24;
-
-  // CPU (the cores' average) and GPU load in %, deviceState from hardwared; GPU "--" where the driver can't be read
-  const auto device_state = sm["deviceState"].getDeviceState();
-  const auto cpu_usage = device_state.getCpuUsagePercent();
-  int cpu = 0;
-  if (std::size(cpu_usage) > 0) {
-    for (int i = 0; i < (int)std::size(cpu_usage); ++i) cpu += cpu_usage[i];
-    cpu = (int)std::round((float)cpu / (float)std::size(cpu_usage));
-  }
-  const int gpu = device_state.getGpuUsagePercent();
-  const QString load = QString("CPU %1%  GPU %2").arg(cpu).arg(gpu >= 0 ? QString::number(gpu) + "%" : QString("--"));
-  glbFont(p, 34, "Regular");
-  p.setPen(QColor(0xff, 0xff, 0xff, 200));
-  p.drawText(tx, base_y, load);
 
   p.restore();
 }
@@ -1263,36 +1435,20 @@ void GlbHudRenderer::drawSteerModeDot(QPainter &p, const QPoint &c) {
   p.restore();
 }
 
-// the time and date, local time, always shown
+// GC pilot: the screen recorder's message (still saving / failed) for 2.5 s, right of the left panel
 void GlbHudRenderer::drawBottomIcons(QPainter &p) {
-  p.save();
-  const int dt_x = 170;
-  const int dt_y = 185;
-  const QDateTime now = QDateTime::currentDateTime();
-
-  p.setOpacity(1.0);
-  // GC pilot: a tap on the clock starts / stops the screen recording (onroad_home.cc); it blinks red while recording
   const ScreenRecoder *rec = ScreenRecoder::instance;
-  const bool rec_red = rec != nullptr && rec->isRecording() && rec->blinkOn();
-  ctText(p, dt_x, dt_y, now.toString("HH:mm"), 100, rec_red ? QColor(255, 40, 40, 255) : QColor(255, 255, 255, 255), true, true);
-
-  static const char *weekdays_ko[] = {"일", "월", "화", "수", "목", "금", "토"};
-  const int wday = now.date().dayOfWeek() % 7;  // Qt: 1 Mon ... 7 Sun -> 0 Sun ... 6 Sat
-  const QString date_str = now.toString("MM-dd") + "(" + QString::fromUtf8(weekdays_ko[wday]) + ")";
-  ctText(p, dt_x, dt_y + 70, date_str, 60, QColor(255, 255, 255, 255), true, true);
-
-  // GC pilot: the recorder's message (still saving / failed) for 2.5 s, right of the clock (under it is the camera sign)
   const QString rec_msg = rec != nullptr ? rec->message() : QString();
-  if (!rec_msg.isEmpty()) {
-    glbFont(p, 42, "Bold");
-    const int w = p.fontMetrics().horizontalAdvance(rec_msg) + 40;
-    const QRect box(dt_x + 190, dt_y - 60, w, 64);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(0, 0, 0, 170));
-    p.drawRoundedRect(box, 32, 32);
-    ctTextIn(p, box, rec_msg, 42, QColor(255, 255, 255));
-  }
+  if (rec_msg.isEmpty()) return;
+  p.save();
+  glbFont(p, 42, "Bold");
+  const int w = p.fontMetrics().horizontalAdvance(rec_msg) + 40;
+  const QRect box(show_left_hud ? 520 : 40, 100, w, 64);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0, 0, 0, 170));
+  p.drawRoundedRect(box, 32, 32);
+  ctTextIn(p, box, rec_msg, 42, QColor(255, 255, 255));
   p.restore();
 }
 
