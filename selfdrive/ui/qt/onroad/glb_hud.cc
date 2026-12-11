@@ -587,7 +587,7 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
     p.drawRoundedRect(box, 15, 15);
   }
 
-  // the distance to the lead in white under its frame's bottom right (on request, in place of the lead's speed):
+  // the distance to the lead in white right of its frame, on its bottom line (on request, in place of the lead's speed):
   // the radar's, else the model's
   if (lead_one_shown) {
     const SubMaster &sm = *(uiState()->sm);
@@ -598,8 +598,7 @@ void GlbHudRenderer::drawLead(QPainter &p, const GlbModelData &model) {
       const float w1 = lead_box_w;
       const int right = qRound(lead_box_x + w1 / 2 + 10);
       glbFont(p, 40, "Bold");
-      const QFontMetrics fm(p.font());
-      const int tx = right - fm.horizontalAdvance(text), ty = qRound(lead_box_y + 44);
+      const int tx = right + 12, ty = qRound(lead_box_y) - 2;  // the frame's bottom is lead_box_y
       p.setPen(QColor(0, 0, 0, 160));
       p.drawText(tx + 2, ty + 2, text);
       p.setPen(CT_WHITE);
