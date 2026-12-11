@@ -1142,7 +1142,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
-  const int row_top = panel.y() + 200;  // a gap under the clock row's line
+  const int row_top = panel.y() + 228;  // a gap under the clock row's line
   const int speed_base = row_top + 146;
   {
     // gear: P R N and the gear step in D (g_blinker), the one in use white
