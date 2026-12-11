@@ -1100,19 +1100,28 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
 
   // the battery, read once a second
   static uint64_t power_read_at = 0;
-  static QString volt_str;
+  static QString volt_str, amp_str;
+  static bool charging = false;
   const uint64_t power_now = millis_since_boot();
   if (power_read_at == 0 || power_now - power_read_at >= 1000) {
     power_read_at = power_now;
-    volt_str = QString();
+    volt_str = amp_str = QString();
+    charging = false;
     if (readPowerSupply("battery/present") != "0") {
       bool ok = false;
       const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
       if (ok && v > 0) volt_str = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
+      // the phone's battery current_avg is mA (+ charging); µA on kernels that report it so
+      const double c = readPowerSupply("battery/current_avg").toDouble(&ok);
+      if (ok) {
+        const double a = std::abs(c) > 20000 ? c / 1e6 : c / 1e3;
+        amp_str = QString("%1%2A").arg(a > 0.005 ? "+" : "").arg(a, 0, 'f', 2);
+        charging = a > 0.005;
+      }
     }
   }
 
-  // date (weekday) and the time, the phone's battery voltage on the right
+  // date (weekday) and the time
   {
     const int base = panel.y() + 128;
     const QDateTime now = QDateTime::currentDateTime();
@@ -1121,7 +1130,6 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString date_str = now.toString("MM-dd") + " (" + QString::fromUtf8(weekdays_ko[wday]) + ")";
     textAt(p, x0, base, date_str, 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
     textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
-    if (!volt_str.isEmpty()) textAt(p, x1, base, volt_str, 28, "SemiBold", CT_WHITE, Qt::AlignRight, true);
     // the line under the clock row (none under the speeds)
     p.setPen(QPen(whiteA(204), 3));
     p.drawLine(x0, base + 26, x1, base + 26);
@@ -1219,7 +1227,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   // the speed camera / section sign or the bump picture, on the left under the line
   drawSpeedLimit(p, QPoint(x0, line_y + 28));
 
-  // bottom line: CPU / GPU load and temperatures
+  // bottom line: CPU / GPU temperatures, the phone's battery voltage and current (on request, no load)
   const int bottom_base = panel.bottom() - 28;
   {
     float cpu_temp = 0.f;
@@ -1232,30 +1240,31 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     for (float t : device_state.getGpuTempC()) gpu_temp = std::max(gpu_temp, t);
 
     const QColor hot = (blink_timer <= 8) ? QColor(255, 60, 60) : CT_WHITE;
-    const auto cpu_usage = device_state.getCpuUsagePercent();
-    int cpu = 0;
-    if (std::size(cpu_usage) > 0) {
-      for (int i = 0; i < (int)std::size(cpu_usage); ++i) cpu += cpu_usage[i];
-      cpu = (int)std::round((float)cpu / (float)std::size(cpu_usage));
-    }
-    const int gpu = device_state.getGpuUsagePercent();
-    // "CPU 17% 41°" left, "GPU 57% 43°" right (the battery voltage is up by the clock)
-    const int fs = 30;
-    const int line1 = bottom_base;
-    auto unit_line = [&](int x, Qt::Alignment align, const QString &name, const QString &load, const QString &temp,
-                         bool hot_temp) {
-      const int w = textWidth(name, fs, "Regular") + textWidth(load, fs, "SemiBold") + 12 + textWidth(temp, fs, "SemiBold");
-      int tx = align == Qt::AlignRight ? x - w : x;
-      textAt(p, tx, line1, name, fs, "Regular", soft);
-      tx += textWidth(name, fs, "Regular");
-      textAt(p, tx, line1, load, fs, "SemiBold", CT_WHITE);
-      tx += textWidth(load, fs, "SemiBold") + 12;
-      textAt(p, tx, line1, temp, fs, "SemiBold", hot_temp ? hot : CT_WHITE);
-    };
+    // "CPU 41°  GPU 43°  4.19V  +0.52A" spread over the line (the current green while charging)
+    const int fs = 26;
     const QString cpu_t = QString::number((int)std::round(cpu_temp)) + QString::fromUtf8("°");
     const QString gpu_t = gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("°") : QString("--");
-    unit_line(x0, Qt::AlignLeft, "CPU ", QString::number(cpu) + "%", cpu_t, cpu_temp > 80);
-    unit_line(x1, Qt::AlignRight, "GPU ", gpu >= 0 ? QString::number(gpu) + "%" : QString("--"), gpu_t, gpu_temp > 80);
+    const QString volt = volt_str.isEmpty() ? QString("--V") : volt_str;
+    const QString amp = amp_str.isEmpty() ? QString("--A") : amp_str;
+    struct Item { QString name, value; QColor color; };
+    const Item items[] = {
+      {"CPU ", cpu_t, cpu_temp > 80 ? hot : CT_WHITE},
+      {"GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE},
+      {"", volt, CT_WHITE},
+      {"", amp, charging ? QColor(127, 211, 154) : CT_WHITE},
+    };
+    int widths[4], total = 0;
+    for (int i = 0; i < 4; ++i) {
+      widths[i] = textWidth(items[i].name, fs, "Regular") + textWidth(items[i].value, fs, "SemiBold");
+      total += widths[i];
+    }
+    const int space = std::max(8, (x1 - x0 - total) / 3);
+    int tx = x0;
+    for (int i = 0; i < 4; ++i) {
+      textAt(p, tx, bottom_base, items[i].name, fs, "Regular", soft);
+      textAt(p, tx + textWidth(items[i].name, fs, "Regular"), bottom_base, items[i].value, fs, "SemiBold", items[i].color);
+      tx += widths[i] + space;
+    }
     p.setPen(QPen(whiteA(128), 2));
     p.drawLine(x0, bottom_base - 44, x1, bottom_base - 44);
   }
