@@ -305,10 +305,6 @@
         <translation>차간 시간 4단계 · 오토 111km/h 이상</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. How far behind the car ahead, in seconds, at this step: at these speeds with gap auto mode, else at this distance button step. Larger: farther. Changes apply while driving. Default %1 s</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 이 단계에서 앞차와의 간격(초)입니다. 갭 오토 모드면 이 속도에서, 아니면 차간 버튼 이 단계에서 씁니다. 크게: 더 멀리, 작게: 더 가까이. 주행 중에도 바로 반영됩니다. 기본 %1초</translation>
-    </message>
-    <message>
         <source> s</source>
         <translation>초</translation>
     </message>
@@ -317,16 +313,8 @@
         <translation>갭 오토 모드</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. On: the following distance follows the speed (steps 1-4 below at up to 30 / 31-60 / 61-110 / from 111 km/h) and the distance button sets the driving personality. Off: the distance button sets the following step and the driving personality is set below. Also a tap on the gap bars of the driving screen. Changes apply while driving.</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 켬: 차간 거리가 속도를 따라 바뀌고(아래 1~4단계를 30 이하 / 31~60 / 61~110 / 111km/h 이상에서 씀), 차간 버튼은 주행 성향을 바꿉니다. 끔: 차간 버튼으로 차간 단계를 바꾸고, 주행 성향은 아래에서 정합니다. 주행 화면의 갭 막대를 눌러도 바뀝니다. 주행 중에도 바로 반영됩니다.</translation>
-    </message>
-    <message>
         <source>Driving personality</source>
         <translation>주행 성향</translation>
-    </message>
-    <message>
-        <source>With gap auto mode off. Agile: speeds up and closes in briskly. Lively: between Agile and Standard. Standard: the default. Relaxed: gentle, no added accel. Changes apply while driving.</source>
-        <translation>갭 오토 모드가 꺼져 있을 때 씁니다. 민첩: 빠르게 가속하고 붙어 갑니다. 경쾌: 민첩과 표준의 중간. 표준: 기본. 편안: 부드럽게, 가속을 더하지 않습니다. 주행 중에도 바로 반영됩니다.</translation>
     </message>
     <message>
         <source>Agile</source>
@@ -343,6 +331,18 @@
     <message>
         <source>Relaxed</source>
         <translation>편안</translation>
+    </message>
+    <message>
+        <source>Default on</source>
+        <translation>기본 켬</translation>
+    </message>
+    <message>
+        <source>Default Standard</source>
+        <translation>기본 표준</translation>
+    </message>
+    <message>
+        <source>Default %1 s</source>
+        <translation>기본 %1초</translation>
     </message>
     <message>
         <source>Curve slowdown</source>
