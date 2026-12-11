@@ -438,8 +438,8 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   // bottom tuning line (TP / LTP / AO / SAD / LAD): left out on request; its steering mode dot (lane lines blue, e2e
   // yellow) just right of the left panel's bottom (drawMainHud's QRect panel(20, 20, 476, height() - 36)), at the
   // bottom middle when that panel is off
-  if (show_left_hud) drawSteerModeDot(p, QPoint(20 + 476 + 26, 20 + (height() - 36) - 26));
-  else               drawSteerModeDot(p, QPoint(width() / 2, height() - 38));
+  if (show_left_hud) drawSteerModeDot(p, QPoint(20 + 476 + 34, 20 + (height() - 36) - 30));
+  else               drawSteerModeDot(p, QPoint(width() / 2, height() - 44));
   drawBottomIcons(p);
   // the ESP32 blinker status is on the HUD only (left off this screen on request)
   drawTextAnim(p);  // the popup always on top
@@ -1470,7 +1470,7 @@ void GlbHudRenderer::drawSteerModeDot(QPainter &p, const QPoint &c) {
   const QColor color = lane_lines ? QColor(0x2b, 0x8c, 0xf5) : QColor(0xf5, 0xc2, 0x2b);
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
-  const int r = 15;
+  const int r = 22;
   p.setPen(QPen(QColor(0, 0, 0, 120), 2));
   p.setBrush(color);
   p.drawEllipse(c, r, r);
