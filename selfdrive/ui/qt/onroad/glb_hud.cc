@@ -1090,10 +1090,16 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   const float ms_to_disp = is_metric ? MS_TO_KPH : MS_TO_MPH;
   const float kph_to_disp = is_metric ? 1.0f : KM_TO_MILE;
 
+  // the panel's area (the rows below are laid out in it); on request two boxes: the top one from the Wi-Fi row to under
+  // the speeds (row_top + 146 is the speed's baseline), the bottom one from above the tyre pressures / gap picture down
+  // (bottom_base - 72 - 144 + 14 is the picture's top); the speed camera sign between them has no box
   const QRect panel(20, 20, 476, height() - 36);
+  const QRect top_box(panel.x(), panel.y(), panel.width(), (228 + 146 + 34));
+  const QRect bottom_box(panel.x(), panel.bottom() - 28 - 222, panel.width(), 28 + 222 + 1);
   p.setPen(QPen(whiteA(217), 3));
   p.setBrush(blackA(26));
-  p.drawRoundedRect(panel, 40, 40);
+  p.drawRoundedRect(top_box, 36, 36);
+  p.drawRoundedRect(bottom_box, 36, 36);
 
   const int x0 = panel.x() + 26;       // the content's left edge
   const int x1 = panel.right() - 26;   // and right edge
