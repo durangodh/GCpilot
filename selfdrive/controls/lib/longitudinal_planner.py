@@ -85,6 +85,7 @@ class LongitudinalPlanner:
     if self.signal_display is not None:
       from s20.controls.green_start import GreenStart
       self.green_start = GreenStart()
+    self.signal_stop_go = 0
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
@@ -199,6 +200,15 @@ class LongitudinalPlanner:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
+    # GC pilot: "신호감지 정지" / "신호감지 출발" (s20/controls/green_start.py signal_stop_go)
+    self.signal_stop_go = 0
+    if self.green_start is not None:
+      from s20.controls.green_start import Light, light_of, signal_stop_go
+      cs = sm['carState']
+      red = light_of(int(self.signal_display.trafficState), self.signal_display.nav_signal) == Light.red
+      self.signal_stop_go = signal_stop_go(self.green_start, bool(self.autospeed and sm['carControl'].longActive), red,
+                                           self.mpc.source == LongitudinalPlanSource.e2e,
+                                           cs.standstill or v_ego < 0.1, bool(sm['radarState'].leadOne.status))
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
     # neokii: crawling up close to a stopped lead -> stop now,
     # the car barely follows small decel requests below ~2 km/h and the plan keeps re-solving from the crawl
@@ -235,5 +245,6 @@ class LongitudinalPlanner:
     if self.signal_display is not None:
       longitudinalPlan.trafficState = int(self.signal_display.trafficState)
       longitudinalPlan.navSignal = self.signal_display.nav_signal
+    longitudinalPlan.signalStopGo = self.signal_stop_go
 
     pm.send('longitudinalPlan', plan_send)

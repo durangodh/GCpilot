@@ -21,6 +21,7 @@ GREEN_CONFIRM_S = 0.7   # s of green before the start (carrot's >= 700 ms fresh 
 START_DONE_MS = 3.0     # m/s, started: the model's stop is used again
 START_TIMEOUT_S = 5.0   # s, at most this long without the model's stop
 STANDSTILL_MS = 0.1     # m/s
+GO_SHOWN_S = 2.0        # s, "신호감지 출발" after the start (longitudinalPlan.signalStopGo 2)
 
 
 class Light(IntEnum):
@@ -45,6 +46,7 @@ def light_of(model_state: int, nav_signal: int) -> Light:
 
 class GreenStart:
   def __init__(self):
+    self.go_left = 0.0
     self.reset()
 
   def reset(self):
@@ -61,6 +63,7 @@ class GreenStart:
     """-> True while the planner leaves the driving model's stop out"""
     light = light_of(model_state, nav_signal)
     stopped = standstill or v_ego < STANDSTILL_MS
+    self.go_left = max(0.0, self.go_left - DT)
 
     if not enabled or gas:
       self.reset()
@@ -90,5 +93,19 @@ class GreenStart:
       self.armed = False
       self.green_t = 0.0
       self.active_t = 0.0
+      self.go_left = GO_SHOWN_S
       return True
     return False
+
+
+def signal_stop_go(green: GreenStart, enabled: bool, red: bool, e2e_in_control: bool, stopped: bool, lead: bool) -> int:
+  """longitudinalPlan.signalStopGo for the "신호감지 정지" / "신호감지 출발" alerts (selfdrived s20SignalStop / s20SignalGo,
+  on the S20 screen, the HUD app and the car's HUD): 2 for GO_SHOWN_S after the green start, 1 while the driving model
+  slows the car for a red light (the plan's e2e source) or the car stands at it with no lead, else 0"""
+  if not enabled:
+    return 0
+  if green.go_left > 0.0:
+    return 2
+  if red and (e2e_in_control or (stopped and not lead)):
+    return 1
+  return 0

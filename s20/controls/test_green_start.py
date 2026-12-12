@@ -84,3 +84,17 @@ def test_moving_away_disarms():
   step(g, 20, model_state=1)
   step(g, 1, standstill=False, v_ego=2.0)  # crept on: not a stop at the light any more
   assert not step(g, int(GREEN_CONFIRM_S / DT) + 1, model_state=2)
+
+
+def test_signal_stop_go():
+  from s20.controls.green_start import GO_SHOWN_S, signal_stop_go
+  g = GreenStart()
+  assert signal_stop_go(g, True, True, True, False, False) == 1     # the model slows for a red light
+  assert signal_stop_go(g, True, True, False, False, True) == 0     # a lead slows the car, not the light
+  assert signal_stop_go(g, True, True, False, True, False) == 1     # standing at the red light, front of the line
+  assert signal_stop_go(g, True, True, False, True, True) == 0      # standing behind a car
+  assert signal_stop_go(g, False, True, True, True, False) == 0     # Autospeed off / not engaged
+  red_then_green(g)
+  assert signal_stop_go(g, True, False, False, True, False) == 2    # "신호감지 출발"
+  step(g, int(GO_SHOWN_S / DT) + 1, standstill=False, v_ego=5.0)
+  assert signal_stop_go(g, True, False, False, False, False) == 0
