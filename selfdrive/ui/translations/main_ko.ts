@@ -289,20 +289,20 @@
         <translation>주행 모델을 따라 신호등에서 서고 앞 도로·곡선에 맞춰 감속해요. 끄면 앞차 따라가기와 설정 속도만 남아요.</translation>
     </message>
     <message>
-        <source>Following time step 1 · auto up to 30 km/h</source>
-        <translation>차간 시간 1단계 · 오토 30km/h 이하</translation>
+        <source>  └ Following time step 1 · auto up to 30 km/h</source>
+        <translation>  └ 차간 시간 1단계 · 오토 30km/h 이하</translation>
     </message>
     <message>
-        <source>Following time step 2 · auto 31-60 km/h</source>
-        <translation>차간 시간 2단계 · 오토 31~60km/h</translation>
+        <source>  └ Following time step 2 · auto 31-60 km/h</source>
+        <translation>  └ 차간 시간 2단계 · 오토 31~60km/h</translation>
     </message>
     <message>
-        <source>Following time step 3 · auto 61-110 km/h</source>
-        <translation>차간 시간 3단계 · 오토 61~110km/h</translation>
+        <source>  └ Following time step 3 · auto 61-110 km/h</source>
+        <translation>  └ 차간 시간 3단계 · 오토 61~110km/h</translation>
     </message>
     <message>
-        <source>Following time step 4 · auto from 111 km/h</source>
-        <translation>차간 시간 4단계 · 오토 111km/h 이상</translation>
+        <source>  └ Following time step 4 · auto from 111 km/h</source>
+        <translation>  └ 차간 시간 4단계 · 오토 111km/h 이상</translation>
     </message>
     <message>
         <source> s</source>
@@ -313,8 +313,8 @@
         <translation>갭 오토 모드</translation>
     </message>
     <message>
-        <source>Driving personality</source>
-        <translation>주행 성향</translation>
+        <source>  └ Driving personality</source>
+        <translation>  └ 주행 성향</translation>
     </message>
     <message>
         <source>Agile</source>

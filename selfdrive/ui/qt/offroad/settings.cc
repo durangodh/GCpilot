@@ -783,13 +783,13 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
   addItem(new ParamControl("GreenStartAssist", tr("  └ Green start assist"), tr("With Autospeed, starts at the front of the line when a red light turns green. Default on"), "../assets/offroad/icon_road.png", this));
   // GC pilot: gap auto mode and the personality without it (s20/controls/cruise_gap.py), read once a second while driving
   addItem(new ParamControl("GapAutoMode", tr("Gap auto mode"), tr("Default on"), "../assets/offroad/icon_road.png", this));
-  addItem(new HudChoice("GcPersonality", tr("Driving personality"), tr("Default Standard"), {tr("Agile"), tr("Lively"), tr("Standard"), tr("Relaxed")}, {1, 2, 3, 4}));
+  addItem(new HudChoice("GcPersonality", tr("  └ Driving personality"), tr("Default Standard"), {tr("Agile"), tr("Lively"), tr("Standard"), tr("Relaxed")}, {1, 2, 3, 4}));
   // the following time of each step (AutoGap), read once a second while driving
   const std::array<std::pair<const char *, QString>, 4> gap_times = {{
-    {"AutoGapTime1", tr("Following time step 1 · auto up to 30 km/h")},
-    {"AutoGapTime2", tr("Following time step 2 · auto 31-60 km/h")},
-    {"AutoGapTime3", tr("Following time step 3 · auto 61-110 km/h")},
-    {"AutoGapTime4", tr("Following time step 4 · auto from 111 km/h")},
+    {"AutoGapTime1", tr("  └ Following time step 1 · auto up to 30 km/h")},
+    {"AutoGapTime2", tr("  └ Following time step 2 · auto 31-60 km/h")},
+    {"AutoGapTime3", tr("  └ Following time step 3 · auto 61-110 km/h")},
+    {"AutoGapTime4", tr("  └ Following time step 4 · auto from 111 km/h")},
   }};
   const std::array<QString, 4> gap_defaults = {"1.00", "1.20", "1.50", "1.80"};
   for (int i = 0; i < 4; ++i) {
