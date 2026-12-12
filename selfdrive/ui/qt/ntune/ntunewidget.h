@@ -36,6 +36,9 @@ public:
     QString upText;    // 올리면(왼쪽 버튼이 있으면 그 버튼)
     QString downText;  // 내리면(오른쪽 버튼)
     bool showsLearning = false;  // torqued 학습 상태를 함께 보여 줌(latAccelFactor·friction)
+    // a value kept in a Params key (an integer of value x paramScale) instead of the nTune json file
+    QString paramKey;
+    float paramScale = 1.0f;
 
     TuneItemInfo() : confPath(""), key(""), desc(""), defValue(0), min(0), max(0), step(0), precision(0), unit("") {}
     TuneItemInfo(QString confPath, QString key, QString desc, float defValue, float min, float max, float step, int precision)
@@ -59,6 +62,12 @@ public:
         name = n;
         upText = up;
         downText = down;
+        return *this;
+    }
+
+    TuneItemInfo &fromParam(const QString &param, float scale) {
+        paramKey = param;
+        paramScale = scale;
         return *this;
     }
 

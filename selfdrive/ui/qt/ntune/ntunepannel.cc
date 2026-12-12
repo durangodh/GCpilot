@@ -1,7 +1,9 @@
 #include "ntunepannel.h"
 #include "ntunewidget.h"
-#include <QStringListModel>
+#include <QStandardItemModel>
 #include <QList>
+#include <array>
+#include <tuple>
 #include <QHBoxLayout>
 #include <QFile>
 #include <QStyle>
@@ -20,7 +22,7 @@ QMap<QString, QString> NTUNE_FILES = {
 nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     : QWidget{parent} {
 
-    mainTitles = {tr("Steering"), tr("Accel · Brake")};
+    mainTitles = {tr("Basic"), tr("Basic")};  // Steering, Long control
 
     mainItems = {
     {
@@ -65,17 +67,47 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     },
     };
 
+    // on request under Steering: Camera after its Basic
+    int steer_pages = 1;
     if (isNpilotOS()) {
         // modeld shows the model the road from the comma 4's camera position (selfdrive/controls/ntune.py cameraOffset)
-        mainTitles.append(tr("Camera"));
-        mainItems.append({
+        mainTitles.insert(1, tr("Camera"));  // "CameraOffset" did not fit
+        mainItems.insert(1, {
             TuneItemInfo(NTUNE_FILES["common"], "cameraOffset",
                          tr("Corrects how far the phone is mounted to the side of the car's center."),
                          0.0f, -20.0f, 20.0f, 0.5f, 1, "cm")
                 .withButtons(tr("◀ Car to the left"), tr("Car to the right ▶"), true)
                 .named(tr("Car position"), tr("The car keeps further left."), tr("The car keeps further right.")),
         });
+        steer_pages = 2;
     }
+
+    // moved from Options on request: the distance button's following times (TFollowGap1..4) and the top accel with no
+    // lead car at each speed (CruiseMaxVals0..6), both Params in 0.01 that the planner reads every 5 s
+    // on request each its own sub page under Long control: Basic (the three above), TFollow, CruiseMax
+    QList<TuneItemInfo> gap_items, accel_items;
+    const std::array<float, 4> gap_defaults = {1.10f, 1.20f, 1.40f, 1.60f};
+    for (int i = 0; i < 4; ++i) {
+        gap_items.append(
+            TuneItemInfo(NTUNE_FILES["scc"], QString("TFollowGap%1").arg(i + 1),
+                         tr("The following time at the distance button's gap %1.").arg(i + 1),
+                         gap_defaults[i], 0.4f, 3.0f, 0.05f, 2, tr("s"))
+                .fromParam(QString("TFollowGap%1").arg(i + 1), 100.f)
+                .named(tr("Following time · gap %1").arg(i + 1), tr("Keeps further back from the lead."),
+                       tr("Follows the lead closer.")));
+    }
+    const std::array<int, 7> accel_speeds = {0, 10, 40, 60, 80, 110, 140};
+    const std::array<float, 7> accel_defaults = {1.60f, 2.00f, 1.60f, 1.00f, 0.85f, 0.75f, 0.60f};
+    for (int i = 0; i < 7; ++i) {
+        accel_items.append(
+            TuneItemInfo(NTUNE_FILES["scc"], QString("CruiseMaxVals%1").arg(i),
+                         tr("The strongest acceleration at %1 km/h with no lead car. The drive mode scales it.").arg(accel_speeds[i]),
+                         accel_defaults[i], 0.3f, 2.0f, 0.05f, 2, " m/s²")
+                .fromParam(QString("CruiseMaxVals%1").arg(i), 100.f)
+                .named(tr("Top accel · %1 km/h").arg(accel_speeds[i]), tr("Speeds up harder."), tr("Speeds up gentler.")));
+    }
+    mainTitles << "TFollow" << "CruiseMax";  // on request by their Params keys
+    mainItems << gap_items << accel_items;
 
     // 색: 아스팔트 회색 바탕, 노란 중앙선 강조(nTune 안내 페이지와 같은 톤)
     setAttribute(Qt::WA_StyledBackground, true);
@@ -130,7 +162,23 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     header->setObjectName("ntHeader");
     left->addWidget(header);
 
-    QStringListModel *model = new QStringListModel(mainTitles);
+    // headings over their sub pages (" └ " as the Options sub rows); a tap on a heading opens its first page
+    const QList<std::tuple<QString, int, int>> groups = {
+        {tr("Steering"), 0, steer_pages},
+        {tr("Long control"), steer_pages, 3},
+    };
+    auto model = new QStandardItemModel(this);
+    for (const auto &[heading_text, first, count] : groups) {
+        auto heading = new QStandardItem(heading_text);
+        heading->setData(-1, Qt::UserRole);
+        heading->setFlags(Qt::ItemIsEnabled);
+        model->appendRow(heading);
+        for (int i = first; i < first + count; ++i) {
+            auto row = new QStandardItem(" └ " + mainTitles[i]);
+            row->setData(i, Qt::UserRole);
+            model->appendRow(row);
+        }
+    }
     listView = new QListView();
     listView->setModel(model);
     listView->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -139,7 +187,7 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     listView->setFocusPolicy(Qt::NoFocus);
     listView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     listView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    listView->selectionModel()->select(model->index(0, 0), QItemSelectionModel::Select);
+    listView->setCurrentIndex(model->index(1, 0));  // Steering's Basic
     left->addWidget(listView, 1);
 
     stackedWidget = new QStackedWidget;
@@ -152,9 +200,16 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     layout->addWidget(stackedWidget, 1);
 
     QObject::connect(listView->selectionModel(), &QItemSelectionModel::currentChanged,
-                     [&](const QModelIndex &current, const QModelIndex &previous) {
-                         this->stackedWidget->setCurrentIndex(current.row());
+                     [=](const QModelIndex &current, const QModelIndex &) {
+                         const int page = current.data(Qt::UserRole).toInt();
+                         if (page >= 0) stackedWidget->setCurrentIndex(page);
                      });
+    QObject::connect(listView, &QListView::clicked, [=](const QModelIndex &index) {
+        if (index.data(Qt::UserRole).toInt() < 0) {  // a heading: its first page
+            const QModelIndex basic = model->index(index.row() + 1, 0);
+            listView->setCurrentIndex(basic);
+        }
+    });
 }
 
 TuneChip::TuneChip(const TuneItemInfo &item, QWidget *parent) : QFrame(parent) {

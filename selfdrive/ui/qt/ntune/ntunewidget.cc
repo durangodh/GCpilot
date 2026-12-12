@@ -12,6 +12,8 @@
 #include <cmath>
 #include <QDebug>
 
+#include "common/params.h"
+
 QString ntuneMonoFamily() {
     static QString family;
     if (family.isEmpty()) {
@@ -313,6 +315,14 @@ void nTuneWidget::hideEvent(QHideEvent *event) {
 }
 
 QJsonObject nTuneWidget::load() {
+    if (!itemInfo.paramKey.isEmpty()) {
+        // the Params key as {key: value}; no value or not a number: none (the default shows)
+        QJsonObject json;
+        bool ok = false;
+        const int raw = QString::fromStdString(Params().get(itemInfo.paramKey.toStdString())).trimmed().toInt(&ok);
+        if (ok) json[itemInfo.key] = raw / itemInfo.paramScale;
+        return json;
+    }
     QFile file(itemInfo.fullPath());
     if (!file.open(QIODevice::ReadOnly)) {
         qDebug() << "Failed to open" << itemInfo.fullPath();
@@ -355,6 +365,10 @@ void nTuneWidget::reset() {
     if (def != itemInfo.defValue) {
         // 차종 기본값: ntune.py는 없는 키를 고정값(2.3/0.1)으로 채우므로 값을 직접 쓴다
         update(json, def);
+        return;
+    }
+    if (!itemInfo.paramKey.isEmpty()) {
+        update(json, def);  // a Params key keeps a value; write the default
         return;
     }
     if (json.contains(itemInfo.key)) {
@@ -433,6 +447,13 @@ void nTuneWidget::refreshLearning() {
 }
 
 void nTuneWidget::save(QJsonObject json) {
+    if (!itemInfo.paramKey.isEmpty()) {
+        if (json.contains(itemInfo.key)) {
+            const int raw = (int)std::lround(json.value(itemInfo.key).toDouble() * itemInfo.paramScale);
+            Params().put(itemInfo.paramKey.toStdString(), std::to_string(raw));
+        }
+        return;
+    }
     QDir().mkpath(CONF_PATH);
     QFile file(itemInfo.fullPath());
     if (!file.open(QIODevice::WriteOnly)) {

@@ -2534,8 +2534,44 @@ This may take up to a minute.</source>
         <translation>조향</translation>
     </message>
     <message>
-        <source>Accel · Brake</source>
-        <translation>가속 · 브레이크</translation>
+        <source>Long control</source>
+        <translation>롱컨</translation>
+    </message>
+    <message>
+        <source>Basic</source>
+        <translation>기본</translation>
+    </message>
+    <message>
+        <source>The following time at the distance button&apos;s gap %1.</source>
+        <translation>차간 버튼 %1단일 때 앞차와 두는 시간이에요.</translation>
+    </message>
+    <message>
+        <source>Following time · gap %1</source>
+        <translation>차간 시간 · %1단</translation>
+    </message>
+    <message>
+        <source>Keeps further back from the lead.</source>
+        <translation>앞차와 더 멀리 떨어져 가요.</translation>
+    </message>
+    <message>
+        <source>Follows the lead closer.</source>
+        <translation>앞차를 더 가깝게 따라가요.</translation>
+    </message>
+    <message>
+        <source>The strongest acceleration at %1 km/h with no lead car. The drive mode scales it.</source>
+        <translation>앞차가 없을 때 시속 %1 km에서 가장 센 가속이에요. 주행 모드 배율이 곱해져요.</translation>
+    </message>
+    <message>
+        <source>Top accel · %1 km/h</source>
+        <translation>최대 가속 · 시속 %1</translation>
+    </message>
+    <message>
+        <source>Speeds up harder.</source>
+        <translation>더 세게 가속해요.</translation>
+    </message>
+    <message>
+        <source>Speeds up gentler.</source>
+        <translation>더 부드럽게 가속해요.</translation>
     </message>
     <message>
         <source>Camera</source>
