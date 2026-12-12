@@ -185,6 +185,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoNaviSpeedBumpSpeed", {PERSISTENT, INT, "35"}},
     {"AutoNaviSpeedSafetyFactor", {PERSISTENT, INT, "105"}},
     {"AutoNaviSpeedCtrlEnd", {PERSISTENT, INT, "7"}},
+    {"AutoNaviSpeedDecelRate", {PERSISTENT, INT, "80"}},  // 0.01 m/s^2, s20/navi/params_extra.py
     // GC pilot: g_blinker's blinker lane change (selfdrive/controls/lib/desire_helper.py, Cruise panel);
     // LaneChangeEnabled on by default here, the lane change worked before these settings
     {"LaneChangeEnabled", {PERSISTENT, BOOL, "1"}},

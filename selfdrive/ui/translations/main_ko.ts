@@ -2887,6 +2887,14 @@ This may take up to a minute.</source>
         <translation>카메라 전 감속 완료</translation>
     </message>
     <message>
+        <source>Camera slowdown strength</source>
+        <translation>카메라 감속 세기</translation>
+    </message>
+    <message>
+        <source>Smaller starts slowing earlier and softer. Default 0.80</source>
+        <translation>작을수록 더 일찍, 더 약하게 줄여요. 기본 0.80</translation>
+    </message>
+    <message>
         <source>Seconds before the camera to be at its speed. Default 7</source>
         <translation>카메라 몇 초 전에 목표 속도가 될지. 기본 7</translation>
     </message>
