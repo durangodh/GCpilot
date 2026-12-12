@@ -27,6 +27,18 @@ FORK_LEFT = {7, 17, 44, 75, 76, 102, 105, 112, 115, 118, 1002, 1006}
 FORK_RIGHT = {6, 18, 43, 73, 74, 101, 104, 111, 114, 117, 123, 124, 1003, 1007}
 ROTARY = set(range(131, 143))
 UTURN = {14}
+# Naver / Kakao modules map the destination to 2, TMAP sends its own 201 (as s20/hud/mcan_hud.py TURN_ARRIVE)
+ARRIVE = {2, 201}
+
+# GC pilot: the NOO slowdown's reach (was 350 m: from about 95 km/h on, a 30 km/h turn's cap appeared at once well
+# below the speed; 1000 m covers a 30 km/h target from about 139 km/h at 0.75 m/s^2)
+SPEED_LIMIT_MAX_DISTANCE_M = 1000.0
+# GC pilot: the reference's fork / tollgate targets (update_auto_turn): a fork on a road of FORK_HIGHWAY_KPH or more
+# (an exit or junction) slows to FORK_HIGHWAY_RATIO of the road limit, at least FORK_MIN_KPH; a slower road's fork
+# and a tollgate to the road limit. The destination to the turn speed (requested 2026-12-12; the reference stops).
+FORK_HIGHWAY_KPH = 80.0
+FORK_HIGHWAY_RATIO = 0.8
+FORK_MIN_KPH = 50.0
 
 # the reference route-curvature table. Sharp curves are finally clamped by
 # AutoCurveSpeedLowerLimit before being applied.
@@ -251,6 +263,8 @@ class NavigationRouteData:
             # The module's explicit tollgate flag (Naver 121-123, TMAP 153/154/249, Kakao 84/85, or a
             # straight maneuver named 톨게이트). Not the name alone: "…톨게이트 방면" can be a turn.
             "tollgate": bool(fresh) and guidance.get("tollgate") is True,
+            # GC pilot: the destination (ARRIVE), for the NOO slowdown
+            "arrive": bool(fresh) and turn_type in ARRIVE and distance >= 0.0,
             # Underpass guidance kind from the module (Naver: side_right / access_left /
             # access_straight); the stock HUD draws its own underpass picture for it.
             "underpass": str(guidance.get("underpass") or "") if fresh else "",
@@ -844,24 +858,53 @@ class NavigationRouteData:
              0.8 if kind == "turn" and state.get("sharp_turn", False) else 1.0
     return max(10.0, base * factor)
 
+  @staticmethod
+  def fork_target_kph(road_limit_kph):
+    """GC pilot: a fork's target from the road limit, None without one"""
+    limit = _number(road_limit_kph, 0.0)
+    if limit <= 0.0:
+      return None
+    return max(FORK_MIN_KPH, FORK_HIGHWAY_RATIO * limit) if limit >= FORK_HIGHWAY_KPH else limit
+
   @classmethod
-  def speed_limit_kph(cls, state, target_kph=30.0, end_time=6.0, decel=1.2):
-    if not state["fresh"] or state["kind"] not in ("turn", "uturn", "rotary"):
+  def slowdown_target_kph(cls, state, target_kph=30.0, road_limit_kph=0.0):
+    """The maneuver's target speed (km/h), None: no slowdown for it"""
+    if state.get("fresh") and state.get("kind") in ("turn", "uturn", "rotary"):
+      return cls.maneuver_target_kph(state, target_kph)
+    if state.get("fresh") and state.get("kind") == "fork":
+      return cls.fork_target_kph(road_limit_kph)
+    if state.get("tollgate"):
+      limit = _number(road_limit_kph, 0.0)
+      return limit if limit > 0.0 else None
+    if state.get("arrive"):
+      return max(20.0, min(60.0, float(target_kph)))
+    return None
+
+  @classmethod
+  def speed_limit_kph(cls, state, target_kph=30.0, end_time=6.0, decel=1.2, road_limit_kph=0.0):
+    target_kph = cls.slowdown_target_kph(state, target_kph, road_limit_kph)
+    if target_kph is None:
       return None
     distance = state["distance"]
-    if distance < 0.0 or distance > 350.0:
+    if distance < 0.0 or distance > SPEED_LIMIT_MAX_DISTANCE_M:
       return None
-    target_kph = cls.maneuver_target_kph(state, target_kph)
     end_time = max(2.0, min(12.0, float(end_time)))
     target_mps = target_kph / 3.6
     braking_distance = max(0.0, distance - target_mps * end_time)
     return min(250.0, math.sqrt(target_mps ** 2 + 2.0 * decel * braking_distance) * 3.6)
 
   @classmethod
-  def speed_limits_kph(cls, state, target_kph=30.0, end_time=6.0, decel=1.2):
+  def speed_limits_kph(cls, state, target_kph=30.0, end_time=6.0, decel=1.2, road_limit_kph=0.0):
     """Return current and next-maneuver limits without allowing next guidance to steer."""
-    current = cls.speed_limit_kph(state, target_kph, end_time, decel)
+    current = cls.speed_limit_kph(state, target_kph, end_time, decel, road_limit_kph)
     next_state = state.get("next") if isinstance(state, dict) else None
-    following = cls.speed_limit_kph(next_state, target_kph, end_time, decel) \
-      if isinstance(next_state, dict) else None
+    following = None
+    if isinstance(next_state, dict):
+      # GC pilot: the next maneuver from the vehicle, the current distance + its segment, the same for every app
+      # (Kakao's next distance_m is the segment from the current maneuver, TMAP / Naver's from the vehicle)
+      current_distance = _number(state.get("distance"), -1.0)
+      segment = _number(next_state.get("segment"), -1.0)
+      if current_distance >= 0.0 and segment >= 0.0:
+        next_state = dict(next_state, distance=current_distance + segment)
+      following = cls.speed_limit_kph(next_state, target_kph, end_time, decel, road_limit_kph)
     return current, following

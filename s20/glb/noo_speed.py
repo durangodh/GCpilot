@@ -2,7 +2,9 @@
 g_blinker's NOO turn decel and route-curve decel (cruise_helper.py, 2026-11-21), as a speed cap for the S20 planner
 hook (s20/navi/planner_hook.py):
   - NOO turn: NavigationOnOpenpilot with NooMode 0 or 3, not while braking: speed_limits_kph(NooTurnSpeed,
-    NooTurnEndTime, NOO_TURN_DECEL) for the current and the next maneuver ("noo")
+    NooTurnEndTime, NOO_TURN_DECEL) for the current and the next maneuver ("noo"). GC pilot: also forks, tollgates
+    (from the road limit) and the destination (NooTurnSpeed), the distance carried on by the speed since the app's
+    value last changed (at most DEAD_RECKON_MAX_S)
   - route curve: CurveSpeedSource (Options panel, curve slowdown) 1 map or 2 both, with or without NOO:
     cached_map_curve_speed_kph(MapTurnSpeedFactor, AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route
     polyline ("route"). With 0 (model) there is no route curve.
@@ -16,6 +18,9 @@ from s20.glb.navigation_route import NavigationRouteData
 # GC pilot: the turn slowdown's decel (m/s^2) from NooTurnDecel (0.01 m/s^2, default 0.75 as StarPilot's ordinary
 # turn approach in navigation/intent.py turn_speed; g_blinker cruise_helper used 1.2, later and harder)
 NOO_TURN_DECEL = 0.75
+# GC pilot: the app's distance to the maneuver carried on by ego's speed since it last changed, as the reference's
+# xDistToTurn; the apps resend an unchanged value (TMAP every 0.5 s, Naver 1 s), so the time runs from a change
+DEAD_RECKON_MAX_S = 3.0
 
 
 def _clip(v, lo, hi):
@@ -29,6 +34,20 @@ class NooSpeed:
     self.next_read = 0.0
     self.s = {}
     self.map_ok = False
+    self.dist_key = None
+    self.dist_t = 0.0
+
+  def dead_reckon(self, state, v_ego, now=None):
+    """the state with its distance carried on by v_ego since the app's distance last changed"""
+    now = time.monotonic() if now is None else now
+    distance = float(state.get("distance", -1.0))
+    key = (state.get("turn_type"), distance)
+    if key != self.dist_key:
+      self.dist_key, self.dist_t = key, now
+    if distance < 0.0:
+      return state
+    age = min(DEAD_RECKON_MAX_S, max(0.0, now - self.dist_t))
+    return dict(state, distance=max(0.0, distance - max(0.0, v_ego) * age))
 
   def _read(self):
     now = time.monotonic()
@@ -80,7 +99,9 @@ class NooSpeed:
         self.map_ok = True
         best, decel, source = v, s["curve_decel"], "route"
     if turn:
-      limits = [x for x in self.route.speed_limits_kph(state, s["turn_speed"], s["end_time"], s["turn_decel"]) if x is not None]
+      road_limit = state.get("road_limit_kph", 0.0) if state.get("speed_fresh") else 0.0
+      limits = [x for x in self.route.speed_limits_kph(self.dead_reckon(state, v_ego), s["turn_speed"], s["end_time"],
+                                                       s["turn_decel"], road_limit) if x is not None]
       if limits and (best is None or min(limits) < best):
         best, decel, source = min(limits), s["turn_decel"], "noo"
     return best, decel, source

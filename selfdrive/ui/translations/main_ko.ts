@@ -3169,8 +3169,8 @@ This may take up to a minute.</source>
         <translation>회전 속도</translation>
     </message>
     <message>
-        <source>Speed for route turns (openpilot longitudinal only). Default 30</source>
-        <translation>경로 회전 구간 목표 속도입니다(오픈파일럿 롱컨트롤일 때만). 기본 30</translation>
+        <source>Speed for route turns and the destination (openpilot longitudinal only). Forks and exits slow to 80% of the road limit on roads of 80 km/h or more (at least 50), otherwise to the road limit; tollgates to the road limit. Default 30</source>
+        <translation>경로 회전과 목적지의 목표 속도입니다(오픈파일럿 롱컨트롤일 때만). 갈림길·나들목은 제한속도 80 이상 도로에서 제한속도의 80%(최소 50), 그 밖에는 제한속도까지, 톨게이트는 제한속도까지 줄입니다. 기본 30</translation>
     </message>
     <message>
         <source>Turn slowdown timing</source>
