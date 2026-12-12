@@ -17,7 +17,7 @@ from openpilot.common.transformations.model import get_warp_matrix, get_road_shi
 from openpilot.system.hardware import NPILOT
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, should_stop, smooth_value, get_curvature_from_plan
-from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
+from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel, Cd210Model
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 
@@ -73,12 +73,26 @@ class FrameMeta:
     if vipc is not None:
       self.frame_id, self.timestamp_sof, self.timestamp_eof = vipc.frame_id, vipc.timestamp_sof, vipc.timestamp_eof
 
+def load_model():
+  """GC pilot: CD210 (carrot's driving model) as the driving model. Its build missing or failing to load: the default
+  model, so modeld still runs."""
+  try:
+    model = Cd210Model()
+    model.warmup()
+    cloudlog.warning("driving model: CD210")
+    return model
+  except Exception:
+    cloudlog.exception("CD210 unavailable, the default driving model")
+  model = DrivingModel()
+  model.warmup()
+  return model
+
+
 def main(demo=False):
   cloudlog.warning("modeld init")
 
   config_realtime_process(7, 54)
-  model = DrivingModel()
-  model.warmup()
+  model = load_model()
 
   # visionipc clients
   while True:
