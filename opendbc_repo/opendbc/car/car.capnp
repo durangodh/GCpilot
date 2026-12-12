@@ -247,6 +247,7 @@ struct CarState {
     slowingDownAlert @10 :Bool;
     latMain @11 :Bool;
     gearStep @12 :Int8;  # the gear in D, 1..8 (0 unknown / P / N / R)
+    curveLimited @13 :Bool;  # GC pilot: applyMaxSpeed is the phone ROM's curve speed (speed_controller, Autospeed off)
   }
 
   struct Tpms {

@@ -1211,6 +1211,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
         apply_source = "curve";
       } else if (is_cruise_set && apply_max > 0 && std::abs(apply_max - cruise_max) > 0.5f) {
         show_speed = apply_max;
+        // Autospeed off: the phone ROM's curve speed (speed_controller) lowers the max speed
+        if (ex_state.getCurveLimited()) apply_source = "curve";
       }
     }
     if (show_speed > 0.0f) {

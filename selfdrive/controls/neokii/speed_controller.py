@@ -87,6 +87,7 @@ class SpeedController:
     self.curve_speed_ms = 0.
 
     self.cruise_speed_kph = 0.
+    self.curve_limited = False  # GC pilot: the max speed is the curve speed now (exState.curveLimited, the screen's "curve")
     self.real_set_speed_kph = 0.
 
     self.prev_cruise_enabled = False
@@ -211,7 +212,8 @@ class SpeedController:
     else:
       self.limited_lead = False
 
-    self._update_max_speed(int(round(max_speed_clu)), curv_limit != 0 and curv_limit == int(max_speed_clu))
+    self.curve_limited = curv_limit != 0 and curv_limit == int(max_speed_clu)
+    self._update_max_speed(int(round(max_speed_clu)), self.curve_limited)
     return max_speed_clu
 
   def get_lead(self, sm):
@@ -457,6 +459,7 @@ class SpeedController:
     exState.applyMaxSpeed = self.cruise_speed_kph
     exState.longActuatorDelay = ntune_scc_get('longActuatorDelay')
     exState.slowingDownAlert = self.should_play_slowing_down(CS)
+    exState.curveLimited = bool(self.curve_limited and CS.cruiseState.enabled)
 
   def bytes_to_str(self, obj):
     if isinstance(obj, bytes):
