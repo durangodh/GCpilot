@@ -6,8 +6,7 @@ from cereal import car
 from openpilot.common.constants import CV
 from openpilot.common.numpy_fast import clip
 from openpilot.common.params import Params
-from openpilot.selfdrive.car.cruise import V_CRUISE_ENABLE_MIN, V_CRUISE_MAX
-from openpilot.selfdrive.controls.neokii.navi_controller import SpeedLimiter
+from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 
 V_CRUISE_MIN_CRUISE_STATE = 5  # GC pilot: set speed from 5 km/h (SET, -, RES, at a stop too)
 
@@ -82,6 +81,11 @@ class CruiseStateManager:
     if os.path.exists("/etc/npilot-rootfs-version"):
       from s20.controls.cruise_resume import CruiseResume
       self.resume = CruiseResume()
+    # GC pilot: carrot's road speed limit set speed (s20/controls/cruise_auto.py, Cruise panel; off by default)
+    self.auto = None
+    if os.path.exists("/etc/npilot-rootfs-version"):
+      from s20.controls.cruise_auto import CruiseAuto
+      self.auto = CruiseAuto()
 
     # GC pilot: g_blinker's Bluetooth remote cruise buttons (s20/glb/hud_remote.py RemoteButtonSource; g_blinker's
     # hyundai interface adds them to the wheel buttons): RES / SET / GAP / cancel, short and long, as the wheel's
@@ -157,6 +161,11 @@ class CruiseStateManager:
       if resume_kph is not None:
         self.enabled = True
         self.speed = clip(resume_kph, V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX) * CV.KPH_TO_MS
+    if self.auto is not None and self.available:
+      lead_d, lead_v = (self.resume.lead_d, self.resume.lead_v_kph) if self.resume is not None else (0., 0.)
+      auto_kph = self.auto.update(CS, self.enabled, self.speed * CV.MS_TO_KPH, lead_d, lead_v)
+      if auto_kph is not None:
+        self.speed = clip(round(auto_kph, 1), V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX) * CV.KPH_TO_MS
 
     if self.prev_brake_pressed != CS.brakePressed and CS.brakePressed:
       self.enabled = False
@@ -231,9 +240,11 @@ class CruiseStateManager:
           self.enabled = True
           v_cruise_kph = clip(round(self.speed * CV.MS_TO_KPH, 1), V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX)
           v_cruise_kph = clip(v_cruise_kph, round(CS.vEgoCluster * CV.MS_TO_KPH, 1), V_CRUISE_MAX)
-          road_limit_speed = SpeedLimiter.instance().get_road_limit_speed()
-          if V_CRUISE_ENABLE_MIN < road_limit_speed < V_CRUISE_MAX:
-            v_cruise_kph = max(v_cruise_kph, road_limit_speed)
+          # carrot: RES brings the road limit + AutoRoadSpeedLimitOffset back (s20/controls/cruise_auto.py); the old
+          # nav link's road limit (SpeedLimiter, naviData) is off on the phone ROM
+          res_kph = self.auto.res_speed() if self.auto is not None else None
+          if res_kph is not None:
+            v_cruise_kph = max(v_cruise_kph, res_kph)
 
     if btn == ButtonType.gapAdjustCruise:
       if not self.btn_long_pressed:

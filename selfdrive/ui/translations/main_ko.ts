@@ -2883,6 +2883,50 @@ This may take up to a minute.</source>
         <translation>앞차가 이보다 멀어야 합니다. 기본 10</translation>
     </message>
     <message>
+        <source>Cruise on near a lead car</source>
+        <translation>앞차 가까우면 크루즈 켜기</translation>
+    </message>
+    <message>
+        <source>With cruise off and both pedals released while moving: cruise comes back when the lead car is too close to stop behind gently (at 1.5 m/s² with 4 m to spare) or closer than the distance below (wheel under 70°). Only after SET or RES in this drive. Off by default.</source>
+        <translation>크루즈가 꺼진 채 두 페달을 떼고 달릴 때: 앞차가 너무 가까워 부드럽게(1.5 m/s², 4 m 여유) 설 수 없거나 아래 거리보다 가까우면 크루즈가 다시 켜집니다(핸들 70° 미만). 이번 주행에서 SET이나 RES를 누른 뒤에만. 기본 꺼짐.</translation>
+    </message>
+    <message>
+        <source>Cruise on distance</source>
+        <translation>크루즈 켜짐 거리</translation>
+    </message>
+    <message>
+        <source>Cruise on near a lead car also comes on when the lead car is closer than this. Default 4.00 m</source>
+        <translation>앞차가 이보다 가까워도 크루즈가 켜집니다. 기본 4.00 m</translation>
+    </message>
+    <message>
+        <source>Road speed limit</source>
+        <translation>도로 제한속도</translation>
+    </message>
+    <message>
+        <source>Speed up to the road limit</source>
+        <translation>도로 제한속도까지 올리기</translation>
+    </message>
+    <message>
+        <source>Following a lead car within 60 m that goes faster than the set speed - 5 km/h, the set speed goes up to the nav app's road limit x this %. The brake pauses it until the gas is pressed or the car stops. 0: off (default)</source>
+        <translation>60 m 안의 앞차가 설정속도 - 5 km/h보다 빠르면, 설정속도를 내비 앱의 도로 제한속도 x 이 %까지 올립니다. 브레이크를 밟으면 가속 페달을 밟거나 멈출 때까지 쉽니다. 0: 끔(기본)</translation>
+    </message>
+    <message>
+        <source>When the road limit changes</source>
+        <translation>도로 제한속도가 바뀔 때</translation>
+    </message>
+    <message>
+        <source>-1: the set speed becomes the new road limit + the offset below (offset -1: road limit x camera speed %) / 0: kept / 1~100: how far toward a lower road limit it goes (50: halfway). A higher road limit leaves it. Needs the speed up above on. Default 50</source>
+        <translation>-1: 설정속도를 새 제한속도 + 아래 오프셋으로(오프셋 -1: 제한속도 x 카메라 속도 %) / 0: 그대로 / 1~100: 낮아진 제한속도 쪽으로 얼마나 내릴지(50: 절반). 제한속도가 높아지면 그대로. 위 올리기를 켜야 동작. 기본 50</translation>
+    </message>
+    <message>
+        <source>Road limit offset</source>
+        <translation>도로 제한속도 오프셋</translation>
+    </message>
+    <message>
+        <source>RES after the brake brings the road limit + this back (and with -1 above, the new road limit + this). -1: off (default). Needs the speed up above on.</source>
+        <translation>브레이크 뒤 RES를 누르면 도로 제한속도 + 이 값으로 돌아옵니다(위가 -1이면 새 제한속도 + 이 값). -1: 끔(기본). 위 올리기를 켜야 동작.</translation>
+    </message>
+    <message>
         <source>Speed cameras and bumps</source>
         <translation>과속카메라·방지턱</translation>
     </message>

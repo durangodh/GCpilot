@@ -5,7 +5,8 @@ from s20.controls.cruise_resume import CruiseResume
 
 DEFAULTS = {"AutoResumeFromGas": 1, "AutoResumeFromGasSpeedMode": 0, "AutoGasTokSpeed": 30, "AutoGasResumeGuard": 1,
             "AutoGasTapSpeedIncrement": 5,
-            "AutoResumeFromBrakeRelease": 0, "AutoResumeFromBrakeCarSpeed": 30, "AutoResumeFromBrakeReleaseDist": 10}
+            "AutoResumeFromBrakeRelease": 0, "AutoResumeFromBrakeCarSpeed": 30, "AutoResumeFromBrakeReleaseDist": 10,
+            "AutoCruiseOnLead": 0, "CruiseOnDist": 400}
 
 
 def cs(kph=60., brake=False, gas=False, angle=0., blinker=False):
@@ -124,6 +125,65 @@ class TestCruiseResume(unittest.TestCase):
     r.disarm()
     self.assertIsNone(self.brake(r, 0., 50.))
     self.assertIsNone(r.update(cs(55, gas=True), False, 80., 2.))
+
+class TestLeadCruiseOn(unittest.TestCase):
+  """carrot cruise.py 'Cruise on (fcw)': cruise off, both pedals released, closing on a radar lead"""
+  def make(self, **cfg):
+    r = CruiseResume(dict(DEFAULTS, **{"AutoCruiseOnLead": 1, **cfg}))
+    r.arm()
+    return r
+
+  def test_unsafe_stop_turns_cruise_on(self):
+    r = self.make()
+    # 60 km/h toward a stopped car 40 m ahead: 40 - 16.7^2/3 - 16.7^2/3 = -145 m < 4 m
+    r.set_lead(40., 0.)
+    self.assertEqual(r.update(cs(60), False, 80., 1.), 80.)  # max(set 80, 60)
+    self.assertAlmostEqual(r.update(cs(60), False, 50., 2.), 60.)  # max(set 50, 60)
+
+  def test_safe_gap_stays_off(self):
+    r = self.make()
+    # 60 km/h behind a 60 km/h lead 100 m ahead: 100 - 92.6 - 0 = 7.4 m >= 4 m
+    r.set_lead(100., 60.)
+    self.assertIsNone(r.update(cs(60), False, 80., 1.))
+    # 97 m: 4.4 m left, still off; 96 m: 3.4 m, on
+    r.set_lead(97., 60.)
+    self.assertIsNone(r.update(cs(60), False, 80., 2.))
+    r.set_lead(96., 60.)
+    self.assertEqual(r.update(cs(60), False, 80., 3.), 80.)
+
+  def test_cruise_on_dist(self):
+    r = self.make(CruiseOnDist=1000)  # 10 m
+    # 1 km/h behind a 10 km/h lead: d_final = d - 0.03 - 0.6, safe at 8 m
+    r.set_lead(9., 10.)
+    self.assertEqual(r.update(cs(1), False, 30., 1.), 30.)
+    r.set_lead(11., 10.)
+    self.assertIsNone(r.update(cs(1), False, 30., 2.))
+    r = self.make(CruiseOnDist=0)
+    r.set_lead(9., 10.)
+    self.assertIsNone(r.update(cs(1), False, 30., 1.))
+
+  def test_blocked(self):
+    r = self.make(AutoCruiseOnLead=0)
+    r.set_lead(40., 0.)
+    self.assertIsNone(r.update(cs(60), False, 80., 1.))  # off by default
+    r = CruiseResume(dict(DEFAULTS, AutoCruiseOnLead=1))
+    r.set_lead(40., 0.)
+    self.assertIsNone(r.update(cs(60), False, 80., 1.))  # no SET / RES in this drive
+    r = self.make(AutoResumeFromGas=0)  # the gas resume would bring it back by itself
+    r.set_lead(40., 0.)
+    self.assertIsNone(r.update(cs(60), True, 80., 1.))  # already on
+    self.assertIsNone(r.update(cs(60, angle=75.), False, 80., 2.))  # wheel over 70
+    self.assertIsNone(r.update(cs(0), False, 80., 3.))  # stopped
+    self.assertIsNone(r.update(cs(60, gas=True), False, 80., 4.))  # gas
+    self.assertIsNone(r.update(cs(60), False, 80., 4.1))  # gas just released (that frame)
+    self.assertIsNone(r.update(cs(60, brake=True), False, 80., 5.))  # brake
+    self.assertIsNone(r.update(cs(60), False, 80., 5.1))  # brake just released (that frame)
+    self.assertEqual(r.update(cs(60), False, 80., 5.2), 80.)
+    r.set_lead(None)
+    self.assertIsNone(r.update(cs(60), False, 80., 6.))  # no lead
+    r.disarm()
+    r.set_lead(40., 0.)
+    self.assertIsNone(r.update(cs(60), False, 80., 7.))  # CANCEL
 
 
 if __name__ == "__main__":

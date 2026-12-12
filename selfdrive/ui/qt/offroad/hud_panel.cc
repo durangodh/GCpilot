@@ -202,6 +202,13 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("AutoResumeFromBrakeRelease", tr("Resume on brake release"), tr("Releasing the brake brings cruise back at the resume speed when the speed is at or above the speed below, with no lead car or one further than the distance below (wheel under 20°)."), "", this));
   addItem(new HudStepper("AutoResumeFromBrakeCarSpeed", tr("Brake release resume from"), tr("Default 30"), 5, " km/h", 5, 60));
   addItem(new HudStepper("AutoResumeFromBrakeReleaseDist", tr("Brake release lead distance"), tr("The lead car must be further than this. Default 10"), 2, " m", 2, 50));
+  addItem(new ParamControl("AutoCruiseOnLead", tr("Cruise on near a lead car"), tr("With cruise off and both pedals released while moving: cruise comes back when the lead car is too close to stop behind gently (at 1.5 m/s² with 4 m to spare) or closer than the distance below (wheel under 70°). Only after SET or RES in this drive. Off by default."), "", this));
+  addItem(new HudStepper("CruiseOnDist", tr("Cruise on distance"), tr("Cruise on near a lead car also comes on when the lead car is closer than this. Default 4.00 m"), 50, " m", 0, 2500, 100));
+
+  addHeader(tr("Road speed limit"));
+  addItem(new HudStepper("AutoSpeedUptoRoadSpeedLimit", tr("Speed up to the road limit"), tr("Following a lead car within 60 m that goes faster than the set speed - 5 km/h, the set speed goes up to the nav app's road limit x this %. The brake pauses it until the gas is pressed or the car stops. 0: off (default)"), 10, " %", 0, 200));
+  addItem(new HudStepper("AutoRoadSpeedAdjust", tr("When the road limit changes"), tr("-1: the set speed becomes the new road limit + the offset below (offset -1: road limit x camera speed %) / 0: kept / 1~100: how far toward a lower road limit it goes (50: halfway). A higher road limit leaves it. Needs the speed up above on. Default 50"), 10, " %", -1, 100));
+  addItem(new HudStepper("AutoRoadSpeedLimitOffset", tr("Road limit offset"), tr("RES after the brake brings the road limit + this back (and with -1 above, the new road limit + this). -1: off (default). Needs the speed up above on."), 1, " km/h", -1, 100));
 
   addHeader(tr("Speed cameras and bumps"));
   addItem(new ParamControl("S20NaviSpeedCtrl", tr("Slow down for cameras and bumps"), tr("Lowers the cruise speed for speed cameras, speed bumps and section enforcement from the nav app (openpilot longitudinal only)."), "", this));
