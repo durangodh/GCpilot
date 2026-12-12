@@ -63,9 +63,10 @@ class TestRemoteHud(unittest.TestCase):
     self.assertTrue(pkt["enabled"])
     self.assertEqual(pkt["hudFps"], 10)
     self.assertEqual(pkt["gearAnim"], 0)  # no gear popup on the HUD phone (the driving screen has it)
-    self.assertIn(pkt["drivingModeText"], ("", "민첩", "경쾌", "표준", "편안"))
+    self.assertIn(pkt["drivingModeText"], ("", "연비", "안전", "보통", "고속"))
     if pkt["drivingModeText"]:
-      self.assertEqual(rh.GAP_DRIVING_MODE[("민첩", "경쾌", "표준", "편안").index(pkt["drivingModeText"])], pkt["drivingMode"])
+      mode = {v: k for k, v in rh.DRIVE_MODE_NAMES.items()}[pkt["drivingModeText"]]
+      self.assertEqual(rh.DRIVE_MODE_HUD[mode], pkt["drivingMode"])
     json.dumps(pkt)
 
   def test_slowdown_reason(self):

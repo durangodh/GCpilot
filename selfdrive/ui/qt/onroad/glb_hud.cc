@@ -1235,8 +1235,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     for (float t : device_state.getGpuTempC()) gpu_temp = std::max(gpu_temp, t);
 
     const QColor hot = (blink_timer <= 8) ? QColor(255, 60, 60) : CT_WHITE;
-    // "CPU 41°  GPU 43°" left, the driving personality (the distance button's gap, s20/controls/cruise_gap.py
-    // GAP_NAMES) in a small box on the right (on request, in place of the battery's voltage and current)
+    // "CPU 41°  GPU 43°" left, the drive mode in a small box on the right (on request, in place of the battery's voltage and current)
     const int fs = 32;  // on request, bigger and white so it reads at a glance
     const QString cpu_t = QString::number((int)std::round(cpu_temp)) + QString::fromUtf8("°");
     const QString gpu_t = gpu_temp > 0.f ? QString::number((int)std::round(gpu_temp)) + QString::fromUtf8("°") : QString("--");
@@ -1250,20 +1249,19 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     labeled("CPU ", cpu_t, cpu_temp > 80 ? hot : CT_WHITE);
     labeled("GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE);
 
-    static const char *personality_names[] = {"민첩", "경쾌", "표준", "편안"};
-    // the planner's personality step (the distance button's gap)
-    int bars = sm["longitudinalPlan"].getLongitudinalPlan().getPersonalityStep();
-    if (bars < 1 || bars > 4) bars = car_state.getCruiseState().getLeadDistanceBars();
-    if (bars < 1 || bars > 4) bars = 3;  // none: standard
-    const QString name = QString::fromUtf8(personality_names[bars - 1]);
+    // the drive mode (Settings: MyDrivingMode, with drive mode auto as the planner applies it), colours as the
+    // reference cluster: eco green, safe orange, normal grey, high red
+    static const char *mode_names[] = {"연비", "안전", "보통", "고속"};
+    int mode = sm["longitudinalPlan"].getLongitudinalPlan().getMyDrivingMode();
+    if (mode < 1 || mode > 4) mode = 3;  // none yet: normal
+    const QString name = QString::fromUtf8(mode_names[mode - 1]);
     const int box_w = textWidth(name, fs, "Bold") + 22, box_h = 46;
     const QRectF pbox(x1 - box_w, bottom_base - 36, box_w, box_h);
-    // on request, the box's colour tells the personality: agile red, lively orange, standard grey, relaxed green
-    // (the HUD app's mode box has the same colours, s20/hud/remote_hud.py GAP_DRIVING_MODE)
-    static const QColor personality_colors[] = {QColor(201, 34, 49, 220), QColor(235, 140, 0, 220),
-                                                QColor(130, 130, 130, 220), QColor(0, 160, 0, 220)};
+    // the HUD app's mode box has the same colours (s20/hud/remote_hud.py DRIVE_MODE_HUD)
+    static const QColor mode_colors[] = {QColor(0, 160, 0, 220), QColor(235, 140, 0, 220),
+                                         QColor(130, 130, 130, 220), QColor(201, 34, 49, 220)};
     p.setPen(QPen(whiteA(217), 2));
-    p.setBrush(personality_colors[bars - 1]);
+    p.setBrush(mode_colors[mode - 1]);
     p.drawRoundedRect(pbox, 10, 10);
     glbFont(p, fs, "Bold");
     p.setPen(CT_WHITE);

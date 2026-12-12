@@ -21,7 +21,6 @@ from s20.navi import params_extra
 from s20.util import write_atomic, write_json
 from s20.ui.tune_view import applied_tune
 from s20.ui.glb_alerts import words
-from s20.controls.cruise_gap import GAP_NAMES, cruise_gap
 
 PORT, MAP_PORT = 7210, 7211
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
@@ -155,10 +154,11 @@ def lead(rs, name):
           "p": round(max(0.0, min(1.0, fin(f(ld, "modelProb")))), 2)}
 
 
-# the driving personality on the HUD's driving mode box (the HUD app: 1 SAFE, 2 ECO, 3 NORM, 4 FAST), in its order:
-# its box colour (4 red, 1 orange, 3 grey, 2 green; the text is drivingModeText): 1 agile red, 2 lively orange,
-# 3 standard grey, 4 relaxed green, the same colours as the driving screen's personality box (glb_hud.cc)
-GAP_DRIVING_MODE = (4, 1, 3, 2)
+# the drive mode (longitudinalPlan.myDrivingMode: 1 eco, 2 safe, 3 normal, 4 high) on the HUD app's driving mode
+# box (1 SAFE orange, 2 ECO green, 3 NORM grey, 4 FAST red; the text is drivingModeText), the same colours as the
+# driving screen's mode box (glb_hud.cc)
+DRIVE_MODE_HUD = {1: 2, 2: 1, 3: 3, 4: 4}
+DRIVE_MODE_NAMES = {1: "연비", 2: "안전", 3: "보통", 4: "고속"}
 
 
 def gear(cs):
@@ -396,13 +396,14 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     mad_mode = int(sm["s20Mad"].driveMode) if sm.alive["s20Mad"] else 0
   except Exception:  # noqa: BLE001
     mad_gap = mad_mode = 0
-  # the gap the planner follows (g_blinker's cruise gap 1..4) and the personality, as the S20 screen draws them:
-  # longitudinalPlan.autoGap (by the speed with gap auto mode) and personalityStep; the distance button's
+  # the gap the planner follows (g_blinker's cruise gap 1..4) and the drive mode, as the S20 screen draws them:
+  # longitudinalPlan.autoGap (by the speed with gap auto mode) and myDrivingMode; the distance button's
   # cruiseState.leadDistanceBars before the plan comes
   bars = int(fin(f(cs, "cruiseState", "leadDistanceBars", default=0)))
   lp_ok = bool(sm.seen["longitudinalPlan"])
   plan_gap = int(fin(f(lp, "autoGap", default=0))) if lp_ok else 0
-  plan_pers = int(fin(f(lp, "personalityStep", default=0))) if lp_ok else 0
+  drive_mode = int(fin(f(lp, "myDrivingMode", default=0))) if lp_ok else 0
+  drive_mode = drive_mode if drive_mode in DRIVE_MODE_HUD else 3
   gap_shown = plan_gap if 1 <= plan_gap <= 4 else bars if 1 <= bars <= 4 else max(1, min(4, personality + 1))
   lane_lines = model_lines(m, "laneLines", "laneLineProbs", 0.0, preserve=True)
   lane_w = 3.5
@@ -416,9 +417,9 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "drivingValid": model_ok, "speedValid": car_ok or model_ok, "worldValid": model_ok,
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
     "enabled": enabled, "gear": gear(cs), "gearStep": int(fin(f(cs, "exState", "gearStep", default=0))), "gap": mad_gap or gap_shown,
-    "drivingMode": mad_mode or GAP_DRIVING_MODE[cruise_gap(plan_pers or bars) - 1],  # the HUD app's 1 SAFE, 2 ECO, 3 NORM, 4 FAST
-    # the HUD app shows this Korean personality name when present (older apps keep the English label)
-    "drivingModeText": "" if mad_mode else GAP_NAMES[cruise_gap(plan_pers or bars) - 1],
+    "drivingMode": mad_mode or DRIVE_MODE_HUD[drive_mode],  # the HUD app's 1 SAFE, 2 ECO, 3 NORM, 4 FAST
+    # the HUD app shows this Korean drive mode name when present (older apps keep the English label)
+    "drivingModeText": "" if mad_mode else DRIVE_MODE_NAMES[drive_mode],
     "e2eReason": 0,
     # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
     "latAccelFactor": round(fin(tune["laf"], -1), 3),
