@@ -98,3 +98,11 @@ def test_signal_stop_go():
   assert signal_stop_go(g, True, False, False, True, False) == 2    # "신호감지 출발"
   step(g, int(GO_SHOWN_S / DT) + 1, standstill=False, v_ego=5.0)
   assert signal_stop_go(g, True, False, False, False, False) == 0
+
+
+def test_skip_signal_stop():
+  from s20.controls.green_start import skip_signal_stop
+  assert skip_signal_stop(False, True, 10.0)       # off, a red ahead, moving: no stop for it
+  assert not skip_signal_stop(True, True, 10.0)    # on: the model stops as before
+  assert not skip_signal_stop(False, False, 10.0)  # no red: the model's plan stays (road, curves)
+  assert not skip_signal_stop(False, True, 0.5)    # near a standstill: no launch at a red light

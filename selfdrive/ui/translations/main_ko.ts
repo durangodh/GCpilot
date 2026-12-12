@@ -333,8 +333,16 @@
         <translation>편안</translation>
     </message>
     <message>
-        <source>Green start assist</source>
-        <translation>녹색불 출발 보조</translation>
+        <source>  └ Green start assist</source>
+        <translation>  └ 녹색불 출발 보조</translation>
+    </message>
+    <message>
+        <source>  └ Signal stop / go</source>
+        <translation>  └ 신호감지 정지·출발</translation>
+    </message>
+    <message>
+        <source>With Autospeed, stops at red lights and starts at green ones. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on</source>
+        <translation>오토스피드에서 빨간불에 서고 녹색불에 출발해요. 끄면 오토스피드는 도로·커브 감속만 하고, 신호 정지는 직접 해야 해요. 기본 켬</translation>
     </message>
     <message>
         <source>With Autospeed, starts at the front of the line when a red light turns green. Default on</source>

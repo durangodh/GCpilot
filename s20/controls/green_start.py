@@ -22,6 +22,7 @@ START_DONE_MS = 3.0     # m/s, started: the model's stop is used again
 START_TIMEOUT_S = 5.0   # s, at most this long without the model's stop
 STANDSTILL_MS = 0.1     # m/s
 GO_SHOWN_S = 2.0        # s, "신호감지 출발" after the start (longitudinalPlan.signalStopGo 2)
+SIGNAL_SKIP_MIN_MS = 1.5  # m/s: below it the model's stop stays even with the signal stop off (no launch at a red)
 
 
 class Light(IntEnum):
@@ -109,3 +110,11 @@ def signal_stop_go(green: GreenStart, enabled: bool, red: bool, e2e_in_control: 
   if red and (e2e_in_control or (stopped and not lead)):
     return 1
   return 0
+
+
+def skip_signal_stop(signal_on: bool, red: bool, v_ego: float) -> bool:
+  """AutospeedSignal off (Autospeed's "신호감지 정지·출발"): leave the driving model's plan out while it shows a red
+  light (the nav app's red / yellow, else the model's red of signal_display), so Autospeed keeps the road and curves
+  but does not stop for lights; the driver does. Not near a standstill (SIGNAL_SKIP_MIN_MS), so a car stopped at a red
+  light does not move off by it"""
+  return (not signal_on) and red and v_ego > SIGNAL_SKIP_MIN_MS

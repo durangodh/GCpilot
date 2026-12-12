@@ -146,6 +146,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanFdHda2", {PERSISTENT, BOOL}},
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
     {"Autospeed", {PERSISTENT, BOOL, "1"}},
+    {"AutospeedSignal", {PERSISTENT, BOOL, "1"}},  // Autospeed's signal stop / go, s20/controls/green_start.py
     {"GreenStartAssist", {PERSISTENT, BOOL, "1"}},  // s20/controls/green_start.py
     {"CurveSpeedSource", {PERSISTENT, INT, "0"}},
     {"GapAutoMode", {PERSISTENT, BOOL, "1"}},  // GC pilot: following time by the speed, the distance button sets the personality

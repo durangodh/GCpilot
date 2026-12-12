@@ -777,8 +777,10 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
-  // GC pilot: green start assist with Autospeed (s20/controls/green_start.py), read once a second while driving
-  addItem(new ParamControl("GreenStartAssist", tr("Green start assist"), tr("With Autospeed, starts at the front of the line when a red light turns green. Default on"), "../assets/offroad/icon_road.png", this));
+  // GC pilot: under Autospeed, its signal stop / go (off: road and curves only) and the green start assist
+  // (s20/controls/green_start.py), read once a second while driving
+  addItem(new ParamControl("AutospeedSignal", tr("  └ Signal stop / go"), tr("With Autospeed, stops at red lights and starts at green ones. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on"), "../assets/offroad/icon_road.png", this));
+  addItem(new ParamControl("GreenStartAssist", tr("  └ Green start assist"), tr("With Autospeed, starts at the front of the line when a red light turns green. Default on"), "../assets/offroad/icon_road.png", this));
   // GC pilot: gap auto mode and the personality without it (s20/controls/cruise_gap.py), read once a second while driving
   addItem(new ParamControl("GapAutoMode", tr("Gap auto mode"), tr("Default on"), "../assets/offroad/icon_road.png", this));
   addItem(new HudChoice("GcPersonality", tr("Driving personality"), tr("Default Standard"), {tr("Agile"), tr("Lively"), tr("Standard"), tr("Relaxed")}, {1, 2, 3, 4}));
