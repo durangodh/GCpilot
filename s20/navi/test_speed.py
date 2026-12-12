@@ -34,7 +34,7 @@ class TestNaviSpeed(unittest.TestCase):
     self.assertTrue(all(c is not None for c in caps))
     self.assertGreater(caps[0], 100)  # far: no slowing yet
     self.assertTrue(all(b <= a + 1e-6 for a, b in zip(caps, caps[1:])))  # only goes down while approaching
-    near = [c for d, c in trace if d < 60 / 3.6 * 1.05 * 7]
+    near = [c for d, c in trace if d < 60 / 3.6 * 1.05 * DEFAULTS["AutoNaviSpeedCtrlEnd"]]
     self.assertTrue(near and all(abs(c - 63) < 0.01 for c in near))
 
   def test_bump_hold_after_passing(self):

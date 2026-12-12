@@ -207,7 +207,7 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("S20NaviSpeedCtrl", tr("Slow down for cameras and bumps"), tr("Lowers the cruise speed for speed cameras, speed bumps and section enforcement from the nav app (openpilot longitudinal only)."), "", this));
   addItem(new HudStepper("AutoNaviSpeedBumpSpeed", tr("Speed bump speed"), tr("Default 35"), 5, " km/h", 10, 60));
   addItem(new HudStepper("AutoNaviSpeedSafetyFactor", tr("Camera speed"), tr("% of the camera or section limit to slow to. Default 105"), 1, " %", 80, 120));
-  addItem(new HudStepper("AutoNaviSpeedCtrlEnd", tr("At the limit before the camera"), tr("Seconds before the camera to be at its speed. Default 7"), 1, tr(" s"), 3, 20));
+  addItem(new HudStepper("AutoNaviSpeedCtrlEnd", tr("At the limit before the camera"), tr("Seconds before the camera to be at its speed. Default 3"), 1, tr(" s"), 3, 20));
 
 }
 
