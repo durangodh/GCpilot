@@ -19,8 +19,9 @@ GAP_T_FOLLOW = (1.0, 1.2, 1.5, 1.8)  # s, the phone ROM's
 # get_jerk_factor: aggressive 0.5, standard / relaxed 1.0; on request (2026-12-12) 0.1 quicker for all but relaxed
 GAP_JERK = (0.4, 0.65, 0.9, 1.0)
 # accel_boost.get_accel_boost (m/s^2 added, extra fraction of the model's accel): aggressive (0.3, 0.2), standard
-# (0.15, 0.1), relaxed (0, 0)
-GAP_ACCEL_BOOST = ((0.3, 0.2), (0.225, 0.15), (0.15, 0.1), (0.0, 0.0))
+# (0.15, 0.1), relaxed (0, 0); on request (2026-12-12) the fraction 0.1 more for all but relaxed (the model's accel
+# from a stop or with no lead felt slow): 30 / 25 / 20 %, the added accel unchanged
+GAP_ACCEL_BOOST = ((0.3, 0.3), (0.225, 0.25), (0.15, 0.2), (0.0, 0.0))
 GAP_PERSONALITY = (log.LongitudinalPersonality.aggressive, log.LongitudinalPersonality.standard,
                    log.LongitudinalPersonality.standard, log.LongitudinalPersonality.relaxed)
 GAP_NAMES = ("민첩", "경쾌", "표준", "편안")

@@ -16,11 +16,14 @@ def test_gaps():
 def test_four_personality_steps():
   # accel boost: 1 aggressive, 3 standard, 4 relaxed exactly; 2 halfway between aggressive and standard. Jerk factor:
   # 0.1 under upstream's for all but relaxed (on request)
-  assert gap_accel_boost(1) == get_accel_boost(P.aggressive) and gap_jerk_factor(1) == round(get_jerk_factor(P.aggressive) - 0.1, 3)
-  assert gap_accel_boost(3) == get_accel_boost(P.standard) and gap_jerk_factor(3) == round(get_jerk_factor(P.standard) - 0.1, 3)
+  # the boost's fraction 0.1 over upstream's for all but relaxed (on request)
+  def more(b):
+    return (b[0], round(b[1] + 0.1, 3))
+  assert gap_accel_boost(1) == more(get_accel_boost(P.aggressive)) and gap_jerk_factor(1) == round(get_jerk_factor(P.aggressive) - 0.1, 3)
+  assert gap_accel_boost(3) == more(get_accel_boost(P.standard)) and gap_jerk_factor(3) == round(get_jerk_factor(P.standard) - 0.1, 3)
   assert gap_accel_boost(4) == get_accel_boost(P.relaxed) and gap_jerk_factor(4) == get_jerk_factor(P.relaxed)
   mid = [(a + s) / 2 for a, s in zip(get_accel_boost(P.aggressive), get_accel_boost(P.standard), strict=True)]
-  assert gap_accel_boost(2) == tuple(round(m, 3) for m in mid)
+  assert gap_accel_boost(2) == more(tuple(round(m, 3) for m in mid))
   assert gap_jerk_factor(2) == round((get_jerk_factor(P.aggressive) + get_jerk_factor(P.standard)) / 2 - 0.1, 3)
   assert GAP_NAMES == ("민첩", "경쾌", "표준", "편안")
 
