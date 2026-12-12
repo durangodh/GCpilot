@@ -86,6 +86,7 @@ class LongitudinalPlanner:
       from s20.controls.green_start import GreenStart
       self.green_start = GreenStart()
     self.signal_stop_go = 0
+    self.curve_kph = 0.0
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
@@ -200,6 +201,10 @@ class LongitudinalPlanner:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
+    # GC pilot: the screen's "curve" and its speed while the model's curve slowdown sets the speed (Autospeed)
+    self.curve_kph = 0.0
+    if curve_offset < 0.0 and self.mpc.source == LongitudinalPlanSource.e2e:
+      self.curve_kph = float(self.curve_speed.target_kph)
     # GC pilot: "신호감지 정지" / "신호감지 출발" (s20/controls/green_start.py signal_stop_go)
     self.signal_stop_go = 0
     if self.green_start is not None:
@@ -240,6 +245,7 @@ class LongitudinalPlanner:
     longitudinalPlan.shouldStop = bool(self.output_should_stop)
     longitudinalPlan.allowBrake = True
     longitudinalPlan.autoGap = self.auto_gap.step
+    longitudinalPlan.curveSpeedKph = self.curve_kph
     longitudinalPlan.personalityStep = self.personality_step
     longitudinalPlan.gapAuto = bool(self.gap_auto)
     if self.signal_display is not None:

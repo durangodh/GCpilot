@@ -1285,6 +1285,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   autoGap @46 :UInt8;       # GC pilot: the following time's step 1..4 (s20/controls/cruise_gap.py AutoGap): by the speed, or the distance button's
   personalityStep @47 :UInt8;  # GC pilot: the driving personality 1..4 (cruise_gap.py GAP_NAMES)
   gapAuto @48 :Bool;        # GC pilot: GapAutoMode (the following time by the speed)
+  curveSpeedKph @49 :Float32;  # GC pilot: the driving model's curve slowdown sets the speed now (Autospeed): the curve's speed at 2.8 m/s^2 sideways, 0 none
 
 
   solverExecutionTime @35 :Float32;

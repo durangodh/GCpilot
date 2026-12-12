@@ -1203,8 +1203,13 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       show_speed = ctrl.apply_kph;
       apply_source = ctrl.apply_source;
     } else {
+      // GC pilot: the driving model's curve slowdown sets the speed (Autospeed): "curve" and the curve's speed
+      const float curve_kph = sm["longitudinalPlan"].getLongitudinalPlan().getCurveSpeedKph();
       const float apply_max = ex_state.getApplyMaxSpeed();
-      if (is_cruise_set && apply_max > 0 && std::abs(apply_max - cruise_max) > 0.5f) {
+      if (is_cruise_set && curve_kph > 0.5f && curve_kph < cruise_max - 0.5f) {
+        show_speed = curve_kph;
+        apply_source = "curve";
+      } else if (is_cruise_set && apply_max > 0 && std::abs(apply_max - cruise_max) > 0.5f) {
         show_speed = apply_max;
       }
     }
