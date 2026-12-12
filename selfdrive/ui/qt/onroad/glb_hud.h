@@ -61,6 +61,7 @@ private:
   void drawTextAnim(QPainter &p);
 
   QPixmap ic_speed_bg;
+  QPixmap ic_brand;
   QPixmap ic_speed_bump;
   QPixmap ic_turn_l, ic_turn_r, ic_turn_u, ic_fork_l, ic_fork_r;
 

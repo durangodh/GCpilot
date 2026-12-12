@@ -363,6 +363,7 @@ GlbHudRenderer::GlbHudRenderer() {
   (void)fonts_loaded;
 
   ic_speed_bg = QPixmap("../assets/images/speed_bg.png");
+  ic_brand = QPixmap("../assets/images/brand_badge.png").scaledToWidth(300, Qt::SmoothTransformation);
   ic_speed_bump = QPixmap("../assets/images/speed_bump.png");
   ic_turn_l = QPixmap("../assets/images/turn_l.png");
   ic_turn_r = QPixmap("../assets/images/turn_r.png");
@@ -1532,6 +1533,8 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
 
 void GlbHudRenderer::drawInfoLine(QPainter &p) {
   drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 72), [&](QPainter &cp) { drawInfoLineContent(cp); });
+  // the brand badge under the steering tune, right-aligned
+  if (!ic_brand.isNull()) p.drawPixmap(width() - 20 - ic_brand.width(), 66, ic_brand);
 }
 
 // top line: CPU / GPU load and the battery's V / A on the left (on request), the steering tune on the right
