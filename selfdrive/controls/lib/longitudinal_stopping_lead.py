@@ -1,7 +1,7 @@
 """Require range evidence before predicting departure from a stopped lead.
 
-GC pilot: carrot's (carrot-wip selfdrive/controls/lib/longitudinal_stopping_lead.py); our radarState has no aLead (deprecated) or jLead,
-so jLead is read as 0 and neither is written. RadarStateOverride from carrot's longitudinal_fast_radar.py.
+GC pilot: the reference's; our radarState has no aLead (deprecated) or jLead,
+so jLead is read as 0 and neither is written. RadarStateOverride from the reference longitudinal_fast_radar.py.
 
 Only planner input copies are conditioned. Raw radar measurements remain
 available for establishing movement, and MPC still owns the stop/start output.

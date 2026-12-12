@@ -1,6 +1,6 @@
-# GC pilot: carrot-wip selfdrive/controls/lib/longcontrol.py (afc25184a, 2026-12-12), ported as is on request: Hyundai's
-# fixed kp 1.0 / ki 0 / kf 1.0 on the plan's speed now with its accel as the feedforward, carrot's stopping ramp down to
-# StoppingAccel and the cruise coasting. The phone ROM has no soft hold (0), no carrot cruise and no Ray pedal control.
+# GC pilot: the reference longcontrol (afc25184a, 2026-12-12), ported as is on request: Hyundai's
+# fixed kp 1.0 / ki 0 / kf 1.0 on the plan's speed now with its accel as the feedforward, the stopping ramp down to
+# StoppingAccel and the cruise coasting. The phone ROM has no soft hold (0), no reference cruise and no Ray pedal control.
 import math
 import numpy as np
 from cereal import car

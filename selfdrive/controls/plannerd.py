@@ -32,7 +32,7 @@ def main():
     if sm.updated['modelV2']:
       lateral_planner.update(sm)
       lateral_planner.publish(sm, pm)
-      # carrot: stopped behind a stopped lead, the lead's speed stays 0 until its range shows it departs
+      # stopped behind a stopped lead, the lead's speed stays 0 until its range shows it departs
       # (selfdrive/controls/lib/longitudinal_stopping_lead.py), so radar noise does not start the car
       stopping_radar_state = stopping_lead_filter.update(
         sm['radarState'],

@@ -1,4 +1,4 @@
-"""carrot's lateral smoothing in modeld: the model curvature smoothed over 0.13 s (LatSmoothSec 13)."""
+"""The lateral smoothing in modeld: the model curvature smoothed over 0.13 s (LatSmoothSec 13)."""
 import numpy as np
 import pytest
 from cereal import log

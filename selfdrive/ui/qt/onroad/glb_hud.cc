@@ -442,7 +442,7 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
     painter.drawPolygon(model.road_edges[i]);
   }
 
-  // the path, one filled area coloured by state (g_blinker ShowPathStatusColor, on; TiphTech c3 / carrot
+  // the path, one filled area coloured by state (g_blinker ShowPathStatusColor, on; TiphTech c3
   // ShowPathColor 20, auto): no lead green, a lead held or slowing yellow, speeding up orange, off black
   const SubMaster &sm = *(uiState()->sm);
   QColor path_color = QColor(0, 255, 0, 120);  // engaged, no lead
@@ -468,7 +468,7 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
   painter.restore();
 }
 
-// TiphTech c3 (carrot.cc drawLaneCenterIndicator, CarrotTireTrajectory): a band along each edge of the tyre track,
+// TiphTech c3 (drawLaneCenterIndicator, tyre trajectory): a band along each edge of the tyre track,
 // a sixth of its width, full colour at the edge fading to nothing inward. Green; the side the car leans to goes
 // green -> yellow -> red with how close it is to the line, and from 0.5 m off the centre it blinks red / orange.
 void GlbHudRenderer::drawTireTrack(QPainter &p, const GlbModelData &model) {
@@ -517,7 +517,7 @@ void GlbHudRenderer::drawTireTrack(QPainter &p, const GlbModelData &model) {
       const QPointF l1 = tire[half + i + 1], r1 = tire[half - 2 - i];
       const QPointF o0 = is_left ? l0 : r0, o1 = is_left ? l1 : r1;  // the outer edge
       const QPointF c0 = is_left ? r0 : l0, c1 = is_left ? r1 : l1;  // the other edge
-      // pieces about 5 px tall, each with its own gradient across the band, as carrot does
+      // pieces about 5 px tall, each with its own gradient across the band
       const int pieces = std::max(1, (int)(std::abs(o1.y() - o0.y()) / 5.0));
       for (int k = 0; k < pieces; ++k) {
         const qreal t0 = (qreal)k / pieces, t1 = (qreal)(k + 1) / pieces;
@@ -1200,7 +1200,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       show_speed = ctrl.apply_kph;
       apply_source = ctrl.apply_source;
     } else {
-      // GC pilot: the planner's vision curve speed (carrot's) sets the speed: "curve" and the curve's speed
+      // GC pilot: the planner's vision curve speed sets the speed: "curve" and the curve's speed
       const float curve_kph = sm["longitudinalPlan"].getLongitudinalPlan().getCurveSpeedKph();
       const float apply_max = ex_state.getApplyMaxSpeed();
       if (is_cruise_set && curve_kph > 0.5f && curve_kph < cruise_max - 0.5f) {

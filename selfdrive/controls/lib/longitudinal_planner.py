@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-GC pilot: the reference planner (carrot-wip selfdrive/controls/lib/longitudinal_planner.py, afc25184a, 2026-12-12),
-ported as is on request (2026-12-12: "all the longitudinal control as carrot"), with the phone ROM's inputs:
+GC pilot: the reference planner (afc25184a, 2026-12-12),
+ported as is on request (2026-12-12: all the longitudinal control as the reference), with the phone ROM's inputs:
 
   - the set speed's cap from the nav app (s20/navi/planner_hook.py: cameras, bumps, sections, NOO turns / route
-    curves) and the vision curve speed (carrot selfdrive/carrot/curve_speed.py, TurnSpeedControlMode 1) take the
-    place of carrotMan.desiredSpeed, the nav app's C-ITS signal the place of carrotMan.trafficState
-  - as carrot, no Autospeed: ExperimentalMode (off by default) runs the MPC 'blended' with the driving model, the
-    traffic light stop is carrot's TrafficLightDetectMode (0 off, 1 stop, 2 stop & go) and the vision curve speed is
+    curves) and the vision curve speed (curve_speed.py, TurnSpeedControlMode 1) take the
+    place of the nav service's desiredSpeed, the nav app's C-ITS signal the place of its trafficState
+  - as the reference, no Autospeed: ExperimentalMode (off by default) runs the MPC 'blended' with the driving model, the
+    traffic light stop is TrafficLightDetectMode (0 off, 1 stop, 2 stop & go) and the vision curve speed is
     always on (TurnSpeedControlMode 1), unless CurveSpeedSource 1 leaves curves to the nav route
-  - the distance button's gap 1..4 is carrot's personality (aggressive, standard, relaxed, moreRelaxed)
+  - the distance button's gap 1..4 is the reference personality (aggressive, standard, relaxed, moreRelaxed)
   - not ported: Tesla / VW MEB parts, the fast radar planning trigger and the experimental vision signal helpers
-    (signal stop prepare / start guard, opt-in and off by default in carrot)
+    (signal stop prepare / start guard, opt-in and off by default)
 """
 import time
 from dataclasses import dataclass
@@ -64,7 +64,7 @@ def get_coast_accel(pitch):
 
 @dataclass
 class NavInput:
-  """GC pilot: the reference planner's carrotMan input (selfdrive/carrot/carrot_functions.py _update_carrot_man)"""
+  """GC pilot: the reference planner's nav input"""
   desiredSpeed: float = NO_LIMIT_KPH  # km/h as shown, the nav app's cap and the vision curve speed
   trafficState: int = 0               # 0 none, 1 red, 2 green, 3 the left arrow green
   atcType: str = ""
@@ -74,8 +74,8 @@ class NavInput:
 
 
 def nav_traffic_state(nav_signal: int, left: bool) -> int:
-  """the nav app's signal for ego's way (signal_display.nav_signal: 1 red, 2 yellow, 3 green) as carrotMan's
-  trafficState; ego's way turning left is already the left arrow's phase there"""
+  """the nav app's signal for ego's way (signal_display.nav_signal: 1 red, 2 yellow, 3 green) as the nav
+  service's trafficState; ego's way turning left is already the left arrow's phase there"""
   if nav_signal in (1, 2):
     return 1
   if nav_signal == 3:
@@ -122,7 +122,7 @@ class LongitudinalPlanner:
     self.coasting_param_time = 1.0
     self.coasting_target = 0.0
 
-    # GC pilot: the reference planner's state (carrot plannerd: CarrotPlanner), the phone ROM's options
+    # GC pilot: the reference planner's state (plannerd), the phone ROM's options
     self.carrot = CarrotPlanner()
     self.curve_source = 0
     self.curve_factor = 1.2
@@ -157,7 +157,7 @@ class LongitudinalPlanner:
       pass
 
   def update_nav(self, sm, v_cruise_kph):
-    """the nav app's cap, the vision curve speed and the C-ITS signal for the reference planner (carrotMan)"""
+    """the nav app's cap, the vision curve speed and the C-ITS signal for the reference planner"""
     cs = sm['carState']
     v_ego = cs.vEgo
     cap_kph = NO_LIMIT_KPH
@@ -167,8 +167,8 @@ class LongitudinalPlanner:
       if capped < set_ms - 1e-3:
         cap_kph = capped * CV.MS_TO_KPH
 
-    # carrot carrot_man.py vturn_speed (TurnSpeedControlMode 1): the vision curve speed, at least the lower limit
-    # (carrot_serv.py speed_n_sources "vturn"); CurveSpeedSource 1 (the nav route's curves) leaves it to the route
+    # the reference vturn_speed (TurnSpeedControlMode 1): the vision curve speed, at least the lower limit
+    # (speed_n_sources "vturn"); CurveSpeedSource 1 (the nav route's curves) leaves it to the route
     # while the route gives them
     self.curve_kph = 0.0
     map_curve = self.curve_source == 1 and self.s20_navi is not None and self.s20_navi.noo.map_ok
@@ -303,7 +303,7 @@ class LongitudinalPlanner:
       # Clip aEgo to cruise limits to prevent large accelerations when becoming active
       self.a_desired = np.clip(sm['carState'].aEgo, accel_limits[0], accel_limits[1])
 
-      self.mpc.prev_a = np.full(N+1, self.a_desired) ## carrot
+      self.mpc.prev_a = np.full(N+1, self.a_desired)
 
       self.reset_decel_timer = int(RESET_DECEL_RAMP_TIME / self.dt)
       self.reset_decel_start_a = self.a_desired

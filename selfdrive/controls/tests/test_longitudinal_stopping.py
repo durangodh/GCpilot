@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-# GC pilot: carrot's get_accel_from_plan is get_accel_from_plan_long here
+# GC pilot: the reference get_accel_from_plan is get_accel_from_plan_long here
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan_long as get_accel_from_plan
 
 

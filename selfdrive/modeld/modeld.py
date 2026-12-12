@@ -28,10 +28,10 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 LAT_SMOOTH_SECONDS = 0.0
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
-# carrot (LatSmoothSec default 13): the model curvature's smoothing. carrot's extra smoothing for an unsure plan
+# the reference (LatSmoothSec default 13): the model curvature's smoothing. Its extra smoothing for an unsure plan
 # (get_lat_smooth_seconds_dynamic) indexes plan_stds with 4 indices on a 3-D array, so it always falls back to this.
 CARROT_LAT_SMOOTH_SECONDS = 0.13
-# GC pilot: the low-speed curvature smoothing moved to controlsd as carrot's (drive_helpers.laneless_curvature_smooth_tau)
+# GC pilot: the low-speed curvature smoothing moved to controlsd as the reference's (drive_helpers.laneless_curvature_smooth_tau)
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
@@ -59,7 +59,7 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
     desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
 
     if v_ego > MIN_LAT_CONTROL_SPEED:
-      # carrot: 0.13 s here (modeld), its low-speed smoothing in controlsd (laneless_curvature_smooth_tau)
+      # 0.13 s here (modeld), its low-speed smoothing in controlsd (laneless_curvature_smooth_tau)
       desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, lat_smooth_seconds)
     else:
       desired_curvature = prev_action.desiredCurvature
@@ -78,7 +78,7 @@ class FrameMeta:
       self.frame_id, self.timestamp_sof, self.timestamp_eof = vipc.frame_id, vipc.timestamp_sof, vipc.timestamp_eof
 
 def load_model():
-  """GC pilot: CD210 (carrot's driving model) as the driving model. Its build missing or failing to load: the default
+  """GC pilot: CD210 as the driving model. Its build missing or failing to load: the default
   model, so modeld still runs."""
   try:
     model = Cd210Model()
@@ -224,7 +224,7 @@ def main(demo=False):
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["roadCameraState"].frameId
     v_ego = max(sm["carState"].vEgo, 0.)
-    # carrot: the lateral delay plus the smoothing, so the model's curvature leads the smoothing lag
+    # the lateral delay plus the smoothing, so the model's curvature leads the smoothing lag
     lat_delay = sm["liveDelay"].lateralDelay + CARROT_LAT_SMOOTH_SECONDS
     calib_updated = sm.updated["liveCalibration"] and sm.seen['roadCameraState'] and sm.seen['deviceState']
     if calib_updated:

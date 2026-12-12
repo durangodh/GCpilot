@@ -7,7 +7,7 @@ works unchanged:
     answers "HUD1", then unicast to it (with a 1 Hz broadcast probe once its acks stop for 1.5 s). "HUDNAV1 ..."
     replies are the app's nav-app button (NavSelectionSync) and set S20NaviApp.
   - TCP 7211 (server, the app connects): MAP1 / TBT1 / TBT2 / TBT3 / XRD1 / LANE / SIG1 picture frames
-    (tag + >I length + payload) from /dev/shm/carrot_navi_*; without them the app shows the driving scene and an
+    (tag + >I length + payload) from the nav app's shared files; without them the app shows the driving scene and an
     empty map. The map is re-sent every 2.5 s (the app drops the link after 4 s of silence).
 Inputs re-sourced from openpilot master: selfdriveState (enabled, alerts), carState, modelV2, radarState
 (leadOne.present), longitudinalPlan, carControl, lateralTorqueParameters, vehicleParameters, deviceState,
@@ -259,7 +259,7 @@ def speed_fields(ctrl, guide_state):
 
 
 class TripReport:
-  """g_blinker trip_report.py (carrot cluster_trip_report thresholds), reset when going onroad"""
+  """g_blinker trip_report.py (cluster_trip_report thresholds), reset when going onroad"""
   def __init__(self):
     self.onroad = None
     self.reset()

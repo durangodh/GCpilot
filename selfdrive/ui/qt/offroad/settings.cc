@@ -777,12 +777,12 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
-  // carrot's traffic light stop (TrafficLightDetectMode, selfdrive/carrot/carrot_functions.py), read every 5 s
+  // the traffic light stop (TrafficLightDetectMode, the reference planner), read every 5 s
   addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic light"), tr("Off: no stop for traffic lights, you stop yourself. Stop: stops at red lights, you start with the pedal or the resume button. Stop and go: also starts by itself when the light turns green. Default Stop and go"), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
-  // carrot's drive mode (selfdrive/carrot/driving_mode.py), read once a second while driving
+  // the drive mode (driving_mode.py), read once a second while driving
   addItem(new HudChoice("MyDrivingMode", tr("Drive mode"), tr("Eco: top accel x0.9, following time x1.1. Safe: top accel x0.8, following time x1.2, slows earlier and gentler. Normal: as set. High: top accel x1.2, no traffic light stop. Default Normal"), {tr("Eco"), tr("Safe"), tr("Normal"), tr("High")}, {1, 2, 3, 4}));
   addItem(new HudChoice("MyDrivingModeAuto", tr("  └ Drive mode auto"), tr("Off: the drive mode above. Normal-Safe / Eco-Safe: Safe while closing in on a stopping car or in slow traffic, back when the traffic moves again. Default off"), {tr("Off"), tr("Normal-Safe"), tr("Eco-Safe")}, {0, 1, 2}));
-  // the distance button's gap 1..4 (s20/controls/cruise_gap.py) and its following time (carrot's TFollowGap1..4)
+  // the distance button's gap 1..4 (s20/controls/cruise_gap.py) and its following time (TFollowGap1..4)
   const std::array<std::pair<const char *, QString>, 4> gap_times = {{
     {"TFollowGap1", tr("Following time · gap 1")},
     {"TFollowGap2", tr("Following time · gap 2")},

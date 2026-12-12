@@ -1,4 +1,4 @@
-# GC pilot: carrot-wip common/pid.py (the reference longcontrol's PID, with its feedforward gain), for longcontrol only
+# GC pilot: the reference longcontrol's PID (common/pid.py, with its feedforward gain), for longcontrol only
 import numpy as np
 from numbers import Number
 

@@ -22,7 +22,7 @@ class FirstOrderFilter:
     return self.x
 
 
-# carrot common/filter_simple.py (the reference planner's moving average)
+# the reference planner's moving average
 class MyMovingAverage:
   def __init__(self, window_size, value=None):
     self.window_size = window_size

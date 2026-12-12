@@ -1,4 +1,4 @@
-# GC pilot: carrot's laneless low-speed curvature smoothing (carrot-wip's test_lateral_startup_control.py test), here
+# GC pilot: the laneless low-speed curvature smoothing (the reference's test_lateral_startup_control.py test), here
 # fading out fully toward 30 km/h
 import pytest
 

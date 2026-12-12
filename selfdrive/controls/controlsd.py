@@ -129,10 +129,10 @@ class Controls:
 
     # accel PID loop
     pid_accel_limits = self.CI.get_pid_accel_limits(self.CP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS)
-    # GC pilot: the reference longcontrol (carrot-wip controlsd): the plan, its age and the radar
+    # GC pilot: the reference longcontrol (controlsd): the plan, its age and the radar
     t_since_plan = (self.sm.frame - self.sm.recv_frame['longitudinalPlan']) * DT_CTRL
     accel, a_target, jerk = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan, self.sm['radarState'])
-    # carrot: the state this update set goes out in the same cycle as its accel
+    # the state this update set goes out in the same cycle as its accel
     actuators.longControlState = self.LoC.long_control_state
     actuators.accel = float(accel)
     actuators.aTarget = float(a_target)
@@ -146,7 +146,7 @@ class Controls:
       self.desired_curvature, curvature_limited = LanePlanner.get_lag_adjusted_curvature(CS.vEgo, lat_plan.psis, lat_plan.curvatures, lat_plan.distances, lp.roll, live_delay.lateralDelay)
     else:
       if CC.latActive:
-        # GC pilot: carrot's laneless smoothing here at 100 Hz (as carrot controlsd), not in modeld
+        # GC pilot: the laneless smoothing here at 100 Hz (as the reference controlsd), not in modeld
         target_curvature = model_v2.action.desiredCurvature
         laneless_tau = laneless_curvature_smooth_tau(CS.vEgo, target_curvature, self.desired_curvature)
         new_desired_curvature = smooth_value(target_curvature, self.desired_curvature, laneless_tau, DT_CTRL)

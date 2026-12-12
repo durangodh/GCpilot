@@ -13,9 +13,9 @@ def desired_follow_distance(v_ego, v_lead, t_follow, comfort_brake, stop_distanc
 
 
 def carrot_t_follow(lead_distance_bars, v_ego):
-  """carrot's following time of the gap at a steady speed: TFollowGap1..4 with the speed's scale"""
+  """the following time of the gap at a steady speed: TFollowGap1..4 with the speed's scale"""
   carrot = CarrotPlanner()
-  for _ in range(40):  # carrot reads its params on its 10th..40th update
+  for _ in range(40):  # the reference planner reads its params on its 10th..40th update
     carrot._params_update()
   tf = carrot._get_base_t_follow(gap_personality(lead_distance_bars), v_ego)
   return carrot._apply_speed_t_follow_scale(tf, v_ego), carrot.comfort_brake, carrot.stop_distance
@@ -44,7 +44,7 @@ class TestFollowingDistance:
   def test_following_distance(self):
     v_lead = float(self.speed)
     simulation_steady_state = run_following_distance_simulation(v_lead, lead_distance_bars=self.lead_distance_bars)
-    # GC pilot: the distance bars are carrot's personality, its following time TFollowGap1..4 (s20/controls/cruise_gap.py)
+    # GC pilot: the distance bars are the personality, its following time TFollowGap1..4 (s20/controls/cruise_gap.py)
     tf, comfort_brake, stop_distance = carrot_t_follow(self.lead_distance_bars, v_lead)
     correct_steady_state = desired_follow_distance(v_lead, v_lead, tf, comfort_brake, stop_distance)
     abs_err_margin = 0.5 if v_lead > 0.0 else 1.15

@@ -1,4 +1,4 @@
-"""Stored and runtime lower bound for the planner's stop-speed threshold (carrot-wip common/stopping_params.py)."""
+"""Stored and runtime lower bound for the planner's stop-speed threshold."""
 import math
 
 

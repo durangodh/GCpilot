@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Navigation data from the phone nav apps (TMAP / NAVER / Kakao) for the S20 FE, ported from g_blinker's
-carrot_navi_server.py so the same LSPosed modules on the main phone work unchanged:
+nav server so the same LSPosed modules on the main phone work unchanged:
   - UDP broadcast {"ip": <this phone>, ...} on every Wi-Fi / hotspot network, port 7705, every second; the nav
     modules (S20 HUD or main phone) find us with it
   - WebSocket server on TCP 7714: /api/navi/ws/v2/json/<tmap|naver|kakao>/<stream> state sockets and a /control/

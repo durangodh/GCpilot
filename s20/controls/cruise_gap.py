@@ -1,7 +1,7 @@
 """
-The distance button's gap (cruiseState.leadDistanceBars 1..4) is the driving personality, as carrot's
-(LongitudinalPersonality + 1): 1 aggressive, 2 standard, 3 relaxed, 4 moreRelaxed. carrot_functions.py takes from it
-the following time (TFollowGap1..4, 1.10 / 1.20 / 1.40 / 1.60 s) and how quickly the plan reacts (jerk factor
+The distance button's gap (cruiseState.leadDistanceBars 1..4) is the driving personality
+(LongitudinalPersonality + 1): 1 aggressive, 2 standard, 3 relaxed, 4 moreRelaxed. The reference planner takes from
+it the following time (TFollowGap1..4, 1.10 / 1.20 / 1.40 / 1.60 s) and how quickly the plan reacts (jerk factor
 0.5 / 0.7 / 1.0 / 1.0). Shown on the S20 screen by GAP_NAMES.
 """
 

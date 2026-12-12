@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from openpilot.selfdrive.carrot.pid import PIDController  # GC pilot: carrot's PID (k_f)
+from openpilot.selfdrive.carrot.pid import PIDController  # GC pilot: the reference PID (k_f)
 from openpilot.selfdrive.controls.lib.cruise_coasting import (
   BRAKE_RELEASE_JERK, CruiseCoastingPlan, coasting_percent, coasting_relief, no_coasting_lead,
 )
@@ -129,7 +129,7 @@ def control(monkeypatch):
   return create
 
 
-# GC pilot: no adjustable LongTuning for other brands here (carrot's gm case left out)
+# GC pilot: no adjustable LongTuning for other brands here (the reference's gm case left out)
 @pytest.mark.parametrize('brand', ['hyundai', 'toyota'])
 def test_zero_percent_matches_unmodified_pid_over_time(control, brand):
   c = control(brand)
@@ -167,11 +167,11 @@ def test_brake_release_is_gradual_and_never_positive(control):
   assert out == pytest.approx(plan.vTargetNow - cs.vEgo + plan.aTarget)
 
 
-# GC pilot: carrot's integral windup test needs adjustable LongTuning (gm); a Hyundai's ki is 0 here
+# GC pilot: the reference's integral windup test needs adjustable LongTuning (gm); a Hyundai's ki is 0 here
 
 
 @pytest.mark.parametrize('veto', ['leadOne', 'leadTwo', 'leadCutInRisk', 'source', 'fcw', 'gas', 'brake',
-                                  'stale', 'target_change', 'disabled', 'negative_limit'])  # GC pilot: no carrot cruise
+                                  'stale', 'target_change', 'disabled', 'negative_limit'])  # GC pilot: no reference cruise
 def test_new_veto_restores_braking_without_coasting_delay(control, veto):
   c = control()
   cs, plan, radar = inputs()
@@ -238,7 +238,7 @@ def planner_gate():
   sm = SM(carState=cs, radarState=radar)
   class Carrot(SimpleNamespace):
     @property
-    def nav(self):  # GC pilot: the planner hands carrot the nav app's input (carrot.nav), here the test's sm.nav
+    def nav(self):  # GC pilot: the planner hands the reference state the nav app's input, here the test's sm.nav
       return sm.nav
   carrot = Carrot(soft_hold_active=0, atc_active=False, lane_change_active=False,
                   xState=SimpleNamespace(name='e2eCruise'), eco_target_speed=0, v_cruise=100 / 3.6)
@@ -250,7 +250,7 @@ def planner_gate():
   return step, state, sm, carrot, args
 
 
-@pytest.mark.parametrize('veto', ['lead', 'nav', 'invalid',  # GC pilot: carrot.nav is never stale
+@pytest.mark.parametrize('veto', ['lead', 'nav', 'invalid',  # GC pilot: the nav input is never stale
                                   'turn', 'stop', 'source',
                                   'blended', 'solver', 'eco', 'atc', 'lane', 'cutin', 'force', 'reset'])
 def test_planner_permission_vetoes_even_if_source_was_cruise(planner_gate, veto):
@@ -412,4 +412,4 @@ def test_zero_setting_skips_planner_coasting_inputs(planner_gate):
   assert step() == 0
 
 
-# GC pilot: carrot's settings catalog (carrot_settings.json) is not here
+# GC pilot: the reference settings catalog is not here

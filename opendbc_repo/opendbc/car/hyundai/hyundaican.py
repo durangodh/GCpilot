@@ -136,7 +136,7 @@ def create_acc_commands(packer, enabled, accel, jerk, idx, hud_control, set_spee
     "TauGapSet": hud_control.leadDistanceBars or CS.out.cruiseState.leadDistanceBars,  # GC pilot: the cluster's gap
     "VSetDis": set_speed if cruise_enabled else 0,
     "AliveCounterACC": idx % 0x10,
-    # GC pilot: the reference's (carrot-wip hyundaican.py): the radar lead
+    # GC pilot: the reference's (hyundaican.py): the radar lead
     "ObjValid": 1 if hud_control.leadVisible else 0, # close lead makes controls tighter
     "ACC_ObjStatus": 1 if hud_control.leadVisible else 0, # close lead makes controls tighter
     "ACC_ObjLatPos": 0,
@@ -154,7 +154,7 @@ def create_acc_commands(packer, enabled, accel, jerk, idx, hud_control, set_spee
   scc12_values = {
     "ACCMode": 2 if cruise_enabled and long_override else 1 if cruise_enabled else 0,
     "StopReq": 1 if cruise_enabled and stopping else 0,
-    # GC pilot: the reference's (carrot-wip hyundaican.py): no raw request while stopping
+    # GC pilot: the reference's (hyundaican.py): no raw request while stopping
     "aReqRaw": 0 if cruise_enabled and stopping else accel,
     "aReqValue": accel,  # stock ramps up and down respecting jerk limit until it reaches aReqRaw
     "CR_VSM_Alive": idx % 0xF,
@@ -172,7 +172,7 @@ def create_acc_commands(packer, enabled, accel, jerk, idx, hud_control, set_spee
   commands.append(packer.make_can_msg("SCC12", 0, scc12_values))
 
   scc14_values = {
-    # GC pilot: the reference's (carrot-wip HyundaiJerk): from the plan's jerk now
+    # GC pilot: the reference's (HyundaiJerk): from the plan's jerk now
     "ComfortBandUpper": jerk.cb_upper, # stock usually is 0 but sometimes uses higher values
     "ComfortBandLower": jerk.cb_lower, # stock usually is 0 but sometimes uses higher values
     "JerkUpperLimit": jerk.jerk_u, # stock usually is 1.0 but sometimes uses higher values

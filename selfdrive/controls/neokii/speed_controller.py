@@ -123,7 +123,7 @@ class SpeedController:
     return count
 
   def read_param(self):
-    # openpilot longitudinal slows for curves in the planner (carrot's vision curve speed); stock longitudinal here
+    # openpilot longitudinal slows for curves in the planner (its vision curve speed); stock longitudinal here
     self.update_curve_flags()
     self.sync_set_speed_while_gas_pressed = self.params.get_bool('SyncSetSpeedWhileGas')
 

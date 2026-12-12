@@ -1,6 +1,6 @@
 """
 The nav app's traffic signal and motorway road category for the planner's reference state machine
-(selfdrive/carrot/carrot_functions.py, update_nav), which also does the model's light the screen shows; the model
+(update_nav), which also does the model's light the screen shows; the model
 part below (update) is the earlier display-only version, kept for its tests.
 
   - the nav app's C-ITS signal for ego's way (longitudinalPlan.navSignal): straight, or the left arrow with the left

@@ -14,7 +14,7 @@ def planner_preview():
   lib = Path(__file__).resolve().parents[1] / 'lib'
   ns = {**vars(preview), 'np': np, 'DT_MDL': .05}
   helper = ast.parse((lib / 'drive_helpers.py').read_text(encoding='utf-8'))
-  # GC pilot: carrot's get_accel_from_plan is get_accel_from_plan_long here (the planner imports it by carrot's name)
+  # GC pilot: the reference get_accel_from_plan is get_accel_from_plan_long here (the planner imports it by the reference name)
   calc = next(n for n in helper.body if isinstance(n, ast.FunctionDef) and n.name == 'get_accel_from_plan_long')
   exec(compile(ast.Module(body=[calc], type_ignores=[]), str(lib / 'drive_helpers.py'), 'exec'), ns)
   ns['get_accel_from_plan'] = ns['get_accel_from_plan_long']

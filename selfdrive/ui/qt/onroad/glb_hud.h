@@ -17,7 +17,7 @@ struct GlbModelData {
   float road_edge_stds[2] = {};
   // ModelRenderer's order: the right edge far -> near, then the left edge near -> far
   QPolygonF track;
-  // the tyre track (TiphTech c3 / carrot drawLaneCenterIndicator): the path 0.9 m each side up to the model's lead
+  // the tyre track (TiphTech c3 drawLaneCenterIndicator): the path 0.9 m each side up to the model's lead
   // (leadsV3[0] prob > 0.5, 3-40 m) else 40 m, same order as track; the car's offset from the lane centre
   QPolygonF tire;
   bool lane_valid = false;
@@ -76,7 +76,7 @@ private:
   int show_map_image = 1;         // ShowMapboxMap
   int show_route_map_always = 0;  // ShowRouteMapAlways
 
-  // g_blinker's MAP mode: the nav app's map (/dev/shm/carrot_navi_map.jpg) above the nav panel
+  // g_blinker's MAP mode: the nav app's map image above the nav panel
   void drawNaviMap(QPainter &p, const QRect &compact_box, qreal ui_scale, bool map_request, qint64 wall_now);
   void resetNaviMap();
   bool map_mode = false;

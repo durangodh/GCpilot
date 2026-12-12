@@ -119,7 +119,7 @@ JERK_LIMIT_MAX = 5.0  # the reference's CANFD_JERK_LIMIT_MAX, used for CAN too
 
 
 class HyundaiJerk:
-  """carrot-wip opendbc/car/hyundai/carcontroller.py HyundaiJerk, its CAN part: SCC14 JerkUpperLimit / JerkLowerLimit
+  """the reference HyundaiJerk, its CAN part: SCC14 JerkUpperLimit / JerkLowerLimit
   from the plan's jerk now (twice / four times it, at least 0.5 / 1.0) and the comfort bands from the accel"""
   def __init__(self):
     self.jerk = 0.0
@@ -348,7 +348,7 @@ class CarController(CarControllerBase):
       can_sends.append(hyundaican_community.create_mdps12(self.packer, self.frame, CS.mdps12))
 
     if self.frame % 2 == 0 and self.CP.openpilotLongitudinalControl:
-      # GC pilot: the reference's (carrot-wip HyundaiJerk.make_jerk, CAN): the jerk limits from the plan's jerk now
+      # GC pilot: the reference's (HyundaiJerk.make_jerk, CAN): the jerk limits from the plan's jerk now
       jerk = self.hyundai_jerk.make_jerk(CS, accel, actuators)
 
       stock_cam = False

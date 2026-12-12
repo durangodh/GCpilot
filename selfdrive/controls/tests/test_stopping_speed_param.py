@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from openpilot.common.stopping_params import get_stopping_speed
-# GC pilot: carrot's get_accel_from_plan is get_accel_from_plan_long here
+# GC pilot: the reference get_accel_from_plan is get_accel_from_plan_long here
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan_long as get_accel_from_plan
 
 
@@ -12,7 +12,7 @@ class Params:
     self.value = value
     self.pending = []
 
-  # GC pilot: typed Params (get / put / put_nonblocking), not carrot's get_float / put_int
+  # GC pilot: typed Params (get / put / put_nonblocking), not the reference get_float / put_int
   def get(self, key, return_default=False):
     assert key == "VEgoStopping"
     return self.value
@@ -67,4 +67,4 @@ def test_invalid_value_restores_default(value):
   assert params.value == 50
 
 
-# GC pilot: carrot's settings catalog (carrot_settings.json) is not here
+# GC pilot: the reference settings catalog is not here

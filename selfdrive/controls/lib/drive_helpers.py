@@ -28,10 +28,10 @@ def smooth_value(val, prev_val, tau, dt=DT_MDL):
   alpha = 1 - np.exp(-dt/tau) if tau > 0 else 1
   return alpha * val + (1 - alpha) * prev_val
 
-# GC pilot: carrot's laneless (e2e) curvature smoothing (carrot-wip drive_helpers.py, 2026-12-02 "damp low-speed
+# GC pilot: the reference laneless (e2e) curvature smoothing (drive_helpers.py, 2026-12-02 "damp low-speed
 # (<30 km/h) laneless steering wobble"): 0.10 s, plus up to 0.16 s on a straight or mild curve below 30 km/h, where
 # 1/v^2 turns model noise into a left-right wobble; back to 0.10 s in a real turn (|curvature| >= 0.015).
-# GC pilot: unlike carrot, all of it fades out toward 30 km/h, so above it the steering has no added delay
+# GC pilot: unlike the reference, all of it fades out toward 30 km/h, so above it the steering has no added delay
 # (nothing in lat_delay or the model's action time accounts for it).
 LANELESS_CURVATURE_SMOOTH_TAU = 0.10
 LANELESS_LOW_SPEED_SMOOTH_EXTRA_TAU = 0.16
@@ -79,7 +79,7 @@ def get_accel_from_plan(speeds, accels, t_idxs, action_t=DT_MDL):
   return a_target
 
 def get_accel_from_plan_long(speeds, accels, t_idxs, action_t=DT_MDL, vEgoStopping=0.05):
-  """GC pilot: the reference planner's (carrot-wip drive_helpers.get_accel_from_plan): -> a_target, should_stop,
+  """GC pilot: the reference planner's (drive_helpers.get_accel_from_plan): -> a_target, should_stop,
   v_now, v_max. modeld keeps get_accel_from_plan above for the model's own action"""
   if len(speeds) == len(t_idxs):
     v_now = speeds[0]

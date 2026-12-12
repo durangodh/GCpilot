@@ -185,7 +185,7 @@ def test_live_setting_refresh_keeps_retry_independent(monkeypatch, stored, expec
   assert control.stopping_accel == pytest.approx(expected)
 
 
-# GC pilot: carrot's settings catalog (carrot_settings.json) is not here
+# GC pilot: the reference settings catalog is not here
 
 
 def test_hyundai_tuning_is_fixed_without_reading_params():
@@ -199,7 +199,7 @@ def test_hyundai_tuning_is_fixed_without_reading_params():
   assert (HYUNDAI_LONGITUDINAL_KP, HYUNDAI_LONGITUDINAL_KI, HYUNDAI_LONGITUDINAL_KF) == (1.0, 0.0, 1.0)
 
 
-# GC pilot: a Hyundai only; carrot's LongTuning settings for other brands are not here
+# GC pilot: a Hyundai only; the reference LongTuning settings for other brands are not here
 
 
 # GC pilot: no Kia Ray EV pedal control here (its tests are left out)

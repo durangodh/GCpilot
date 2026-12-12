@@ -126,7 +126,7 @@ class CarInterface(CarInterfaceBase):
     ret.openpilotLongitudinalControl = alpha_long and ret.alphaLongitudinalAvailable
     ret.pcmCruise = not ret.openpilotLongitudinalControl
 
-    # GC pilot: the reference's longitudinal (carrot-wip hyundai/interface.py): no starting state (the plan starts
+    # GC pilot: the reference's longitudinal (hyundai/interface.py): no starting state (the plan starts
     # the car), the default stopping decel rate 0.8 and stopping speed 0.5 (interfaces.py); the planner uses its own
     # LongActuatorDelay / VEgoStopping params, the longcontrol kp 1.0 / kf 1.0
     ret.startingState = False

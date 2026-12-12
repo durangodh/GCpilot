@@ -187,7 +187,7 @@ def test_planner_passes_preview_ceiling_to_mpc_with_existing_slew_limit(previous
                             a_desired=previous_accel, reset_decel_timer=0, output_should_stop=False,
                             v_desired_filter=SimpleNamespace(update=lambda value: value),
                             parse_model=lambda _: (0., 0., 0., 0., 1.), update_lead_tracks=lambda _: (0, 0),
-                            # GC pilot: update(sm) with the planner's own carrot, its params and the nav input
+                            # GC pilot: update(sm) with the planner's own reference state, its params and the nav input
                             carrot=carrot, dt=.05, param_time=0., coasting_param_time=0., update_nav=lambda *a: None)
   sm['carState'].exState = SimpleNamespace(vCluRatio=1.)
   with pytest.raises(StopBeforeSolver):

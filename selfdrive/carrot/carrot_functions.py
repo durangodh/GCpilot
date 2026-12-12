@@ -1,11 +1,11 @@
-# GC pilot: carrot-wip selfdrive/carrot/carrot_functions.py (afc25184a, 2026-12-12), the reference planner's state,
+# GC pilot: the reference planner's state (afc25184a, 2026-12-12),
 # ported as is with these adaptations for the phone ROM:
 #  - typed params (_Params: get_int / get_float / get_bool over Params.get)
-#  - no carrotMan service: the planner hands the nav app's input in self.nav (NavInput: the C-ITS signal for ego's
+#  - no nav service: the planner hands the nav app's input in self.nav (NavInput: the C-ITS signal for ego's
 #    way, the camera / bump / curve cap); none without the nav app
 #  - no soft hold (0) and the car's vCluRatio in carState.exState
-#  - the experimental vision signal helpers (signal_assist / start guard / stop prepare, opt-in and off by default
-#    in carrot) are left out; their hooks stay None
+#  - the experimental vision signal helpers (signal_assist / start guard / stop prepare, opt-in and off by default)
+#    are left out; their hooks stay None
 #  - signal notices go to self.notices (the planner's signalStopGo alerts), not onroad events
 #  - the motorway signal suspension comes from the nav app's road category (signal_suspended, the planner's)
 import time
@@ -44,7 +44,7 @@ class Events:
 
 
 class _Params:
-  """carrot's Params API over the phone ROM's typed params"""
+  """the reference Params API over the phone ROM's typed params"""
   def __init__(self):
     self.params = Params()
 
@@ -65,7 +65,7 @@ class _Params:
 
 
 def departed_signal_stop(speed):
-  """carrot selfdrive/carrot/signal_assist.py"""
+  """the reference signal_assist.py"""
   import math
   return math.isfinite(speed) and abs(speed) > 5 / 3.6
 LaneChangeState = log.LaneChangeState
@@ -112,7 +112,7 @@ A_CRUISE_MAX_BP_CARROT = [0., 10 * CV.KPH_TO_MS, 40 * CV.KPH_TO_MS, 60 * CV.KPH_
 
 class CarrotPlanner:
   def __init__(self, signal_assist=None, start_guard=None, stop_prepare=None):
-    # GC pilot: the experimental vision signal helpers are not ported (off by default in carrot)
+    # GC pilot: the experimental vision signal helpers are not ported (off by default)
     self.signal_assist = signal_assist
     self._signal_runtime = None
     self.signal_decision = None
@@ -303,7 +303,7 @@ class CarrotPlanner:
     return accel
 
   def _update_vehicle_navi_junction_assist(self, sm, carstate):
-    # CarrotServ owns external-navigation priority. Raw carState intentionally
+    # The nav server owns external-navigation priority. Raw carState intentionally
     # retains stock observations even while external navigation is connected.
     junction = self.nav
     jtype = int(getattr(junction, "vehicleNaviJunctionType", 0))
@@ -586,7 +586,7 @@ class CarrotPlanner:
     self.signal_lead_present = bool(radarstate.leadOne.status)
     model = sm['modelV2']
 
-    #self.soft_hold_active = sm['carControl'].hudControl.softHoldActive # carrot 1
+    #self.soft_hold_active = sm['carControl'].hudControl.softHoldActive 
     self.soft_hold_active = 0  # GC pilot: no soft hold
 
     mode_comfort_brake = self.comfortBrake * get_driving_mode_comfort_brake_factor(self.myDrivingMode)

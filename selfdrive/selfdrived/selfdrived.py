@@ -106,7 +106,7 @@ class SelfdriveD:
 
     # read params
     self.is_metric = self.params.get_bool("IsMetric")
-    # carrot: experimental mode (the MPC 'blended' with the driving model), openpilot longitudinal only
+    # experimental mode (the MPC 'blended' with the driving model), openpilot longitudinal only
     self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
     self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
@@ -450,7 +450,7 @@ class SelfdriveD:
       if self.sm['modelV2'].frameDropPerc > 20:
         self.events.add(EventName.modeldLagging)
 
-    # GC pilot: the distance button's gap is the driving personality, as carrot's (s20/controls/cruise_gap.py:
+    # GC pilot: the distance button's gap is the driving personality (s20/controls/cruise_gap.py:
     # 1 aggressive, 2 standard, 3 relaxed, 4 moreRelaxed)
     self.personality = gap_personality(CS.cruiseState.leadDistanceBars)
 
@@ -533,7 +533,7 @@ class SelfdriveD:
     ss.active = self.active
     ss.state = self.state_machine.state
     ss.engageable = not self.events.contains(ET.NO_ENTRY)
-    # carrot: the ExperimentalMode setting (off by default): off, the carrot planner's 'acc' mode (it stops for red
+    # the ExperimentalMode setting (off by default): off, the reference planner's 'acc' mode (it stops for red
     # lights itself, TrafficLightDetectMode), on the 'blended' mode with the driving model
     ss.experimentalMode = self.experimental_mode
     ss.personality = self.personality
