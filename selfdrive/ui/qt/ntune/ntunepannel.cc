@@ -84,7 +84,7 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
 
     // moved from Options on request: the distance button's following times (TFollowGap1..4) and the top accel with no
     // lead car at each speed (CruiseMaxVals0..6), both Params in 0.01 that the planner reads every 5 s
-    // on request each its own sub page under Long control: Basic (the three above), TFollow, CruiseMax
+    // on request each its own sub page under Long control: Basic (the three above), TFollow, CruiseMax, Curve
     QList<TuneItemInfo> gap_items, accel_items;
     const std::array<float, 4> gap_defaults = {1.10f, 1.20f, 1.40f, 1.60f};
     for (int i = 0; i < 4; ++i) {
@@ -106,8 +106,26 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
                 .fromParam(QString("CruiseMaxVals%1").arg(i), 100.f)
                 .named(tr("Top accel · %1 km/h").arg(accel_speeds[i]), tr("Speeds up harder."), tr("Speeds up gentler.")));
     }
-    mainTitles << "TFollow" << "CruiseMax";  // on request by their Params keys
-    mainItems << gap_items << accel_items;
+    // on request a Curve page too: the vision curve speed's factor (as the reference's AutoCurveSpeedFactor), the nav
+    // route's curve speed and the lowest curve speed (moved from the NOO panel); the planner reads them every second
+    const QList<TuneItemInfo> curve_items = {
+        TuneItemInfo(NTUNE_FILES["scc"], "AutoCurveSpeedFactor",
+                     tr("How much to slow down for the curves the camera sees ahead. Higher allows less sideways force, so a lower curve speed."),
+                     155.f, 50.f, 300.f, 5.f, 0, " %")
+            .fromParam("AutoCurveSpeedFactor", 1.f)
+            .named(tr("Curve slowdown"), tr("Slower through curves."), tr("Faster through curves.")),
+        TuneItemInfo(NTUNE_FILES["scc"], "MapTurnSpeedFactor",
+                     tr("% of the speed worked out from the nav route's curve (Curve slowdown Map or Both)."),
+                     90.f, 50.f, 150.f, 5.f, 0, " %")
+            .fromParam("MapTurnSpeedFactor", 1.f)
+            .named(tr("Route curve speed"), tr("Faster through route curves."), tr("Slower through route curves.")),
+        TuneItemInfo(NTUNE_FILES["scc"], "AutoCurveSpeedLowerLimit", tr("The curve slowdown does not go below this."),
+                     30.f, 5.f, 80.f, 5.f, 0, " km/h")
+            .fromParam("AutoCurveSpeedLowerLimit", 1.f)
+            .named(tr("Lowest curve speed"), tr("Keeps more speed in sharp curves."), tr("May slow down more in sharp curves.")),
+    };
+    mainTitles << "TFollow" << "CruiseMax" << tr("Curve");  // on request by their Params keys, and Curve
+    mainItems << gap_items << accel_items << curve_items;
 
     // 색: 아스팔트 회색 바탕, 노란 중앙선 강조(nTune 안내 페이지와 같은 톤)
     setAttribute(Qt::WA_StyledBackground, true);
@@ -165,7 +183,7 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     // headings over their sub pages (" └ " as the Options sub rows); a tap on a heading opens its first page
     const QList<std::tuple<QString, int, int>> groups = {
         {tr("Steering"), 0, steer_pages},
-        {tr("Long control"), steer_pages, 3},
+        {tr("Long control"), steer_pages, 4},
     };
     auto model = new QStandardItemModel(this);
     for (const auto &[heading_text, first, count] : groups) {

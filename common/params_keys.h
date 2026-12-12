@@ -188,6 +188,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoNaviSpeedCtrlEnd", {PERSISTENT, INT, "5"}},
     {"AutoNaviSpeedDecelRate", {PERSISTENT, INT, "40"}},  // 0.01 m/s^2, s20/navi/params_extra.py
     {"S20NaviCamDefaults2", {PERSISTENT, INT, "0"}},  // s20/navi/params_extra.py migrate_camera_defaults() done
+    {"S20LongDefaults1", {PERSISTENT, INT, "0"}},  // s20/navi/params_extra.py migrate_long_defaults() done
     // GC pilot: g_blinker's blinker lane change (selfdrive/controls/lib/desire_helper.py, Cruise panel);
     // LaneChangeEnabled on by default here, the lane change worked before these settings
     {"LaneChangeEnabled", {PERSISTENT, BOOL, "1"}},
@@ -248,7 +249,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LongActuatorDelay", {PERSISTENT, INT, "20"}},  // 0.01 s
     {"VEgoStopping", {PERSISTENT, INT, "50"}},  // 0.01 m/s
     {"StoppingAccel", {PERSISTENT, INT, "-50"}},  // 0.01 m/s^2
-    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "120"}},
+    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "155"}},  // % (the reference 120); s20/navi/params_extra.py migrate_long_defaults()
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},

@@ -2725,6 +2725,58 @@ This may take up to a minute.</source>
         <source>The car keeps further right.</source>
         <translation>차가 차선 안에서 오른쪽으로 붙어 가요.</translation>
     </message>
+    <message>
+        <source>Curve</source>
+        <translation>커브</translation>
+    </message>
+    <message>
+        <source>How much to slow down for the curves the camera sees ahead. Higher allows less sideways force, so a lower curve speed.</source>
+        <translation>카메라가 보는 앞 커브에서 얼마나 줄일지예요. 올리면 옆으로 받는 힘을 덜 허용해서 커브 속도가 낮아져요.</translation>
+    </message>
+    <message>
+        <source>Curve slowdown</source>
+        <translation>커브속도 조절비율</translation>
+    </message>
+    <message>
+        <source>Slower through curves.</source>
+        <translation>커브를 더 천천히 지나가요.</translation>
+    </message>
+    <message>
+        <source>Faster through curves.</source>
+        <translation>커브를 더 빨리 지나가요.</translation>
+    </message>
+    <message>
+        <source>% of the speed worked out from the nav route's curve (Curve slowdown Map or Both).</source>
+        <translation>내비 경로 커브로 계산한 속도의 %예요 (커브 감속 지도 또는 둘다일 때).</translation>
+    </message>
+    <message>
+        <source>Route curve speed</source>
+        <translation>경로 커브 속도</translation>
+    </message>
+    <message>
+        <source>Faster through route curves.</source>
+        <translation>경로 커브를 더 빨리 지나가요.</translation>
+    </message>
+    <message>
+        <source>Slower through route curves.</source>
+        <translation>경로 커브를 더 천천히 지나가요.</translation>
+    </message>
+    <message>
+        <source>The curve slowdown does not go below this.</source>
+        <translation>커브 감속은 이보다 더 낮추지 않아요.</translation>
+    </message>
+    <message>
+        <source>Lowest curve speed</source>
+        <translation>최저 커브 속도</translation>
+    </message>
+    <message>
+        <source>Keeps more speed in sharp curves.</source>
+        <translation>급커브에서 속도를 더 지켜요.</translation>
+    </message>
+    <message>
+        <source>May slow down more in sharp curves.</source>
+        <translation>급커브에서 더 줄일 수 있어요.</translation>
+    </message>
 </context>
 <context>
     <name>nTuneWidget</name>

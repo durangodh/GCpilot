@@ -162,6 +162,45 @@ def migrate_camera_defaults(d: str | None = None) -> None:
     pass
 
 
+LONG_DEFAULTS_KEY = "S20LongDefaults1"
+LONG_OLD_NEW = (
+  # top accel with no lead at 60 / 80 / 110 / 140 km/h (f9816f8, 0.01 m/s^2); manager had already written the old ones
+  ("CruiseMaxVals3", 130, 100), ("CruiseMaxVals4", 110, 85), ("CruiseMaxVals5", 95, 75), ("CruiseMaxVals6", 80, 60),
+  # the vision curve speed's factor (%): slows more for curves
+  ("AutoCurveSpeedFactor", 120, 155),
+)
+
+
+def migrate_long_defaults(d: str | None = None) -> None:
+  """once (2026-12-12): the new top accel and curve factor defaults reach phones that stored the old ones. Only a
+  value still at its old default moves; a value the driver chose stays."""
+  d = d or params_dir()
+  marker = os.path.join(d, LONG_DEFAULTS_KEY)
+  try:
+    with open(marker) as f:
+      if f.read().strip() == "1":  # manager writes the key's default "0" before this runs
+        return
+  except OSError:
+    pass
+  try:
+    for key, old, new in LONG_OLD_NEW:
+      path = os.path.join(d, key)
+      try:
+        with open(path) as f:
+          v = int(float(f.read().strip()))
+      except (OSError, ValueError):
+        continue
+      if v == old:
+        with open(path + ".tmp", "w") as f:
+          f.write(str(new))
+        os.replace(path + ".tmp", path)
+    with open(marker + ".tmp", "w") as f:
+      f.write("1")
+    os.replace(marker + ".tmp", marker)
+  except OSError:
+    pass
+
+
 def get_raw_int(key: str, default: int, lo: int, hi: int, d: str | None = None) -> int:
   """any plain param file (e.g. the HUD's EonClusterHud* settings), clamped; default when missing"""
   try:

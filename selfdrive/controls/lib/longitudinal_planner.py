@@ -152,7 +152,7 @@ class LongitudinalPlanner:
   def read_params(self):
     try:
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
-      self.curve_factor = int(self.params.get("AutoCurveSpeedFactor", return_default=True) or 120) * 0.01
+      self.curve_factor = int(self.params.get("AutoCurveSpeedFactor", return_default=True) or 155) * 0.01
       self.curve_lower_kph = float(int(self.params.get("AutoCurveSpeedLowerLimit", return_default=True) or 30))
     except (TypeError, ValueError):
       pass

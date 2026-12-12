@@ -141,6 +141,8 @@ void nTuneWidget::setupUi() {
     title->setWordWrap(true);
     auto key = new QLabel(itemInfo.key);
     key->setObjectName("key");
+    // a long key (AutoCurveSpeedLowerLimit) in smaller type so it does not widen the page past the screen
+    if (itemInfo.key.size() > 18) key->setStyleSheet(QString("font-size: %1px;").arg(46 * 18 / itemInfo.key.size()));
     auto desc = new QLabel(itemInfo.desc);
     desc->setObjectName("desc");
     desc->setWordWrap(true);

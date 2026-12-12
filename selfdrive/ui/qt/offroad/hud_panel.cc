@@ -247,9 +247,8 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new HudStepper("NooTurnEndTime", tr("Turn slowdown timing"), tr("Seconds before the turn to be at the turn speed. Higher: slows down earlier. Default 6"), 1, tr(" s"), 2, 12));
   addItem(new HudStepper("NooTurnDecel", tr("Turn slowdown strength"), tr("Smaller starts slowing earlier and softer. Default 0.75"), 5, " m/s²", 30, 150, 100));
   addItem(new HudStepper("NooHighwayPrepare", tr("Highway exit preparation"), tr("On roads with a limit of 80 km/h or more, the lanes for an exit are prepared from up to this far: 300 m per lane to move plus 200 m. 0: about 350 m. Default 1000"), 100, " m", 0, 2000));
-  // GC pilot: the route curve slowdown is on with Curve slowdown Map / Both (Options panel), no switch of its own here
-  addItem(new HudStepper("MapTurnSpeedFactor", tr("Route curve speed"), tr("% of the speed worked out from the route's curve. Higher: faster through curves. Default 90"), 5, " %", 50, 150));
-  addItem(new HudStepper("AutoCurveSpeedLowerLimit", tr("Lowest curve speed"), tr("The curve slowdown does not go below this. Default 30"), 5, " km/h", 5, 80));
+  // GC pilot: the route curve slowdown is on with Curve slowdown Map / Both (Options panel); its route curve speed and
+  // the lowest curve speed are in nTune, Long control, Curve (on request)
 
   // GC pilot: g_blinker's pre-emptive overtake (s20/glb/auto_overtake.py, run by the lane change helper)
   addHeader(tr("Overtake"));
