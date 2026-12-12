@@ -8,6 +8,10 @@ car does not stop or start by it (the phone ROM's longitudinal control, Autospee
     that stops well short of the lead, within 120-150 m and nearly straight is a red light below 82 km/h; the plan
     speeding up again for 0.2 s is a green one
   - on a motorway (the TMAP module's current lane road_category 0 or 1, fresh within 10 s, on route) no model light
+  - GC pilot (on request, a red light in an underground car park): no model light out of D, and the model's red is
+    taken only once it was seen at RED_ACQUIRE_KPH or more; a standstill keeps it only after such a stop (a standstill
+    alone, a parked car or a car park's slow driving shows none). It is forgotten after RED_CLEAR_S of driving on
+    without the stop plan, or on green
 """
 from collections import deque
 from enum import IntEnum
@@ -19,6 +23,9 @@ DT_MDL = 0.05
 MS_TO_KPH = 3.6
 ROAD_TIMEOUT = 10.0           # s, the lane stream's road category is used this long (the reference's)
 MOTORWAY_CATEGORIES = (0, 1)  # TMAP road category: 0 motorway, 1 urban motorway
+RED_ACQUIRE_KPH = 15.0        # km/h, the model's red light is taken from this speed only (then kept down to a stop)
+RED_CLEAR_S = 1.0             # s of driving on without the model's stop plan forgets it
+NOT_DRIVING_GEARS = ("park", "reverse", "neutral")
 
 
 class TrafficState(IntEnum):
@@ -88,6 +95,8 @@ class SignalDisplay:
     self.vFilter = MovingAverage(10)
     self.stopSignCount = self.startSignCount = 0
     self.nav_phase = None
+    self.red_latched = False
+    self.clear_count = 0
 
   # ---- reference check_model_stopping ----
   def check_model_stopping(self, v, v_ego, model_x, y, d_rel):
@@ -103,12 +112,23 @@ class SignalDisplay:
                    abs(y[-1]) < 5.0)
     else:
       stop_sign = False
+    # GC pilot: a red only from RED_ACQUIRE_KPH (kept through the stop), forgotten after RED_CLEAR_S without it
+    if stop_sign and v_ego_kph >= RED_ACQUIRE_KPH:
+      self.red_latched = True
+    if v_ego_kph >= 1.0 and not stop_sign:
+      self.clear_count += 1
+      if self.clear_count * DT_MDL >= RED_CLEAR_S:
+        self.red_latched = False
+    else:
+      self.clear_count = 0
+    stop_sign = stop_sign and self.red_latched
     self.stopSignCount = self.stopSignCount + 1 if stop_sign else 0
     self.startSignCount = self.startSignCount + 1 if start_sign and not stop_sign else 0
     if self.stopSignCount > 0:
       self.trafficState = TrafficState.red
     elif self.startSignCount * DT_MDL > 0.2:
       self.trafficState = TrafficState.green
+      self.red_latched = False
     else:
       self.trafficState = TrafficState.off
 
@@ -134,6 +154,11 @@ class SignalDisplay:
     if on_motorway(self.route):
       self.trafficState = TrafficState.off
       self.stopSignCount = self.startSignCount = 0
+      return
+    if str(getattr(CS, "gearShifter", "drive")) in NOT_DRIVING_GEARS:
+      self.trafficState = TrafficState.off
+      self.stopSignCount = self.startSignCount = 0
+      self.red_latched = False
       return
     lead = bool(radar_lead.status)
     self.check_model_stopping(v, CS.vEgo, x[-1], y, radar_lead.dRel if lead else 1000)
