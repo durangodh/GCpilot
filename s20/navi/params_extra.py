@@ -6,7 +6,7 @@ import os
 DEFAULTS = {
   "S20NaviApp": 4,                   # nav app accepted: 0 none, 1 TMAP, 2 NAVER, 3 Kakao, 4 any (the one sending)
   "S20NaviSpeedCtrl": 1,             # slow down for speed cameras / bumps / section enforcement (openpilot long only)
-  "AutoNaviSpeedCtrlEnd": 3,         # s before a camera to be at its limit (3..20); 7 until 2026-12-12
+  "AutoNaviSpeedCtrlEnd": 7,         # s before a camera to be at its limit (3..20)
   "AutoNaviSpeedBumpTime": 1,        # s before a speed bump to be at the bump speed (>= 2 used)
   "AutoNaviSpeedBumpSpeed": 35,      # km/h over a speed bump
   "AutoNaviSpeedSafetyFactor": 105,  # % of the camera / section limit aimed at
@@ -126,31 +126,6 @@ def migrate_lane_change_mode(d: str | None = None) -> None:
       put_int("AutoLaneChangeEnabled", 1, d)
     if timer == 0:
       put_int("AutoLaneChangeTimer", 3, d)
-    with open(marker + ".tmp", "w") as f:
-      f.write("1")
-    os.replace(marker + ".tmp", marker)
-  except OSError:
-    pass
-
-
-CTRL_END_KEY = "S20NaviCtrlEnd3"
-
-
-def migrate_navi_ctrl_end(d: str | None = None) -> None:
-  """once (2026-12-12): the camera's limit is reached 3 s before it instead of 7 s, the same steady deceleration
-  (AutoNaviSpeedDecelRate) only ending closer to the camera, so the car no longer creeps the last 7 s (about 60 m at a
-  30 km/h camera). The old default 7 becomes 3; any other value the driver chose stays."""
-  d = d or params_dir()
-  marker = os.path.join(d, CTRL_END_KEY)
-  try:
-    with open(marker) as f:
-      if f.read().strip() == "1":  # manager writes the key's default "0" before this runs
-        return
-  except OSError:
-    pass
-  try:
-    if get_int("AutoNaviSpeedCtrlEnd", d) == 7:
-      put_int("AutoNaviSpeedCtrlEnd", 3, d)
     with open(marker + ".tmp", "w") as f:
       f.write("1")
     os.replace(marker + ".tmp", marker)

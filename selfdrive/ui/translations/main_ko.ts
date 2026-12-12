@@ -2887,8 +2887,8 @@ This may take up to a minute.</source>
         <translation>카메라 전 감속 완료</translation>
     </message>
     <message>
-        <source>Seconds before the camera to be at its speed. Default 3</source>
-        <translation>카메라 몇 초 전에 목표 속도가 될지. 기본 3</translation>
+        <source>Seconds before the camera to be at its speed. Default 7</source>
+        <translation>카메라 몇 초 전에 목표 속도가 될지. 기본 7</translation>
     </message>
     <message>
         <source> s</source>

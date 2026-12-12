@@ -48,10 +48,8 @@ def manager_init() -> None:
     from s20.timezoned import apply_env
     apply_env(params)
     # lane change mode (nudge / auto) split from the auto wait: the earlier settings keep their behaviour, once
-    from s20.navi.params_extra import migrate_lane_change_mode, migrate_navi_ctrl_end
+    from s20.navi.params_extra import migrate_lane_change_mode
     migrate_lane_change_mode()
-    # the camera's limit 3 s before it instead of 7 s (the old default only), once
-    migrate_navi_ctrl_end()
 
   # Create folders needed for msgq
   try:
