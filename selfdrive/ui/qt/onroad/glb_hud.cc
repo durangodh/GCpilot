@@ -1220,8 +1220,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // the speed camera / section sign or the bump picture: on request on top, over the speed box
-  // on request its bottom just over the top box (where its distance line was), the distance right of it
-  drawSpeedLimit(p, QPoint(x0, top_y - 22 - 154));
+  // on request a little over the top box (just above where its distance line was), the distance right of it
+  drawSpeedLimit(p, QPoint(x0, top_y - 46 - 154));
 
   // bottom line: CPU / GPU temperatures and the driving personality (on request, no load)
   const int bottom_base = panel.bottom() - 22;
