@@ -369,6 +369,14 @@
         <translation>차간 버튼 갭 단계의 차간 시간이에요. 기본 %1초</translation>
     </message>
     <message>
+        <source>Top accel · %1 km/h</source>
+        <translation>최대 가속 · %1 km/h</translation>
+    </message>
+    <message>
+        <source>The strongest acceleration at this speed with no lead car. Lower: gentler. The drive mode scales it. Default %1 m/s²</source>
+        <translation>앞차가 없을 때 이 속도에서 가장 센 가속이에요. 낮추면 부드러워요. 주행 모드 배율이 곱해져요. 기본 %1 m/s²</translation>
+    </message>
+    <message>
         <source> s</source>
         <translation>초</translation>
     </message>

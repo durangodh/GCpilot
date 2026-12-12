@@ -795,6 +795,17 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
                            tr("The following time at the distance button's gap. Default %1 s").arg(gap_defaults[i]),
                            5, tr(" s"), 40, 300, 100));
   }
+  // the top accel with no lead car at each speed (CruiseMaxVals0..6, 0.01 m/s^2), read every 5 s while driving
+  const std::array<std::pair<const char *, int>, 7> max_accels = {{
+    {"CruiseMaxVals0", 0}, {"CruiseMaxVals1", 10}, {"CruiseMaxVals2", 40}, {"CruiseMaxVals3", 60},
+    {"CruiseMaxVals4", 80}, {"CruiseMaxVals5", 110}, {"CruiseMaxVals6", 140},
+  }};
+  const std::array<QString, 7> max_accel_defaults = {"1.60", "2.00", "1.60", "1.00", "0.85", "0.75", "0.60"};
+  for (int i = 0; i < 7; ++i) {
+    addItem(new HudStepper(max_accels[i].first, tr("Top accel · %1 km/h").arg(max_accels[i].second),
+                           tr("The strongest acceleration at this speed with no lead car. Lower: gentler. The drive mode scales it. Default %1 m/s²").arg(max_accel_defaults[i]),
+                           5, " m/s²", 30, 200, 100));
+  }
   // GC pilot: curve slowdown from the driving model or the nav route (s20/glb/noo_speed.py)
   addItem(new HudChoice("CurveSpeedSource", tr("Curve slowdown"), tr("openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app's route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel."), {tr("Model"), tr("Map"), tr("Both")}, {0, 1, 2}));
 

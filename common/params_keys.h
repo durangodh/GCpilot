@@ -233,13 +233,13 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SpeedTFFactor", {PERSISTENT, INT, "10"}},
     {"AChangeCostStarting", {PERSISTENT, INT, "10"}},
     {"TrafficStopDistanceAdjust", {PERSISTENT, INT, "-150"}},
-    {"CruiseMaxVals0", {PERSISTENT, INT, "160"}},  // 0.01 m/s^2 at 0, 10, 40, 60, 80, 110, 140 km/h
+    {"CruiseMaxVals0", {PERSISTENT, INT, "160"}},  // 0.01 m/s^2 at 0, 10, 40, 60, 80, 110, 140 km/h; 60 and up as stock openpilot
     {"CruiseMaxVals1", {PERSISTENT, INT, "200"}},
     {"CruiseMaxVals2", {PERSISTENT, INT, "160"}},
-    {"CruiseMaxVals3", {PERSISTENT, INT, "130"}},
-    {"CruiseMaxVals4", {PERSISTENT, INT, "110"}},
-    {"CruiseMaxVals5", {PERSISTENT, INT, "95"}},
-    {"CruiseMaxVals6", {PERSISTENT, INT, "80"}},
+    {"CruiseMaxVals3", {PERSISTENT, INT, "100"}},
+    {"CruiseMaxVals4", {PERSISTENT, INT, "85"}},
+    {"CruiseMaxVals5", {PERSISTENT, INT, "75"}},
+    {"CruiseMaxVals6", {PERSISTENT, INT, "60"}},
     {"StopDistanceCarrot", {PERSISTENT, INT, "550"}},  // 0.01 m
     {"CruiseEcoControl", {PERSISTENT, INT, "2"}},
     {"CruiseCoastingPercent", {PERSISTENT, INT, "0"}},
