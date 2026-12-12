@@ -252,6 +252,14 @@ class CruiseStateManager:
         if self.leadDistanceBars < 1:
           self.leadDistanceBars = 4
         self.params.put_nonblocking("SccGapAdjust", str(self.leadDistanceBars))
+      else:
+        # a long press steps the drive mode (as the reference cruise): 1 eco, 2 safe, 3 normal, 4 high, again
+        # every 0.7 s while held; the planner then keeps this mode (drive mode auto stops until the next start)
+        try:
+          mode = int(self.params.get("MyDrivingMode", return_default=True) or 3)
+        except (TypeError, ValueError):
+          mode = 3
+        self.params.put_nonblocking("MyDrivingMode", min(4, max(1, mode)) % 4 + 1)
 
     if btn == ButtonType.cancel:
       self.enabled = False

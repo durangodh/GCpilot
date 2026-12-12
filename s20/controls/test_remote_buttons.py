@@ -70,6 +70,31 @@ class TestRemoteCruiseButtons(unittest.TestCase):
     self.step(frames=20)
     self.assertFalse(self.m.enabled)
 
+  def test_gap_long_press_steps_drive_mode(self):
+    params = Params()
+    saved = params.get("MyDrivingMode")
+    try:
+      params.put("MyDrivingMode", 3)
+      bars = self.m.leadDistanceBars
+      self.step(wheel=3, frames=75)  # the wheel's gap held past 70 frames
+      self.step(frames=2)
+      time.sleep(0.2)  # put_nonblocking
+      self.assertEqual(params.get("MyDrivingMode"), 4)
+      self.assertEqual(self.m.leadDistanceBars, bars)  # the gap stays
+      self.step(wheel=3, frames=75)
+      self.step(frames=2)
+      time.sleep(0.2)
+      self.assertEqual(params.get("MyDrivingMode"), 1)  # high -> eco
+      self.step(wheel=3, frames=3)  # a short press: the gap
+      self.step(frames=2)
+      self.assertEqual(self.m.leadDistanceBars, bars - 1 if bars > 1 else 4)
+      self.assertEqual(params.get("MyDrivingMode"), 1)
+    finally:
+      if saved is None:
+        params.remove("MyDrivingMode")
+      else:
+        params.put("MyDrivingMode", saved)
+
   def test_wheel_wins(self):
     self.step(wheel=2, frames=3)
     self.step(frames=2)
