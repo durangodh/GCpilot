@@ -5,7 +5,7 @@ from opendbc.car.hyundai.values import HyundaiFlags, CAR, DBC, \
   CANFD_UNSUPPORTED_LONGITUDINAL_CAR, \
   UNSUPPORTED_LONGITUDINAL_CAR, HyundaiSafetyFlags, Buttons, CANFD_RADAR_SCC_CAR
 from opendbc.car.hyundai.radar_interface import RADAR_START_ADDR
-from opendbc.car.interfaces import CarInterfaceBase, ACCEL_MIN, ACCEL_MAX
+from opendbc.car.interfaces import CarInterfaceBase, ACCEL_MIN
 from opendbc.car.disable_ecu import disable_ecu
 from opendbc.car.hyundai.carcontroller import CarController
 from opendbc.car.hyundai.carstate import CarState
@@ -126,13 +126,14 @@ class CarInterface(CarInterfaceBase):
     ret.openpilotLongitudinalControl = alpha_long and ret.alphaLongitudinalAvailable
     ret.pcmCruise = not ret.openpilotLongitudinalControl
 
-    ret.startingState = True
-    ret.stoppingDecelRate = 0.3
+    # GC pilot: the reference's longitudinal (carrot-wip hyundai/interface.py): no starting state (the plan starts
+    # the car), the default stopping decel rate 0.8 and stopping speed 0.5 (interfaces.py); the planner uses its own
+    # LongActuatorDelay / VEgoStopping params, the longcontrol kp 1.0 / kf 1.0
+    ret.startingState = False
     ret.steerActuatorDelay = 0.2
     ret.steerLimitTimer = 2.0
 
     ret.vEgoStarting = 0.1
-    ret.vEgoStopping = 0.1
     ret.startAccel = 1.0
     ret.longitudinalActuatorDelay = 0.5
 
@@ -221,13 +222,11 @@ class CarInterface(CarInterfaceBase):
         ret.radarUnavailable = False
         ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.hyundaiLegacy)]
 
-
     if ret.flags & HyundaiFlags.ALT_LIMITS:
       ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.ALT_LIMITS.value
 
     if ret.flags & HyundaiFlags.ALT_LIMITS_2:
       ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.ALT_LIMITS_2.value
-
 
     if ret.openpilotLongitudinalControl and ret.sccBus == 0 and not Params().get_bool('CruiseStateControl'):
       ret.pcmCruise = False
@@ -272,7 +271,6 @@ class CarInterface(CarInterfaceBase):
       [uds.SERVICE_TYPE.COMMUNICATION_CONTROL, 0x80 | uds.CONTROL_TYPE.ENABLE_RX_ENABLE_TX, uds.MESSAGE_TYPE.NORMAL])
     CarInterface.init(CP, can_recv, can_send, communication_control)
 
-
   @staticmethod
   def get_params_adjust_set_speed(CP):
     if CP.flags & HyundaiFlags.CANFD:
@@ -305,4 +303,3 @@ class CarInterface(CarInterfaceBase):
     }
     bus = self.CC.CAN.ECAN if self.CP.flags & HyundaiFlags.CANFD_LKA_STEERING else self.CC.CAN.CAM
     return self.CC.packer.make_can_msg("CRUISE_BUTTONS", bus, values)
-

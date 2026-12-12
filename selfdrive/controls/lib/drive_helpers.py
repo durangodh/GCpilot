@@ -78,6 +78,27 @@ def get_accel_from_plan(speeds, accels, t_idxs, action_t=DT_MDL):
     a_target = 0.0
   return a_target
 
+def get_accel_from_plan_long(speeds, accels, t_idxs, action_t=DT_MDL, vEgoStopping=0.05):
+  """GC pilot: the reference planner's (carrot-wip drive_helpers.get_accel_from_plan): -> a_target, should_stop,
+  v_now, v_max. modeld keeps get_accel_from_plan above for the model's own action"""
+  if len(speeds) == len(t_idxs):
+    v_now = speeds[0]
+    a_now = accels[0]
+    v_target = np.interp(action_t, t_idxs, speeds)
+    a_target = 2 * (v_target - v_now) / (action_t) - a_now
+    v_target_1sec = np.interp(action_t + 1.0, t_idxs, speeds)
+    v_max = np.max(speeds)
+  else:
+    v_now = 0.0
+    a_now = 0.0
+    v_target = 0.0
+    v_target_1sec = 0.0
+    a_target = 0.0
+    v_max = 0.0
+  should_stop = (v_target < vEgoStopping and
+                 v_target_1sec < vEgoStopping)
+  return a_target, should_stop, v_now, v_max
+
 def curv_from_psis(psi_target, psi_rate, vego, action_t):
   vego = np.clip(vego, MIN_SPEED, np.inf)
   curv_from_psi = psi_target / (vego * action_t)

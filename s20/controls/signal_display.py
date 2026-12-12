@@ -1,6 +1,7 @@
 """
-The top middle traffic light of the driving screen (selfdrive/ui/qt/onroad/traffic_light.cc), display only: the
-car does not stop or start by it (the phone ROM's longitudinal control, Autospeed on / off, is untouched).
+The nav app's traffic signal and motorway road category for the planner's reference state machine
+(selfdrive/carrot/carrot_functions.py, update_nav), which also does the model's light the screen shows; the model
+part below (update) is the earlier display-only version, kept for its tests.
 
   - the nav app's C-ITS signal for ego's way (longitudinalPlan.navSignal): straight, or the left arrow with the left
     blinker on or left turn guidance at the light
@@ -97,6 +98,8 @@ class SignalDisplay:
     self.nav_phase = None
     self.red_latched = False
     self.clear_count = 0
+    self.left_turn = False
+    self.motorway = False
 
   # ---- reference check_model_stopping ----
   def check_model_stopping(self, v, v_ego, model_x, y, d_rel):
@@ -162,6 +165,13 @@ class SignalDisplay:
       return
     lead = bool(radar_lead.status)
     self.check_model_stopping(v, CS.vEgo, x[-1], y, radar_lead.dRel if lead else 1000)
+
+  def update_nav(self, CS):
+    """the nav app's part only (the planner's reference state machine does the model's light): its signal for ego's
+    way, left turning, and the motorway road category (no model light there)"""
+    self.left_turn = bool(self._left_turn_guidance())
+    self.nav_phase = nav_phase(self.route, self.left_turn or CS.leftBlinker)
+    self.motorway = on_motorway(self.route)
 
   @property
   def nav_signal(self) -> int:

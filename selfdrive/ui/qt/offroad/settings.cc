@@ -777,29 +777,28 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       false,
     },
   });
-  // GC pilot: under Autospeed, its signal stop / go (off: road and curves only) and the green start assist
-  // (s20/controls/green_start.py), read once a second while driving
-  addItem(new ParamControl("AutospeedSignal", tr("  └ Signal stop / go"), tr("With Autospeed, stops at red lights and starts at green ones. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on"), "../assets/offroad/icon_road.png", this));
-  addItem(new ParamControl("GreenStartAssist", tr("  └ Green start assist"), tr("With Autospeed, starts at the front of the line when a red light turns green. Default on"), "../assets/offroad/icon_road.png", this));
-  // GC pilot: gap auto mode and the personality without it (s20/controls/cruise_gap.py), read once a second while driving
-  addItem(new ParamControl("GapAutoMode", tr("Gap auto mode"), tr("Default on"), "../assets/offroad/icon_road.png", this));
-  addItem(new HudChoice("GcPersonality", tr("  └ Driving personality"), tr("Default Standard"), {tr("Agile"), tr("Lively"), tr("Standard"), tr("Relaxed")}, {1, 2, 3, 4}));
-  // the following time of each step (AutoGap), read once a second while driving
+  // GC pilot: under Autospeed, carrot's traffic light stop (TrafficLightDetectMode: off 0, stop only 1, stop and go 2,
+  // selfdrive/controls/lib/longitudinal_planner.py traffic_light_mode), read once a second while driving
+  addItem(new ParamControl("AutospeedSignal", tr("  └ Signal stop / go"), tr("With Autospeed, stops at red lights. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on"), "../assets/offroad/icon_road.png", this));
+  addItem(new ParamControl("GreenStartAssist", tr("  └ Green start assist"), tr("With Autospeed and signal stop, starts by itself when the light turns green. Off: it only stops, you start with the pedal or the resume button. Default on"), "../assets/offroad/icon_road.png", this));
+  // carrot's drive mode (selfdrive/carrot/driving_mode.py), read once a second while driving
+  addItem(new HudChoice("MyDrivingMode", tr("Drive mode"), tr("Eco: top accel x0.9, following time x1.1. Safe: top accel x0.8, following time x1.2, slows earlier and gentler. Normal: as set. High: top accel x1.2, no traffic light stop. Default Normal"), {tr("Eco"), tr("Safe"), tr("Normal"), tr("High")}, {1, 2, 3, 4}));
+  addItem(new HudChoice("MyDrivingModeAuto", tr("  └ Drive mode auto"), tr("Off: the drive mode above. Normal-Safe / Eco-Safe: Safe while closing in on a stopping car or in slow traffic, back when the traffic moves again. Default off"), {tr("Off"), tr("Normal-Safe"), tr("Eco-Safe")}, {0, 1, 2}));
+  // the distance button's gap 1..4 (s20/controls/cruise_gap.py) and its following time (carrot's TFollowGap1..4)
   const std::array<std::pair<const char *, QString>, 4> gap_times = {{
-    {"AutoGapTime1", tr("  └ Following time step 1 · auto up to 30 km/h")},
-    {"AutoGapTime2", tr("  └ Following time step 2 · auto 31-60 km/h")},
-    {"AutoGapTime3", tr("  └ Following time step 3 · auto 61-110 km/h")},
-    {"AutoGapTime4", tr("  └ Following time step 4 · auto from 111 km/h")},
+    {"TFollowGap1", tr("Following time · gap 1")},
+    {"TFollowGap2", tr("Following time · gap 2")},
+    {"TFollowGap3", tr("Following time · gap 3")},
+    {"TFollowGap4", tr("Following time · gap 4")},
   }};
-  const std::array<QString, 4> gap_defaults = {"1.00", "1.20", "1.50", "1.80"};
+  const std::array<QString, 4> gap_defaults = {"1.10", "1.20", "1.40", "1.60"};
   for (int i = 0; i < 4; ++i) {
     addItem(new HudStepper(gap_times[i].first, gap_times[i].second,
-                           tr("Default %1 s").arg(gap_defaults[i]),
-                           5, tr(" s"), 70, 300, 100));
+                           tr("The following time at the distance button's gap. Default %1 s").arg(gap_defaults[i]),
+                           5, tr(" s"), 40, 300, 100));
   }
   // GC pilot: curve slowdown from the driving model or the nav route (s20/glb/noo_speed.py)
-  addItem(new HudChoice("CurveSpeedSource", tr("Curve slowdown"), tr("openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app's route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed on the driving model still slows for curves itself."), {tr("Model"), tr("Map"), tr("Both")}, {0, 1, 2}));
-  // GC pilot: the driving personality follows the distance button's gap (s20/controls/cruise_gap.py), no setting
+  addItem(new HudChoice("CurveSpeedSource", tr("Curve slowdown"), tr("openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app's route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel."), {tr("Model"), tr("Map"), tr("Both")}, {0, 1, 2}));
 
   // ---- Steering and driving model
   addHeader(tr("Steering and driving model"));

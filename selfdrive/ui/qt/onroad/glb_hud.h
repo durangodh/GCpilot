@@ -39,7 +39,6 @@ public:
   void draw(QPainter &p, const QRect &rect, const GlbModelData &model);
   // the car between the tyre pressures in the left panel: a tap there starts / stops the screen recording
   static QRect recordButtonRect();
-  static QRect gapButtonRect();  // GC pilot: a tap toggles gap auto mode (GapAutoMode)
 
 private:
   int width() const { return surface.width(); }

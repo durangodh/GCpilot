@@ -7,7 +7,7 @@ from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.hyundai import hyundaicanfd, hyundaican, hyundaican_community
 from opendbc.car.hyundai.hyundaicanfd import CanBus
-from opendbc.car.hyundai.values import HyundaiFlags, HyundaiExFlags, Buttons, CarControllerParams, CANFD_CAR, CAR, CAN_GEARS
+from opendbc.car.hyundai.values import HyundaiFlags, HyundaiExFlags, Buttons, CarControllerParams, CAR, CAN_GEARS
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.interfaces import ACCEL_MAX, ACCEL_MIN
 from openpilot.selfdrive.controls.neokii.cruise_state_manager import CruiseStateManager, is_radar_disabler
@@ -115,6 +115,34 @@ def apply_driver_steer_torque_limits_float(apply_torque: float, apply_torque_las
   return apply_torque
 
 
+JERK_LIMIT_MAX = 5.0  # the reference's CANFD_JERK_LIMIT_MAX, used for CAN too
+
+
+class HyundaiJerk:
+  """carrot-wip opendbc/car/hyundai/carcontroller.py HyundaiJerk, its CAN part: SCC14 JerkUpperLimit / JerkLowerLimit
+  from the plan's jerk now (twice / four times it, at least 0.5 / 1.0) and the comfort bands from the accel"""
+  def __init__(self):
+    self.jerk = 0.0
+    self.jerk_u = self.jerk_l = 0.0
+    self.cb_upper = self.cb_lower = 0.0
+    self.jerk_u_min = 0.5
+
+  def make_jerk(self, CS, accel, actuators):
+    if actuators.longControlState == LongCtrlState.stopping:
+      self.jerk = self.jerk_u_min / 2 - CS.out.aEgo
+    else:
+      self.jerk = actuators.jerk if actuators.longControlState == LongCtrlState.pid else 0.0
+    if actuators.longControlState == LongCtrlState.off:
+      self.jerk_u = self.jerk_l = JERK_LIMIT_MAX
+      self.cb_upper = self.cb_lower = 0.0
+    else:
+      self.jerk_u = min(max(self.jerk_u_min, self.jerk * 2.0), JERK_LIMIT_MAX)
+      self.jerk_l = min(max(1.0, -self.jerk * 4.0), JERK_LIMIT_MAX)
+      self.cb_upper = float(np.clip(0.9 + accel * 0.2, 0, 1.2))
+      self.cb_lower = float(np.clip(0.8 + accel * 0.2, 0, 1.2))
+    return self
+
+
 class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
@@ -138,6 +166,7 @@ class CarController(CarControllerBase):
     self.angle_torque_gain_last = 0.
 
     self.accel_last = 0
+    self.hyundai_jerk = HyundaiJerk()  # GC pilot: the reference's SCC14 jerk limits / comfort bands (CAN)
     self.obj_gap = 0
     self.obj_gap_counter = 0
     self.lead_visible = False
@@ -246,7 +275,6 @@ class CarController(CarControllerBase):
     self.frame += 1
     return new_actuators, can_sends
 
-
   def mdps_rearm_torque(self, apply_torque: float, apply_steer_req: bool, lat_active: bool, toi_active: bool) -> float:
     # npilot: 85도 끊김 뒤 ToiActive가 다시 켜지지 않는 MDPS를 요청 0으로 다시 켠다(MDPS_REARM_* 위 설명)
     if not lat_active:
@@ -320,8 +348,8 @@ class CarController(CarControllerBase):
       can_sends.append(hyundaican_community.create_mdps12(self.packer, self.frame, CS.mdps12))
 
     if self.frame % 2 == 0 and self.CP.openpilotLongitudinalControl:
-      # TODO: unclear if this is needed
-      jerk = 3.0 if actuators.longControlState == LongCtrlState.pid else 1.0
+      # GC pilot: the reference's (carrot-wip HyundaiJerk.make_jerk, CAN): the jerk limits from the plan's jerk now
+      jerk = self.hyundai_jerk.make_jerk(CS, accel, actuators)
 
       stock_cam = False
       if self.CP.sccBus == 2:
@@ -336,7 +364,8 @@ class CarController(CarControllerBase):
                                                         CC.cruiseControl.override, use_fca, self.CP, CS, stock_cam,
                                                         self.obj_gap, obj_dist_stat))
       else:
-        can_sends.extend(hyundaican_community.create_acc_commands(self.packer, CC.enabled, accel, jerk, int(self.frame / 2),
+        can_sends.extend(hyundaican_community.create_acc_commands(self.packer, CC.enabled, accel,
+                                                   3.0 if actuators.longControlState == LongCtrlState.pid else 1.0, int(self.frame / 2),
                                                    hud_control, set_speed_in_units, stopping,
                                                    CC.cruiseControl.override, CS, stock_cam))
 
@@ -471,4 +500,3 @@ class CarController(CarControllerBase):
     self.stock_accel_weight = np.clip(self.stock_accel_weight, 0., 1.)
     accel = stock_accel * self.stock_accel_weight + apply_accel * (1. - self.stock_accel_weight)
     return min(accel, apply_accel), stock_cam
-

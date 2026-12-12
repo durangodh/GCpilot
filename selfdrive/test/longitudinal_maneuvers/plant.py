@@ -9,6 +9,25 @@ from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.controls.radard import _LEAD_ACCEL_TAU
+from s20.controls.cruise_gap import gap_personality
+
+
+class _SM(dict):
+  """the SubMaster parts the planner reads: every service alive and valid, all at the same time"""
+  def __init__(self, msgs, frame):
+    super().__init__(msgs)
+    self.frame = frame
+    self.alive = dict.fromkeys(msgs, True)
+    self.valid = dict.fromkeys(msgs, True)
+    self.seen = dict.fromkeys(msgs, True)
+    self.updated = dict.fromkeys(msgs, True)
+    self.logMonoTime = dict.fromkeys(msgs, int(frame * 1e7))
+
+  def all_checks(self, service_list=None):
+    return True
+
+  def all_alive(self, service_list=None):
+    return True
 
 
 class Plant:
@@ -68,6 +87,8 @@ class Plant:
     ss = messaging.new_message('selfdriveState')
     car_state = messaging.new_message('carState')
     navi_obstacles = messaging.new_message('naviObstacles')
+    car_control = messaging.new_message('carControl')
+    car_control.carControl.longActive = bool(self.enabled)
     model = messaging.new_message('modelV2')
     a_lead = (v_lead - self.v_lead_prev)/self.ts
     self.v_lead_prev = v_lead
@@ -107,7 +128,9 @@ class Plant:
     # does not predict slowdown
     position = log.XYZTData.new_message()
     position.x = [float(x) for x in (self.speed + 0.5) * np.array(ModelConstants.T_IDXS)]
-    position.t = [float(t) for t in ModelConstants.T_IDXS]  # AccelBoost reads the plan's average speed as x[-1] / t[-1]
+    position.y = [0.0] * len(ModelConstants.T_IDXS)  # straight, as the driving model always gives
+    position.z = [0.0] * len(ModelConstants.T_IDXS)
+    position.t = [float(t) for t in ModelConstants.T_IDXS]
     model.modelV2.position = position
     model.modelV2.action.desiredAcceleration = float(self.acceleration + 0.5)
     velocity = log.XYZTData.new_message()
@@ -126,7 +149,8 @@ class Plant:
     live_parameters = messaging.new_message('liveParameters')
 
     control.controlsState.longControlState = LongCtrlState.pid if self.enabled else LongCtrlState.off
-    ss.selfdriveState.personality = self.personality
+    # as selfdrived: the distance button's gap is the personality (s20/controls/cruise_gap.py)
+    ss.selfdriveState.personality = gap_personality(self.lead_distance_bars) if self.lead_distance_bars > 0 else self.personality
     control.controlsState.forceDecel = self.force_decel
     car_state.carState.vEgo = float(self.speed)
     car_state.carState.aEgo = float(self.acceleration)
@@ -135,13 +159,15 @@ class Plant:
     car_state.carState.cruiseState.leadDistanceBars = self.lead_distance_bars
 
     # ******** get controlsState messages for plotting ***
-    sm = {'radarState': radar.radarState,
-          'carState': car_state.carState,
-          'controlsState': control.controlsState,
-          'selfdriveState': ss.selfdriveState,
-          'naviObstacles': navi_obstacles.naviObstacles,
-          'modelV2': model.modelV2,
-          'liveParameters': live_parameters.liveParameters}
+    sm = _SM({'radarState': radar.radarState,
+              'carState': car_state.carState,
+              'carControl': car_control.carControl,
+              'controlsState': control.controlsState,
+              'selfdriveState': ss.selfdriveState,
+              'naviObstacles': navi_obstacles.naviObstacles,
+              'modelV2': model.modelV2,
+              'liveParameters': live_parameters.liveParameters,
+              'livePose': messaging.new_message('livePose').livePose}, self.rk.frame)
     self.planner.update(sm)
     a_target = self.planner.output_a_target
     self.acceleration += (a_target - self.acceleration) * self.ts / (self.actuator_tau + self.ts)

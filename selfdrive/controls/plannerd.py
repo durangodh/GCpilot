@@ -5,6 +5,7 @@ from openpilot.common.realtime import Priority, config_realtime_process
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.controls.lib.ldw import LaneDepartureWarning
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import RadarStateOverride, StoppingLeadFilter
 import cereal.messaging as messaging
 from selfdrive.controls.neokii.lateral_lane_planner import LateralLanePlanner
 
@@ -20,8 +21,10 @@ def main():
   ldw = LaneDepartureWarning()
   lateral_planner = LateralLanePlanner(CP)
   longitudinal_planner = LongitudinalPlanner(CP)
+  stopping_lead_filter = StoppingLeadFilter()
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'lateralPlan'])
-  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState', 'naviObstacles', 's20Noo'],
+  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
+                            'naviObstacles', 's20Noo', 'livePose'],
                            poll='modelV2')
 
   while True:
@@ -29,8 +32,24 @@ def main():
     if sm.updated['modelV2']:
       lateral_planner.update(sm)
       lateral_planner.publish(sm, pm)
-      longitudinal_planner.update(sm)
-      longitudinal_planner.publish(sm, pm)
+      # carrot: stopped behind a stopped lead, the lead's speed stays 0 until its range shows it departs
+      # (selfdrive/controls/lib/longitudinal_stopping_lead.py), so radar noise does not start the car
+      stopping_radar_state = stopping_lead_filter.update(
+        sm['radarState'],
+        stopping=(
+          CP.openpilotLongitudinalControl
+          and sm['controlsState'].longControlState == car.CarControl.Actuators.LongControlState.stopping
+          and not sm['selfdriveState'].experimentalMode
+          and longitudinal_planner.mpc.mode == 'acc'
+          and not sm['carState'].gasPressed
+        ),
+        v_ego=sm['carState'].vEgo,
+        mono_time_ns=sm.logMonoTime['radarState'],
+        valid=(sm.valid['radarState'] and sm.alive['radarState'] and sm.valid['carState'] and sm.alive['carState']),
+      )
+      planner_sm = RadarStateOverride(sm, stopping_radar_state)
+      longitudinal_planner.update(planner_sm)
+      longitudinal_planner.publish(planner_sm, pm)
 
       ldw.update(sm.frame, sm['modelV2'], sm['carState'], sm['carControl'])
       msg = messaging.new_message('driverAssistance')

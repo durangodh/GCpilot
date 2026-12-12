@@ -129,8 +129,14 @@ class Controls:
 
     # accel PID loop
     pid_accel_limits = self.CI.get_pid_accel_limits(self.CP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS)
-    actuators.accel = float(self.LoC.update(CC.longActive, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits,
-                                            self.sm['radarState'].leadOne))
+    # GC pilot: the reference longcontrol (carrot-wip controlsd): the plan, its age and the radar
+    t_since_plan = (self.sm.frame - self.sm.recv_frame['longitudinalPlan']) * DT_CTRL
+    accel, a_target, jerk = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan, self.sm['radarState'])
+    # carrot: the state this update set goes out in the same cycle as its accel
+    actuators.longControlState = self.LoC.long_control_state
+    actuators.accel = float(accel)
+    actuators.aTarget = float(a_target)
+    actuators.jerk = float(jerk)
 
     lat_plan = self.sm['lateralPlan']
 
@@ -196,11 +202,6 @@ class Controls:
       hudControl.leadRelSpeed = lead_one.vRel
     #hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.leadDistanceBars = CS.cruiseState.leadDistanceBars
-    # GC pilot: engaged, the cluster's gap shows the planner's following step (s20/controls/cruise_gap.py: by the speed
-    # with gap auto mode), as the S20 screen
-    plan_gap = self.sm['longitudinalPlan'].autoGap
-    if CC.enabled and self.CP.openpilotLongitudinalControl and 1 <= plan_gap <= 4:
-      hudControl.leadDistanceBars = plan_gap
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 
     hudControl.rightLaneVisible = True

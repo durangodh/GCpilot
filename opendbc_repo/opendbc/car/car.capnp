@@ -405,6 +405,9 @@ struct CarControl {
     # longitudinal commands
     accel @4: Float32;  # m/s^2
     longControlState @5: LongControlState;
+    # GC pilot: the reference longcontrol's plan accel / jerk now (carrot), for the Hyundai SCC14 jerk limits
+    aTarget @9: Float32;
+    jerk @10: Float32;
 
     # these are only for logging the actual values sent to the car over CAN
     gas @0: Float32;   # [0.0, 1.0]

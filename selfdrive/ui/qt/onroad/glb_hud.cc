@@ -1031,17 +1031,14 @@ QString readPowerSupply(const char *file) {
 }
 
 QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
-QRect gap_button_rect;     // the gap bars' box
 
 }  // namespace
 
 QRect GlbHudRenderer::recordButtonRect() { return record_button_rect; }
-QRect GlbHudRenderer::gapButtonRect() { return gap_button_rect; }
 
 void GlbHudRenderer::drawMainHud(QPainter &p) {
   if (!show_left_hud) {  // g_blinker LEFT HUD PANEL off
     record_button_rect = QRect();
-    gap_button_rect = QRect();
     return;
   }
   p.save();
@@ -1254,7 +1251,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     labeled("GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE);
 
     static const char *personality_names[] = {"민첩", "경쾌", "표준", "편안"};
-    // the planner's personality step (the distance button's with gap auto mode, else the Options panel's)
+    // the planner's personality step (the distance button's gap)
     int bars = sm["longitudinalPlan"].getLongitudinalPlan().getPersonalityStep();
     if (bars < 1 || bars > 4) bars = car_state.getCruiseState().getLeadDistanceBars();
     if (bars < 1 || bars > 4) bars = 3;  // none: standard
@@ -1316,7 +1313,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
 
     // the cruise gap as green bars in a green box (on request, in place of the stock cluster's picture; smaller, about
     // the bars' old size): one bar a step from the bottom up, the rest faint.
-    // GC pilot: the following time's step by the speed (longitudinalPlan.autoGap, s20/controls/cruise_gap.py AutoGap)
+    // GC pilot: the distance button's gap (longitudinalPlan.autoGap, s20/controls/cruise_gap.py)
     int gap = sm["longitudinalPlan"].getLongitudinalPlan().getAutoGap();
     if (gap <= 0) gap = car_state.getCruiseState().getLeadDistanceBars();
     gap = std::clamp(gap, 1, 4);
@@ -1326,13 +1323,6 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const int box_x = x0 + half_w - 4;
     const int mid_y = cy;
     const QColor green(46, 204, 64);
-    gap_button_rect = QRect(box_x - 6, car.top() - 34, box_w + 12, box_h + 40);  // a tap: gap auto mode on / off
-    const auto lplan = sm["longitudinalPlan"].getLongitudinalPlan();
-    if (lplan.getGapAuto()) {  // gap auto mode: AUTO over the box
-      glbFont(p, 22, "Bold");
-      p.setPen(green);
-      p.drawText(QRect(box_x, car.top() - 30, box_w, 26), Qt::AlignCenter, "AUTO");
-    }
     {
       const QRectF box(QRectF(box_x, car.top(), box_w, box_h).adjusted(1.5, 1.5, -1.5, -1.5));
       p.setPen(QPen(green, 3));

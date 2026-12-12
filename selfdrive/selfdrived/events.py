@@ -1047,7 +1047,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
                         Priority.HIGH, VisualAlert.none, AudibleAlert.none, 2.),
   },
 
-  # traffic light stop / green start (s20/controls/green_start.py), also the HUD app's and the stock HUD's text
+  # traffic light stop / green start (longitudinal_planner.py update_signal_alert), also the HUD app's and the stock HUD's text
   EventName.s20SignalStop: {
     ET.PERMANENT: Alert("신호감지 정지", "", AlertStatus.normal, AlertSize.small,
                         Priority.LOW, VisualAlert.none, AudibleAlert.none, .1),

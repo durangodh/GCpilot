@@ -156,6 +156,7 @@ enum LongitudinalPersonality {
   aggressive @0;
   standard @1;
   relaxed @2;
+  moreRelaxed @3;  # GC pilot: the reference planner's fourth gap (carrot)
 }
 
 struct InitData {
@@ -1276,16 +1277,26 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   allowThrottle @38: Bool;
   allowBrake @39: Bool;
   vTarget @40 :Float32;
-  accelBoost @41 :Float32;
+  accelBoost @41 :Float32;  # unused (the reference planner has no accel boost)
   # GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
-  xState @42 :UInt8;        # 0 lead, 1 cruise, 2 e2eCruise, 3 e2eStop, 5 e2eStopped
+  xState @42 :UInt8;        # carrot's XState: 0 lead, 1 cruise, 2 e2eCruise, 3 e2eStop, 4 e2ePrepare, 5 e2eStopped, 6 e2eStopPrepare
   trafficState @43 :UInt8;  # the model's plan: 0 off, 1 red, 2 green
   signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s)
   navSignal @45 :UInt8;     # the nav app's signal for ego's way (straight, or left turning left): 0 none, 1 red, 2 yellow, 3 green
-  autoGap @46 :UInt8;       # GC pilot: the following time's step 1..4 (s20/controls/cruise_gap.py AutoGap): by the speed, or the distance button's
+  autoGap @46 :UInt8;       # GC pilot: the distance button's gap 1..4 (s20/controls/cruise_gap.py)
   personalityStep @47 :UInt8;  # GC pilot: the driving personality 1..4 (cruise_gap.py GAP_NAMES)
-  gapAuto @48 :Bool;        # GC pilot: GapAutoMode (the following time by the speed)
-  curveSpeedKph @49 :Float32;  # GC pilot: the driving model's curve slowdown sets the speed now (Autospeed): the curve's speed at 2.8 m/s^2 sideways, 0 none
+  gapAuto @48 :Bool;        # unused (no gap auto mode now), always false
+  curveSpeedKph @49 :Float32;  # GC pilot: the vision curve slowdown sets the speed now (Autospeed): the curve's speed, 0 none
+  # GC pilot: the reference planner's (carrot-wip longitudinal_planner.py publish)
+  vTargetNow @50 :Float32;
+  jTargetNow @51 :Float32;
+  aTargetBase @52 :Float32;
+  cruiseTarget @53 :Float32;          # km/h, the set speed after the eco control and the nav / curve cap
+  cruiseCoastingTarget @54 :Float32;
+  cruiseCoastingPercent @55 :UInt8;
+  tFollow @56 :Float32;
+  desiredDistance @57 :Float32;
+  myDrivingMode @58 :UInt8;           # 1 eco, 2 safe, 3 normal, 4 high
 
 
   solverExecutionTime @35 :Float32;

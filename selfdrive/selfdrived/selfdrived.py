@@ -202,7 +202,7 @@ class SelfdriveD:
     navi_event = self.navi_events.update(v_kph, self.enabled and self.CP.openpilotLongitudinalControl)
     if navi_event:
       self.events.add(getattr(EventName, navi_event))
-    # traffic light stop / green start of the planner (s20/controls/green_start.py), only while the cruise is on:
+    # traffic light stop / green start of the planner (longitudinal_planner.py update_signal_alert), only while the cruise is on:
     # steering alone (cruise off) shows no text and plays no sound, the car does not stop or start by itself then
     if self.enabled and self.CP.openpilotLongitudinalControl and CS.cruiseState.enabled:
       signal = self.sm['longitudinalPlan'].signalStopGo
@@ -448,10 +448,9 @@ class SelfdriveD:
       if self.sm['modelV2'].frameDropPerc > 20:
         self.events.add(EventName.modeldLagging)
 
-    # GC pilot: the driving personality of the planner's step (s20/controls/cruise_gap.py: 1 aggressive, 2 / 3 standard,
-    # 4 relaxed; the planner takes the 4 steps itself), the distance button's gap before the plan comes
-    step = self.sm['longitudinalPlan'].personalityStep
-    self.personality = gap_personality(step if step > 0 else CS.cruiseState.leadDistanceBars)
+    # GC pilot: the distance button's gap is the driving personality, as carrot's (s20/controls/cruise_gap.py:
+    # 1 aggressive, 2 standard, 3 relaxed, 4 moreRelaxed)
+    self.personality = gap_personality(CS.cruiseState.leadDistanceBars)
 
     # Decrement personality on distance button press
     #if self.CP.openpilotLongitudinalControl:
@@ -532,7 +531,9 @@ class SelfdriveD:
     ss.active = self.active
     ss.state = self.state_machine.state
     ss.engageable = not self.events.contains(ET.NO_ENTRY)
-    ss.experimentalMode = True
+    # GC pilot: off, carrot's default (no ExperimentalMode setting here): the carrot planner then runs its 'acc' mode,
+    # stopping for red lights by itself (selfdrive/carrot/carrot_functions.py), not the 'blended' e2e mode
+    ss.experimentalMode = False
     ss.personality = self.personality
 
     ss.alertText1 = self.AM.current_alert.alert_text_1

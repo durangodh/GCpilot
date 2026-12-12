@@ -289,84 +289,96 @@
         <translation>주행 모델을 따라 신호등에서 서고 앞 도로·곡선에 맞춰 감속해요. 끄면 앞차 따라가기와 설정 속도만 남아요.</translation>
     </message>
     <message>
-        <source>  └ Following time step 1 · auto up to 30 km/h</source>
-        <translation>  └ 차간 시간 1단계 · 오토 30km/h 이하</translation>
+        <source>  └ Signal stop / go</source>
+        <translation>  └ 신호감지 정지·출발</translation>
     </message>
     <message>
-        <source>  └ Following time step 2 · auto 31-60 km/h</source>
-        <translation>  └ 차간 시간 2단계 · 오토 31~60km/h</translation>
-    </message>
-    <message>
-        <source>  └ Following time step 3 · auto 61-110 km/h</source>
-        <translation>  └ 차간 시간 3단계 · 오토 61~110km/h</translation>
-    </message>
-    <message>
-        <source>  └ Following time step 4 · auto from 111 km/h</source>
-        <translation>  └ 차간 시간 4단계 · 오토 111km/h 이상</translation>
-    </message>
-    <message>
-        <source> s</source>
-        <translation>초</translation>
-    </message>
-    <message>
-        <source>Gap auto mode</source>
-        <translation>갭 오토 모드</translation>
-    </message>
-    <message>
-        <source>  └ Driving personality</source>
-        <translation>  └ 주행 성향</translation>
-    </message>
-    <message>
-        <source>Agile</source>
-        <translation>민첩</translation>
-    </message>
-    <message>
-        <source>Lively</source>
-        <translation>경쾌</translation>
-    </message>
-    <message>
-        <source>Standard</source>
-        <translation>표준</translation>
-    </message>
-    <message>
-        <source>Relaxed</source>
-        <translation>편안</translation>
+        <source>With Autospeed, stops at red lights. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on</source>
+        <translation>오토스피드에서 빨간불에 서요. 끄면 오토스피드는 도로·커브 감속만 하고, 신호 정지는 직접 해야 해요. 기본 켬</translation>
     </message>
     <message>
         <source>  └ Green start assist</source>
         <translation>  └ 녹색불 출발 보조</translation>
     </message>
     <message>
-        <source>  └ Signal stop / go</source>
-        <translation>  └ 신호감지 정지·출발</translation>
+        <source>With Autospeed and signal stop, starts by itself when the light turns green. Off: it only stops, you start with the pedal or the resume button. Default on</source>
+        <translation>오토스피드·신호 정지가 켜져 있을 때, 녹색불로 바뀌면 스스로 출발해요. 끄면 서기만 하고, 출발은 페달이나 RES 버튼으로 직접 해요. 기본 켬</translation>
     </message>
     <message>
-        <source>With Autospeed, stops at red lights and starts at green ones. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on</source>
-        <translation>오토스피드에서 빨간불에 서고 녹색불에 출발해요. 끄면 오토스피드는 도로·커브 감속만 하고, 신호 정지는 직접 해야 해요. 기본 켬</translation>
+        <source>Drive mode</source>
+        <translation>주행 모드</translation>
     </message>
     <message>
-        <source>With Autospeed, starts at the front of the line when a red light turns green. Default on</source>
-        <translation>오토스피드에서 맨 앞에 서 있을 때 빨간불이 녹색으로 바뀌면 출발해요. 기본 켬</translation>
+        <source>Eco: top accel x0.9, following time x1.1. Safe: top accel x0.8, following time x1.2, slows earlier and gentler. Normal: as set. High: top accel x1.2, no traffic light stop. Default Normal</source>
+        <translation>연비: 최대 가속 ×0.9, 차간 시간 ×1.1. 안전: 최대 가속 ×0.8, 차간 시간 ×1.2, 더 일찍 부드럽게 감속. 보통: 설정 그대로. 고속: 최대 가속 ×1.2, 신호 정지 안 함. 기본 보통</translation>
     </message>
     <message>
-        <source>Default on</source>
-        <translation>기본 켬</translation>
+        <source>Eco</source>
+        <translation>연비</translation>
     </message>
     <message>
-        <source>Default Standard</source>
-        <translation>기본 표준</translation>
+        <source>Safe</source>
+        <translation>안전</translation>
     </message>
     <message>
-        <source>Default %1 s</source>
-        <translation>기본 %1초</translation>
+        <source>Normal</source>
+        <translation>보통</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>고속</translation>
+    </message>
+    <message>
+        <source>  └ Drive mode auto</source>
+        <translation>  └ 주행 모드 자동</translation>
+    </message>
+    <message>
+        <source>Off: the drive mode above. Normal-Safe / Eco-Safe: Safe while closing in on a stopping car or in slow traffic, back when the traffic moves again. Default off</source>
+        <translation>끔: 위의 주행 모드 그대로. 보통↔안전 / 연비↔안전: 멈추는 차에 다가가거나 정체일 때 안전으로, 다시 흐름이 풀리면 원래대로. 기본 끔</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끔</translation>
+    </message>
+    <message>
+        <source>Normal-Safe</source>
+        <translation>보통↔안전</translation>
+    </message>
+    <message>
+        <source>Eco-Safe</source>
+        <translation>연비↔안전</translation>
+    </message>
+    <message>
+        <source>Following time · gap 1</source>
+        <translation>차간 시간 · 갭 1</translation>
+    </message>
+    <message>
+        <source>Following time · gap 2</source>
+        <translation>차간 시간 · 갭 2</translation>
+    </message>
+    <message>
+        <source>Following time · gap 3</source>
+        <translation>차간 시간 · 갭 3</translation>
+    </message>
+    <message>
+        <source>Following time · gap 4</source>
+        <translation>차간 시간 · 갭 4</translation>
+    </message>
+    <message>
+        <source>The following time at the distance button&apos;s gap. Default %1 s</source>
+        <translation>차간 버튼 갭 단계의 차간 시간이에요. 기본 %1초</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation>초</translation>
     </message>
     <message>
         <source>Curve slowdown</source>
         <translation>커브 감속</translation>
     </message>
     <message>
-        <source>openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel. With Autospeed on the driving model still slows for curves itself.</source>
-        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로만 감속합니다 (경로 커브 감속 없음). 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다. 오토스피드가 켜져 있으면 주행 모델이 커브에서 스스로 감속하는 것은 남아 있습니다.</translation>
+        <source>openpilot longitudinal control only. Model: only from the curves the driving model sees ahead, no route curve slowdown. Map: from the curves of the nav app&apos;s route, only while it guides you to a destination; with no route the model does it. Both: the lower of the two. The map uses the Route curve speed and Lowest curve speed settings of the NOO panel.</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 모델: 주행 모델이 앞에서 보는 커브로만 감속합니다 (경로 커브 감속 없음). 지도: 내비 앱 경로의 커브로 감속합니다 (목적지 길안내 중일 때만, 경로가 없으면 모델이 합니다). 둘 다: 둘 중 더 낮은 속도로 감속합니다. 지도는 NOO 메뉴의 &apos;경로 커브 속도&apos;와 &apos;커브 최저 속도&apos; 설정을 씁니다.</translation>
     </message>
     <message>
         <source>Model</source>

@@ -146,15 +146,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanFdHda2", {PERSISTENT, BOOL}},
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
     {"Autospeed", {PERSISTENT, BOOL, "1"}},
-    {"AutospeedSignal", {PERSISTENT, BOOL, "1"}},  // Autospeed's signal stop / go, s20/controls/green_start.py
-    {"GreenStartAssist", {PERSISTENT, BOOL, "1"}},  // s20/controls/green_start.py
+    {"AutospeedSignal", {PERSISTENT, BOOL, "1"}},  // Autospeed's signal stop: carrot's TrafficLightDetectMode (longitudinal_planner.py traffic_light_mode)
+    {"GreenStartAssist", {PERSISTENT, BOOL, "1"}},  // with AutospeedSignal: carrot's TrafficLightDetectMode 2 (stop and go), off 1 (stop only)
     {"CurveSpeedSource", {PERSISTENT, INT, "0"}},
-    {"GapAutoMode", {PERSISTENT, BOOL, "1"}},  // GC pilot: following time by the speed, the distance button sets the personality
-    {"GcPersonality", {PERSISTENT, INT, "3"}},  // GC pilot: the personality 1..4 with GapAutoMode off
-    {"AutoGapTime1", {PERSISTENT, INT, "100"}},  // GC pilot: the following time of each step, x0.01 s
-    {"AutoGapTime2", {PERSISTENT, INT, "120"}},
-    {"AutoGapTime3", {PERSISTENT, INT, "150"}},
-    {"AutoGapTime4", {PERSISTENT, INT, "180"}},
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},
     {"UseLanelines", {PERSISTENT, INT, "0"}},
@@ -216,8 +210,43 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NooTurnSpeed", {PERSISTENT, INT, "30"}},
     {"NooTurnEndTime", {PERSISTENT, INT, "6"}},
     {"NooTurnDecel", {PERSISTENT, INT, "75"}},  // 0.01 m/s^2, s20/glb/noo_speed.py
-    {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
+    // GC pilot: the reference planner's (carrot-wip selfdrive/carrot/carrot_functions.py, longitudinal_planner.py,
+    // longcontrol.py, curve_speed.py), its defaults
+    {"MyDrivingMode", {PERSISTENT, INT, "3"}},  // 1 eco, 2 safe, 3 normal, 4 high
+    {"MyDrivingModeAuto", {PERSISTENT, INT, "0"}},
+    {"TrafficLightDetectMode", {PERSISTENT, INT, "2"}},  // 0 none, 1 stop, 2 stop & go
+    {"TFollowGap1", {PERSISTENT, INT, "110"}},  // 0.01 s
+    {"TFollowGap2", {PERSISTENT, INT, "120"}},
+    {"TFollowGap3", {PERSISTENT, INT, "140"}},
+    {"TFollowGap4", {PERSISTENT, INT, "160"}},
+    {"LeadAccelResponse", {PERSISTENT, INT, "0"}},
+    {"LeadAccelResponseTF1", {PERSISTENT, INT, "-1"}},
+    {"LeadAccelResponseTF2", {PERSISTENT, INT, "-1"}},
+    {"LeadAccelResponseTF3", {PERSISTENT, INT, "-1"}},
+    {"LeadAccelResponseTF4", {PERSISTENT, INT, "-1"}},
+    {"DynamicTFollowLC", {PERSISTENT, INT, "100"}},
+    {"TFollowDecelBoost", {PERSISTENT, INT, "0"}},
+    {"SpeedTFFactor", {PERSISTENT, INT, "10"}},
+    {"AChangeCostStarting", {PERSISTENT, INT, "10"}},
+    {"TrafficStopDistanceAdjust", {PERSISTENT, INT, "-150"}},
+    {"CruiseMaxVals0", {PERSISTENT, INT, "160"}},  // 0.01 m/s^2 at 0, 10, 40, 60, 80, 110, 140 km/h
+    {"CruiseMaxVals1", {PERSISTENT, INT, "200"}},
+    {"CruiseMaxVals2", {PERSISTENT, INT, "160"}},
+    {"CruiseMaxVals3", {PERSISTENT, INT, "130"}},
+    {"CruiseMaxVals4", {PERSISTENT, INT, "110"}},
+    {"CruiseMaxVals5", {PERSISTENT, INT, "95"}},
+    {"CruiseMaxVals6", {PERSISTENT, INT, "80"}},
+    {"StopDistanceCarrot", {PERSISTENT, INT, "550"}},  // 0.01 m
+    {"CruiseEcoControl", {PERSISTENT, INT, "2"}},
+    {"CruiseCoastingPercent", {PERSISTENT, INT, "0"}},
+    {"AutoNaviSpeedDecelRate", {PERSISTENT, INT, "120"}},
+    {"VehicleNaviJunctionAssist", {PERSISTENT, BOOL, "0"}},
+    {"LongActuatorDelay", {PERSISTENT, INT, "20"}},  // 0.01 s
+    {"VEgoStopping", {PERSISTENT, INT, "50"}},  // 0.01 m/s
+    {"StoppingAccel", {PERSISTENT, INT, "-50"}},  // 0.01 m/s^2
+    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "120"}},
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
+    {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},
     {"S20OvertakeSpeed", {PERSISTENT, INT, "0"}},
     {"S20OvertakeStart", {PERSISTENT, INT, "0"}},

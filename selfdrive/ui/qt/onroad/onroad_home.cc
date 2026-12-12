@@ -218,14 +218,6 @@ void OnroadWindow::mousePressEvent(QMouseEvent *e) {
       return;
     }
   }
-  // GC pilot: a tap on the gap bars' box toggles gap auto mode (s20/controls/cruise_gap.py), the planner reads it
-  // within a second
-  if (glb_onroad && GlbHudRenderer::gapButtonRect().contains(nvg->mapFrom(this, e->pos()))) {
-    Params params;
-    params.putBool("GapAutoMode", !params.getBool("GapAutoMode"));
-    e->accept();
-    return;
-  }
   QWidget::mousePressEvent(e);
 }
 
@@ -233,7 +225,7 @@ void OnroadWindow::mousePressEvent(QMouseEvent *e) {
 // would stop the recording it just started: a double tap on the car is one tap
 void OnroadWindow::mouseDoubleClickEvent(QMouseEvent *e) {
   const QPoint dpt = nvg->mapFrom(this, e->pos());
-  if (glb_onroad && ((recorder && GlbHudRenderer::recordButtonRect().contains(dpt)) || GlbHudRenderer::gapButtonRect().contains(dpt))) {
+  if (glb_onroad && recorder && GlbHudRenderer::recordButtonRect().contains(dpt)) {
     e->accept();
     return;
   }

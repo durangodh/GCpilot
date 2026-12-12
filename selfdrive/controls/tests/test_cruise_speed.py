@@ -1,4 +1,3 @@
-import pytest
 import itertools
 import numpy as np
 
@@ -39,7 +38,8 @@ class TestCruiseSpeed:
     cruise_speed = float(self.speed)
 
     simulation_steady_state = run_cruise_simulation(cruise_speed, self.personality)
-    assert simulation_steady_state == pytest.approx(cruise_speed, abs=.01), f'Did not reach {self.speed} m/s'
+    # GC pilot: carrot's cruise eco control (CruiseEcoControl, +2 km/h) may carry the speed up to 2 km/h over the set speed
+    assert cruise_speed - .01 <= simulation_steady_state <= cruise_speed + 2 * CV.KPH_TO_MS + .01, f'Did not reach {self.speed} m/s'
 
 
 # TODO: test pcmCruise
