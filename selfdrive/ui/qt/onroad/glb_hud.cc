@@ -32,7 +32,6 @@ namespace {
 
 const QColor CT_WHITE(255, 255, 255, 255);
 const QColor CT_GREEN(0, 203, 0, 255);
-const QColor CT_OCHRE(218, 111, 37, 255);
 inline QColor blackA(int a) { return QColor(0, 0, 0, a); }
 inline QColor whiteA(int a) { return QColor(255, 255, 255, a); }
 
@@ -1025,6 +1024,90 @@ int textWidth(const QString &text, int size, const char *style) {
   return QFontMetrics(glbFontOf(size, style)).horizontalAdvance(text);
 }
 
+// on request the left panel's neon look (from the speed's): a cyan glow, frames and lines in light cyan
+const QColor NEON_CYAN(0, 200, 255);
+const QColor NEON_FRAME(120, 220, 255, 220);
+
+// the text in a white-to-tint gradient over a glow in `glow` (three soft strokes of its outline, wider for bigger text)
+void neonText(QPainter &p, int x, int baseline, const QString &text, int size, const char *style, const QColor &glow,
+              Qt::Alignment align = Qt::AlignLeft, const QColor &tint = QColor(190, 240, 255)) {
+  if (text.isEmpty()) return;
+  const QFont f = glbFontOf(size, style);
+  const int w = QFontMetrics(f).horizontalAdvance(text);
+  int left = x;
+  if (align & Qt::AlignRight) left = x - w;
+  else if (align & Qt::AlignHCenter) left = x - w / 2;
+  QPainterPath path;
+  path.addText(QPointF(left, baseline), f, text);
+  const qreal k = std::max(0.35, size / 150.0);
+  p.save();
+  p.setBrush(Qt::NoBrush);
+  const std::pair<qreal, int> layers[] = {{26, 40}, {16, 70}, {8, 120}};
+  for (const auto &[width, alpha] : layers) {
+    QColor gc = glow;
+    gc.setAlpha(alpha);
+    p.setPen(QPen(gc, width * k, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(path);
+  }
+  QLinearGradient lg(0, baseline - size * 0.75, 0, baseline);
+  lg.setColorAt(0, QColor(255, 255, 255));
+  lg.setColorAt(1, tint);
+  p.setPen(Qt::NoPen);
+  p.setBrush(lg);
+  p.drawPath(path);
+  p.restore();
+}
+
+// a frame with a soft glow under a thin bright line
+void neonRect(QPainter &p, const QRectF &r, qreal radius, const QColor &col, qreal width, const QBrush &fill = Qt::NoBrush) {
+  p.save();
+  if (fill.style() != Qt::NoBrush) {
+    p.setPen(Qt::NoPen);
+    p.setBrush(fill);
+    p.drawRoundedRect(r, radius, radius);
+  }
+  p.setBrush(Qt::NoBrush);
+  const std::pair<qreal, int> layers[] = {{width + 12, 28}, {width + 6, 55}};
+  for (const auto &[w, alpha] : layers) {
+    QColor gc = col;
+    gc.setAlpha(alpha);
+    p.setPen(QPen(gc, w));
+    p.drawRoundedRect(r, radius, radius);
+  }
+  p.setPen(QPen(col, width));
+  p.drawRoundedRect(r, radius, radius);
+  p.restore();
+}
+
+// a line that fades out to the right
+void glowLine(QPainter &p, qreal x, qreal y, qreal w, const QColor &col, qreal h = 6) {
+  QLinearGradient ul(x, 0, x + w, 0);
+  QColor c0 = col, c1 = col;
+  c0.setAlpha(230);
+  c1.setAlpha(0);
+  ul.setColorAt(0, c0);
+  ul.setColorAt(1, c1);
+  p.save();
+  p.setPen(Qt::NoPen);
+  p.setBrush(ul);
+  p.drawRoundedRect(QRectF(x, y - h / 2, w, h), h / 2, h / 2);
+  p.restore();
+}
+
+// a rounded chip with its text, a faint glow of its colour around it
+void neonPill(QPainter &p, const QRectF &r, const QColor &fill, const QString &text, int size) {
+  p.save();
+  QColor halo = fill;
+  halo.setAlpha(60);
+  p.setPen(QPen(halo, 8));
+  p.setBrush(fill);
+  p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
+  glbFont(p, size, "ExtraBold");
+  p.setPen(CT_WHITE);
+  p.drawText(r, Qt::AlignCenter, text);
+  p.restore();
+}
+
 QString readPowerSupply(const char *file) {
   QFile f(QString("/sys/class/power_supply/") + file);
   return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
@@ -1088,7 +1171,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   const int top_y = panel.y() + 300;
   const QRect top_box(panel.x(), top_y, panel.width(), (228 + 146 + 34));
   const QRect bottom_box(panel.x(), panel.bottom() - 28 - 222, panel.width(), 28 + 222 + 1);
-  p.setPen(QPen(whiteA(217), 3));
+  p.setPen(QPen(whiteA(217), 3));  // the boxes keep their white frames (on request), the rest is neon
   p.setBrush(blackA(70));  // on request a light shade behind the text (140 was too dark)
   p.drawRoundedRect(top_box, 36, 36);
   p.drawRoundedRect(bottom_box, 36, 36);
@@ -1103,12 +1186,12 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     if (ip.isEmpty()) ip = "--";
     // the Wi-Fi mark
     p.save();
-    p.setPen(QPen(CT_WHITE, 4.2, Qt::SolidLine, Qt::RoundCap));
+    p.setPen(QPen(NEON_CYAN, 4.2, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
     const QPointF c(x0 + 16, base - 2);
     for (int r : {24, 16, 8}) p.drawArc(QRectF(c.x() - r, c.y() - r, r * 2, r * 2), 45 * 16, 90 * 16);
     p.setPen(Qt::NoPen);
-    p.setBrush(CT_WHITE);
+    p.setBrush(NEON_CYAN);
     p.drawEllipse(c, 3.2, 3.2);
     p.restore();
     textAt(p, x0 + 42, base, ip, 32, "Bold", CT_WHITE, Qt::AlignLeft, true);
@@ -1117,9 +1200,15 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString scc = QString("SCC ") + (scc_bus < 0 ? QString("none") : QString::number(scc_bus));
     const QColor scc_color(127, 211, 154, 255);
     textAt(p, x1, base, scc, 32, "Bold", scc_color, Qt::AlignRight, true);
+    const QPointF dot(x1 - textWidth(scc, 32, "Bold") - 16, base - 11);
+    QRadialGradient halo(dot, 18);
+    halo.setColorAt(0, QColor(127, 211, 154, 160));
+    halo.setColorAt(1, QColor(127, 211, 154, 0));
     p.setPen(Qt::NoPen);
+    p.setBrush(halo);
+    p.drawEllipse(dot, 18, 18);
     p.setBrush(scc_color);
-    p.drawEllipse(QPointF(x1 - textWidth(scc, 32, "Bold") - 16, base - 11), 8, 8);
+    p.drawEllipse(dot, 8, 8);
   }
 
   // date (weekday) and the time
@@ -1130,16 +1219,13 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const int wday = now.date().dayOfWeek() % 7;  // Qt: 1 Mon ... 7 Sun -> 0 Sun ... 6 Sat
     const QString date_str = now.toString("MM-dd") + " (" + QString::fromUtf8(weekdays_ko[wday]) + ")";
     textAt(p, x0, base, date_str, 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
-    textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
+    neonText(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", NEON_CYAN);
     // the line under the clock row (none under the speeds)
-    p.setPen(QPen(whiteA(204), 3));
-    p.drawLine(x0, base + 26, x1, base + 26);
+    glowLine(p, x0, base + 26, x1 - x0, NEON_CYAN, 4);
   }
 
-  // speed, set speed and E2E / ACC, the speed applied now; all on the speed's baseline
+  // the gear (for its box at the bottom), then the speed, the set speed, E2E / ACC and the speed applied now
   bool gear_changed = false;
-  const int row_top = top_y + 228;  // a gap under the clock row's line
-  const int speed_base = row_top + 146;
   {
     // gear: P R N and the gear step in D (g_blinker), the one in use white
     QString gear_str = "M";
@@ -1163,42 +1249,37 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     gear_str_last = gear_str;
   }
 
-  int right_x0 = x0 + 230;  // where the set speed starts
+  // on request in neon: the speed glowing in the colour of what the car does (green speeding up, red slowing down,
+  // cyan steady) with a line under it; on the right the set speed in a green capsule, under it what sets the speed
+  // (ACC blue, E2E purple, OFF grey) and over it the speed applied now and why (the curve's: "커브 65")
   {
-    // current speed: smaller with three digits so the set speed beside it keeps its place
+    const int area_top = top_y + 168;
     const float v_ego_disp = std::max(0.0f, (float)car_state.getVEgoCluster()) * ms_to_disp;
     const QString speed_str = QString::number((int)(v_ego_disp + 0.5f));
-    const int size = speed_str.size() >= 3 ? 100 : 168;
-    const int col_x = x0;  // where the gear column was
-    const int col_w = std::max(150, textWidth(speed_str, size, "SemiBold"));
-    textAt(p, col_x + col_w / 2, speed_base, speed_str, size, "SemiBold", CT_WHITE, Qt::AlignHCenter, true);
-    right_x0 = col_x + col_w + 12;
-  }
+    const float a_ego = car_state.getAEgo();
+    const QColor glow = a_ego > 0.25f ? QColor(60, 220, 120) : a_ego < -0.35f ? QColor(255, 70, 70) : NEON_CYAN;
+    neonText(p, x0 + 6, area_top + 160, speed_str, speed_str.size() >= 3 ? 120 : 150, "SemiBold", glow);
+    glowLine(p, x0, area_top + 184, 240, glow, 8);
 
-  {
     // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
-    // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled), g_blinker's green arc over it
+    // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled)
     float cruise_max = ex_state.getCruiseMaxSpeed();
     if (cruise_max <= 0.f) cruise_max = car_state.getVCruiseCluster();
     const bool is_cruise_set = s->engaged() && cruise_max >= 10.0f && cruise_max < 255.0f;
     const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
-    if (!ic_speed_bg.isNull()) p.drawPixmap(QRect(right_x0 + 6, row_top + 54, 92, 23), ic_speed_bg, QRect(198, 0, 71, 17));
-    textAt(p, right_x0 + 4, speed_base, cruise_str, 70, "Bold", CT_GREEN, Qt::AlignLeft, true);
-    // beside it, like LIMIT: what sets the speed now (longitudinalPlan.longitudinalPlanSource while openpilot does
-    // the speed): E2E when the driving model's plan, else ACC; OFF dimmed when openpilot does not
-    {
-      const bool long_active = sm["carControl"].getCarControl().getLongActive();
-      const auto source = sm["longitudinalPlan"].getLongitudinalPlan().getLongitudinalPlanSource();
-      const QString mode = !long_active ? QString("OFF")
-                         : source == cereal::LongitudinalPlan::LongitudinalPlanSource::E2E ? QString("E2E") : QString("ACC");
-      glbFont(p, 70, "Bold");
-      const int set_w = QFontMetrics(p.font()).horizontalAdvance(cruise_str);
-      // on request, its right edge on the panel's right line (with the cam / applied speed over it), never over
-      // the set speed
-      const int mode_right = std::max(x1 - 4, right_x0 + 4 + set_w + 10 + textWidth(mode, 36, "ExtraBold"));
-      textAt(p, mode_right, speed_base, mode, 36, "ExtraBold", long_active ? CT_WHITE : whiteA(128),
-             Qt::AlignRight, true);
-    }
+    const QRectF capsule(x1 - 150, area_top + 64, 150, 104);
+    neonRect(p, capsule, 26, CT_GREEN, 4, QBrush(QColor(0, 203, 0, 40)));
+    textAt(p, (int)capsule.center().x(), (int)capsule.top() + 30, "SET", 22, "Bold", QColor(120, 255, 120), Qt::AlignHCenter);
+    textAt(p, (int)capsule.center().x(), (int)capsule.bottom() - 14, cruise_str, 62, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+
+    // what sets the speed now (longitudinalPlan.longitudinalPlanSource while openpilot does the speed): E2E when the
+    // driving model's plan, else ACC; OFF when openpilot does not
+    const bool long_active = sm["carControl"].getCarControl().getLongActive();
+    const bool e2e = sm["longitudinalPlan"].getLongitudinalPlan().getLongitudinalPlanSource() ==
+                     cereal::LongitudinalPlan::LongitudinalPlanSource::E2E;
+    const QString mode = !long_active ? QString("OFF") : e2e ? QString("E2E") : QString("ACC");
+    const QColor mode_color = !long_active ? QColor(110, 110, 110) : e2e ? QColor(156, 89, 255) : QColor(30, 144, 255);
+    neonPill(p, QRectF(capsule.left(), capsule.bottom() + 12, capsule.width(), 42), mode_color, mode, 26);
 
     // the speed applied now and why (g_blinker sccSmoother.applyMaxSpeed / applySource): the nav limiter's
     // apply_kph / apply_source, else carState.exState.applyMaxSpeed when it differs from the set speed
@@ -1223,9 +1304,10 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       }
     }
     if (show_speed > 0.0f) {
-      textAt(p, x1 - 4, row_top + 58, QString::number((int)(show_speed * kph_to_disp + 0.5f)), 58, "Bold", CT_OCHRE,
-             Qt::AlignRight, true);
-      textAt(p, x1 - 8, row_top + 6, apply_source, 34, "Bold", CT_OCHRE, Qt::AlignRight, true);
+      const QString name = apply_source == "curve" ? QString::fromUtf8("커브") : apply_source;
+      const QString value = QString::number((int)(show_speed * kph_to_disp + 0.5f));
+      neonPill(p, QRectF(capsule.left(), area_top + 6, capsule.width(), 46), QColor(218, 111, 37, 235),  // ochre
+               name.isEmpty() ? value : name + " " + value, 28);
     }
   }
 
@@ -1271,14 +1353,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     // the HUD app's mode box has the same colours (s20/hud/remote_hud.py DRIVE_MODE_HUD)
     static const QColor mode_colors[] = {QColor(0, 160, 0, 220), QColor(235, 140, 0, 220),
                                          QColor(130, 130, 130, 220), QColor(201, 34, 49, 220)};
-    p.setPen(QPen(whiteA(217), 2));
-    p.setBrush(mode_colors[mode - 1]);
-    p.drawRoundedRect(pbox, 10, 10);
-    glbFont(p, fs, "Bold");
-    p.setPen(CT_WHITE);
-    p.drawText(pbox, Qt::AlignCenter, name);
-    p.setPen(QPen(whiteA(128), 2));
-    p.drawLine(x0, bottom_base - 50, x1, bottom_base - 50);
+    neonPill(p, pbox.adjusted(-6, 0, 0, 0), mode_colors[mode - 1], name, fs - 2);  // neon chip (on request)
+    glowLine(p, x0, bottom_base - 50, x1 - x0, NEON_CYAN, 3);
   }
 
   // tyre pressures around the car (g_blinker carState.tpms; here carState.exState.tpms), psi; the car records the
@@ -1299,6 +1375,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       return t.isEmpty() ? QString("--") : t;
     };
     const int lx = car.left() - 14, rx = car.right() + 14;
+    // the pressures in their own colours (on request, not neon)
     textAt(p, lx, cy - 12, pressure(0), 36, "SemiBold", tpmsColor(pressures[0]), Qt::AlignRight, true);
     textAt(p, rx, cy - 12, pressure(1), 36, "SemiBold", tpmsColor(pressures[1]), Qt::AlignLeft, true);
     textAt(p, lx, cy + 44, pressure(2), 36, "SemiBold", tpmsColor(pressures[2]), Qt::AlignRight, true);
@@ -1306,13 +1383,12 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
 
     const ScreenRecoder *rec = ScreenRecoder::instance;
     const bool rec_red = rec != nullptr && rec->isRecording() && rec->blinkOn();
-    const QColor car_line = rec_red ? QColor(255, 59, 48) : whiteA(217);
-    p.setPen(QPen(car_line, 3));
-    p.setBrush(rec_red ? QColor(255, 59, 48, 90) : QColor(0, 0, 0, 0));
-    p.drawRoundedRect(QRectF(car).adjusted(1.5, 1.5, -1.5, -1.5), 14, 14);
+    const QColor car_line = rec_red ? QColor(255, 59, 48) : NEON_FRAME;
+    neonRect(p, QRectF(car).adjusted(1.5, 1.5, -1.5, -1.5), 14, car_line, 3,
+             rec_red ? QBrush(QColor(255, 59, 48, 90)) : QBrush(Qt::NoBrush));
     // "REC" down the middle, a letter a line (on request, in place of the small box)
     glbFont(p, 26, "Bold");
-    p.setPen(rec_red ? QColor(255, 255, 255) : whiteA(217));
+    p.setPen(rec_red ? QColor(255, 255, 255) : QColor(170, 235, 255));
     const QString rec_text = "REC";
     const int letter_h = 29;
     for (int i = 0; i < rec_text.size(); ++i) {
@@ -1334,15 +1410,18 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QColor green(46, 204, 64);
     {
       const QRectF box(QRectF(box_x, car.top(), box_w, box_h).adjusted(1.5, 1.5, -1.5, -1.5));
-      p.setPen(QPen(green, 3));
-      p.setBrush(QColor(46, 204, 64, 45));
-      p.drawRoundedRect(box, 12, 12);
+      neonRect(p, box, 12, green, 3, QBrush(QColor(46, 204, 64, 45)));
       const qreal pad = 10, space = 6;
       const qreal bar_h = (box.height() - 2 * pad - 3 * space) / 4;
-      p.setPen(Qt::NoPen);
       for (int i = 0; i < 4; ++i) {  // i 0 the bottom bar
         const QRectF bar(box.left() + pad, box.bottom() - pad - bar_h - i * (bar_h + space), box.width() - 2 * pad, bar_h);
-        p.setBrush(i < gap ? green : whiteA(38));
+        if (i < gap) {
+          p.setPen(QPen(QColor(46, 204, 64, 90), 5));  // neon: the lit bars glow
+          p.setBrush(QColor(120, 255, 140));
+        } else {
+          p.setPen(Qt::NoPen);
+          p.setBrush(whiteA(38));
+        }
         p.drawRoundedRect(bar, 4, 4);
       }
     }
@@ -1351,10 +1430,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     {
       const int gear_x = (box_x + box_w + x1) / 2 - box_w / 2;
       const QRectF gbox(gear_x, car.top(), box_w, box_h);
-      p.setPen(QPen(green, 3));
-      p.setBrush(QColor(46, 204, 64, 45));
-      p.drawRoundedRect(gbox.adjusted(1.5, 1.5, -1.5, -1.5), 12, 12);
-      textAt(p, gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+      neonRect(p, gbox.adjusted(1.5, 1.5, -1.5, -1.5), 12, green, 3, QBrush(QColor(46, 204, 64, 45)));
+      neonText(p, gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, "Bold", green, Qt::AlignHCenter, QColor(200, 255, 210));
       // a new gear pops up from the screen's middle into this box (g_blinker drawTextAnim)
       if (gear_changed) textAnimStart(gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, CT_WHITE, show_gear_animation != 0);
     }
@@ -1407,9 +1484,15 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
     textAt(p, icon_rect.right() + 16, y + radius_ - 4, str_left_dist, 58, "Bold", QColor(255, 255, 255, 230),
            Qt::AlignLeft, true);
   } else if (limit_speed > 10 && limit_speed < 130) {
+    QRect rect = QRect(x, y, radius_, radius_);
+    // neon: a red glow around the sign
+    p.setBrush(Qt::NoBrush);
+    for (const auto &[w, alpha] : {std::pair<int, int>{22, 40}, {12, 80}}) {
+      p.setPen(QPen(QColor(255, 40, 40, alpha), w));
+      p.drawEllipse(QRectF(rect).adjusted(3, 3, -3, -3));
+    }
     p.setPen(Qt::NoPen);
     p.setBrush(QBrush(QColor(255, 0, 0, 255)));
-    QRect rect = QRect(x, y, radius_, radius_);
     p.drawEllipse(rect);
 
     p.setBrush(QBrush(QColor(255, 255, 255, 255)));
@@ -1431,14 +1514,15 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
     if (str_left_dist.length() > 0) {
       const int tx = x + radius_ + 16;
       const int bottom = y + radius_ - 4;
-      const QColor white(255, 255, 255, 230);
+      // neon: the distance glowing cyan, the average red over the limit
       if (section_shown && cam.sec_avg > 0) {
-        textAt(p, tx, bottom - 54, str_left_dist, 46, "Bold", white, Qt::AlignLeft, true);
-        textAt(p, tx, bottom, QString::fromUtf8("평균 %1").arg(cam.sec_avg), 46, "Bold",
-               cam.sec_avg > cam.sec_limit ? QColor(255, 60, 60, 255) : white, Qt::AlignLeft, true);
+        neonText(p, tx, bottom - 54, str_left_dist, 46, "Bold", NEON_CYAN);
+        const bool over = cam.sec_avg > cam.sec_limit;
+        neonText(p, tx, bottom, QString::fromUtf8("평균 %1").arg(cam.sec_avg), 46, "Bold",
+                 over ? QColor(255, 60, 60) : NEON_CYAN, Qt::AlignLeft, over ? QColor(255, 120, 120) : QColor(190, 240, 255));
       } else {
         const bool long_label = cam.cam_rear || section_shown;
-        textAt(p, tx, bottom, str_left_dist, long_label ? 46 : 58, "Bold", white, Qt::AlignLeft, true);
+        neonText(p, tx, bottom, str_left_dist, long_label ? 46 : 58, "Bold", NEON_CYAN);
       }
     }
   }
