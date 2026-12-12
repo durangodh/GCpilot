@@ -156,8 +156,9 @@ def lead(rs, name):
 
 
 # the driving personality on the HUD's driving mode box (the HUD app: 1 SAFE, 2 ECO, 3 NORM, 4 FAST), in its order:
-# 1 agile FAST, 2 lively NORM, 3 standard ECO, 4 relaxed SAFE (s20/controls/cruise_gap.py GAP_NAMES)
-GAP_DRIVING_MODE = (4, 3, 2, 1)
+# its box colour (4 red, 1 orange, 3 grey, 2 green; the text is drivingModeText): 1 agile red, 2 lively orange,
+# 3 standard grey, 4 relaxed green, the same colours as the driving screen's personality box (glb_hud.cc)
+GAP_DRIVING_MODE = (4, 1, 3, 2)
 
 
 def gear(cs):

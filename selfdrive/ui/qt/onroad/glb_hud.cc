@@ -1261,8 +1261,12 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString name = QString::fromUtf8(personality_names[bars - 1]);
     const int box_w = textWidth(name, fs, "Bold") + 22, box_h = 46;
     const QRectF pbox(x1 - box_w, bottom_base - 36, box_w, box_h);
+    // on request, the box's colour tells the personality: agile red, lively orange, standard grey, relaxed green
+    // (the HUD app's mode box has the same colours, s20/hud/remote_hud.py GAP_DRIVING_MODE)
+    static const QColor personality_colors[] = {QColor(201, 34, 49, 220), QColor(235, 140, 0, 220),
+                                                QColor(130, 130, 130, 220), QColor(0, 160, 0, 220)};
     p.setPen(QPen(whiteA(217), 2));
-    p.setBrush(whiteA(26));
+    p.setBrush(personality_colors[bars - 1]);
     p.drawRoundedRect(pbox, 10, 10);
     glbFont(p, fs, "Bold");
     p.setPen(CT_WHITE);
