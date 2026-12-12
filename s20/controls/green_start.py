@@ -118,3 +118,11 @@ def skip_signal_stop(signal_on: bool, red: bool, v_ego: float) -> bool:
   but does not stop for lights; the driver does. Not near a standstill (SIGNAL_SKIP_MIN_MS), so a car stopped at a red
   light does not move off by it"""
   return (not signal_on) and red and v_ego > SIGNAL_SKIP_MIN_MS
+
+
+def shown_signal(autospeed: bool, signal_on: bool, model_state: int, nav_signal: int) -> tuple[int, int]:
+  """the traffic light the screen and the HUD show (longitudinalPlan.trafficState, navSignal): none unless
+  Autospeed and its signal stop / go are both on (on request: with the signal settings off, no light on the screen)"""
+  if not (autospeed and signal_on):
+    return 0, 0
+  return int(model_state), int(nav_signal)

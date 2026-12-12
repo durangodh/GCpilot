@@ -106,3 +106,10 @@ def test_skip_signal_stop():
   assert not skip_signal_stop(True, True, 10.0)    # on: the model stops as before
   assert not skip_signal_stop(False, False, 10.0)  # no red: the model's plan stays (road, curves)
   assert not skip_signal_stop(False, True, 0.5)    # near a standstill: no launch at a red light
+
+
+def test_shown_signal():
+  from s20.controls.green_start import shown_signal
+  assert shown_signal(True, True, 1, 3) == (1, 3)    # Autospeed with its signal stop / go: the light shows
+  assert shown_signal(True, False, 1, 3) == (0, 0)   # signal stop / go off: no light on the screen
+  assert shown_signal(False, True, 2, 1) == (0, 0)   # Autospeed off: none either

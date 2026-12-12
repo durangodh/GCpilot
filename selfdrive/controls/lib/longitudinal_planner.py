@@ -255,8 +255,9 @@ class LongitudinalPlanner:
     longitudinalPlan.personalityStep = self.personality_step
     longitudinalPlan.gapAuto = bool(self.gap_auto)
     if self.signal_display is not None:
-      longitudinalPlan.trafficState = int(self.signal_display.trafficState)
-      longitudinalPlan.navSignal = self.signal_display.nav_signal
+      from s20.controls.green_start import shown_signal
+      longitudinalPlan.trafficState, longitudinalPlan.navSignal = shown_signal(
+        self.autospeed, self.signal_on, int(self.signal_display.trafficState), self.signal_display.nav_signal)
     longitudinalPlan.signalStopGo = self.signal_stop_go
 
     pm.send('longitudinalPlan', plan_send)
