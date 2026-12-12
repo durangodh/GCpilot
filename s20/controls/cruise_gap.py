@@ -16,7 +16,8 @@ panel's GcPersonality the personality. AutoGapTime1..4 are the steps' times in b
 from cereal import log
 
 GAP_T_FOLLOW = (1.0, 1.2, 1.5, 1.8)  # s, the phone ROM's
-GAP_JERK = (0.5, 0.75, 1.0, 1.0)  # get_jerk_factor: aggressive 0.5, standard / relaxed 1.0
+# get_jerk_factor: aggressive 0.5, standard / relaxed 1.0; on request (2026-12-12) 0.1 quicker for all but relaxed
+GAP_JERK = (0.4, 0.65, 0.9, 1.0)
 # accel_boost.get_accel_boost (m/s^2 added, extra fraction of the model's accel): aggressive (0.3, 0.2), standard
 # (0.15, 0.1), relaxed (0, 0)
 GAP_ACCEL_BOOST = ((0.3, 0.2), (0.225, 0.15), (0.15, 0.1), (0.0, 0.0))

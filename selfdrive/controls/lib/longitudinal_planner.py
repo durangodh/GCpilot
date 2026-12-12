@@ -149,7 +149,7 @@ class LongitudinalPlanner:
     self.personality_step = personality_step(self.gap_auto, bars, self.ui_personality)
 
     personality = sm['selfdriveState'].personality
-    # GC pilot: the jerk factor of the personality's step (s20/controls/cruise_gap.py: 1 0.5, 2 0.75, 3 / 4 1.0)
+    # GC pilot: the jerk factor of the personality's step (s20/controls/cruise_gap.py: 1 0.4, 2 0.65, 3 0.9, 4 1.0)
     self.mpc.set_weights(prev_accel_constraint, personality=personality, gap=self.personality_step)
     # neokii: start from the measured speed so the plan reacts to how the car actually follows it,
     # keep the planned accel for openpilot longitudinal since aEgo is noisy
