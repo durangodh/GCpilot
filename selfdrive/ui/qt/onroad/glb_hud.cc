@@ -31,7 +31,6 @@
 namespace {
 
 const QColor CT_WHITE(255, 255, 255, 255);
-const QColor CT_GREEN(0, 203, 0, 255);
 inline QColor blackA(int a) { return QColor(0, 0, 0, a); }
 inline QColor whiteA(int a) { return QColor(255, 255, 255, a); }
 
@@ -1269,7 +1268,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const bool is_cruise_set = s->engaged() && cruise_max >= 10.0f && cruise_max < 255.0f;
     const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
     const QRectF capsule(x1 - 150, area_top + 64, 150, 104);
-    neonRect(p, capsule, 26, CT_GREEN, 4, QBrush(QColor(0, 203, 0, 40)));
+    p.setPen(QPen(whiteA(217), 3));  // the set speed, gap and gear boxes in white (on request)
+    p.setBrush(whiteA(25));
+    p.drawRoundedRect(capsule, 26, 26);
     textAt(p, (int)capsule.center().x(), (int)capsule.top() + 30, "SET", 22, "Bold", QColor(120, 255, 120), Qt::AlignHCenter);
     textAt(p, (int)capsule.center().x(), (int)capsule.bottom() - 14, cruise_str, 62, "Bold", CT_WHITE, Qt::AlignHCenter, true);
 
@@ -1411,7 +1412,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QColor green(46, 204, 64);
     {
       const QRectF box(QRectF(box_x, car.top(), box_w, box_h).adjusted(1.5, 1.5, -1.5, -1.5));
-      neonRect(p, box, 12, green, 3, QBrush(QColor(46, 204, 64, 45)));
+      p.setPen(QPen(whiteA(217), 3));
+      p.setBrush(whiteA(25));
+      p.drawRoundedRect(box, 12, 12);
       const qreal pad = 10, space = 6;
       const qreal bar_h = (box.height() - 2 * pad - 3 * space) / 4;
       for (int i = 0; i < 4; ++i) {  // i 0 the bottom bar
@@ -1431,7 +1434,9 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     {
       const int gear_x = (box_x + box_w + x1) / 2 - box_w / 2;
       const QRectF gbox(gear_x, car.top(), box_w, box_h);
-      neonRect(p, gbox.adjusted(1.5, 1.5, -1.5, -1.5), 12, green, 3, QBrush(QColor(46, 204, 64, 45)));
+      p.setPen(QPen(whiteA(217), 3));
+      p.setBrush(whiteA(25));
+      p.drawRoundedRect(gbox.adjusted(1.5, 1.5, -1.5, -1.5), 12, 12);
       neonText(p, gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, "Bold", green, Qt::AlignHCenter, QColor(200, 255, 210));
       // a new gear pops up from the screen's middle into this box (g_blinker drawTextAnim)
       if (gear_changed) textAnimStart(gear_x + box_w / 2, mid_y + 28, gear_str_last, 78, CT_WHITE, show_gear_animation != 0);
