@@ -1030,6 +1030,30 @@ QString readPowerSupply(const char *file) {
   return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
 }
 
+// the phone's battery voltage and current, read once a second ("4.19V", "+0.52A"; + and charging while it charges)
+struct BatteryText { QString volt, amp; bool charging = false; };
+
+const BatteryText &batteryText() {
+  static BatteryText b;
+  static uint64_t read_at = 0;
+  const uint64_t now = millis_since_boot();
+  if (read_at != 0 && now - read_at < 1000) return b;
+  read_at = now;
+  b = BatteryText();
+  if (readPowerSupply("battery/present") == "0") return b;
+  bool ok = false;
+  const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
+  if (ok && v > 0) b.volt = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
+  // current_avg is mA (+ charging); uA on kernels that report it so
+  const double c = readPowerSupply("battery/current_avg").toDouble(&ok);
+  if (ok) {
+    const double a = std::abs(c) > 20000 ? c / 1e6 : c / 1e3;
+    b.amp = QString("%1%2A").arg(a > 0.005 ? "+" : "").arg(a, 0, 'f', 2);
+    b.charging = a > 0.005;
+  }
+  return b;
+}
+
 QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
 
 }  // namespace
@@ -1107,20 +1131,6 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QString date_str = now.toString("MM-dd") + " (" + QString::fromUtf8(weekdays_ko[wday]) + ")";
     textAt(p, x0, base, date_str, 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
     textAt(p, x0 + textWidth(date_str, 38, "Bold") + 30, base, now.toString("HH:mm"), 38, "Bold", CT_WHITE, Qt::AlignLeft, true);
-    // on request, small by the clock: the phone's battery voltage (read once a second, as before 503a24d)
-    static uint64_t volt_read_at = 0;
-    static QString volt_str;
-    const uint64_t volt_now = millis_since_boot();
-    if (volt_read_at == 0 || volt_now - volt_read_at >= 1000) {
-      volt_read_at = volt_now;
-      volt_str = QString();
-      if (readPowerSupply("battery/present") != "0") {
-        bool ok = false;
-        const double v = readPowerSupply("battery/voltage_now").toDouble(&ok);
-        if (ok && v > 0) volt_str = QString::number(v > 100000 ? v / 1e6 : (v > 1000 ? v / 1e3 : v), 'f', 2) + "V";
-      }
-    }
-    if (!volt_str.isEmpty()) textAt(p, x1, base, volt_str, 28, "SemiBold", CT_WHITE, Qt::AlignRight, true);
     // the line under the clock row (none under the speeds)
     p.setPen(QPen(whiteA(204), 3));
     p.drawLine(x0, base + 26, x1, base + 26);
@@ -1440,7 +1450,7 @@ void GlbHudRenderer::drawInfoLine(QPainter &p) {
   drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 72), [&](QPainter &cp) { drawInfoLineContent(cp); });
 }
 
-// top line: CPU / GPU load on the left (on request), the steering tune on the right
+// top line: CPU / GPU load and the battery's V / A on the left (on request), the steering tune on the right
 void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.save();
 
@@ -1469,8 +1479,17 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   }
   const int gpu = device_state.getGpuUsagePercent();
   const auto pct = [](int v) { return v >= 0 ? QString::number(v) + "%" : QString("--"); };
-  p.drawText(QRect(46, 12, 600, 48), Qt::AlignLeft | Qt::AlignVCenter,
-             QString("CPU %1   GPU %2").arg(pct(cpu), pct(gpu)));
+  const QString load = QString("CPU %1   GPU %2   ").arg(pct(cpu), pct(gpu));
+  // then the phone's battery voltage and current (on request here, not by the clock); the current green while charging
+  const BatteryText &bat = batteryText();
+  const QString volt = (bat.volt.isEmpty() ? QString("--V") : bat.volt) + "  ";
+  const QString amp = bat.amp.isEmpty() ? QString("--A") : bat.amp;
+  const QFontMetrics fm(p.font());
+  int tx = 46;
+  p.drawText(QRect(tx, 12, 900, 48), Qt::AlignLeft | Qt::AlignVCenter, load + volt);
+  tx += fm.horizontalAdvance(load + volt);
+  if (bat.charging) p.setPen(QColor(127, 211, 154, 230));
+  p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, amp);
 
   p.restore();
 }
