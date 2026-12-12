@@ -145,7 +145,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DriverCameraOnReverse", {PERSISTENT, BOOL, "1"}},
     {"CanFdHda2", {PERSISTENT, BOOL}},
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
-    {"ExperimentalMode", {PERSISTENT, BOOL, "0"}},  // carrot: the MPC 'blended' with the driving model (selfdrived)
+    {"ExperimentalMode", {PERSISTENT, BOOL, "0"}},  // the MPC 'blended' with the driving model (selfdrived)
     {"CurveSpeedSource", {PERSISTENT, INT, "0"}},
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},
@@ -215,8 +215,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NooTurnSpeed", {PERSISTENT, INT, "30"}},
     {"NooTurnEndTime", {PERSISTENT, INT, "6"}},
     {"NooTurnDecel", {PERSISTENT, INT, "75"}},  // 0.01 m/s^2, s20/glb/noo_speed.py
-    // GC pilot: the reference planner's (carrot-wip selfdrive/carrot/carrot_functions.py, longitudinal_planner.py,
-    // longcontrol.py, curve_speed.py), its defaults
+    // GC pilot: the reference planner's settings (longitudinal planner, longcontrol, curve speed), its defaults
     {"MyDrivingMode", {PERSISTENT, INT, "3"}},  // 1 eco, 2 safe, 3 normal, 4 high
     {"MyDrivingModeAuto", {PERSISTENT, INT, "0"}},
     {"TrafficLightDetectMode", {PERSISTENT, INT, "2"}},  // 0 none, 1 stop, 2 stop & go
