@@ -333,6 +333,14 @@
         <translation>편안</translation>
     </message>
     <message>
+        <source>Green start assist</source>
+        <translation>녹색불 출발 보조</translation>
+    </message>
+    <message>
+        <source>With Autospeed, starts at the front of the line when a red light turns green. Default on</source>
+        <translation>오토스피드에서 맨 앞에 서 있을 때 빨간불이 녹색으로 바뀌면 출발해요. 기본 켬</translation>
+    </message>
+    <message>
         <source>Default on</source>
         <translation>기본 켬</translation>
     </message>

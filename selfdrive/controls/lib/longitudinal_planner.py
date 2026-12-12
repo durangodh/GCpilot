@@ -78,10 +78,18 @@ class LongitudinalPlanner:
       from s20.controls.signal_display import SignalDisplay
       from s20.glb.navigation_route import NavigationRouteData
       self.signal_display = SignalDisplay(NavigationRouteData())
+    # GC pilot: green start assist (s20/controls/green_start.py): one start without the driving model's stop after a
+    # red light turns green, at the front of the line
+    self.green_start = None
+    self.green_start_on = True
+    if self.signal_display is not None:
+      from s20.controls.green_start import GreenStart
+      self.green_start = GreenStart()
 
   def update(self, sm):
     if self.param_count % int(round(1. / self.dt)) == 0:
       self.autospeed = self.params.get("Autospeed", return_default=True)
+      self.green_start_on = self.params.get("GreenStartAssist", return_default=True)
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
       self.auto_gap.read_params(self.params)
       self.gap_auto = self.params.get("GapAutoMode", return_default=True)
@@ -180,7 +188,14 @@ class LongitudinalPlanner:
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
-    if self.autospeed:
+    green_go = False
+    if self.green_start is not None:
+      cs = sm['carState']
+      green_go = self.green_start.update(
+        bool(self.autospeed and self.green_start_on and sm['carControl'].longActive), v_ego, cs.standstill,
+        bool(sm['radarState'].leadOne.status), cs.leftBlinker or cs.rightBlinker, cs.gasPressed, cs.brakePressed,
+        int(self.signal_display.trafficState), self.signal_display.nav_signal)
+    if self.autospeed and not green_go:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])

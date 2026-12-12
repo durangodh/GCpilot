@@ -1,0 +1,94 @@
+"""
+Green start assist (GreenStartAssist, on by default): with Autospeed on the driving model also holds the car at a
+red light, and at the front of the line it starts again only when the model itself lets go, which it sometimes does
+late or not at all after the light turns green (the driver then taps the gas).
+
+Like carrot's start guard (selfdrive/carrot/carrot_functions.py: a red -> green change, the green held >= 700 ms,
+the car stopped, no blinker, no driver input), this lets the planner leave the driving model's stop out
+(longitudinal_planner: the e2e candidate) for one start:
+
+  - armed when the car stands still after a red light: the nav app's signal for ego's way red, or the driving model's
+    red (s20/controls/signal_display.py, the screen's top middle light)
+  - fires when, still standing, no lead car, no blinker, no gas or brake, the light is green for GREEN_CONFIRM_S: the
+    nav's green, or, with no nav signal, the model's green (a nav red or yellow vetoes the model's green)
+  - then the start runs on lead following and the set speed only (the radar lead stays in the MPC) until the car
+    has started (START_DONE_MS) or START_TIMEOUT_S; a lead, a blinker, the brake, the gas or a nav red ends it
+"""
+from enum import IntEnum
+
+DT = 0.05               # s, the planner's step
+GREEN_CONFIRM_S = 0.7   # s of green before the start (carrot's >= 700 ms fresh green)
+START_DONE_MS = 3.0     # m/s, started: the model's stop is used again
+START_TIMEOUT_S = 5.0   # s, at most this long without the model's stop
+STANDSTILL_MS = 0.1     # m/s
+
+
+class Light(IntEnum):
+  off = 0
+  red = 1
+  green = 2
+
+
+def light_of(model_state: int, nav_signal: int) -> Light:
+  """model_state signal_display.TrafficState (0 off, 1 red, 2 green), nav_signal longitudinalPlan.navSignal
+  (0 none, 1 red, 2 yellow, 3 green): the nav app's signal first, the model's light without one"""
+  if nav_signal in (1, 2):
+    return Light.red
+  if nav_signal == 3:
+    return Light.green
+  if model_state == 1:
+    return Light.red
+  if model_state == 2:
+    return Light.green
+  return Light.off
+
+
+class GreenStart:
+  def __init__(self):
+    self.reset()
+
+  def reset(self):
+    self.armed = False
+    self.green_t = 0.0
+    self.active_t = -1.0  # < 0: not starting
+
+  @property
+  def active(self) -> bool:
+    return self.active_t >= 0.0
+
+  def update(self, enabled: bool, v_ego: float, standstill: bool, lead: bool, blinker: bool, gas: bool, brake: bool,
+             model_state: int, nav_signal: int) -> bool:
+    """-> True while the planner leaves the driving model's stop out"""
+    light = light_of(model_state, nav_signal)
+    stopped = standstill or v_ego < STANDSTILL_MS
+
+    if not enabled or gas:
+      self.reset()
+      return False
+
+    if self.active:
+      self.active_t += DT
+      if lead or blinker or brake or nav_signal in (1, 2) or v_ego > START_DONE_MS or self.active_t > START_TIMEOUT_S:
+        self.reset()
+        return False
+      return True
+
+    if not stopped:
+      self.armed = False
+      self.green_t = 0.0
+      return False
+
+    if light == Light.red:
+      self.armed = True
+      self.green_t = 0.0
+    elif light == Light.green and self.armed:
+      self.green_t += DT
+    else:
+      self.green_t = 0.0
+
+    if self.armed and self.green_t >= GREEN_CONFIRM_S - 1e-6 and not (lead or blinker or brake):
+      self.armed = False
+      self.green_t = 0.0
+      self.active_t = 0.0
+      return True
+    return False
