@@ -127,7 +127,7 @@ class TestCruiseResume(unittest.TestCase):
     self.assertIsNone(r.update(cs(55, gas=True), False, 80., 2.))
 
 class TestLeadCruiseOn(unittest.TestCase):
-  """carrot cruise.py 'Cruise on (fcw)': cruise off, both pedals released, closing on a radar lead"""
+  """cruise on near a lead: cruise off, both pedals released, closing on a radar lead"""
   def make(self, **cfg):
     r = CruiseResume(dict(DEFAULTS, **{"AutoCruiseOnLead": 1, **cfg}))
     r.arm()

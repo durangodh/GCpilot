@@ -42,8 +42,7 @@ GLB_DEFAULTS = {
   "AutoGasTokSpeed": (30, 5, 60), "AutoGasTapSpeedIncrement": (5, 0, 30), "AutoGasResumeGuard": (1, 0, 1),
   "AutoResumeFromGas": (1, 0, 2), "AutoResumeFromGasSpeedMode": (0, 0, 3), "AutoResumeFromBrakeRelease": (0, 0, 1),
   "AutoResumeFromBrakeCarSpeed": (30, 5, 60), "AutoResumeFromBrakeReleaseDist": (10, 2, 50),
-  # carrot cruise.py (s20/controls/cruise_resume.py cruise on near a lead, s20/controls/cruise_auto.py road limit
-  # speed), names / defaults / ranges as carrot
+  # s20/controls/cruise_resume.py cruise on near a lead, s20/controls/cruise_auto.py road limit speed
   "AutoCruiseOnLead": (0, 0, 1), "CruiseOnDist": (400, 0, 2500), "AutoSpeedUptoRoadSpeedLimit": (0, 0, 200),
   "AutoRoadSpeedLimitOffset": (-1, -1, 100), "AutoRoadSpeedAdjust": (50, -1, 100),
 }

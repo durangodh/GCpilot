@@ -175,8 +175,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoResumeFromBrakeRelease", {PERSISTENT, BOOL, "0"}},
     {"AutoResumeFromBrakeCarSpeed", {PERSISTENT, INT, "30"}},
     {"AutoResumeFromBrakeReleaseDist", {PERSISTENT, INT, "10"}},
-    // carrot cruise.py: cruise on near a lead (s20/controls/cruise_resume.py), the road limit set speed
-    // (s20/controls/cruise_auto.py); defaults as carrot (its auto cruise and road limit speed off)
+    // cruise on near a lead (s20/controls/cruise_resume.py), the road limit set speed (s20/controls/cruise_auto.py);
+    // both off by default
     {"AutoCruiseOnLead", {PERSISTENT, BOOL, "0"}},
     {"CruiseOnDist", {PERSISTENT, INT, "400"}},
     {"AutoSpeedUptoRoadSpeedLimit", {PERSISTENT, INT, "0"}},

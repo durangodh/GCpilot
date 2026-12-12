@@ -16,15 +16,13 @@ resumes (CruiseHelper _update_pedal_cruise, as s20_dev's s20/controls/mad.py), o
   brake release  AutoResumeFromBrakeRelease (off by default): at >= AutoResumeFromBrakeCarSpeed with a lead beyond
                  AutoResumeFromBrakeReleaseDist, or no lead, it comes back at the AutoResumeFromGasSpeedMode speed.
 
-  lead near    AutoCruiseOnLead (off by default; carrot cruise.py "Cruise on (fcw)" / "Cruise on (fcw dist)", which
-                 carrot runs with its AutoCruiseControl): with cruise off and both pedals released while moving, a
+  lead near    AutoCruiseOnLead (off by default): with cruise off and both pedals released while moving, a
                  radar lead that ego could not stop behind at 1.5 m/s^2 with 4 m to spare (lead distance - v_ego^2 / 3
-                 - v_rel^2 / 3 < 4 m), or one closer than CruiseOnDist (cm, carrot's 400), brings cruise back at the
+                 - v_rel^2 / 3 < 4 m), or one closer than CruiseOnDist (cm, default 400), brings cruise back at the
                  set speed or the speed now, whichever is higher (wheel under 70 deg).
 
-Only after cruise was started by SET / RES in this drive (armed); CANCEL and cruise main off disarm it. As before
-carrot's signal stop came, g_blinker's signal-stop exceptions and speed mode 3 (the model's stop point) are left out: mode 3
-acts as 0.
+Only after cruise was started by SET / RES in this drive (armed); CANCEL and cruise main off disarm it.
+g_blinker's signal-stop exceptions and speed mode 3 (the model's stop point) are left out: mode 3 acts as 0.
 """
 import time
 
@@ -38,7 +36,7 @@ RESUME_MAX_STEER_DEG = 20.
 GAS_TAP_S = 0.6
 STANDSTILL_MS = 0.3
 BRAKE_GAS_RESUME_S = 15.
-# carrot cruise.py _check_safe_stop(CS, 4): stopping at 1.5 m/s^2, 4 m to spare; no cruise on past 70 deg of wheel
+# cruise on near a lead: stopping at 1.5 m/s^2, 4 m to spare; no cruise on past 70 deg of wheel
 LEAD_ON_DECEL, LEAD_ON_SPARE_M, LEAD_ON_MAX_STEER_DEG, LEAD_ON_MIN_MS = 1.5, 4.0, 70., 0.02
 LEAD_RESUME_MAX_M = 60.
 SETTINGS_S = 1.0
@@ -169,7 +167,7 @@ class CruiseResume:
     return None
 
   def _lead_cruise_on(self, CS, v_kph, set_kph):
-    """carrot cruise.py: both pedals released, cruise off, moving, closing on a radar lead"""
+    """both pedals released, cruise off, moving, closing on a radar lead"""
     cfg = self.cfg
     if not self.armed or not cfg.get("AutoCruiseOnLead", 0) or self.lead_d <= 0. or CS.vEgo <= LEAD_ON_MIN_MS:
       return None

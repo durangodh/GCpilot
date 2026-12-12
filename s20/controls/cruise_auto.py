@@ -1,10 +1,10 @@
 """
-carrot's road speed limit set speed (carrot-wip selfdrive/car/cruise.py VCruiseCarrot._auto_speed_up, afc25184a) on the
+Road speed limit set speed on the
 phone ROM's cruise state (selfdrive/controls/neokii/cruise_state_manager.py), the road limit from the nav app's guide
-file (s20navid, s20/navi/speed.py speed_events). Off by default, as carrot (AutoSpeedUptoRoadSpeedLimit 0):
+file (s20navid, s20/navi/speed.py speed_events). Off by default (AutoSpeedUptoRoadSpeedLimit 0):
 
   AutoSpeedUptoRoadSpeedLimit  % of the road limit (0 off): following a radar lead within 60 m going faster than the set
-                               speed - 5, the set speed goes up to the road limit x this % (carrot: + 5 km/h a frame
+                               speed - 5, the set speed goes up to the road limit x this % (+ 5 km/h a frame
                                at 100 Hz, so at once; the planner's accel limits make the ride). Paused by
                                the brake until the gas is pressed or the car stops.
   AutoRoadSpeedAdjust          when the road limit changes: -1 the set speed becomes the new limit (+ the offset below,
@@ -19,9 +19,9 @@ from s20.navi.speed import GuideReader, speed_events
 
 KEYS = ("AutoSpeedUptoRoadSpeedLimit", "AutoRoadSpeedLimitOffset", "AutoRoadSpeedAdjust", "AutoNaviSpeedSafetyFactor")
 SETTINGS_S = 1.0
-LEAD_MAX_M = 60.      # carrot: self.d_rel < 60
-LEAD_MARGIN_KPH = 5.  # carrot: self.v_lead_kph + 5 > v_cruise_kph
-STEP_KPH = 5.         # carrot: v_cruise_kph + 5
+LEAD_MAX_M = 60.      # lead closer than this
+LEAD_MARGIN_KPH = 5.  # lead + this over the set speed
+STEP_KPH = 5.         # set speed step a frame
 STOPPED_MS = 0.1
 
 
@@ -38,7 +38,7 @@ class CruiseAuto:
     self.road_limit_fn = road_limit
     self.paused = False
     self.gas_prev = False
-    self.limit_last = 30.  # carrot nRoadLimitSpeed_last
+    self.limit_last = 30.  # the last road limit
     self.limit = 0.
 
   def road_limit(self) -> float:
@@ -50,7 +50,7 @@ class CruiseAuto:
       return 0.
 
   def res_speed(self) -> float | None:
-    """carrot _v_cruise_kph_at_brake: RES brings the road limit + AutoRoadSpeedLimitOffset back (offset > 0)"""
+    """RES after the brake brings the road limit + AutoRoadSpeedLimitOffset back (offset > 0)"""
     cfg = self.cfg
     if cfg["AutoSpeedUptoRoadSpeedLimit"] > 0 and cfg["AutoRoadSpeedLimitOffset"] > 0 and self.limit > 0.:
       return self.limit + cfg["AutoRoadSpeedLimitOffset"]

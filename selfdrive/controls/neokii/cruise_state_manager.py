@@ -81,7 +81,7 @@ class CruiseStateManager:
     if os.path.exists("/etc/npilot-rootfs-version"):
       from s20.controls.cruise_resume import CruiseResume
       self.resume = CruiseResume()
-    # GC pilot: carrot's road speed limit set speed (s20/controls/cruise_auto.py, Cruise panel; off by default)
+    # GC pilot: road speed limit set speed (s20/controls/cruise_auto.py, Cruise panel; off by default)
     self.auto = None
     if os.path.exists("/etc/npilot-rootfs-version"):
       from s20.controls.cruise_auto import CruiseAuto
@@ -240,7 +240,7 @@ class CruiseStateManager:
           self.enabled = True
           v_cruise_kph = clip(round(self.speed * CV.MS_TO_KPH, 1), V_CRUISE_MIN_CRUISE_STATE, V_CRUISE_MAX)
           v_cruise_kph = clip(v_cruise_kph, round(CS.vEgoCluster * CV.MS_TO_KPH, 1), V_CRUISE_MAX)
-          # carrot: RES brings the road limit + AutoRoadSpeedLimitOffset back (s20/controls/cruise_auto.py); the old
+          # RES brings the road limit + AutoRoadSpeedLimitOffset back (s20/controls/cruise_auto.py); the old
           # nav link's road limit (SpeedLimiter, naviData) is off on the phone ROM
           res_kph = self.auto.res_speed() if self.auto is not None else None
           if res_kph is not None:
