@@ -3125,6 +3125,14 @@ This may take up to a minute.</source>
         <translation>회전 몇 초 전에 회전 속도가 될지입니다. 높을수록 일찍 감속합니다. 기본 6</translation>
     </message>
     <message>
+        <source>Turn slowdown strength</source>
+        <translation>회전 감속 세기</translation>
+    </message>
+    <message>
+        <source>Smaller starts slowing earlier and softer. Default 0.75</source>
+        <translation>작을수록 더 일찍, 더 약하게 줄여요. 기본 0.75</translation>
+    </message>
+    <message>
         <source> s</source>
         <translation> 초</translation>
     </message>

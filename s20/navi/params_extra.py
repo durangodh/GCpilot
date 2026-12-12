@@ -27,7 +27,7 @@ GLB_DEFAULTS = {
   "BtRemoteEnabled": (0, 0, 1), "CruiseButtonLongDelay": (40, 30, 150),
   "DhBcanBlinker": (0, 0, 1), "DhBcanBlinkerCancel": (0, 0, 1), "DhBcanBlinkerHold": (0, 0, 1),
   # NOO turn decel / route curve decel (s20/glb/noo_speed.py)
-  "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12),
+  "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12), "NooTurnDecel": (75, 30, 150),
   "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
   "AutoCurveSpeedDecelRate": (0, 0, 300),
   # g_blinker's UI panel: the nav app's map image on the right of the driving screen (near a NOO turn, or the whole

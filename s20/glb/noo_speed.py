@@ -13,7 +13,9 @@ import time
 
 from s20.glb.navigation_route import NavigationRouteData
 
-NOO_TURN_DECEL = 1.2  # g_blinker cruise_helper
+# GC pilot: the turn slowdown's decel (m/s^2) from NooTurnDecel (0.01 m/s^2, default 0.75 as StarPilot's ordinary
+# turn approach in navigation/intent.py turn_speed; g_blinker cruise_helper used 1.2, later and harder)
+NOO_TURN_DECEL = 0.75
 
 
 def _clip(v, lo, hi):
@@ -48,6 +50,7 @@ class NooSpeed:
       self.s = {
         "noo": p.get_bool("NavigationOnOpenpilot"), "mode": _clip(num("NooMode", 0), 0, 3),
         "turn_speed": _clip(num("NooTurnSpeed", 30), 20, 80), "end_time": float(_clip(num("NooTurnEndTime", 6), 1, 20)),
+        "turn_decel": _clip(num("NooTurnDecel", 75), 30, 150) * 0.01,
         "factor": _clip(num("MapTurnSpeedFactor", 90), 50, 150) * 0.01,
         "lower": _clip(num("AutoCurveSpeedLowerLimit", 30), 5, 80),
         "source": _clip(num("CurveSpeedSource", 0), 0, 2),
@@ -77,7 +80,7 @@ class NooSpeed:
         self.map_ok = True
         best, decel, source = v, s["curve_decel"], "route"
     if turn:
-      limits = [x for x in self.route.speed_limits_kph(state, s["turn_speed"], s["end_time"], NOO_TURN_DECEL) if x is not None]
+      limits = [x for x in self.route.speed_limits_kph(state, s["turn_speed"], s["end_time"], s["turn_decel"]) if x is not None]
       if limits and (best is None or min(limits) < best):
-        best, decel, source = min(limits), NOO_TURN_DECEL, "noo"
+        best, decel, source = min(limits), s["turn_decel"], "noo"
     return best, decel, source

@@ -64,12 +64,29 @@ class TestNooSpeed(Base):
     self.put(NooMode=0, NooTurnSpeed=30)
     kph, decel, src = self.speed().cap(v, False)
     self.assertEqual(src, "noo")
-    self.assertEqual(decel, 1.2)
+    self.assertEqual(decel, 0.75)  # NooTurnDecel default (StarPilot's ordinary turn approach)
     self.assertLess(kph, 50)
     self.assertGreaterEqual(kph, 30)
     self.assertEqual(self.speed().cap(v, True)[0], None)  # braking: g_blinker leaves it to the driver
     self.put(NooMode=3)
     self.assertEqual(self.speed().cap(v, False)[2], "noo")
+
+  def test_turn_decel_setting(self):
+    # 0.75 m/s^2 slows earlier and softer than g_blinker's 1.2: at the same distance the cap is lower
+    self.put(NavigationOnOpenpilot=1, NooMode=0, NooTurnSpeed=30, NooTurnEndTime=6)
+    write_route(self.route_file, distance=150.0)
+    v = 60 / 3.6
+    soft, decel, _ = self.speed().cap(v, False)
+    self.assertEqual(decel, 0.75)
+    # sqrt(t^2 + 2 a (d - t T)), t 30 km/h, T 6 s, d 150 m (the route's distance to the turn)
+    t = 30 / 3.6
+    self.assertAlmostEqual(soft, math.sqrt(t * t + 2 * 0.75 * (150.0 - t * 6)) * 3.6, delta=1.0)
+    self.put(NooTurnDecel=120)
+    hard, decel, _ = self.speed().cap(v, False)
+    self.assertEqual(decel, 1.2)
+    self.assertGreater(hard, soft + 5)
+    self.put(NooTurnDecel=10)
+    self.assertEqual(self.speed().cap(v, False)[1], 0.3)  # clipped to 0.30
 
   def test_far_turn_limits_less(self):
     self.put(NavigationOnOpenpilot=1, NooMode=0)

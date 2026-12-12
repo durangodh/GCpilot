@@ -215,6 +215,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},
     {"NooTurnSpeed", {PERSISTENT, INT, "30"}},
     {"NooTurnEndTime", {PERSISTENT, INT, "6"}},
+    {"NooTurnDecel", {PERSISTENT, INT, "75"}},  // 0.01 m/s^2, s20/glb/noo_speed.py
     {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},
