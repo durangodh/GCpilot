@@ -769,18 +769,16 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       true,
     },
     {
-      "Autospeed",
-      tr("Autospeed"),
-      tr("Follows the driving model: stops at red lights, slows for the road and curves ahead. "
-         "Off keeps only lead following and the set speed."),
+      "ExperimentalMode",
+      tr("Experimental mode"),
+      tr("openpilot longitudinal control only. On: the speed follows the driving model too (it slows and stops "
+         "for what it sees). Off: the planner keeps the lead, the set speed, curves and traffic lights. Default off"),
       "../assets/offroad/icon_road.png",
       false,
     },
   });
-  // GC pilot: under Autospeed, carrot's traffic light stop (TrafficLightDetectMode: off 0, stop only 1, stop and go 2,
-  // selfdrive/controls/lib/longitudinal_planner.py traffic_light_mode), read once a second while driving
-  addItem(new ParamControl("AutospeedSignal", tr("  └ Signal stop / go"), tr("With Autospeed, stops at red lights. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on"), "../assets/offroad/icon_road.png", this));
-  addItem(new ParamControl("GreenStartAssist", tr("  └ Green start assist"), tr("With Autospeed and signal stop, starts by itself when the light turns green. Off: it only stops, you start with the pedal or the resume button. Default on"), "../assets/offroad/icon_road.png", this));
+  // carrot's traffic light stop (TrafficLightDetectMode, selfdrive/carrot/carrot_functions.py), read every 5 s
+  addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic light"), tr("Off: no stop for traffic lights, you stop yourself. Stop: stops at red lights, you start with the pedal or the resume button. Stop and go: also starts by itself when the light turns green. Default Stop and go"), {tr("Off"), tr("Stop"), tr("Stop and go")}, {0, 1, 2}));
   // carrot's drive mode (selfdrive/carrot/driving_mode.py), read once a second while driving
   addItem(new HudChoice("MyDrivingMode", tr("Drive mode"), tr("Eco: top accel x0.9, following time x1.1. Safe: top accel x0.8, following time x1.2, slows earlier and gentler. Normal: as set. High: top accel x1.2, no traffic light stop. Default Normal"), {tr("Eco"), tr("Safe"), tr("Normal"), tr("High")}, {1, 2, 3, 4}));
   addItem(new HudChoice("MyDrivingModeAuto", tr("  └ Drive mode auto"), tr("Off: the drive mode above. Normal-Safe / Eco-Safe: Safe while closing in on a stopping car or in slow traffic, back when the traffic moves again. Default off"), {tr("Off"), tr("Normal-Safe"), tr("Eco-Safe")}, {0, 1, 2}));

@@ -145,9 +145,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DriverCameraOnReverse", {PERSISTENT, BOOL, "1"}},
     {"CanFdHda2", {PERSISTENT, BOOL}},
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
-    {"Autospeed", {PERSISTENT, BOOL, "1"}},
-    {"AutospeedSignal", {PERSISTENT, BOOL, "1"}},  // Autospeed's signal stop: carrot's TrafficLightDetectMode (longitudinal_planner.py traffic_light_mode)
-    {"GreenStartAssist", {PERSISTENT, BOOL, "1"}},  // with AutospeedSignal: carrot's TrafficLightDetectMode 2 (stop and go), off 1 (stop only)
+    {"ExperimentalMode", {PERSISTENT, BOOL, "0"}},  // carrot: the MPC 'blended' with the driving model (selfdrived)
     {"CurveSpeedSource", {PERSISTENT, INT, "0"}},
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},

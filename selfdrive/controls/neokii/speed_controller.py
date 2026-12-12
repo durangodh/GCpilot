@@ -123,7 +123,7 @@ class SpeedController:
     return count
 
   def read_param(self):
-    # openpilot longitudinal slows for curves with the e2e plan (Autospeed on); with Autospeed off the set speed does it
+    # openpilot longitudinal slows for curves in the planner (carrot's vision curve speed); stock longitudinal here
     self.update_curve_flags()
     self.sync_set_speed_while_gas_pressed = self.params.get_bool('SyncSetSpeedWhileGas')
 
@@ -322,16 +322,15 @@ class SpeedController:
     return self.v_cruise_kph
 
   def update_curve_flags(self):
-    self.autospeed = self.params.get("Autospeed", return_default=True)
     curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
     op_long = self.CP.openpilotLongitudinalControl
     # curve slowdown "map" (CurveSpeedSource 1): the nav route's curves replace this camera one while a route gives them
     map_curve = op_long and curve_source == 1 and map_curve_ok()
-    self.slow_on_curves = (not op_long or not self.autospeed) and not map_curve
+    self.slow_on_curves = not op_long and not map_curve
 
   def update_v_cruise(self, CS, sm, enabled):
 
-    # GC pilot: the Autospeed option can change while driving, plannerd reads it once a second too (card runs at 100 Hz)
+    # GC pilot: the curve slowdown option can change while driving, plannerd reads it once a second too (card runs at 100 Hz)
     if sm.frame % 100 == 0:
       self.update_curve_flags()
 

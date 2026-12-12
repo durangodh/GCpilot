@@ -106,6 +106,8 @@ class SelfdriveD:
 
     # read params
     self.is_metric = self.params.get_bool("IsMetric")
+    # carrot: experimental mode (the MPC 'blended' with the driving model), openpilot longitudinal only
+    self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
     self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
 
@@ -531,9 +533,9 @@ class SelfdriveD:
     ss.active = self.active
     ss.state = self.state_machine.state
     ss.engageable = not self.events.contains(ET.NO_ENTRY)
-    # GC pilot: off, carrot's default (no ExperimentalMode setting here): the carrot planner then runs its 'acc' mode,
-    # stopping for red lights by itself (selfdrive/carrot/carrot_functions.py), not the 'blended' e2e mode
-    ss.experimentalMode = False
+    # carrot: the ExperimentalMode setting (off by default): off, the carrot planner's 'acc' mode (it stops for red
+    # lights itself, TrafficLightDetectMode), on the 'blended' mode with the driving model
+    ss.experimentalMode = self.experimental_mode
     ss.personality = self.personality
 
     ss.alertText1 = self.AM.current_alert.alert_text_1
@@ -570,6 +572,7 @@ class SelfdriveD:
   def params_thread(self, evt):
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
+      self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
       self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
       self.npilot_onroad_test = NPILOT and self.params.get_bool("NpilotOnroadTest")

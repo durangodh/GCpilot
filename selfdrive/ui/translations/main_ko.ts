@@ -281,28 +281,28 @@
         <translation>CAN-FD HDA2</translation>
     </message>
     <message>
-        <source>Autospeed</source>
-        <translation>오토스피드</translation>
+        <source>Experimental mode</source>
+        <translation>실험 모드</translation>
     </message>
     <message>
-        <source>Follows the driving model: stops at red lights, slows for the road and curves ahead. Off keeps only lead following and the set speed.</source>
-        <translation>주행 모델을 따라 신호등에서 서고 앞 도로·곡선에 맞춰 감속해요. 끄면 앞차 따라가기와 설정 속도만 남아요.</translation>
+        <source>openpilot longitudinal control only. On: the speed follows the driving model too (it slows and stops for what it sees). Off: the planner keeps the lead, the set speed, curves and traffic lights. Default off</source>
+        <translation>오픈파일럿 롱컨트롤 전용. 켜면 속도도 주행 모델을 따라가요(모델이 보는 대로 감속·정지). 끄면 플래너가 앞차·설정 속도·커브·신호를 맡아요. 기본 끔</translation>
     </message>
     <message>
-        <source>  └ Signal stop / go</source>
-        <translation>  └ 신호감지 정지·출발</translation>
+        <source>Traffic light</source>
+        <translation>신호감지</translation>
     </message>
     <message>
-        <source>With Autospeed, stops at red lights. Off: Autospeed keeps the road and curves only, you stop at lights yourself. Default on</source>
-        <translation>오토스피드에서 빨간불에 서요. 끄면 오토스피드는 도로·커브 감속만 하고, 신호 정지는 직접 해야 해요. 기본 켬</translation>
+        <source>Off: no stop for traffic lights, you stop yourself. Stop: stops at red lights, you start with the pedal or the resume button. Stop and go: also starts by itself when the light turns green. Default Stop and go</source>
+        <translation>끔: 신호등에 서지 않아요(직접 정지). 정지만: 빨간불에 서고, 출발은 페달이나 RES 버튼으로 직접. 정지·출발: 녹색불로 바뀌면 스스로 출발까지. 기본 정지·출발</translation>
     </message>
     <message>
-        <source>  └ Green start assist</source>
-        <translation>  └ 녹색불 출발 보조</translation>
+        <source>Stop</source>
+        <translation>정지만</translation>
     </message>
     <message>
-        <source>With Autospeed and signal stop, starts by itself when the light turns green. Off: it only stops, you start with the pedal or the resume button. Default on</source>
-        <translation>오토스피드·신호 정지가 켜져 있을 때, 녹색불로 바뀌면 스스로 출발해요. 끄면 서기만 하고, 출발은 페달이나 RES 버튼으로 직접 해요. 기본 켬</translation>
+        <source>Stop and go</source>
+        <translation>정지·출발</translation>
     </message>
     <message>
         <source>Drive mode</source>

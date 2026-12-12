@@ -6,8 +6,9 @@ ported as is on request (2026-12-12: "all the longitudinal control as carrot"), 
   - the set speed's cap from the nav app (s20/navi/planner_hook.py: cameras, bumps, sections, NOO turns / route
     curves) and the vision curve speed (carrot selfdrive/carrot/curve_speed.py, TurnSpeedControlMode 1) take the
     place of carrotMan.desiredSpeed, the nav app's C-ITS signal the place of carrotMan.trafficState
-  - Autospeed (on by default) turns on carrot's model features: the traffic light stop (TrafficLightDetectMode from
-    AutospeedSignal: 0 off, 1 stop, 2 stop & go with GreenStartAssist) and the vision curve speed; off, neither
+  - as carrot, no Autospeed: ExperimentalMode (off by default) runs the MPC 'blended' with the driving model, the
+    traffic light stop is carrot's TrafficLightDetectMode (0 off, 1 stop, 2 stop & go) and the vision curve speed is
+    always on (TurnSpeedControlMode 1), unless CurveSpeedSource 1 leaves curves to the nav route
   - the distance button's gap 1..4 is carrot's personality (aggressive, standard, relaxed, moreRelaxed)
   - not ported: Tesla / VW MEB parts, the fast radar planning trigger and the experimental vision signal helpers
     (signal stop prepare / start guard, opt-in and off by default in carrot)
@@ -123,9 +124,6 @@ class LongitudinalPlanner:
 
     # GC pilot: the reference planner's state (carrot plannerd: CarrotPlanner), the phone ROM's options
     self.carrot = CarrotPlanner()
-    self.autospeed = True
-    self.signal_on = True
-    self.green_start_on = True
     self.curve_source = 0
     self.curve_factor = 1.2
     self.curve_lower_kph = 30.0
@@ -151,22 +149,12 @@ class LongitudinalPlanner:
       cloudlog.exception("planner: nav hook")
 
   def read_params(self):
-    self.autospeed = bool(self.params.get("Autospeed", return_default=True))
-    self.signal_on = bool(self.params.get("AutospeedSignal", return_default=True))
-    self.green_start_on = bool(self.params.get("GreenStartAssist", return_default=True))
     try:
       self.curve_source = int(self.params.get("CurveSpeedSource", return_default=True) or 0)
       self.curve_factor = int(self.params.get("AutoCurveSpeedFactor", return_default=True) or 120) * 0.01
       self.curve_lower_kph = float(int(self.params.get("AutoCurveSpeedLowerLimit", return_default=True) or 30))
     except (TypeError, ValueError):
       pass
-
-  def traffic_light_mode(self) -> int:
-    """carrot's TrafficLightDetectMode from the phone ROM's options: Autospeed and its signal stop / go
-    (AutospeedSignal) on: 2 stop & go with GreenStartAssist, 1 stop only without; else 0"""
-    if not (self.autospeed and self.signal_on):
-      return 0
-    return 2 if self.green_start_on else 1
 
   def update_nav(self, sm, v_cruise_kph):
     """the nav app's cap, the vision curve speed and the C-ITS signal for the reference planner (carrotMan)"""
@@ -184,7 +172,7 @@ class LongitudinalPlanner:
     # while the route gives them
     self.curve_kph = 0.0
     map_curve = self.curve_source == 1 and self.s20_navi is not None and self.s20_navi.noo.map_ok
-    if self.autospeed and not map_curve:
+    if not map_curve:
       ok = sm.alive['modelV2'] and sm.valid['modelV2'] and sm.alive['carState'] and sm.valid['carState']
       ratio = cs.exState.vCluRatio
       result = curve_speed(sm['modelV2'], v_ego, self.curve_factor, self.curve_lower_kph,
@@ -217,7 +205,6 @@ class LongitudinalPlanner:
                                  atcType="turn left" if left else "")
     self.carrot.signal_suspended = suspended
     self.carrot.not_driving = str(cs.gearShifter) in ("park", "reverse", "neutral")
-    self.carrot.traffic_light_mode = self.traffic_light_mode()
 
   def update_lead_tracks(self, radar_state):
     for index, lead in enumerate((radar_state.leadOne, radar_state.leadTwo)):

@@ -1286,7 +1286,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   autoGap @46 :UInt8;       # GC pilot: the distance button's gap 1..4 (s20/controls/cruise_gap.py)
   personalityStep @47 :UInt8;  # GC pilot: the driving personality 1..4 (cruise_gap.py GAP_NAMES)
   gapAuto @48 :Bool;        # unused (no gap auto mode now), always false
-  curveSpeedKph @49 :Float32;  # GC pilot: the vision curve slowdown sets the speed now (Autospeed): the curve's speed, 0 none
+  curveSpeedKph @49 :Float32;  # GC pilot: the vision curve slowdown sets the speed now: the curve's speed, 0 none
   # GC pilot: the reference planner's (carrot-wip longitudinal_planner.py publish)
   vTargetNow @50 :Float32;
   jTargetNow @51 :Float32;

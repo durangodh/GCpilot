@@ -132,7 +132,6 @@ class CarrotPlanner:
     self.nav = None  # GC pilot: NavInput from the planner (the nav app), None without it
     self.signal_suspended = False  # GC pilot: the nav app's motorway (the planner's)
     self.notices = []
-    self.traffic_light_mode = None  # GC pilot: TrafficLightDetectMode from the phone ROM's Autospeed options
     self.not_driving = False  # GC pilot: out of D (P / R / N): no model traffic light
     self.red_latched = False  # GC pilot: the model's red taken only from RED_ACQUIRE_KPH (check_model_stopping)
     self.red_clear_count = 0
@@ -572,8 +571,6 @@ class CarrotPlanner:
         self.actual_stop_distance = 0.0
         self.stopping_count = 0
     self._params_update()
-    if self.traffic_light_mode is not None:
-      self.trafficLightDetectMode = self.traffic_light_mode
     self._update_driving_mode(sm)
     self.leadAccelResponse = get_mode_lead_response(get_lead_response_for_gap(
       self.leadAccelResponseBase, self.leadAccelResponseTF, sm['selfdriveState'].personality,
