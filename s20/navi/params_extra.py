@@ -6,12 +6,12 @@ import os
 DEFAULTS = {
   "S20NaviApp": 4,                   # nav app accepted: 0 none, 1 TMAP, 2 NAVER, 3 Kakao, 4 any (the one sending)
   "S20NaviSpeedCtrl": 1,             # slow down for speed cameras / bumps / section enforcement (openpilot long only)
-  "AutoNaviSpeedCtrlEnd": 7,         # s before a camera to be at its limit (3..20)
+  "AutoNaviSpeedCtrlEnd": 5,         # s before a camera to be at its limit (3..20); 7 until 2026-12-12
   "AutoNaviSpeedBumpTime": 1,        # s before a speed bump to be at the bump speed (>= 2 used)
   "AutoNaviSpeedBumpSpeed": 35,      # km/h over a speed bump
   "AutoNaviSpeedSafetyFactor": 105,  # % of the camera / section limit aimed at
   "AutoNaviSectionBoost": 10,        # km/h allowed above the section limit while the average is low (0 off)
-  "AutoNaviSpeedDecelRate": 80,      # deceleration toward a camera, 0.01 m/s^2
+  "AutoNaviSpeedDecelRate": 40,      # deceleration toward a camera, 0.01 m/s^2; 80 until 2026-12-12
   "AutoNaviSpeedReleaseDist": 0,     # m before a camera where its limit stops (0: at the camera)
   "S20Hud": 0,                       # send openpilot's data to the S20 HUD phone's Remote HUD app (s20/hud)
   # stock HUD turn-by-turn over M-CAN (s20/hud/mcan_hud.py, g_blinker McanHud*); McanHudTbt needs a drive restart
@@ -126,6 +126,32 @@ def migrate_lane_change_mode(d: str | None = None) -> None:
       put_int("AutoLaneChangeEnabled", 1, d)
     if timer == 0:
       put_int("AutoLaneChangeTimer", 3, d)
+    with open(marker + ".tmp", "w") as f:
+      f.write("1")
+    os.replace(marker + ".tmp", marker)
+  except OSError:
+    pass
+
+
+CAMERA_DEFAULTS_KEY = "S20NaviCamDefaults2"
+
+
+def migrate_camera_defaults(d: str | None = None) -> None:
+  """once (2026-12-12): a camera is slowed for earlier and softer, 0.40 m/s^2 instead of 0.80 and at its limit 5 s
+  before it instead of 7 s (50 -> 30 camera: from 189 m instead of 134 m). Only the old defaults move; a value the
+  driver chose stays."""
+  d = d or params_dir()
+  marker = os.path.join(d, CAMERA_DEFAULTS_KEY)
+  try:
+    with open(marker) as f:
+      if f.read().strip() == "1":  # manager writes the key's default "0" before this runs
+        return
+  except OSError:
+    pass
+  try:
+    for key, old, new in (("AutoNaviSpeedCtrlEnd", 7, 5), ("AutoNaviSpeedDecelRate", 80, 40)):
+      if get_int(key, d) == old:
+        put_int(key, new, d)
     with open(marker + ".tmp", "w") as f:
       f.write("1")
     os.replace(marker + ".tmp", marker)

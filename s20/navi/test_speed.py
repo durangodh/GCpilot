@@ -29,12 +29,12 @@ class TestNaviSpeed(unittest.TestCase):
   def test_camera_approach(self):
     ns = NaviSpeed(DEFAULTS)
     cam = lambda d: {"road_limit_kph": 60, "sdi": {"type": 1, "distance_m": d, "speed_limit_kph": 60}}
-    trace = drive(ns, cam, 100, 600, 420)
+    trace = drive(ns, cam, 100, 900, 640)  # 0.40 m/s^2 by default: starts about 670 m before
     caps = [c for _, c in trace]
     self.assertTrue(all(c is not None for c in caps))
     self.assertGreater(caps[0], 100)  # far: no slowing yet
     self.assertTrue(all(b <= a + 1e-6 for a, b in zip(caps, caps[1:])))  # only goes down while approaching
-    near = [c for d, c in trace if d < 60 / 3.6 * 1.05 * 7]
+    near = [c for d, c in trace if d < 60 / 3.6 * 1.05 * DEFAULTS["AutoNaviSpeedCtrlEnd"]]
     self.assertTrue(near and all(abs(c - 63) < 0.01 for c in near))
 
   def test_bump_hold_after_passing(self):
@@ -51,7 +51,7 @@ class TestNaviSpeed(unittest.TestCase):
     cap, decel, info = ns.cap(speed_events(root(sec), time.time()), 20, 1.0)
     self.assertAlmostEqual(cap, 84.0)
     self.assertEqual(info["source"], "section")
-    self.assertAlmostEqual(decel, 0.8)
+    self.assertAlmostEqual(decel, DEFAULTS["AutoNaviSpeedDecelRate"] * 0.01)
 
   def test_section_boost_when_average_low(self):
     ns = NaviSpeed(DEFAULTS)
