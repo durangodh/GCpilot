@@ -1220,7 +1220,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // the speed camera / section sign or the bump picture: on request on top, over the speed box
-  drawSpeedLimit(p, QPoint(x0, panel.y() + 6));
+  // on request its bottom just over the top box (where its distance line was), the distance right of it
+  drawSpeedLimit(p, QPoint(x0, top_y - 22 - 154));
 
   // bottom line: CPU / GPU temperatures and the driving personality (on request, no load)
   const int bottom_base = panel.bottom() - 22;
@@ -1392,11 +1393,9 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
       p.setPen(QColor(255, 210, 0, 255));
       p.drawText(QRect(x, y, radius_, radius_), Qt::AlignCenter, "BUMP");
     }
-    if (!str_left_dist.isEmpty()) {
-      glbFont(p, 48, "Bold");
-      p.setPen(QColor(255, 255, 255, 230));
-      p.drawText(QRect(x - 24, y + radius_ + 2, radius_ + 48, 60), Qt::AlignCenter, str_left_dist);
-    }
+    // on request the distance right of the picture, its bottom on the picture's bottom
+    textAt(p, icon_rect.right() + 16, y + radius_ - 4, str_left_dist, 58, "Bold", QColor(255, 255, 255, 230),
+           Qt::AlignLeft, true);
   } else if (limit_speed > 10 && limit_speed < 130) {
     p.setPen(Qt::NoPen);
     p.setBrush(QBrush(QColor(255, 0, 0, 255)));
@@ -1418,17 +1417,18 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
     p.setPen(QColor(0, 0, 0, 230));
     p.drawText(rect, Qt::AlignCenter, QString::number(limit_speed));
 
+    // on request the distance right of the sign, the last line's bottom on the sign's bottom
     if (str_left_dist.length() > 0) {
-      const bool long_label = cam.cam_rear || section_shown;
-      glbFont(p, long_label ? 34 : 48, "Bold");
-      rect.translate(0, radius_ / 2 + 36);
-      rect.adjust(long_label ? -30 : -24, 0, long_label ? 60 : 24, 0);
-      p.setPen(QColor(255, 255, 255, 230));
-      p.drawText(rect, Qt::AlignCenter, str_left_dist);
+      const int tx = x + radius_ + 16;
+      const int bottom = y + radius_ - 4;
+      const QColor white(255, 255, 255, 230);
       if (section_shown && cam.sec_avg > 0) {
-        rect.translate(0, 44);
-        p.setPen(cam.sec_avg > cam.sec_limit ? QColor(255, 60, 60, 255) : QColor(255, 255, 255, 230));
-        p.drawText(rect, Qt::AlignCenter, QString::fromUtf8("평균 %1").arg(cam.sec_avg));
+        textAt(p, tx, bottom - 54, str_left_dist, 46, "Bold", white, Qt::AlignLeft, true);
+        textAt(p, tx, bottom, QString::fromUtf8("평균 %1").arg(cam.sec_avg), 46, "Bold",
+               cam.sec_avg > cam.sec_limit ? QColor(255, 60, 60, 255) : white, Qt::AlignLeft, true);
+      } else {
+        const bool long_label = cam.cam_rear || section_shown;
+        textAt(p, tx, bottom, str_left_dist, long_label ? 46 : 58, "Bold", white, Qt::AlignLeft, true);
       }
     }
   }
@@ -1440,7 +1440,7 @@ void GlbHudRenderer::drawInfoLine(QPainter &p) {
   drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 72), [&](QPainter &cp) { drawInfoLineContent(cp); });
 }
 
-// top right: the steering tune (the address, SCC bus and CPU / GPU load are in the left panel)
+// top line: CPU / GPU load on the left (on request), the steering tune on the right
 void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.save();
 
@@ -1457,6 +1457,20 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   const QRect line(35, 12, width() - 55, 48);
   p.setPen(QColor(0xff, 0xff, 0xff, 200));
   p.drawText(line, Qt::AlignRight | Qt::AlignVCenter, right_str);
+
+  // CPU: the cores' mean load, GPU: the kgsl load (-1 when the driver gives none: "--")
+  const auto device_state = sm["deviceState"].getDeviceState();
+  const auto cpu_list = device_state.getCpuUsagePercent();
+  int cpu = -1;
+  if (cpu_list.size() > 0) {
+    int sum = 0;
+    for (auto v : cpu_list) sum += v;
+    cpu = (int)std::round(sum / (float)cpu_list.size());
+  }
+  const int gpu = device_state.getGpuUsagePercent();
+  const auto pct = [](int v) { return v >= 0 ? QString::number(v) + "%" : QString("--"); };
+  p.drawText(QRect(46, 12, 600, 48), Qt::AlignLeft | Qt::AlignVCenter,
+             QString("CPU %1   GPU %2").arg(pct(cpu), pct(gpu)));
 
   p.restore();
 }
