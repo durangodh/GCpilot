@@ -28,11 +28,15 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 LAT_SMOOTH_SECONDS = 0.0
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
+# carrot (LatSmoothSec default 13): the model curvature's smoothing. carrot's extra smoothing for an unsure plan
+# (get_lat_smooth_seconds_dynamic) indexes plan_stds with 4 indices on a 3-D array, so it always falls back to this.
+CARROT_LAT_SMOOTH_SECONDS = 0.13
 # GC pilot: the low-speed curvature smoothing moved to controlsd as carrot's (drive_helpers.laneless_curvature_smooth_tau)
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
-                          lat_action_t: float, long_action_t: float, v_ego: float, blendful=None) -> log.ModelDataV2.Action:
+                          lat_action_t: float, long_action_t: float, v_ego: float, blendful=None,
+                          lat_smooth_seconds: float = LAT_SMOOTH_SECONDS) -> log.ModelDataV2.Action:
     if 'action' not in model_output:
       plan = model_output['plan'][0]
       desired_accel = get_accel_from_plan(plan[:,Plan.VELOCITY][:,0],
@@ -55,8 +59,8 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
     desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
 
     if v_ego > MIN_LAT_CONTROL_SPEED:
-      # GC pilot: as carrot, no extra low-speed smoothing here; controlsd smooths (laneless_curvature_smooth_tau)
-      desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, LAT_SMOOTH_SECONDS)
+      # carrot: 0.13 s here (modeld), its low-speed smoothing in controlsd (laneless_curvature_smooth_tau)
+      desired_curvature = smooth_value(desired_curvature, prev_action.desiredCurvature, lat_smooth_seconds)
     else:
       desired_curvature = prev_action.desiredCurvature
 
@@ -220,7 +224,8 @@ def main(demo=False):
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["roadCameraState"].frameId
     v_ego = max(sm["carState"].vEgo, 0.)
-    lat_delay = sm["liveDelay"].lateralDelay + LAT_SMOOTH_SECONDS
+    # carrot: the lateral delay plus the smoothing, so the model's curvature leads the smoothing lag
+    lat_delay = sm["liveDelay"].lateralDelay + CARROT_LAT_SMOOTH_SECONDS
     calib_updated = sm.updated["liveCalibration"] and sm.seen['roadCameraState'] and sm.seen['deviceState']
     if calib_updated:
       device_from_calib_euler = np.array(sm["liveCalibration"].rpyCalib, dtype=np.float32)
@@ -305,7 +310,8 @@ def main(demo=False):
       blendful_active = (desire == log.Desire.none and DH.lane_change_state == log.LaneChangeState.off and
                          sm['carControl'].latActive)
       action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego,
-                                     partial(blendful.update, model_output, v_ego, blendful_active, enabled=blendful_enabled))
+                                     partial(blendful.update, model_output, v_ego, blendful_active, enabled=blendful_enabled),
+                                     lat_smooth_seconds=CARROT_LAT_SMOOTH_SECONDS)
       prev_action = action
       fill_model_msg(drivingdata_send, modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
