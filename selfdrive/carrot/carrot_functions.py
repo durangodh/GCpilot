@@ -25,6 +25,7 @@ from openpilot.selfdrive.carrot.radar_motion.lane_change_gap import LaneChangeGa
 from openpilot.selfdrive.carrot.driving_mode import DrivingMode, DrivingModeDetector, get_mode_lead_response
 from openpilot.selfdrive.carrot.traffic_stop import TrafficStopModelLeadMatcher, is_traffic_stop_entry_allowed
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
+from openpilot.selfdrive.controls.ntune import ntune_comfort_brake, ntune_stop_distance
 
 
 
@@ -246,6 +247,9 @@ class CarrotPlanner:
   def _params_update(self):
     self.frame += 1
     self.params_count += 1
+    # GC pilot: NTUNE accel / brake "brake strength" and "stop distance", every cycle (live)
+    self.comfortBrake = ntune_comfort_brake()
+    self.stop_distance = ntune_stop_distance()
     if self.params_count % 10 == 0:
       myDrivingMode = DrivingMode(self.params.get_int("MyDrivingMode"))
       if myDrivingMode != self.myDrivingMode_last:
@@ -280,7 +284,6 @@ class CarrotPlanner:
       self.cruiseMaxVals5 = self.params.get_float("CruiseMaxVals5") / 100.
       self.cruiseMaxVals6 = self.params.get_float("CruiseMaxVals6") / 100.
     elif self.params_count == 40:
-      self.stop_distance = self.params.get_float("StopDistanceCarrot") / 100.
       self.eco_over_speed = self.params.get_int("CruiseEcoControl")
       self.autoNaviSpeedDecelRate = float(self.params.get_int("AutoNaviSpeedDecelRate")) * 0.01
       self.aChangeCostStarting = self.params.get_float("AChangeCostStarting")

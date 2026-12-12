@@ -42,6 +42,7 @@ from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner, XState, T
 from openpilot.selfdrive.carrot.curve_speed import NO_LIMIT_KPH, VisionCurveSpeed, curve_speed
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.controls.ntune import ntune_long_delay
 from s20.controls.cruise_gap import cruise_gap
 
 LON_MPC_STEP = 0.2  # first step is 0.2s
@@ -394,7 +395,8 @@ class LongitudinalPlanner:
     self.a_desired = float(np.interp(self.dt, CONTROL_N_T_IDX, self.a_desired_trajectory))
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.a_desired + a_prev) / 2.0
 
-    longitudinalActuatorDelay = int(self.params.get("LongActuatorDelay", return_default=True) or 20) * 0.01
+    # GC pilot: NTUNE accel / brake "start early" (live)
+    longitudinalActuatorDelay = ntune_long_delay()
     vEgoStopping = get_stopping_speed(self.params)
     action_t =  longitudinalActuatorDelay + DT_MDL
 

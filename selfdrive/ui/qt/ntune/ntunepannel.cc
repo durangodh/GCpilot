@@ -51,15 +51,15 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     {
         // Longitudinal (speed / braking)
         TuneItemInfo(NTUNE_FILES["scc"], "longActuatorDelay", tr("How early to start accelerating and braking."),
-                     0.5f, 0.1f, 1.0f, 0.05f, 2, tr("s"))
+                     0.2f, 0.1f, 1.0f, 0.05f, 2, tr("s"))
             .named(tr("Start early"), tr("Starts earlier. Too high stops and starts too early."),
                    tr("Starts later. Feels rushed after closing in on the lead.")),
         TuneItemInfo(NTUNE_FILES["scc"], "comfortBrake", tr("How hard braking may be."),
-                     2.6f, 2.3f, 3.0f, 0.1f, 1)
+                     2.4f, 2.0f, 3.0f, 0.1f, 1)
             .named(tr("Brake strength"), tr("Brakes later and harder."),
                    tr("Brakes earlier and softer, keeping more distance.")),
         TuneItemInfo(NTUNE_FILES["scc"], "stopDistance", tr("The distance to keep behind the lead when stopping."),
-                     5.0f, 4.0f, 7.0f, 0.1f, 1, "m")
+                     5.5f, 4.0f, 7.0f, 0.1f, 1, "m")
             .named(tr("Stop distance"), tr("Stops further back."),
                    tr("Stops closer. It may not stop at exactly this distance.")),
     },

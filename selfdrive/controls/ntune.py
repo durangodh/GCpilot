@@ -20,6 +20,10 @@ CONF_LAT_TORQUE_FILE = '/data/ntune/'+GroupType.TORQUE+'.json'
 
 ntunes = {}
 
+# GC pilot: the accel / brake page's defaults, the planner's own values
+SCC_DEFAULTS = {"longActuatorDelay": 0.2, "comfortBrake": 2.4, "stopDistance": 5.5}
+SCC_OLD_DEFAULTS = (("longActuatorDelay", 0.5, 0.2), ("comfortBrake", 2.6, 2.4), ("stopDistance", 5.0, 5.5))
+
 def file_watch_handler(signum, frame):
   global ntunes
   for ntune in ntunes.values():
@@ -210,13 +214,22 @@ class nTune():
   def checkValidSCC(self):
     updated = False
 
-    if self.checkValue("longActuatorDelay", 0.1, 1.0, 0.5):
+    # GC pilot: the planner's own values (selfdrive/carrot/carrot_functions.py, longitudinal_planner.py) read these
+    # live; their defaults are the planner's (0.20 s, 2.4, 5.5 m). Values still at the old defaults move over once.
+    if self.config.get("plannerDefaults", 0) < 1:
+      for key, old, new in SCC_OLD_DEFAULTS:
+        if key in self.config and abs(float(self.config[key]) - old) < 1e-3:
+          self.config[key] = new
+      self.config["plannerDefaults"] = 1
       updated = True
 
-    if self.checkValue("comfortBrake", 2.3, 3.0, 2.6):
+    if self.checkValue("longActuatorDelay", 0.1, 1.0, SCC_DEFAULTS["longActuatorDelay"]):
       updated = True
 
-    if self.checkValue("stopDistance", 4., 7., 5.0):
+    if self.checkValue("comfortBrake", 2.0, 3.0, SCC_DEFAULTS["comfortBrake"]):
+      updated = True
+
+    if self.checkValue("stopDistance", 4., 7., SCC_DEFAULTS["stopDistance"]):
       updated = True
 
     return updated
@@ -303,6 +316,24 @@ def ntune_common_enabled(key):
 
 def ntune_scc_get(key):
   return ntune_get(GroupType.SCC, key)
+
+def ntune_scc_value(key, lo, hi):
+  """the accel / brake page's value for the planner, clipped; its default when unreadable. Live: nTune re-reads
+  the file when it changes (SIGIO)"""
+  try:
+    v = float(ntune_scc_get(key))
+  except Exception:
+    v = SCC_DEFAULTS[key]
+  return min(hi, max(lo, v)) if v == v else SCC_DEFAULTS[key]
+
+def ntune_long_delay():
+  return ntune_scc_value("longActuatorDelay", 0.1, 1.0)
+
+def ntune_comfort_brake():
+  return ntune_scc_value("comfortBrake", 2.0, 3.0)
+
+def ntune_stop_distance():
+  return ntune_scc_value("stopDistance", 4.0, 7.0)
 
 def ntune_torque_get(key):
   return ntune_get(GroupType.TORQUE, key)
