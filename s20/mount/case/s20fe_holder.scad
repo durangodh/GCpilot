@@ -36,15 +36,17 @@ ledge = 5.5;       // ledges under the phone's back along both long edges and bo
 r_out = 2.0;       // outer edges rounded
 /* fan: 60 mm, its screws 50 mm apart; the hole and the fan clear the camera's view and the EON piece */
 fan = 60; fan_t = 15; fan_hole = 57; fan_screw = 50; fan_y = -13;
-/* the fan sits tilted on a wedge on the back plate: its edge towards the camera end (+y) lifted, so its air leans along
-   y (blowing into the case: towards the camera end; blowing out: towards the USB end). The wedge is fan_w0 thick at the
-   USB-side edge; each M3 nut in a hex pocket in the plate + wedge from the inside of the case (put in before the
-   phone; it cannot turn), fan_seat of wedge left under the fan; the bolt from the fan's side: its head in the fan's
-   corner, through the fan's near flange and the wedge into the nut (2.5 mm hex key through the fan's far hole) */
-fan_tilt = 10; fan_w0 = 2; fan_seat = 2;
+fan_x = -1.7;   // towards the bottom edge: the fan's side 2.3 mm from the EON piece's foot (x 30.6), which passes it going on
+/* the fan sits flat on a fan_w0 thick spacer on the back plate's outside, its face parallel to the plate (tilted 10 deg,
+   its edge towards the camera end showed in the ultra-wide camera's view; flat, its far edge is 60 deg off the
+   ultra-wide's axis, past the frame's edge). Each M3 nut in a hex pocket in the plate + spacer from the inside of the
+   case (put in before the phone; it cannot turn), fan_seat of spacer left under the fan; the bolt from the fan's side:
+   its head in the fan's corner, through the fan's near flange and the spacer into the nut (2.5 mm hex key through the
+   fan's far hole). fan_tilt > 0 would lift its camera-side edge on a wedge (fan_w0 thick at the USB-side edge) */
+fan_tilt = 0; fan_w0 = 2; fan_seat = 2;
 fan_d = [0, cos(fan_tilt), -sin(fan_tilt)];      // along the fan's face, USB end -> camera end
 fan_n = [0, -sin(fan_tilt), -cos(fan_tilt)];     // the fan's face normal, outwards
-fan_o = [0, fan_y - fan / 2, -fan_w0];           // the fan face's USB-side edge middle
+fan_o = [fan_x, fan_y - fan / 2, -fan_w0];           // the fan face's USB-side edge middle
 function fan_pt(x, s, w) = fan_o + [x, 0, 0] + s * fan_d + w * fan_n;   // fan frame -> case
 /* side buttons on the top edge: from the camera end */
 btn_from_end = [18, 94];
@@ -138,8 +140,8 @@ module body_cuts() {
   translate([-usb_w / 2, -oy_out - 1, (zb + zf) / 2 - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
   // the box's inside: 60 x 26 x 24 from the phone's back down (through the back plate and the end ledge)
   translate([-box_in[0] / 2, -hy, box_z0]) cube([box_in[0], box_in[1], zb - box_z0 + eps]);
-  // fan: the air hole through the back plate (the wedge's own holes are in cuts())
-  translate([0, fan_y, -1]) cylinder(d = fan_hole, h = floor_t + 2, $fn = 96);
+  // fan: the air hole through the back plate (the spacer's own holes are in cuts())
+  translate([fan_x, fan_y, -1]) cylinder(d = fan_hole, h = floor_t + 2, $fn = 96);
   // camera: what the lenses see, from the island down through the space and the back plate (and the walls'
   // lower part where the cone reaches them). Ultra-wide (first lens from the end): the openpilot wide frame, 47 deg
   // up/down and 60 deg along, + 1 mm. Main (second lens): the road frame, 13 deg up/down and 20 deg along, + 30 %.
@@ -189,7 +191,7 @@ module fan_wedge() {
   }
 }
 module fan_wedge_cuts() {
-  // the air hole along the fan's axis, through the wedge to the plate
+  // the air hole along the fan's axis, through the spacer to the plate
   fan_axis(0, fan / 2, -1, 40, fan_hole);   // from 1 mm outside the face (no skin left on it)
   for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
     fan_axis(x, s, 0.01 - 1, 40, m3);                     // M3 through
@@ -222,7 +224,7 @@ module hardware() {
     if (hw != "nuts") color("Silver") translate([0, 0, -5.7]) mirror([0, 0, 1]) m3_bolt_l(20);   // head on the piece's screw seat
     if (hw != "bolts") color("Gold") translate([0, 0, zb - 2.8]) m3_nut();
   }
-  // fan: the bolt from the fan's side (head on the fan's near flange, 3 mm thick), the nut in its pocket under the wedge
+  // fan: the bolt from the fan's side (head on the fan's near flange, 3 mm thick), the nut in its pocket under the spacer
   for (x = [-fan_screw / 2, fan_screw / 2], s = [fan / 2 - fan_screw / 2, fan / 2 + fan_screw / 2]) {
     p_head = fan_pt(x, s, 3); p_nut = fan_pt(x, s, -fan_seat);
     m = [[1, 0, 0, 0], [0, fan_d[1], fan_n[1], 0], [0, fan_d[2], fan_n[2], 0], [0, 0, 0, 1]];   // z -> outwards
@@ -270,6 +272,6 @@ if (part == "logo") case_logo();   // only for pictures (it is in "add")
 if (part == "hardware") hardware();   // the M3 bolts and nuts where they sit, tightened (only for pictures and checks)
 if (part == "phone") translate([-ph_w / 2, -ph_l / 2, zb]) cube([ph_w, ph_l, ph_t]);
 if (part == "island") translate([ph_w / 2 - cam_from_top - cam_h, ph_l / 2 - cam_from_end - cam_len, zb - cam_bump]) cube([cam_h, cam_len, cam_bump]);
-if (part == "fanbody")   // outside, tilted on its wedge
+if (part == "fanbody")   // outside, on its spacer
   multmatrix([[1, 0, 0, fan_o[0]], [0, fan_d[1], fan_n[1], fan_o[1]], [0, fan_d[2], fan_n[2], fan_o[2]], [0, 0, 0, 1]])
     translate([-fan / 2, 0, 0]) cube([fan, fan, fan_t]);
