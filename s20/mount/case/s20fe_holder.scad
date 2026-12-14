@@ -243,8 +243,22 @@ module case_logo() {
   multmatrix([[0, 1, 0, logo_c[0]], [1, 0, 0, logo_c[1]], [0, 0, -1, 0.3], [0, 0, 0, 1]])
     linear_extrude(height = logo_h + 0.3) scale(logo_k) translate([-190.8, 244.5]) gc_logo_2d();
 }
+/* camera window, inside the case: along its bottom edge a skirt hanging from the back plate towards the phone (cam_skirt_d
+   of the 10 mm space, the rest left for the air), along its top edge the 0.8 mm up to the top ledge filled up to the
+   phone's back; the side towards the middle stays open (the fan's air comes that way and goes out through the window).
+   Straight down from the window's edges: outside the lenses' view, which narrows inwards */
+cam_skirt_t = 1.5; cam_skirt_d = 6;
+module cam_skirts() {
+  wx0 = ph_w / 2 - cam_from_top - cam_h - cam_margin;    // the window's bottom edge
+  wx1 = ph_w / 2 - cam_from_top + cam_margin;            // its top edge
+  wy0 = ph_l / 2 - cam_from_end - cam_len - cam_margin;  // its edge towards the middle
+  wy1 = hy - ledge;                                      // the camera end's ledge
+  translate([wx0 - cam_skirt_t, wy0, floor_t - eps]) cube([cam_skirt_t, wy1 - wy0 + eps, cam_skirt_d + eps]);
+  translate([wx1, wy0, floor_t - eps]) cube([hx - ledge - wx1 + eps, wy1 - wy0 + eps, gap + eps]);
+}
 module add() {
   fan_wedge();
+  cam_skirts();
   case_logo();
   // post under the EON piece, on the top wall and its ledge, then its tongue and fin
   translate([hx - ledge, mount_y - 14.25, post_face]) cube([post_top - (hx - ledge), 28.5, o_neck]);
