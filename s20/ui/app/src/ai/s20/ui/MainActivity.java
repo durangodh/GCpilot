@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
     root.addView(gl);
     OverlayView overlay = new OverlayView(this, geo, cam, this::showCamera, this::openSettings);
     root.addView(overlay);
-    settings = new SettingsView(this, overlay::latest, () -> hideBars(getWindow().getDecorView()));
+    settings = new SettingsView(this, overlay::latest, () -> hideBars(getWindow().getDecorView()), overlay::openMountGuide);
     settings.setVisibility(View.GONE);
     root.addView(settings);
     setContentView(root);

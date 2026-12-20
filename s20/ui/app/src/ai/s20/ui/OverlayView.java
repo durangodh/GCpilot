@@ -54,7 +54,9 @@ final class OverlayView extends View {
   private final Path path = new Path();
   private Bitmap comma, track, gcLogo, gcMark;
   private final long t0 = System.currentTimeMillis();
-  private boolean preview, homeShown;
+  private volatile boolean preview;
+  private boolean homeShown;
+  private final MountAngle mount;  // the offroad camera preview shows the mount angle (mountGuide)
   // while driving, like the comma 3X: a tap shows the sidebar over the left of the driving view, gone again on a tap
   // or after HOME_IDLE_MS without a touch
   private static final long HOME_IDLE_MS = 10000;
@@ -128,6 +130,7 @@ final class OverlayView extends View {
   OverlayView(Context c, Geometry geo, CameraRenderer cam, Consumer<Boolean> showCamera, Runnable openSettings) {
     super(c);
     this.geo = geo; this.cam = cam; this.showCamera = showCamera; this.openSettings = openSettings;
+    mount = new MountAngle(c);
     text.setTypeface(Typeface.DEFAULT_BOLD);
     try {
       comma = BitmapFactory.decodeStream(c.getAssets().open("spinner_comma.png"));
@@ -210,6 +213,7 @@ final class OverlayView extends View {
     boolean onroad = fresh && u.optBoolean("onroad", true);
     showCamera.accept(onroad || preview);
     if (preview) keepCameraOn();
+    mount.enable(preview && !onroad);
     homeShown = false;
     drivingNow = onroad;
     if (!onroad) homeWhileDriving = false;
@@ -228,11 +232,16 @@ final class OverlayView extends View {
     }
     if (!onroad && !preview) { homeShown = true; home(c, W, H, u, false); return; }
     if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
-    if (!fresh) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
+    if (!fresh) {
+      centered(c, "카메라 미리보기 (openpilot 꺼짐, 탭: 돌아가기)", W / 2f, H - 120, 40, Color.WHITE);
+      fps(c, W);
+      mountGuide(c, W, H, u);
+      return;
+    }
     // the comma 3X sidebar while driving: the driving view shrinks to the right of it (camera and everything drawn)
     int left = onroad && homeWhileDriving ? (int) sidebarW(W) : 0;
     cam.setLeft(left);
-    if (left == 0) { onroad(c, W, H, u, onroad); return; }
+    if (left == 0) { onroad(c, W, H, u, onroad); if (!onroad) mountGuide(c, W, H, u); return; }
     c.save();
     c.translate(left, 0);
     c.clipRect(0, 0, W - left, H);
@@ -500,7 +509,117 @@ final class OverlayView extends View {
         br.isEmpty() ? "-" : br, cm, ver.isEmpty() ? "-" : ver, fs < 0 ? "-" : fs + "%", mem < 0 ? "-" : mem + "%");
     text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30); text.setColor(GREY);
     c.drawText(info, x0, H - 90, text);
-    c.drawText("탭: 카메라 미리보기   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
+    c.drawText("탭: 카메라 미리보기·마운트 각도   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
+  }
+
+  // ---- mount angle (offroad camera preview): the phone's tilt from its own gravity sensor and openpilot's limits ----
+  private final Paint guide = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private static final int LIME = Color.rgb(60, 220, 90), YELLOW = Color.rgb(255, 214, 0);
+
+  /** settings → 장치 → 마운트 각도: the camera preview with the mount angle */
+  void openMountGuide() { preview = true; postInvalidate(); }
+
+  /** a full-width line at road-frame y; one above or below the picture is drawn at its edge (as an arrow in the label) */
+  private float guideHLine(Canvas c, int W, int H, double fy, int color, float width, boolean dashed, String label, float k) {
+    float y = geo.y((float) fy);
+    String arrow = y < 0 ? " ▲ 화면 위 밖" : y > H ? " ▼ 화면 아래 밖" : "";
+    float yy = Math.max(3 * k, Math.min(H - 3 * k, y));
+    guide.setStyle(Paint.Style.STROKE); guide.setStrokeWidth(width); guide.setColor(color);
+    guide.setPathEffect(dashed ? new android.graphics.DashPathEffect(new float[]{24 * k, 16 * k}, 0) : null);
+    c.drawLine(0, yy, W, yy, guide);
+    guide.setPathEffect(null);
+    text.setTextSize(30 * k); text.setColor(color); text.setTextAlign(Paint.Align.RIGHT); text.setShadowLayer(6, 0, 0, Color.BLACK);
+    c.drawText(label + arrow, W - 30 * k, yy < 60 * k ? yy + 40 * k : yy - 12 * k, text);
+    text.clearShadowLayer();
+    return yy;
+  }
+
+  private void guideVLine(Canvas c, int H, double fx, int color, float width, boolean dashed, float k) {
+    float x = geo.x((float) fx);
+    guide.setStyle(Paint.Style.STROKE); guide.setStrokeWidth(width); guide.setColor(color);
+    guide.setPathEffect(dashed ? new android.graphics.DashPathEffect(new float[]{24 * k, 16 * k}, 0) : null);
+    c.drawLine(x, 0, x, H, guide);
+    guide.setPathEffect(null);
+  }
+
+  /**
+   * Mounting help over the offroad camera preview: the horizon from the phone's gravity sensor (green inside openpilot's
+   * pitch range, red outside), where the horizon is at the pitch limits and at their middle, the yaw limits (the far road
+   * straight ahead must be between the yellow lines: gravity cannot tell left / right) and the numbers in a panel.
+   */
+  private void mountGuide(Canvas c, int W, int H, JSONObject u) {
+    float k = H / 1080f;
+    guideVLine(c, H, MountMath.CX, Color.argb(140, 255, 255, 255), 2 * k, false, k);
+    guideVLine(c, H, MountMath.aheadXAtYaw(MountMath.YAW_MAX), YELLOW, 4 * k, true, k);
+    guideVLine(c, H, MountMath.aheadXAtYaw(-MountMath.YAW_MAX), YELLOW, 4 * k, true, k);
+    guideHLine(c, W, H, MountMath.horizonYAtPitch(MountMath.PITCH_DOWN_MAX), BAD, 4 * k, true,
+        String.format(Locale.US, "폰이 아래로 %.1f° (한계)", MountMath.PITCH_DOWN_MAX), k);
+    guideHLine(c, W, H, MountMath.horizonYAtPitch(-MountMath.PITCH_UP_MAX), BAD, 4 * k, true,
+        String.format(Locale.US, "폰이 위로 %.1f° (한계)", MountMath.PITCH_UP_MAX), k);
+    guideHLine(c, W, H, MountMath.horizonYAtPitch(MountMath.PITCH_MID), Color.argb(200, 255, 255, 255), 3 * k, true,
+        String.format(Locale.US, "가운데 (아래로 %.1f°)", MountMath.PITCH_MID), k);
+
+    double[] up = mount.up();
+    double pitch = 0, roll = 0;
+    if (up != null) {
+      pitch = MountMath.pitch(up); roll = MountMath.roll(up);
+      float y0 = geo.y((float) MountMath.horizonY(up, geo.sx)), y1 = geo.y((float) MountMath.horizonY(up, geo.sx + geo.sw));
+      guide.setStyle(Paint.Style.STROKE); guide.setPathEffect(null);
+      guide.setStrokeWidth(12 * k); guide.setColor(Color.argb(160, 0, 0, 0));
+      c.drawLine(0, y0, W, y1, guide);
+      guide.setStrokeWidth(6 * k); guide.setColor(MountMath.pitchOk(pitch) ? LIME : BAD);
+      c.drawLine(0, y0, W, y1, guide);
+    }
+
+    // the panel, top left (left of the left yellow line)
+    float x0 = 30 * k, y = 30 * k, pw = Math.min(geo.x((float) MountMath.aheadXAtYaw(-MountMath.YAW_MAX)) - x0 - 30 * k, 880 * k), lh = 50 * k;
+    box.setStyle(Paint.Style.FILL); box.setColor(Color.argb(190, 0, 0, 0));
+    c.drawRoundRect(new RectF(x0, y, x0 + pw, y + 7 * lh + 30 * k), 24 * k, 24 * k, box);
+    float tx = x0 + 28 * k, ty = y + 55 * k, maxW = pw - 56 * k;
+    text.setTextAlign(Paint.Align.LEFT);
+    text.setTextSize(40 * k); text.setColor(Color.WHITE);
+    fitText(c, "마운트 각도 (폰 센서)", tx, ty, maxW);
+    text.setTextSize(34 * k);
+    if (!mount.available()) {
+      text.setColor(BAD); fitText(c, "중력 센서를 찾지 못했습니다", tx, ty + lh, maxW);
+    } else if (up == null) {
+      text.setColor(WARN); fitText(c, "센서 읽는 중... (폰이 누워 있으면 안 나옴)", tx, ty + lh, maxW);
+    } else {
+      text.setColor(MountMath.pitchOk(pitch) ? LIME : BAD);
+      fitText(c, String.format(Locale.US, "위아래   %s %.1f°%s", pitch >= 0 ? "아래로" : "위로", Math.abs(pitch),
+          MountMath.pitchOk(pitch) ? "" : "  범위 밖"), tx, ty + lh, maxW);
+      text.setColor(Math.abs(roll) <= 1.0 ? LIME : WARN);
+      fitText(c, Math.abs(roll) < 0.05 ? "좌우 기울기   수평"
+          : String.format(Locale.US, "좌우 기울기   %s이 %.1f° 낮음", roll > 0 ? "오른쪽" : "왼쪽", Math.abs(roll)), tx, ty + 2 * lh, maxW);
+    }
+    text.setColor(YELLOW);
+    fitText(c, "좌우 방향   먼 도로 끝을 노란 선 사이로", tx, ty + 3 * lh, maxW);
+    // what openpilot measured while driving (calibrationd): the real answer, left / right too
+    JSONObject st = u != null ? u.optJSONObject("settings") : null;
+    JSONArray rpy = st != null ? st.optJSONArray("calib_rpy") : null;
+    String cs = st != null ? st.optString("calib_status") : "";
+    if (rpy != null && rpy.length() == 3 && !cs.isEmpty() && !cs.equals("none") && !cs.equals("uncalibrated")) {
+      double cp = rpy.optDouble(1), cy = rpy.optDouble(2);
+      text.setColor(MountMath.pitchOk(cp) && MountMath.yawOk(cy) ? LIME : BAD);
+      fitText(c, String.format(Locale.US, "주행 보정값   %s %.1f° · %s %.1f°", cp >= 0 ? "아래" : "위", Math.abs(cp),
+          cy >= 0 ? "왼쪽" : "오른쪽", Math.abs(cy)), tx, ty + 4 * lh, maxW);
+    } else {
+      text.setColor(GREY);
+      fitText(c, "주행 보정값   아직 없음 (직선 도로 몇 분 주행)", tx, ty + 4 * lh, maxW);
+    }
+    text.setTextSize(28 * k); text.setColor(GREY);
+    fitText(c, String.format(Locale.US, "허용: 위 %.1f° ~ 아래 %.1f°, 좌우 %.1f° 안", MountMath.PITCH_UP_MAX,
+        MountMath.PITCH_DOWN_MAX, MountMath.YAW_MAX), tx, ty + 5 * lh, maxW);
+    fitText(c, "평평한 곳에 세우고 · 초록 선이 흰 점선 가까이 · 탭: 닫기", tx, ty + 6 * lh, maxW);
+  }
+
+
+  /** panel text squeezed sideways when it is wider than the panel (the phone's font, any length) */
+  private void fitText(Canvas c, String s, float x, float y, float maxW) {
+    float w = text.measureText(s);
+    if (w > maxW) text.setTextScaleX(maxW / w);
+    c.drawText(s, x, y, text);
+    text.setTextScaleX(1f);
   }
 
   private long previewTouched;

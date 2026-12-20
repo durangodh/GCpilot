@@ -50,7 +50,7 @@ final class SettingsView extends FrameLayout {
   private long metaRead = -1;
 
   private final Supplier<JSONObject> ui;
-  private final Runnable onClose;
+  private final Runnable onClose, openMount;
   private final LinearLayout panelList, content;
   private final TextView banner;
   private final List<Runnable> refreshers = new ArrayList<>();
@@ -61,9 +61,9 @@ final class SettingsView extends FrameLayout {
   private JSONObject vals = new JSONObject(), st = new JSONObject();
   private boolean online;
 
-  SettingsView(Context c, Supplier<JSONObject> ui, Runnable onClose) {
+  SettingsView(Context c, Supplier<JSONObject> ui, Runnable onClose, Runnable openMount) {
     super(c);
-    this.ui = ui; this.onClose = onClose;
+    this.ui = ui; this.onClose = onClose; this.openMount = openMount;
     setBackgroundColor(Color.BLACK);
     setClickable(true);  // keep touches away from the view below
     LinearLayout row = new LinearLayout(c);
@@ -261,6 +261,9 @@ final class SettingsView extends FrameLayout {
     });
     buttonRow("캘리브레이션 초기화", this::calibDesc, "초기화", true,
         () -> confirm("캘리브레이션 초기화", "캘리브레이션을 초기화할까요?", "초기화", () -> send("reset_calib", null, null)));
+    buttonRow("마운트 각도", () -> "새 마운트를 붙일 때: 카메라 화면 위에 폰 센서로 잰 위아래 각도·좌우 기울기와 openpilot 허용 범위를 "
+        + "실시간으로 보여 줍니다 (openpilot 이 꺼져 있어도 됨). 홈 화면을 탭해도 같은 화면이 나옵니다.", "열기", false,
+        () -> { setVisibility(GONE); onClose.run(); openMount.run(); });
     buttonRow("전체 재빌드", () -> "빌드 결과를 모두 지우고 openpilot 을 처음부터 다시 빌드합니다 (주행 모델 포함, 30~90분). "
         + "업데이트 뒤에도 이상할 때만 쓰세요. 진행: 시작 화면 퍼센트 / APM tmux log.", "재빌드", false,
         () -> confirm("전체 재빌드", "빌드 결과를 모두 지우고 처음부터 다시 빌드할까요? 30~90분 걸리고 그동안 openpilot 을 쓸 수 없습니다.", "재빌드",
