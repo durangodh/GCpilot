@@ -238,8 +238,7 @@ final class OverlayView extends View {
     if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
     if (!fresh) {
       if (!mountOn) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
-      fps(c, W);
-      mountGuide(c, W, H, u);
+      mountGuide(c, W, H, u);  // no fps there: it would sit on the down-limit label at the top right
       return;
     }
     // the comma 3X sidebar while driving: the driving view shrinks to the right of it (camera and everything drawn)
