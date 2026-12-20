@@ -55,9 +55,9 @@ final class OverlayView extends View {
   private Bitmap comma, track, gcLogo, gcMark;
   private final long t0 = System.currentTimeMillis();
   private volatile boolean preview;
-  private volatile boolean mountOn;  // settings → 마운트 각도: also over the driving view while standing (batteryless: the phone runs with the ignition)
+  private volatile boolean mountOn;  // settings → 마운트 각도 only (fitting a new mount), not the everyday camera preview
   private boolean homeShown;
-  private final MountAngle mount;  // the offroad camera preview shows the mount angle (mountGuide)
+  private final MountAngle mount;  // the phone tilt for settings → 마운트 각도 (mountGuide)
   // while driving, like the comma 3X: a tap shows the sidebar over the left of the driving view, gone again on a tap
   // or after HOME_IDLE_MS without a touch
   private static final long HOME_IDLE_MS = 10000;
@@ -217,7 +217,7 @@ final class OverlayView extends View {
     if (preview) keepCameraOn();
     // gravity is the tilt only standing still: the mount angle screen closes when the car moves off (~10 km/h)
     if (mountOn && onroad && u.optDouble("v_ego") > 2.8) { mountOn = false; preview = false; }
-    mount.enable((preview && !onroad) || mountOn);
+    mount.enable(mountOn);
     homeShown = false;
     drivingNow = onroad;
     if (!onroad) homeWhileDriving = false;
@@ -237,7 +237,7 @@ final class OverlayView extends View {
     if (!onroad && !preview) { homeShown = true; home(c, W, H, u, false); return; }
     if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
     if (!fresh) {
-      centered(c, "카메라 미리보기 (openpilot 꺼짐, 탭: 돌아가기)", W / 2f, H - 120, 40, Color.WHITE);
+      if (!mountOn) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
       fps(c, W);
       mountGuide(c, W, H, u);
       return;
@@ -245,7 +245,7 @@ final class OverlayView extends View {
     // the comma 3X sidebar while driving: the driving view shrinks to the right of it (camera and everything drawn)
     int left = onroad && homeWhileDriving ? (int) sidebarW(W) : 0;
     cam.setLeft(left);
-    if (left == 0) { onroad(c, W, H, u, onroad); if (!onroad || mountOn) mountGuide(c, W, H, u); return; }
+    if (left == 0) { onroad(c, W, H, u, onroad); if (mountOn) mountGuide(c, W, H, u); return; }
     c.save();
     c.translate(left, 0);
     c.clipRect(0, 0, W - left, H);
@@ -513,10 +513,10 @@ final class OverlayView extends View {
         br.isEmpty() ? "-" : br, cm, ver.isEmpty() ? "-" : ver, fs < 0 ? "-" : fs + "%", mem < 0 ? "-" : mem + "%");
     text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30); text.setColor(GREY);
     c.drawText(info, x0, H - 90, text);
-    c.drawText("탭: 카메라 미리보기·마운트 각도   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
+    c.drawText("탭: 카메라 미리보기   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
   }
 
-  // ---- mount angle (offroad camera preview): the phone's tilt from its own gravity sensor and openpilot's limits ----
+  // ---- mount angle (settings → 마운트 각도, fitting a new mount): the phone's tilt from its own gravity sensor and openpilot's limits ----
   private final Paint guide = new Paint(Paint.ANTI_ALIAS_FLAG);
   private static final int LIME = Color.rgb(60, 220, 90), YELLOW = Color.rgb(255, 214, 0);
 
