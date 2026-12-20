@@ -55,6 +55,7 @@ final class OverlayView extends View {
   private Bitmap comma, track, gcLogo, gcMark;
   private final long t0 = System.currentTimeMillis();
   private volatile boolean preview;
+  private volatile boolean mountOn;  // settings → 마운트 각도: also over the driving view while standing (batteryless: the phone runs with the ignition)
   private boolean homeShown;
   private final MountAngle mount;  // the offroad camera preview shows the mount angle (mountGuide)
   // while driving, like the comma 3X: a tap shows the sidebar over the left of the driving view, gone again on a tap
@@ -143,6 +144,7 @@ final class OverlayView extends View {
       @Override public boolean onSingleTapUp(MotionEvent e) {
         if (homeShown && settingsBtn.contains(e.getX(), e.getY())) openSettings.run();
         else if ((!homeShown || drivingNow) && recBtn.contains(e.getX(), e.getY())) recToggle();
+        else if (mountOn) { mountOn = false; preview = false; }  // the mount angle screen: tap closes
         else if (drivingNow) homeWhileDriving = !homeWhileDriving;  // sidebar on / off over the driving view
         else preview = !preview;  // offroad home: camera preview
         invalidate();
@@ -213,7 +215,9 @@ final class OverlayView extends View {
     boolean onroad = fresh && u.optBoolean("onroad", true);
     showCamera.accept(onroad || preview);
     if (preview) keepCameraOn();
-    mount.enable(preview && !onroad);
+    // gravity is the tilt only standing still: the mount angle screen closes when the car moves off (~10 km/h)
+    if (mountOn && onroad && u.optDouble("v_ego") > 2.8) { mountOn = false; preview = false; }
+    mount.enable((preview && !onroad) || mountOn);
     homeShown = false;
     drivingNow = onroad;
     if (!onroad) homeWhileDriving = false;
@@ -241,7 +245,7 @@ final class OverlayView extends View {
     // the comma 3X sidebar while driving: the driving view shrinks to the right of it (camera and everything drawn)
     int left = onroad && homeWhileDriving ? (int) sidebarW(W) : 0;
     cam.setLeft(left);
-    if (left == 0) { onroad(c, W, H, u, onroad); if (!onroad) mountGuide(c, W, H, u); return; }
+    if (left == 0) { onroad(c, W, H, u, onroad); if (!onroad || mountOn) mountGuide(c, W, H, u); return; }
     c.save();
     c.translate(left, 0);
     c.clipRect(0, 0, W - left, H);
@@ -517,7 +521,7 @@ final class OverlayView extends View {
   private static final int LIME = Color.rgb(60, 220, 90), YELLOW = Color.rgb(255, 214, 0);
 
   /** settings → 장치 → 마운트 각도: the camera preview with the mount angle */
-  void openMountGuide() { preview = true; postInvalidate(); }
+  void openMountGuide() { preview = true; mountOn = true; homeWhileDriving = false; postInvalidate(); }
 
   /** a full-width line at road-frame y; one above or below the picture is drawn at its edge (as an arrow in the label) */
   private float guideHLine(Canvas c, int W, int H, double fy, int color, float width, boolean dashed, String label, float k) {
