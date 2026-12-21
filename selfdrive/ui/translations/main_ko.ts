@@ -2800,22 +2800,6 @@ This may take up to a minute.</source>
         <translation>앞차를 더 가깝게 따라가요.</translation>
     </message>
     <message>
-        <source>The strongest acceleration at %1 km/h. Between these speeds it is in between.</source>
-        <translation>시속 %1 km에서 가장 센 가속이에요. 사이 속도는 그 중간값이에요.</translation>
-    </message>
-    <message>
-        <source>Top accel · %1 km/h</source>
-        <translation>최대 가속 · 시속 %1</translation>
-    </message>
-    <message>
-        <source>Speeds up harder.</source>
-        <translation>더 세게 가속해요.</translation>
-    </message>
-    <message>
-        <source>Speeds up gentler.</source>
-        <translation>더 부드럽게 가속해요.</translation>
-    </message>
-    <message>
         <source>Camera</source>
         <translation>카메라</translation>
     </message>

@@ -273,8 +273,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AlwaysLateral", {PERSISTENT, INT, "0"}},
     {"LatSuspendAngleDeg", {PERSISTENT, INT, "300"}},
     {"SpeedTFFactor", {PERSISTENT, INT, "10"}},
-    // the top accel by speed (0.01 m/s^2 at 0, 10, 30, 70, 130, 150 km/h), nTune: the phone ROM's Hyundai gas limits
-    // (controlsd, selfdrive/controls/lib/accel_limits.py); CruiseMaxVals6 only for the reference planner
+    // the reference planner's top accel by speed (0.01 m/s^2); the driving plan uses the phone ROM's Hyundai gas limits
     {"CruiseMaxVals0", {PERSISTENT, INT, "180"}},
     {"CruiseMaxVals1", {PERSISTENT, INT, "140"}},
     {"CruiseMaxVals2", {PERSISTENT, INT, "100"}},

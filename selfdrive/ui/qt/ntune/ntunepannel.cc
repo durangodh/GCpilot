@@ -92,9 +92,8 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
 
     // moved from Options on request: the distance button's following times (TFollowGap1..4), Params in 0.01 that the
     // phone ROM's planner reads every second (longitudinal_planner_np.py); on request each its own sub page under Long control: Basic (the three above), TFollow,
-    // Curve, and CruiseMax (the top accel by speed: the phone ROM's Hyundai gas limits as CruiseMaxVals0..5, Params in
-    // 0.01 that controlsd reads every second, selfdrive/controls/lib/accel_limits.py)
-    QList<TuneItemInfo> gap_items, accel_items;
+    // and Curve; the top accel is the phone ROM's Hyundai gas limits by speed (CarInterface.get_pid_accel_limits), not tuned
+    QList<TuneItemInfo> gap_items;
     const std::array<float, 4> gap_defaults = {1.00f, 1.20f, 1.50f, 1.80f};  // the phone ROM's
     for (int i = 0; i < 4; ++i) {
         gap_items.append(
@@ -104,16 +103,6 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
                 .fromParam(QString("TFollowGap%1").arg(i + 1), 100.f)
                 .named(tr("Following time · gap %1").arg(i + 1), tr("Keeps further back from the lead."),
                        tr("Follows the lead closer.")));
-    }
-    const std::array<int, 6> accel_speeds = {0, 10, 30, 70, 130, 150};
-    const std::array<float, 6> accel_defaults = {1.80f, 1.40f, 1.00f, 0.50f, 0.15f, 0.10f};  // the phone ROM's
-    for (int i = 0; i < 6; ++i) {
-        accel_items.append(
-            TuneItemInfo(NTUNE_FILES["scc"], QString("CruiseMaxVals%1").arg(i),
-                         tr("The strongest acceleration at %1 km/h. Between these speeds it is in between.").arg(accel_speeds[i]),
-                         accel_defaults[i], 0.05f, 2.0f, 0.05f, 2, " m/s²")
-                .fromParam(QString("CruiseMaxVals%1").arg(i), 100.f)
-                .named(tr("Top accel · %1 km/h").arg(accel_speeds[i]), tr("Speeds up harder."), tr("Speeds up gentler.")));
     }
     // on request a Curve page too: the vision curve speed's factor (as the reference's AutoCurveSpeedFactor), the nav
     // route's curve speed and the lowest curve speed (moved from the NOO panel); the planner reads them every second
@@ -141,8 +130,8 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
             .fromParam("AutoCurveSpeedLowerLimit", 1.f)
             .named(tr("Lowest curve speed"), tr("Keeps more speed in sharp curves."), tr("May slow down more in sharp curves.")),
     };
-    mainTitles << "TFollow" << "CruiseMax" << tr("Curve");  // on request by their Params keys, Curve
-    mainItems << gap_items << accel_items << curve_items;
+    mainTitles << "TFollow" << tr("Curve");  // on request by their Params keys, Curve
+    mainItems << gap_items << curve_items;
 
     // 색: 아스팔트 회색 바탕, 노란 중앙선 강조(nTune 안내 페이지와 같은 톤)
     setAttribute(Qt::WA_StyledBackground, true);
@@ -200,7 +189,7 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
     // headings over their sub pages (" └ " as the Options sub rows); a tap on a heading opens its first page
     QList<std::tuple<QString, int, int>> groups;
     if (steer_pages > 0) groups.append({tr("Steering"), 0, steer_pages});
-    groups.append({tr("Long control"), steer_pages, (int)mainTitles.size() - steer_pages});  // Basic, TFollow, CruiseMax, Curve
+    groups.append({tr("Long control"), steer_pages, (int)mainTitles.size() - steer_pages});  // Basic, TFollow, Curve
     auto model = new QStandardItemModel(this);
     for (const auto &[heading_text, first, count] : groups) {
         auto heading = new QStandardItem(heading_text);
