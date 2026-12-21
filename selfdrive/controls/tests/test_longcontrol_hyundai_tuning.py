@@ -47,7 +47,7 @@ def test_pid_is_the_phone_roms():
 
 
 @pytest.mark.parametrize("initial", [-2.5, -.3, 0.])
-def test_stopping_ramps_down_to_stop_accel(initial):
+def test_stopping_ramps_down_to_the_hold(initial):
   control = LongControl(make_cp())
   control.long_control_state = LongCtrlState.pid
   control.last_output_accel = initial
@@ -58,7 +58,8 @@ def test_stopping_ramps_down_to_stop_accel(initial):
     assert control.long_control_state == LongCtrlState.stopping
     assert previous - longcontrol_module.STOPPING_DECEL_RATE * longcontrol_module.DT_CTRL - 1e-9 <= accel <= previous
     previous = accel
-  assert accel == pytest.approx(min(initial, -2.0), abs=0.011)
+  # stronger braking is kept, lighter goes down to the -0.5 hold
+  assert accel == pytest.approx(min(initial, longcontrol_module.STOPPING_ACCEL), abs=0.009)
 
 
 def test_start_waits_for_the_lead_to_move():
@@ -94,7 +95,7 @@ def test_sport_also_waits_for_a_stopped_lead_to_move():
   assert control.long_control_state == LongCtrlState.pid
 
 
-def test_standard_and_sport_stop_the_same_as_the_phone_rom():
+def test_standard_and_sport_stop_the_same():
   stop = SimpleNamespace(aTarget=-1., jTargetNow=0., shouldStop=True)
   results = []
   for personality in (log.LongitudinalPersonality.standard, log.LongitudinalPersonality.aggressive):
@@ -106,5 +107,19 @@ def test_standard_and_sport_stop_the_same_as_the_phone_rom():
     for _ in range(500):
       accel, _, _ = control.update(True, make_cs(v_ego=0., a_ego=0.), stop, (-3.5, 2.), 0., make_radar(), personality)
     results.append(accel)
-  # down to the car's stop accel in both
-  assert results[0] == results[1] < -1.5
+  # held at the reference's -0.5 in both, not squeezed down to the car's stop accel
+  assert results[0] == results[1]
+  assert results[0] == pytest.approx(-0.5, abs=0.009)
+
+
+def test_last_stop_ramps_gently_to_the_hold():
+  # stopping after a light plan: down to -0.5 at 0.8 m/s^2/s and held there
+  stop = SimpleNamespace(aTarget=-.2, jTargetNow=0., shouldStop=True)
+  control = LongControl(make_cp())
+  control.long_control_state = LongCtrlState.pid
+  control.last_output_accel = -.2
+  accels = [control.update(True, make_cs(v_ego=.1, a_ego=-.2), stop, (-3.5, 2.), 0., make_radar())[0]
+            for _ in range(200)]
+  assert control.long_control_state == LongCtrlState.stopping
+  assert abs(accels[0] - (-.2 - 0.8 * 0.01)) < 1e-6
+  assert -0.51 < accels[-1] <= -0.5

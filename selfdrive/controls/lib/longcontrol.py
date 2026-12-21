@@ -1,6 +1,6 @@
 """Longitudinal control: the phone ROM's (its longcontrol.py): the state machine (stopping, starting: waits for the
 lead to move away) and the accel PID (accel error with the car's ki, the Hyundai brake and slope
-compensation). Standard and sport stop the same, as the phone ROM.
+compensation). Standard and sport stop the same, as the phone ROM, held at the reference's -0.5 m/s^2.
 
 update() keeps this controlsd's call (the plan message, its age, radarState) and returns the plan's accel and jerk now
 for the actuators' log.
@@ -27,7 +27,10 @@ SLOPE_COMP_SPEED_BP = [15., 20.]  # m/s
 SLOPE_EST_TAU = 1.0         # s
 SLOPE_EST_LIMIT = 1.5       # m/s^2
 
-STOPPING_DECEL_RATE = 1.0  # m/s^2/s while trying to stop
+# the last stop: the reference's stopping hold (its StoppingAccel default and base stoppingDecelRate), not the car's
+# stop accel (-2.0) the phone ROM squeezes down to
+STOPPING_ACCEL = -0.5      # m/s^2
+STOPPING_DECEL_RATE = 0.8  # m/s^2/s while trying to stop
 
 LongCtrlState = car.CarControl.Actuators.LongControlState
 
@@ -130,7 +133,7 @@ class LongControl:
 
     elif self.long_control_state == LongCtrlState.stopping:
       output_accel = self.last_output_accel
-      if output_accel > self.CP.stopAccel:
+      if output_accel > STOPPING_ACCEL:
         output_accel = min(output_accel, 0.0)
         output_accel -= STOPPING_DECEL_RATE * DT_CTRL
       self.reset()
