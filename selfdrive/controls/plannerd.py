@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Longitudinal plannerd, following the reference loop.
+
+Adaptations for this car and phone ROM:
+- Radar track mode stays off (the reference default EnableRadarTracks 0), so
+  the planner runs on the modelV2 clock only; the liveTracks fast path, the
+  signal model shadow log and runtime diagnostics are left out.
+- The plan is the phone ROM's planner (longitudinal_planner_np.py), stopping included, on the reference planner's set
+  speed (nav limits, Autospeed, curve slowdown); the reference planner still runs for that set speed and the nav
+  and signal fields it publishes.
+- Navigation comes from the nav app's guide (s20/navi) instead of the reference navigation services; the auto
+  turn control's carrotMan goes out from here for the lane change helper.
+"""
+import time
+
+import numpy as np
+
+from cereal import car
+from openpilot.common.params import Params
+from openpilot.common.realtime import Priority, config_realtime_process
+from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.controls.lib.ldw import LaneDepartureWarning
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.selfdrive.controls.lib.longitudinal_planner_np import LongitudinalPlannerNp, CONTROL_N_T_IDX
+from openpilot.selfdrive.controls.ntune import ntune_scc_get
+from openpilot.common.realtime import DT_MDL
+from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
+import cereal.messaging as messaging
+from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner
+
+
+class RadarStateOverride:
+  """SubMaster view that substitutes only radarState for one planner pass."""
+
+  def __init__(self, sm, radar_state):
+    self._sm = sm
+    self._radar_state = radar_state
+
+  def __getitem__(self, service):
+    if service == "radarState":
+      return self._radar_state
+    return self._sm[service]
+
+  def __getattr__(self, name):
+    return getattr(self._sm, name)
+
+
+PUBLISHED = ('output_a_target', 'output_should_stop', 'v_desired_trajectory', 'a_desired_trajectory',
+             'j_desired_trajectory', 'fcw', 'output_v_target_now', 'output_j_target_now')
+
+
+def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time):
+  """the phone ROM's plan, published with the reference planner's message (its set speed, nav and signal fields);
+  the reference planner starts its next plan from what was sent"""
+  kept = {k: getattr(ref, k) for k in PUBLISHED}
+  action_t = ntune_scc_get('longActuatorDelay') + DT_MDL
+  ref.output_a_target = float(rom.output_a_target)
+  ref.output_should_stop = bool(rom.output_should_stop)
+  ref.v_desired_trajectory = rom.v_desired_trajectory
+  ref.a_desired_trajectory = rom.a_desired_trajectory
+  ref.j_desired_trajectory = rom.j_desired_trajectory
+  ref.fcw = bool(rom.fcw)
+  ref.output_v_target_now = float(np.interp(action_t, CONTROL_N_T_IDX, rom.v_desired_trajectory))
+  ref.output_j_target_now = float(rom.j_desired_trajectory[0])
+  ref.gap = rom.gap
+  source = ref.mpc.source
+  ref.mpc.source = rom.mpc.source
+  try:
+    ref.publish(sm, pm, carrot, planner_execution_time=planner_execution_time)
+  finally:
+    ref.mpc.source = source
+    for k, v in kept.items():
+      setattr(ref, k, v)
+  ref.a_desired = float(np.interp(DT_MDL, CONTROL_N_T_IDX, rom.a_desired_trajectory))
+
+
+def main():
+  config_realtime_process(5, Priority.CTRL_LOW)
+
+  cloudlog.info("plannerd is waiting for CarParams")
+  params = Params()
+  CP = messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
+  cloudlog.info("plannerd got CarParams: %s", CP.brand)
+
+  ldw = LaneDepartureWarning()
+  longitudinal_planner = LongitudinalPlanner(CP)
+  planner_np = LongitudinalPlannerNp(CP)
+  stopping_lead_filter = StoppingLeadFilter()
+
+  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'carrotMan', 'navInstruction'])
+  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
+                            'livePose'],
+                           poll='modelV2', ignore_avg_freq=['radarState'])
+  carrot = CarrotPlanner()
+  model_frame = 0
+
+  while True:
+    sm.update()
+
+    if sm.updated['modelV2']:
+      planner_start = time.monotonic()
+      stopping_radar_state = stopping_lead_filter.update(
+        sm['radarState'],
+        stopping=(
+          CP.openpilotLongitudinalControl
+          and sm['controlsState'].longControlState == car.CarControl.Actuators.LongControlState.stopping
+          and not sm['selfdriveState'].experimentalMode
+          and getattr(carrot, 'mode', 'acc') == 'acc'
+          and not sm['carState'].gasPressed
+        ),
+        v_ego=sm['carState'].vEgo,
+        mono_time_ns=sm.logMonoTime['radarState'],
+        valid=(
+          sm.valid['radarState'] and sm.alive['radarState']
+          and sm.valid['carState'] and sm.alive['carState']
+        ),
+      )
+      planner_sm = RadarStateOverride(sm, stopping_radar_state)
+
+      longitudinal_planner.update(planner_sm, carrot)
+      # with traffic light detection on and the lead before the model's stop point (the reference's lead following),
+      # the lead alone decides stopping and starting, not the model's stop
+      lead_follow = carrot.trafficLightDetectMode != 0 and carrot.lead_in_stop_range
+      planner_np.update(sm, longitudinal_planner.v_cruise_kph, lead_follow)
+      planner_execution_time = time.monotonic() - planner_start
+      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time)
+      carrot_man = messaging.new_message('carrotMan')
+      carrot_man.valid = True
+      longitudinal_planner.fill_carrot_man(carrot_man.carrotMan)
+      pm.send('carrotMan', carrot_man)
+      # the reference's navInstructionCarrot: the nav app's next maneuver (the K-model Nav's input)
+      nav_instruction = messaging.new_message('navInstruction')
+      longitudinal_planner.fill_nav_instruction(nav_instruction)
+      pm.send('navInstruction', nav_instruction)
+
+      model_frame += 1
+      ldw.update(model_frame, sm['modelV2'], sm['carState'], sm['carControl'])
+      msg = messaging.new_message('driverAssistance')
+      msg.valid = sm.all_checks(['carState', 'carControl', 'modelV2', 'liveParameters'])
+      msg.driverAssistance.leftLaneDeparture = ldw.left
+      msg.driverAssistance.rightLaneDeparture = ldw.right
+      pm.send('driverAssistance', msg)
+
+
+if __name__ == "__main__":
+  main()
