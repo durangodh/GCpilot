@@ -167,7 +167,7 @@ class DesireHelper:
       self.manual_turn_indicator_enabled = lamp_mode and self.params.get_bool("ManualTurnIndicator")
       # GC pilot: the model lamp only while the K-model Nav drives (DrivingModelActive)
       self.model_desire_indicator_enabled = (lamp_mode and self.params.get_bool("ModelDesireIndicator") and
-                                             self.params.get("DrivingModelActive") == "kmodel_nav")
+                                             self.params.params.get("DrivingModelActive") == "kmodel_nav")
       self.model_path_indicator_enabled = lamp_mode and self.params.get_bool("ModelPathIndicator")
       # Low-speed TBT source waits for this ownership acknowledgement BEFORE
       # sending a lamp-only command. Also restores masks after process restart.
