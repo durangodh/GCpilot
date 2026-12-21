@@ -5,9 +5,9 @@ Adaptations for this car and phone ROM:
 - Radar track mode stays off (the reference default EnableRadarTracks 0), so
   the planner runs on the modelV2 clock only; the liveTracks fast path, the
   signal model shadow log and runtime diagnostics are left out.
-- The plan is the phone ROM's planner (longitudinal_planner_np.py), stopping included, on the reference planner's set
-  speed (nav limits, Autospeed, curve slowdown); the reference planner still runs for that set speed and the nav
-  and signal fields it publishes.
+- The plan is the phone ROM's planner (longitudinal_planner_np.py), stopping included, on the car's set speed held
+  down by the nav app's cap and the auto turn control's slowdown; the reference planner still runs for those and the
+  nav and signal fields it publishes.
 - Navigation comes from the nav app's guide (s20/navi) instead of the reference navigation services; the auto
   turn control's carrotMan goes out from here for the lane change helper.
 """
@@ -27,6 +27,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
 import cereal.messaging as messaging
 from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner
+from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 
 
 class RadarStateOverride:
@@ -46,10 +47,10 @@ class RadarStateOverride:
 
 
 PUBLISHED = ('output_a_target', 'output_should_stop', 'v_desired_trajectory', 'a_desired_trajectory',
-             'j_desired_trajectory', 'fcw', 'output_v_target_now', 'output_j_target_now')
+             'j_desired_trajectory', 'fcw', 'output_v_target_now', 'output_j_target_now', 'v_cruise_kph')
 
 
-def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time):
+def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time, v_cruise_kph):
   """the phone ROM's plan, published with the reference planner's message (its set speed, nav and signal fields);
   the reference planner starts its next plan from what was sent"""
   kept = {k: getattr(ref, k) for k in PUBLISHED}
@@ -63,6 +64,7 @@ def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time):
   ref.output_v_target_now = float(np.interp(action_t, CONTROL_N_T_IDX, rom.v_desired_trajectory))
   ref.output_j_target_now = float(rom.j_desired_trajectory[0])
   ref.gap = rom.gap
+  ref.v_cruise_kph = v_cruise_kph  # the set speed the plan drives to
   source = ref.mpc.source
   ref.mpc.source = rom.mpc.source
   try:
@@ -118,12 +120,11 @@ def main():
       planner_sm = RadarStateOverride(sm, stopping_radar_state)
 
       longitudinal_planner.update(planner_sm, carrot)
-      # with traffic light detection on and the lead before the model's stop point (the reference's lead following),
-      # the lead alone decides stopping and starting, not the model's stop
-      lead_follow = carrot.trafficLightDetectMode != 0 and carrot.lead_in_stop_range
-      planner_np.update(sm, longitudinal_planner.v_cruise_kph, lead_follow)
+      # the car's set speed with the nav app's cap and the auto turn control's slowdown (no vision curve, no eco)
+      v_cruise_kph = min(sm['carState'].vCruise, longitudinal_planner.nav_cap_kph, V_CRUISE_MAX)
+      planner_np.update(sm, v_cruise_kph)
       planner_execution_time = time.monotonic() - planner_start
-      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time)
+      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time, v_cruise_kph)
       carrot_man = messaging.new_message('carrotMan')
       carrot_man.valid = True
       longitudinal_planner.fill_carrot_man(carrot_man.carrotMan)

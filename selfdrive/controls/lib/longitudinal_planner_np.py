@@ -2,8 +2,8 @@
 """The phone ROM's longitudinal planner (its longitudinal_planner.py), the planner here (stopping included).
 
 Adaptations:
-- The set speed comes in from the reference planner (plannerd): the car's, with the nav app's limits, Autospeed and
-  the curve slowdown already applied.
+- The set speed is the car's, held down by the nav app's cap (cameras, bumps, section enforcement, route curve) and the
+  auto turn control's slowdown (v_cap_kph, from plannerd).
 - The following time is by the distance button's gap (SccGapAdjust 1..4, read once a second; the phone ROM takes it
   from carState.cruiseState.leadDistanceBars), from nTune's following times (TFollowGap1..4, the phone ROM's
   1.0 / 1.2 / 1.5 / 1.8 s by default).
@@ -78,9 +78,9 @@ class LongitudinalPlannerNp:
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
-  def update(self, sm, v_cruise_kph, lead_follow=False):
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX):
     v_ego = sm['carState'].vEgo
-    v_cruise_kph = min(v_cruise_kph, V_CRUISE_MAX)
+    v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
 
     # match the set speed to the cluster speed
@@ -156,10 +156,8 @@ class LongitudinalPlannerNp:
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
-                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
-    # following the lead at a traffic light (the reference's lead following): the model's stop is left out
-    if not lead_follow:
-      candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
+                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
+                  (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(stop for _, _, stop in candidates)

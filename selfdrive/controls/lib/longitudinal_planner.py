@@ -126,6 +126,7 @@ class LongitudinalPlanner:
     self.reset_decel_start_a = 0.0
 
     self.v_cruise_kph = 0.0
+    self.nav_cap_kph = NO_LIMIT_KPH  # the nav app's and the auto turn control's cap (update_nav)
     self.gap = 4  # the distance button's gap 1..4, for the screen (plannerd)
 
     self.params = RefParams()
@@ -463,6 +464,7 @@ class LongitudinalPlanner:
     # the reference vturn_speed (TurnSpeedControlMode 1 / 2): the vision curve speed, at least the lower limit
     # (speed_n_sources "vturn"), with CurveSpeedMode 1 model and 2 model + map; 0 basic has none, 3 map only while
     # there is no route (GC pilot)
+    self.nav_cap_kph = cap_kph  # the nav app's cap alone (no vision curve), for the phone ROM planner (plannerd)
     self.curve_kph = 0.0
     map_ok = self.s20_navi is not None and self.s20_navi.noo.map_ok
     if model_curve_on(self.curve_mode, map_ok):
@@ -502,6 +504,7 @@ class LongitudinalPlanner:
       try:
         atc_kph = self.atc.update(cs, highway=suspended)
         cap_kph = min(cap_kph, atc_kph)
+        self.nav_cap_kph = min(self.nav_cap_kph, atc_kph)  # and the auto turn control's slowdown
         atc_type, x_dist, x_info, active = self.atc.atcType, self.atc.xDistToTurn, self.atc.xTurnInfo, 2 if self.atc.active else 0
       except Exception:
         cloudlog.exception("planner: auto turn control")
