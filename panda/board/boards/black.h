@@ -30,11 +30,7 @@ static void black_set_usb_load_switch(bool enabled) {
   set_gpio_output(GPIOB, 1, !enabled);
 }
 
-static void black_set_can_mode(uint8_t mode_in) {
-  // GC pilot (Genesis DH, like g_blinker's panda): bus 1 always on the OBD CAN pins, where the M-CAN tap is wired,
-  // in either OBD-C orientation (as red_set_can_mode)
-  UNUSED(mode_in);
-  uint8_t mode = CAN_MODE_OBD_CAN2;
+static void black_set_can_mode(uint8_t mode) {
   black_enable_can_transceiver(2U, false);
   black_enable_can_transceiver(4U, false);
   switch (mode) {
