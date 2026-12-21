@@ -1,4 +1,5 @@
-"""s20: the curve slowdown choice moved to CurveSpeedMode (nTune, Curve: 0 off, 1 model, 2 model + map, 3 map)"""
+"""s20: the curve slowdown choice moved to CurveSpeedMode (nTune, Curve), then as the phone ROM (0 basic, 1 map near a
+maneuver, 2 map)"""
 import os
 import tempfile
 
@@ -49,12 +50,31 @@ def test_factor_driver_choice_kept():
   assert read(d, "AutoCurveSpeedFactor") == 140
 
 
-def test_map_mode_falls_back_to_the_model_without_a_route():
-  from openpilot.selfdrive.controls.lib.longitudinal_planner import model_curve_on
-  assert not model_curve_on(0, False) and not model_curve_on(0, True)
-  assert model_curve_on(1, True) and model_curve_on(2, True) and model_curve_on(2, False)
-  assert not model_curve_on(3, True)   # a route: its curves only, as the reference
-  assert model_curve_on(3, False)      # no route: the model, as the old "map" choice
+def test_curve_choice_as_the_phone_rom():
+  """model -> basic, model + map -> map near a maneuver, map -> map; the earlier default (model) -> basic"""
+  for old, new in ((0, 0), (1, 0), (2, 1), (3, 2)):
+    d = run_with(S20CurveMode1=1, CurveSpeedMode=old)
+    pe.migrate_curve_rom(d)
+    assert read(d, "CurveSpeedMode") == new
+  d = run_with(S20CurveMode1=1)
+  pe.migrate_curve_rom(d)
+  assert read(d, "CurveSpeedMode") == 0
+
+
+def test_curve_choice_as_the_phone_rom_after_the_old_move_and_once():
+  d = run_with(CurveSpeedSource=1)  # the old "map" -> 3 (migrate_curve_mode) -> 2
+  pe.migrate_curve_rom(d)
+  assert read(d, "CurveSpeedMode") == 2
+  with open(os.path.join(d, "CurveSpeedMode"), "w") as f:
+    f.write("1")  # the driver chooses map near a maneuver afterwards
+  pe.migrate_curve_mode(d)
+  pe.migrate_curve_rom(d)
+  assert read(d, "CurveSpeedMode") == 1
+
+
+def test_no_vision_curve_in_the_planner():
+  from openpilot.selfdrive.controls.lib import longitudinal_planner as lp
+  assert not hasattr(lp, "model_curve_on")
 
 
 def test_curve_factor_to_the_reference_once():

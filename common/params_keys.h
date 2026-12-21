@@ -148,7 +148,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SyncSetSpeedWhileGas", {PERSISTENT, BOOL, "1"}},
     {"ExperimentalMode", {PERSISTENT, BOOL, "1"}},  // shown as Autospeed, on by default as the phone ROM's (selfdrived)
     {"CurveSpeedSource", {PERSISTENT, INT, "0"}},  // the old curve choice (0 model, 1 map, 2 both), read once by migrate_curve_mode()
-    {"CurveSpeedMode", {PERSISTENT, INT, "1"}},  // curve slowdown (nTune, Curve): 0 off, 1 model, 2 model + map near a maneuver, 3 map
+    {"CurveSpeedMode", {PERSISTENT, INT, "0"}},  // curve slowdown (nTune, Curve): 0 basic (as the phone ROM), 1 map near a maneuver, 2 map
     {"CarFingerprints", {PERSISTENT, STRING}},
     {"SendCarParamLogs", {PERSISTENT, STRING}},
     {"NpilotLogging", {PERSISTENT, BOOL}},
@@ -194,6 +194,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20NaviCamRef1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_camera_ref() done (no default: missing until then)
     {"S20CurveMode1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_curve_mode() done (no default: missing until then)
     {"S20CurveRef1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_curve_ref() done (no default: missing until then)
+    {"S20CurveRom1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_curve_rom() done (no default: missing until then)
     {"S20RoadAdjustRef1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_road_adjust_ref() done (no default: missing until then)
     {"S20AutospeedOn1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_autospeed_on() done (no default: missing until then)
     {"S20AtcOnOff1", {PERSISTENT, INT}},  // s20/navi/params_extra.py migrate_atc_on_off() done (no default: missing until then)
@@ -296,7 +297,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LongActuatorDelay", {PERSISTENT, INT, "20"}},  // 0.01 s
     {"VEgoStopping", {PERSISTENT, INT, "50"}},  // 0.01 m/s
     {"StoppingAccel", {PERSISTENT, INT, "-50"}},  // 0.01 m/s^2
-    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "100"}},  // % as the reference; s20/navi/params_extra.py migrate_curve_mode() 155 -> 120, migrate_curve_ref() 120 -> 100
+    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "100"}},  // % as the reference (the lane vision turn speed, carrotMan.vTurnSpeed); s20/navi/params_extra.py migrate_curve_mode() 155 -> 120, migrate_curve_ref() 120 -> 100
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},

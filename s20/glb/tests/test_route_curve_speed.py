@@ -56,7 +56,7 @@ class TestNooSpeed(Base):
     return NooSpeed(NavigationRouteData(self.route_file), self.p)
 
   def test_route_curve(self):
-    self.put(CurveSpeedMode=3)  # route curve (map)
+    self.put(CurveSpeedMode=2)  # route curve (map)
     write_route(self.route_file, distance=40.0, turn_type=11)  # keep going, the road itself bends
     kph, decel, src = self.speed().cap(70 / 3.6, False)
     self.assertEqual(src, "route")
@@ -66,9 +66,9 @@ class TestNooSpeed(Base):
   def test_route_curve_from_the_curve_slowdown_choice(self):
     write_route(self.route_file, distance=40.0, turn_type=13)
     sp = self.speed()
-    self.assertEqual(sp.cap(70 / 3.6, False)[0], None)  # CurveSpeedMode 1 model (default)
+    self.assertEqual(sp.cap(70 / 3.6, False)[0], None)  # CurveSpeedMode 0 basic (default)
     self.assertFalse(sp.map_ok)
-    for mode in (2, 3):
+    for mode in (1, 2):
       self.put(CurveSpeedMode=mode)
       sp = self.speed()
       kph, _, src = sp.cap(70 / 3.6, False)
@@ -76,21 +76,20 @@ class TestNooSpeed(Base):
       self.assertLess(kph, 70)
       self.assertTrue(sp.map_ok)
 
-  def test_model_and_off_have_no_route_curve(self):
+  def test_basic_has_no_route_curve(self):
     write_route(self.route_file, distance=40.0, turn_type=13)
-    for mode in (0, 1):
-      self.put(CurveSpeedMode=mode)
-      self.assertEqual(self.speed().cap(70 / 3.6, False)[0], None)
+    self.put(CurveSpeedMode=0)
+    self.assertEqual(self.speed().cap(70 / 3.6, False)[0], None)
 
-  def test_model_and_map_only_near_a_maneuver(self):
-    """CurveSpeedMode 2: the route curve within 500 m of a turn; on a plain road (keep going) none"""
-    self.put(CurveSpeedMode=2)
+  def test_map_near_a_maneuver_only(self):
+    """CurveSpeedMode 1: the route curve within 500 m of a turn; on a plain road (keep going) none"""
+    self.put(CurveSpeedMode=1)
     write_route(self.route_file, distance=40.0, turn_type=11, text="직진")
     sp = self.speed()
     sp.after_turn_m = 600.0  # well past the last maneuver
     self.assertEqual(sp.cap(70 / 3.6, False)[0], None)
     self.assertFalse(sp.map_ok)
-    self.put(CurveSpeedMode=3)  # map: everywhere on the route
+    self.put(CurveSpeedMode=2)  # map: everywhere on the route
     self.assertEqual(self.speed().cap(70 / 3.6, False)[2], "route")
 
   def test_near_turn_window(self):
@@ -117,7 +116,7 @@ class TestNooSpeed(Base):
         {"fresh": False, "kind": "none", "distance": 300.0, flag: True}, 20.0, now=0.0))
 
   def test_no_route_no_map(self):
-    self.put(CurveSpeedMode=3)
+    self.put(CurveSpeedMode=2)
     sp = self.speed()
     self.assertEqual(sp.cap(70 / 3.6, False)[0], None)
     self.assertFalse(sp.map_ok)

@@ -2980,36 +2980,16 @@ This may take up to a minute.</source>
         <translation>커브</translation>
     </message>
     <message>
-        <source>How much to slow down for the curves the camera sees ahead. Higher allows less sideways force, so a lower curve speed.</source>
-        <translation>카메라가 보는 앞 커브에서 얼마나 줄일지예요. 올리면 옆으로 받는 힘을 덜 허용해서 커브 속도가 낮아져요.</translation>
-    </message>
-    <message>
-        <source>Curve slowdown</source>
-        <translation>커브속도 조절비율</translation>
-    </message>
-    <message>
-        <source>Slower through curves.</source>
-        <translation>커브를 더 천천히 지나가요.</translation>
-    </message>
-    <message>
-        <source>Faster through curves.</source>
-        <translation>커브를 더 빨리 지나가요.</translation>
-    </message>
-    <message>
-        <source>openpilot longitudinal control only. Basic: as the phone ROM, the driving model slows for curves itself and a sharp curve ahead adds a little braking; the set speed is not lowered. Model: also lowers the set speed to the curve speed the driving model&apos;s path gives, ahead of the curve. Model + map: the model, and the nav route&apos;s curve speed only within 500 m before or after a turn, fork, tollgate or the destination. Map: the nav route&apos;s curve speed while it guides you to a destination; the model while there is no route.</source>
-        <translation>롱컨 전용. 기본: 엔파일럿처럼 주행 모델이 스스로 커브 감속하고, 급커브면 브레이크를 조금 더 줘요. 설정 속도는 안 낮춰요. 모델: 여기에 더해 카메라로 본 커브 속도로 설정 속도를 미리 낮춰요. 모델+지도: 모델에 더해, 회전·분기·톨게이트·목적지 앞뒤 500 m 안에서만 내비 경로 커브 속도로도 낮춰요. 지도: 길안내 중에는 내비 경로 커브 속도로 낮추고, 경로가 없으면 모델로 낮춰요.</translation>
+        <source>openpilot longitudinal control only. Basic: as the phone ROM, the driving model slows for curves itself and a sharp curve ahead adds a little braking; the set speed is not lowered. Map near maneuvers: also lowers the set speed to the nav route&apos;s curve speed, only within 500 m before or after a turn, fork, tollgate or the destination. Map: the nav route&apos;s curve speed while it guides you to a destination.</source>
+        <translation>롱컨 전용. 기본: 엔파일럿처럼 주행 모델이 스스로 커브 감속하고, 급커브면 브레이크를 조금 더 줘요. 설정 속도는 안 낮춰요. 회전 근처: 여기에 더해, 회전·분기·톨게이트·목적지 앞뒤 500 m 안에서만 내비 경로 커브 속도로 설정 속도를 낮춰요. 지도: 길안내 중에는 늘 내비 경로 커브 속도로 낮춰요.</translation>
     </message>
     <message>
         <source>Basic</source>
         <translation>기본</translation>
     </message>
     <message>
-        <source>Model</source>
-        <translation>모델</translation>
-    </message>
-    <message>
-        <source>Model + map</source>
-        <translation>모델+지도</translation>
+        <source>Map near maneuvers</source>
+        <translation>회전 근처</translation>
     </message>
     <message>
         <source>Map</source>
@@ -3020,8 +3000,8 @@ This may take up to a minute.</source>
         <translation>커브 감속 방식</translation>
     </message>
     <message>
-        <source>% of the speed worked out from the nav route&apos;s curve (Curve slowdown by Model + map or Map).</source>
-        <translation>내비 경로 커브로 계산한 속도의 %예요 (커브 감속 방식이 모델+지도 또는 지도일 때).</translation>
+        <source>% of the speed worked out from the nav route&apos;s curve (Curve slowdown by Map near maneuvers or Map).</source>
+        <translation>내비 경로 커브로 계산한 속도의 %예요 (커브 감속 방식이 회전 근처 또는 지도일 때).</translation>
     </message>
     <message>
         <source>Route curve speed</source>

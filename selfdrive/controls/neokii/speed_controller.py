@@ -324,8 +324,8 @@ class SpeedController:
   def update_curve_flags(self):
     curve_mode = int(self.params.get("CurveSpeedMode", return_default=True) or 0)
     op_long = self.CP.openpilotLongitudinalControl
-    # curve slowdown "map" (CurveSpeedMode 3): the nav route's curves replace this camera one while a route gives them
-    map_curve = op_long and curve_mode == 3 and map_curve_ok()
+    # curve slowdown "map" (CurveSpeedMode 2): the nav route's curves replace this camera one while a route gives them
+    map_curve = op_long and curve_mode == 2 and map_curve_ok()
     self.slow_on_curves = not op_long and not map_curve
 
   def update_v_cruise(self, CS, sm, enabled):

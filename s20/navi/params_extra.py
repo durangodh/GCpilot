@@ -203,6 +203,39 @@ def migrate_curve_mode(d: str | None = None) -> None:
     pass
 
 
+CURVE_ROM_KEY = "S20CurveRom1"
+# CurveSpeedMode before (0 basic, 1 model, 2 model + map near a maneuver, 3 map) to now (0 basic, 1 map near a
+# maneuver, 2 map): the model's own curve speed is no longer a choice
+CURVE_MODE_TO_ROM = {0: 0, 1: 0, 2: 1, 3: 2}
+
+
+def migrate_curve_rom(d: str | None = None) -> None:
+  """once (2026-12-21), after migrate_curve_mode: the curve slowdown choice as the phone ROM, three choices (0 basic,
+  1 map near a maneuver, 2 map); model -> basic, model + map -> map near a maneuver, map -> map"""
+  d = d or params_dir()
+  marker = os.path.join(d, CURVE_ROM_KEY)
+  try:
+    with open(marker) as f:
+      if f.read().strip() == "1":  # missing until done
+        return
+  except OSError:
+    pass
+  try:
+    path = os.path.join(d, "CurveSpeedMode")
+    try:
+      with open(path) as f:
+        old = int(float(f.read().strip()))
+    except (OSError, ValueError):
+      old = 1  # the earlier default, model
+    with open(path + ".tmp", "w") as f:
+      f.write(str(CURVE_MODE_TO_ROM.get(old, 0)))
+    os.replace(path + ".tmp", path)
+    with open(marker + ".tmp", "w") as f:
+      f.write("1")
+    os.replace(marker + ".tmp", marker)
+  except OSError:
+    pass
+
 ATC_ON_OFF_KEY = "S20AtcOnOff1"
 # the reference's AutoTurnControl (0 off, 1 steering, 2 steering and speed, 3 speed only) to on / off and its mode
 ATC_OLD_TO_ON_MODE = {0: (0, 2), 1: (1, 0), 2: (1, 2), 3: (1, 1)}

@@ -15,11 +15,11 @@ from s20.glb.navigation_route import NavigationRouteData
 # GC pilot: the app's distance to the maneuver carried on by ego's speed since it last changed, as the reference's
 # xDistToTurn; the apps resend an unchanged value (TMAP every 0.5 s, Naver 1 s), so the time runs from a change
 DEAD_RECKON_MAX_S = 3.0
-# GC pilot: CurveSpeedMode 2 uses the route curve only this far before or after a maneuver point (m)
+# GC pilot: CurveSpeedMode 1 (map near a maneuver) uses the route curve only this far before or after a maneuver point (m)
 MAP_NEAR_TURN_M = 500.0
 # a maneuver this close (m) marks its point; the distance after it is counted from there
 MAP_TURN_PASS_M = 50.0
-CURVE_OFF, CURVE_MODEL, CURVE_BOTH, CURVE_MAP = 0, 1, 2, 3
+CURVE_OFF, CURVE_NEAR, CURVE_MAP = 0, 1, 2  # basic (as the phone ROM), map near a maneuver, map
 
 
 def _clip(v, lo, hi):
@@ -66,7 +66,7 @@ class NooSpeed:
     return None
 
   def near_turn(self, state, v_ego, now=None):
-    """CurveSpeedMode 2: within MAP_NEAR_TURN_M before the maneuver point or after the last one passed"""
+    """CurveSpeedMode 1: within MAP_NEAR_TURN_M before the maneuver point or after the last one passed"""
     now = time.monotonic() if now is None else now
     if self.after_turn_m is not None and self.after_t is not None:
       self.after_turn_m += max(0.0, v_ego) * max(0.0, min(1.0, now - self.after_t))
@@ -98,7 +98,7 @@ class NooSpeed:
       self.s = {
         "factor": _clip(num("MapTurnSpeedFactor", 90), 50, 150) * 0.01,
         "lower": _clip(num("AutoCurveSpeedLowerLimit", 30), 5, 80),
-        "curve_mode": _clip(num("CurveSpeedMode", CURVE_MODEL), CURVE_OFF, CURVE_MAP),
+        "curve_mode": _clip(num("CurveSpeedMode", CURVE_OFF), CURVE_OFF, CURVE_MAP),
         # 0: like the camera decel (AutoNaviSpeedDecelRate), as g_blinker
         "curve_decel": (_clip(curve_decel, 10, 300) if curve_decel > 0 else _clip(num("AutoNaviSpeedDecelRate", 80), 10, 300)) * 0.01,
       }
@@ -112,13 +112,13 @@ class NooSpeed:
     s = self.s
     if not s:
       return None, 0.0, ""
-    # GC pilot: the route curve from the curve slowdown choice (2 model + map near a maneuver, 3 map)
-    route_curve = s["curve_mode"] in (CURVE_BOTH, CURVE_MAP)
+    # GC pilot: the route curve from the curve slowdown choice (1 map near a maneuver, 2 map)
+    route_curve = s["curve_mode"] in (CURVE_NEAR, CURVE_MAP)
     if not route_curve:
       return None, 0.0, ""
     state = self.route.update()
     best, decel, source = None, 0.0, ""
-    if route_curve and s["curve_mode"] == CURVE_BOTH:
+    if route_curve and s["curve_mode"] == CURVE_NEAR:
       route_curve = self.near_turn(self.dead_reckon(state, v_ego), v_ego)
     if route_curve:
       v = self.route.cached_map_curve_speed_kph(state, v_ego * 3.6, s["factor"], s["lower"], s["curve_decel"])

@@ -104,24 +104,18 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
                 .named(tr("Following time · gap %1").arg(i + 1), tr("Keeps further back from the lead."),
                        tr("Follows the lead closer.")));
     }
-    // on request a Curve page too: the vision curve speed's factor (as the reference's AutoCurveSpeedFactor), the nav
-    // route's curve speed and the lowest curve speed (moved from the NOO panel); the planner reads them every second
-    // the curve slowdown choice (moved from Options): 0 basic (the phone ROM's curve offset only), 1 model, 2 model + map
-    // near a maneuver, 3 map
+    // on request a Curve page too: the nav route's curve speed and the lowest curve speed (moved from the NOO panel);
+    // the planner reads them every second. The curve slowdown choice (moved from Options), as the phone ROM: 0 basic
+    // (the driving model slows for curves itself, with the phone ROM's curve offset), 1 map near a maneuver, 2 map
     const QList<TuneItemInfo> curve_items = {
         TuneItemInfo(NTUNE_FILES["scc"], "CurveSpeedMode",
-                     tr("openpilot longitudinal control only. Basic: as the phone ROM, the driving model slows for curves itself and a sharp curve ahead adds a little braking; the set speed is not lowered. Model: also lowers the set speed to the curve speed the driving model's path gives, ahead of the curve. Model + map: the model, and the nav route's curve speed only within 500 m before or after a turn, fork, tollgate or the destination. Map: the nav route's curve speed while it guides you to a destination; the model while there is no route."),
-                     1.f, 0.f, 3.f, 1.f, 0)
+                     tr("openpilot longitudinal control only. Basic: as the phone ROM, the driving model slows for curves itself and a sharp curve ahead adds a little braking; the set speed is not lowered. Map near maneuvers: also lowers the set speed to the nav route's curve speed, only within 500 m before or after a turn, fork, tollgate or the destination. Map: the nav route's curve speed while it guides you to a destination."),
+                     0.f, 0.f, 2.f, 1.f, 0)
             .fromParam("CurveSpeedMode", 1.f)
-            .withChoices({tr("Basic"), tr("Model"), tr("Model + map"), tr("Map")})
+            .withChoices({tr("Basic"), tr("Map near maneuvers"), tr("Map")})
             .named(tr("Curve slowdown by")),
-        TuneItemInfo(NTUNE_FILES["scc"], "AutoCurveSpeedFactor",
-                     tr("How much to slow down for the curves the camera sees ahead. Higher allows less sideways force, so a lower curve speed."),
-                     100.f, 50.f, 300.f, 5.f, 0, " %")
-            .fromParam("AutoCurveSpeedFactor", 1.f)
-            .named(tr("Curve slowdown"), tr("Slower through curves."), tr("Faster through curves.")),
         TuneItemInfo(NTUNE_FILES["scc"], "MapTurnSpeedFactor",
-                     tr("% of the speed worked out from the nav route's curve (Curve slowdown by Model + map or Map)."),
+                     tr("% of the speed worked out from the nav route's curve (Curve slowdown by Map near maneuvers or Map)."),
                      90.f, 50.f, 150.f, 5.f, 0, " %")
             .fromParam("MapTurnSpeedFactor", 1.f)
             .named(tr("Route curve speed"), tr("Faster through route curves."), tr("Slower through route curves.")),

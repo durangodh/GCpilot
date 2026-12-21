@@ -48,7 +48,7 @@ def manager_init() -> None:
     from s20.timezoned import apply_env
     apply_env(params)
     from s20.navi.params_extra import migrate_autospeed_on, migrate_camera_defaults, migrate_camera_ref, migrate_curve_mode, \
-      migrate_curve_ref, migrate_road_adjust_ref, \
+      migrate_curve_ref, migrate_curve_rom, migrate_road_adjust_ref, \
       migrate_long_ref_defaults, migrate_cruise_max_ref, migrate_cruise_max_rom, migrate_t_follow_rom, migrate_atc_on_off
     # cameras slowed for earlier and softer: the old defaults (0.80 m/s^2, 7 s) move to 0.40 / 5 s, once
     migrate_camera_defaults()
@@ -60,6 +60,8 @@ def manager_init() -> None:
     migrate_curve_mode()
     # then the vision curve speed's factor as the reference now: the earlier default 120 % moves to 100 %, once
     migrate_curve_ref()
+    # then the curve slowdown choice as the phone ROM, three choices (basic, map near a maneuver, map), once
+    migrate_curve_rom()
     # the set speed kept when the road limit goes down, as the reference: the earlier default 50 moves to 0, once
     migrate_road_adjust_ref()
     # Autospeed on by default as the phone ROM's: on once for devices that had the earlier default (off) written

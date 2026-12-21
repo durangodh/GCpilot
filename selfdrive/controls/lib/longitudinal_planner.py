@@ -59,12 +59,6 @@ RESET_DECEL_RAMP_TIME = 2.0
 GO_SHOWN_S = 2.0  # GC pilot: "신호감지 출발" this long after the green start
 
 
-def model_curve_on(curve_mode: int, route_ok: bool) -> bool:
-  """the model's curve speed for CurveSpeedMode: 1 model and 2 model + map always, 3 map only while the nav gives no
-  route curve (no route guidance, an old polyline); 0 basic: none (the phone ROM's curve offset in its planner only)"""
-  return curve_mode in (1, 2) or (curve_mode == 3 and not route_ok)
-
-
 @dataclass
 class NavInput:
   """GC pilot: the nav service's input to the reference planner, from the nav app"""
@@ -134,15 +128,13 @@ class LongitudinalPlanner:
     self.coasting_target = 0.0
 
     # GC pilot: the nav app's input (s20/navi/planner_hook.py) and the screen's signal alerts
-    self.curve_mode = 1
     self.curve_factor = 1.0
     self.curve_lower_kph = 30.0
     self.param_time = 1.0
-    self.vision_curve = VisionCurveSpeed()
     # the reference carrotMan.vTurnSpeed (carrot_curve_speed): the vision turn speed, signed, always on
     self.lane_vturn = VisionCurveSpeed()
     self.v_turn_speed = NO_LIMIT_KPH
-    self.curve_kph = 0.0
+    self.curve_kph = 0.0  # no vision curve speed lowers the set speed (the phone ROM's curve slowdown)
     self.signal_stop_go = 0
     self.go_left = 0.0
     self.nav_signal = 0
@@ -445,7 +437,6 @@ class LongitudinalPlanner:
     self.update_signal_alert(sm, carrot)  # GC pilot: the screen's signal alerts
 
   def read_params(self):
-    self.curve_mode = self.params.get_int("CurveSpeedMode")
     self.curve_factor = (self.params.get_int("AutoCurveSpeedFactor") or 100) * 0.01
     self.curve_lower_kph = float(self.params.get_int("AutoCurveSpeedLowerLimit") or 30)
 
@@ -461,25 +452,9 @@ class LongitudinalPlanner:
       if capped < set_ms - 1e-3:
         cap_kph = capped * CV.MS_TO_KPH
 
-    # the reference vturn_speed (TurnSpeedControlMode 1 / 2): the vision curve speed, at least the lower limit
-    # (speed_n_sources "vturn"), with CurveSpeedMode 1 model and 2 model + map; 0 basic has none, 3 map only while
-    # there is no route (GC pilot)
-    self.nav_cap_kph = cap_kph  # the nav app's cap alone (no vision curve), for the phone ROM planner (plannerd)
-    self.curve_kph = 0.0
-    map_ok = self.s20_navi is not None and self.s20_navi.noo.map_ok
-    if model_curve_on(self.curve_mode, map_ok):
-      ok = sm.alive['modelV2'] and sm.valid['modelV2'] and sm.alive['carState'] and sm.valid['carState']
-      ratio = cs.exState.vCluRatio
-      result = curve_speed(sm['modelV2'], v_ego, self.curve_factor, self.curve_lower_kph,
-                           speed_ratio=ratio, a_ego=cs.aEgo) if ok else None
-      vturn = abs(self.vision_curve.update(result, time.monotonic(), model_time=sm.logMonoTime['modelV2']))
-      if vturn < NO_LIMIT_KPH:
-        vturn = max(vturn, self.curve_lower_kph)
-        if vturn < min(cap_kph, v_cruise_kph):
-          self.curve_kph = float(vturn)
-        cap_kph = min(cap_kph, vturn)
-    else:
-      self.vision_curve = VisionCurveSpeed()
+    # the curve slowdown as the phone ROM: the model slows for curves itself (with its curve offset in the phone ROM's
+    # planner); the map choices are in the nav app's cap above. No vision curve speed lowers the set speed (GC pilot)
+    self.nav_cap_kph = cap_kph  # the nav app's cap, for the phone ROM planner (plannerd)
     turn_ok = sm.alive['modelV2'] and sm.valid['modelV2'] and sm.alive['carState'] and sm.valid['carState']
     turn = curve_speed(sm['modelV2'], v_ego, self.curve_factor, self.curve_lower_kph, speed_ratio=cs.exState.vCluRatio,
                        a_ego=cs.aEgo) if turn_ok else None
