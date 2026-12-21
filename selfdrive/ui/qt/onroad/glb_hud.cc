@@ -421,7 +421,21 @@ void GlbHudRenderer::drawModelMap(QPainter &p) {
     VisionBuf *buf = kmap_client->recv(&extra, 0);
     if (buf != nullptr && buf->width == 256 && buf->height == 256) {
       const uint8_t *src = static_cast<const uint8_t *>(buf->addr);
-      kmap_image = QImage(src, buf->width, buf->height, buf->stride, QImage::Format_Grayscale8).copy();
+      // shown in display colors only (the model's picture is unchanged): black -> dark background, the route's
+      // gray (128) -> blue, the roads' white (255) -> light gray, the edges blended between them
+      static const QVector<QRgb> kmap_colors = [] {
+        QVector<QRgb> table(256);
+        const int bg[3] = {22, 28, 40}, route[3] = {40, 140, 255}, road[3] = {150, 158, 170};
+        for (int v = 0; v < 256; v++) {
+          const bool low = v <= 128;
+          const float t = low ? v / 128.f : (v - 128) / 127.f;
+          const int *a = low ? bg : route, *b = low ? route : road;
+          table[v] = qRgb(qRound(a[0] + (b[0] - a[0]) * t), qRound(a[1] + (b[1] - a[1]) * t), qRound(a[2] + (b[2] - a[2]) * t));
+        }
+        return table;
+      }();
+      kmap_image = QImage(src, buf->width, buf->height, buf->stride, QImage::Format_Indexed8).copy();
+      kmap_image.setColorTable(kmap_colors);
       kmap_has_content = extra.timestamp_sof != 0 &&
                          std::any_of(src, src + buf->stride * buf->height, [](uint8_t v) { return v != 0; });
       kmap_received_at = now;
@@ -453,6 +467,14 @@ void GlbHudRenderer::drawModelMap(QPainter &p) {
   clip.addRoundedRect(QRectF(box), radius, radius);
   p.setClipPath(clip);
   p.drawImage(QRectF(box), kmap_image, src);
+  // the ego (the renderer's arrow at (128, 192)) redrawn in yellow over its white one, a little larger to cover it
+  const qreal sx = box.width() / src.width(), sy = box.height() / src.height();
+  const QPointF ego(box.x() + 128 * sx, box.y() + (192 - src.y()) * sy);
+  const qreal a = 1.3 * sx;
+  const QPointF arrow[4] = {ego + QPointF(0, -9 * a), ego + QPointF(7 * a, 7 * a), ego + QPointF(0, 3 * a), ego + QPointF(-7 * a, 7 * a)};
+  p.setPen(QPen(QColor(0, 0, 0, 220), std::max(1.0, 1.5 * ui_scale)));
+  p.setBrush(QColor(255, 200, 0));
+  p.drawPolygon(arrow, 4);
   p.setClipping(false);
   p.setPen(QPen(QColor(255, 255, 255, 220), std::max(1, qRound(2 * ui_scale))));
   p.setBrush(Qt::NoBrush);

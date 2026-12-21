@@ -231,7 +231,7 @@ UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("S20GlbOnroad", tr("New driving screen"), tr("On: the driving screen with the left info panel, the navi panel and the map. Off: the previous screen."), "", this));
   addItem(new ParamControl("S20ShowLeftHud", tr("Left HUD panel"), tr("On: shows the left panel with the speed, set speed, speed limit, speed camera, tyre pressures, cruise gap and device state."), "", this));
   addItem(new ParamControl("S20ShowNaviPanel", tr("Right navi panel"), tr("On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route."), "", this));
-  addItem(new ParamControl("ShowKModelMap", tr("Mapbox map"), tr("On: the black and white map the K-model Nav sees (drawn from Mapbox) between the top right badge and the navi panel, while that model drives and a map key is saved."), "", this));
+  addItem(new ParamControl("ShowKModelMap", tr("Mapbox map"), tr("On: the map the K-model Nav sees (drawn from Mapbox; shown in colors: roads gray, route blue, the car yellow) between the top right badge and the navi panel, while that model drives and a map key is saved."), "", this));
   addItem(new ParamControl("ShowGearAnimation", tr("Gear popup animation"), tr("On: a new gear pops up in the middle of the screen."), "", this));
   auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: no lead green, behind a lead yellow, accelerating orange, disengaged black (slowing shows red on the border's top half). Off: blue."), "", this);
   status_color->showDescription();

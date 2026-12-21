@@ -3496,8 +3496,8 @@ This may take up to a minute.</source>
         <translation>Mapbox 지도</translation>
     </message>
     <message>
-        <source>On: the black and white map the K-model Nav sees (drawn from Mapbox) between the top right badge and the navi panel, while that model drives and a map key is saved.</source>
-        <translation>켜짐: K-model Nav가 보는 흑백 지도(Mapbox로 그림)를 오른쪽 위 마크와 내비 패널 사이에 보여 줍니다. 그 모델로 주행하고 지도 키가 저장돼 있을 때만 나옵니다.</translation>
+        <source>On: the map the K-model Nav sees (drawn from Mapbox; shown in colors: roads gray, route blue, the car yellow) between the top right badge and the navi panel, while that model drives and a map key is saved.</source>
+        <translation>켜짐: K-model Nav가 보는 지도(Mapbox로 그림, 도로 회색·경로 파랑·내 차 노랑으로 표시)를 오른쪽 위 마크와 내비 패널 사이에 보여 줍니다. 그 모델로 주행하고 지도 키가 저장돼 있을 때만 나옵니다.</translation>
     </message>
     <message>
         <source>Gear popup animation</source>
