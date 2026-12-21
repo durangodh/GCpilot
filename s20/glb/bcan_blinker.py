@@ -117,7 +117,8 @@ def main():
       enabled = params.get_bool("DhBcanBlinker")
       cancel_enabled = params.get_bool("DhBcanBlinkerCancel")
       hold_enabled = params.get_bool("DhBcanBlinkerHold")
-      model_lamp_enabled = params.get_bool("ModelDesireIndicator")
+      # only while the K-model Nav drives (as desire_helper)
+      model_lamp_enabled = params.get_bool("ModelDesireIndicator") and params.get("DrivingModelActive") == "kmodel_nav"
       next_param_check = now + PARAM_CHECK_S
       if enabled != prev_enabled:
         dlog.write(f"DhBcanBlinker {'on' if enabled else 'off'}")

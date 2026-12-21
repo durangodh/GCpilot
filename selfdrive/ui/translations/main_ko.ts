@@ -3591,8 +3591,8 @@ This may take up to a minute.</source>
         <translation>모델 자동깜빡이(시험)</translation>
     </message>
     <message>
-        <source>While openpilot steers, turns on the blinker on its own when the driver has not: when the model is already turning (from 10 km/h, held until the wheel comes back), and when the model predicts a lane change toward a free side (from 30 km/h, held while it lasts). The lamp only; it never starts a lane change. Wrong lamps are possible. Needs the ESP32 blinker and Hold the blinker. Default Off</source>
-        <translation>자동 조향 중 운전자가 깜빡이를 안 켰을 때 깜빡이만 켜요. 모델이 이미 회전 중이면 켜요(10km/h 이상, 핸들이 돌아올 때까지). 모델이 비어 있는 쪽으로 차선변경을 예측하면 켜요(30km/h 이상, 예측이 이어지는 동안). 깜빡이만 켜고 차선변경은 하지 않아요. 잘못 켜질 수 있어요. ESP32 깜빡이와 '깜빡이 계속 켜기'가 켜져 있어야 해요. 기본 끔</translation>
+        <source>Only while the K-model Nav drives: while openpilot steers, turns on the blinker on its own when the driver has not: when the model is already turning (from 10 km/h, held until the wheel comes back), and when the model predicts a lane change toward a free side (from 30 km/h, held while it lasts). The lamp only; it never starts a lane change. Wrong lamps are possible. Needs the ESP32 blinker and Hold the blinker. Default Off</source>
+        <translation>K-model Nav로 주행할 때만 동작해요. 자동 조향 중 운전자가 깜빡이를 안 켰을 때 깜빡이만 켜요. 모델이 이미 회전 중이면 켜요(10km/h 이상, 핸들이 돌아올 때까지). 모델이 비어 있는 쪽으로 차선변경을 예측하면 켜요(30km/h 이상, 예측이 이어지는 동안). 깜빡이만 켜고 차선변경은 하지 않아요. 잘못 켜질 수 있어요. ESP32 깜빡이와 '깜빡이 계속 켜기'가 켜져 있어야 해요. 기본 끔</translation>
     </message>
     <message>
         <source>ESP32 link</source>
