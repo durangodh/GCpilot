@@ -94,29 +94,17 @@ def test_sport_also_waits_for_a_stopped_lead_to_move():
   assert control.long_control_state == LongCtrlState.pid
 
 
-def test_sport_stops_lighter_as_the_reference():
-  sport = log.LongitudinalPersonality.aggressive
+def test_standard_and_sport_stop_the_same_as_the_phone_rom():
   stop = SimpleNamespace(aTarget=-1., jTargetNow=0., shouldStop=True)
-  # still braking harder than the stopping accel: keeps following the plan
-  control = LongControl(make_cp())
-  control.long_control_state = LongCtrlState.pid
-  control.update(True, make_cs(v_ego=.2, a_ego=-1.), stop, (-3.5, 2.), 0., make_radar(), sport)
-  assert control.long_control_state == LongCtrlState.pid
-  # down to it after a light plan: stopping, held at the reference's -0.5 instead of the car's stop accel
-  light = SimpleNamespace(aTarget=-.3, jTargetNow=0., shouldStop=False)
-  control = LongControl(make_cp())
-  control.long_control_state = LongCtrlState.pid
-  control.update(True, make_cs(v_ego=.1, a_ego=-.3), light, (-3.5, 2.), 0., make_radar(), sport)
-  control.update(True, make_cs(v_ego=.1, a_ego=-.3), stop, (-3.5, 2.), 0., make_radar(), sport)
-  assert control.long_control_state == LongCtrlState.stopping
-  for _ in range(500):
-    accel, _, _ = control.update(True, make_cs(v_ego=0., a_ego=0.), stop, (-3.5, 2.), 0., make_radar(), sport)
-  assert -0.52 < accel <= -0.5
-  # standard: straight to stopping, down to the car's stop accel
-  control = LongControl(make_cp())
-  control.long_control_state = LongCtrlState.pid
-  control.update(True, make_cs(v_ego=.2, a_ego=-1.), stop, (-3.5, 2.), 0., make_radar())
-  assert control.long_control_state == LongCtrlState.stopping
-  for _ in range(500):
-    accel, _, _ = control.update(True, make_cs(v_ego=0., a_ego=0.), stop, (-3.5, 2.), 0., make_radar())
-  assert accel < -1.5
+  results = []
+  for personality in (log.LongitudinalPersonality.standard, log.LongitudinalPersonality.aggressive):
+    control = LongControl(make_cp())
+    control.long_control_state = LongCtrlState.pid
+    # braking harder than any stopping accel: straight to stopping all the same
+    control.update(True, make_cs(v_ego=.2, a_ego=-1.), stop, (-3.5, 2.), 0., make_radar(), personality)
+    assert control.long_control_state == LongCtrlState.stopping
+    for _ in range(500):
+      accel, _, _ = control.update(True, make_cs(v_ego=0., a_ego=0.), stop, (-3.5, 2.), 0., make_radar(), personality)
+    results.append(accel)
+  # down to the car's stop accel in both
+  assert results[0] == results[1] < -1.5

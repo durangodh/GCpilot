@@ -1,7 +1,6 @@
 """Longitudinal control: the phone ROM's (its longcontrol.py): the state machine (stopping, starting: waits for the
 lead to move away) and the accel PID (accel error with the car's ki, the Hyundai brake and slope
-compensation). Sport stops as the reference does: into stopping once the braking is down to its stopping accel (or the
-lead is within 4 m), held there.
+compensation). Standard and sport stop the same, as the phone ROM.
 
 update() keeps this controlsd's call (the plan message, its age, radarState) and returns the plan's accel and jerk now
 for the actuators' log.
@@ -29,23 +28,17 @@ SLOPE_EST_TAU = 1.0         # s
 SLOPE_EST_LIMIT = 1.5       # m/s^2
 
 STOPPING_DECEL_RATE = 1.0  # m/s^2/s while trying to stop
-# sport: the reference's stopping (its StoppingAccel default and the base stoppingDecelRate)
-SPORT_STOPPING_ACCEL = -0.5      # m/s^2
-SPORT_STOPPING_DECEL_RATE = 0.8  # m/s^2/s
-SPORT_STOP_LEAD_DIST = 4.0       # m
 
 LongCtrlState = car.CarControl.Actuators.LongControlState
 
 
-def long_control_state_trans(CP, active, long_control_state, v_ego, should_stop, brake_pressed, cruise_standstill, lead=None,
-                             wait_lead=True, sport_stop=False, a_ego=0.):
+def long_control_state_trans(CP, active, long_control_state, v_ego, should_stop, brake_pressed, cruise_standstill, lead=None):
   starting_condition = (not should_stop and
                         not cruise_standstill and
                         not brake_pressed)
 
-  # don't start until the lead is moving away (sport too: behind a stopped lead stopped more than ~7 m back, the
-  # MPC asks to creep up to its stop distance, so a green light alone started the car toward the stopped lead)
-  if wait_lead and lead is not None and lead.status:
+  # don't start until the lead is moving away
+  if lead is not None and lead.status:
     starting_condition = starting_condition and lead.vLeadK > 0.2
 
   # kick off with startAccel until the car moves
@@ -68,11 +61,7 @@ def long_control_state_trans(CP, active, long_control_state, v_ego, should_stop,
 
     elif long_control_state in (LongCtrlState.starting, LongCtrlState.pid):
       if should_stop:
-        # sport (the reference): keep following the plan until the braking is down to the stopping accel
-        close_lead = lead is not None and lead.status and lead.dRel < SPORT_STOP_LEAD_DIST
-        if (not sport_stop or a_ego > SPORT_STOPPING_ACCEL or close_lead or
-            long_control_state == LongCtrlState.starting):
-          long_control_state = LongCtrlState.stopping
+        long_control_state = LongCtrlState.stopping
       elif started_condition:
         long_control_state = LongCtrlState.pid
 
@@ -127,7 +116,6 @@ class LongControl:
              personality=log.LongitudinalPersonality.standard):
     """Update longitudinal control. This updates the state machine and runs a PID loop"""
     a_target = long_plan.aTarget
-    sport = personality == log.LongitudinalPersonality.aggressive
     lead = radarState.leadOne if radarState is not None else None
     self.pid.neg_limit = accel_limits[0]
     self.pid.pos_limit = accel_limits[1]
@@ -135,18 +123,16 @@ class LongControl:
 
     self.long_control_state = long_control_state_trans(self.CP, active, self.long_control_state, CS.vEgo,
                                                        long_plan.shouldStop, CS.brakePressed, CS.cruiseState.standstill,
-                                                       lead, True, sport, CS.aEgo)
+                                                       lead)
     if self.long_control_state == LongCtrlState.off:
       self.reset()
       output_accel = 0.
 
     elif self.long_control_state == LongCtrlState.stopping:
       output_accel = self.last_output_accel
-      stop_accel, decel_rate = (SPORT_STOPPING_ACCEL, SPORT_STOPPING_DECEL_RATE) if sport else \
-                               (self.CP.stopAccel, STOPPING_DECEL_RATE)
-      if output_accel > stop_accel:
+      if output_accel > self.CP.stopAccel:
         output_accel = min(output_accel, 0.0)
-        output_accel -= decel_rate * DT_CTRL
+        output_accel -= STOPPING_DECEL_RATE * DT_CTRL
       self.reset()
 
     elif self.long_control_state == LongCtrlState.starting:
