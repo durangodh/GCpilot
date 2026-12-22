@@ -1262,6 +1262,14 @@ location set</source>
         <translation>GC 웹</translation>
     </message>
     <message>
+        <source>GC web commands</source>
+        <translation>GC 웹 명령어 입력</translation>
+    </message>
+    <message>
+        <source>Type commands in GC web&apos;s terminal as over SSH, only while the car is stopped and not engaged. Anyone with the GC web password can then control this phone: switch it off when done.</source>
+        <translation>GC 웹의 터미널에서 SSH처럼 명령어를 입력합니다. 차가 서 있고 인게이지가 꺼진 동안만 됩니다. 켜 두면 GC 웹 비밀번호를 아는 사람이 이 폰을 다룰 수 있으니 다 쓰면 끄세요.</translation>
+    </message>
+    <message>
         <source>starting...</source>
         <translation>시작 중...</translation>
     </message>

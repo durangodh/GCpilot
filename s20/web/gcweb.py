@@ -10,7 +10,8 @@ hotspot, http://<phone address>:7000 (user gc, the password the phone shows unde
            full rebuild (as 설정 > 장치), the Bluetooth remote's buttons (as 설정 > NOO)
   기록     drive logs (rlog / qlog, the segment's camera files) with replay, the screen recordings: play, save, delete;
            the drive summary for an AI agent (/api/summary.json, s20/web/summary.py)
-  터미널   the tmux session "comma" when openpilot runs in one
+  터미널   checks (panda, car, version, storage) and typed commands (s20/web/shell.py); the tmux session "comma" when
+           openpilot runs in one
   음성     the GC web app's microphone: open a menu, find a setting and read it, change it (voice.py)
 
 Every request needs the password (HTTP Basic); a change also needs the page's own origin and an X-GC-Action header, so
@@ -31,7 +32,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from s20.web import catalog, summary, voice
+from s20.web import catalog, shell, summary, voice
 from s20.web.media import RoadPreview, media_range, read_log, replay_data
 
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -59,9 +60,9 @@ ACTIONS = {  # POST path -> the X-GC-Action it needs
   "/api/settings": "set-setting", "/api/settings/reset": "reset-setting", "/api/settings/restore": "restore-settings",
   "/api/update": "update", "/api/system": "system", "/api/remote": "remote",
   "/api/logs/delete": "delete-route", "/api/logs/delete-all": "delete-all-routes", "/api/files/delete": "delete-file",
-  "/api/voice": "voice", "/api/map-key": "map-key",
+  "/api/voice": "voice", "/api/map-key": "map-key", "/api/shell": "shell",
 }
-MAX_BODY = {"restore-settings": 32768, "voice": 4096}
+MAX_BODY = {"restore-settings": 32768, "voice": 4096, "shell": 16384}
 SYSTEM_ACTIONS = {"reboot": "재부팅을 요청했습니다.",
                   "restart": "openpilot 주행 프로세스를 다시 시작합니다.",
                   "rebuild": "빌드 파일을 지우고 재부팅합니다. 다음 시작 때 처음부터 빌드합니다 (몇 분)."}
@@ -711,6 +712,11 @@ class Handler(BaseHTTPRequestHandler):
       return self.send_json(software(srv.params))
     if path == "/api/remote.json":
       return self.send_json(remote_snapshot(srv.params))
+    if path == "/api/shell.json":
+      return self.send_json({"checks": shell.CHECKS, "allowed": shell.allowed(srv.params)})
+    if path == "/api/check.json":
+      status, text = shell.check(query.get("name", [""])[0], srv.params, software(srv.params))
+      return self.send_json({"output": text}, status)
     if path == "/api/tmux.json":
       try:
         r = subprocess.run(["tmux", "capture-pane", "-p", "-J", "-t", "comma", "-S", "-400"], capture_output=True,
@@ -871,6 +877,8 @@ class Handler(BaseHTTPRequestHandler):
       return 200, voice.handle(srv.settings, [t[:200] for t in texts if isinstance(t, str)], last)
     if action == "update":
       return update(state, srv.params)
+    if action == "shell":
+      return shell.run(p.get("command"), state, srv.params)
     if action == "map-key":
       return set_map_key(p.get("key"), srv.params)
     if action == "system":

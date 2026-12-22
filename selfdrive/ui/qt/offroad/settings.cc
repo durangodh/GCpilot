@@ -89,6 +89,9 @@ NpilotNetworkPanel::NpilotNetworkPanel(QWidget *parent) : QWidget(parent) {
   // GC pilot: GC web on port 7000 (s20/web/gcweb.py), its address and password
   gcweb = new LabelControl(tr("GC web"), "", "");
   layout->addWidget(gcweb);
+  layout->addWidget(new ParamControl("GcWebShell", tr("GC web commands"),
+                                     tr("Type commands in GC web's terminal as over SSH, only while the car is stopped and not engaged. Anyone with the GC web password can then control this phone: switch it off when done."),
+                                     "", this));
   layout->addStretch(1);
   QObject::connect(settings_btn, &QPushButton::clicked, [=]() {
     emit androidSettingsOpened();

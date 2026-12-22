@@ -358,6 +358,20 @@ class TestServer(unittest.TestCase):
     self.assertEqual(self.request("POST", "/api/voice", {"texts": "x"}, headers=h)[0], 400)
     self.assertEqual(self.request("POST", "/api/voice", {"texts": ["x"]}, headers=dict(h, Origin="http://evil"))[0], 403)
 
+  def test_shell(self):
+    h = {"Origin": f"http://127.0.0.1:{self.port}", "X-GC-Action": "shell", "Content-Type": "application/json"}
+    body = {"command": "echo hello"}
+    self.assertEqual(self.request("GET", "/api/shell.json", auth=False)[0], 401)
+    self.assertEqual(self.request("POST", "/api/shell", body, auth=False, headers=h)[0], 401)
+    self.assertEqual(self.request("POST", "/api/shell", body, headers=h)[0], 409)  # off on the phone
+    self.params.put_bool("GcWebShell", True)
+    self.assertEqual(self.request("POST", "/api/shell", body, headers=dict(h, Origin="http://evil"))[0], 403)
+    status, data = self.request("POST", "/api/shell", body, headers=h)
+    self.assertEqual((status, json.loads(data)["output"]), (200, "hello"))
+    status, data = self.request("GET", "/api/check.json?name=disk")
+    self.assertEqual(status, 200)
+    self.assertEqual(self.request("GET", "/api/check.json?name=x")[0], 400)
+
   def test_page_and_public(self):
     status, page = self.request("GET", "/")
     self.assertEqual(status, 200)

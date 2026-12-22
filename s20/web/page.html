@@ -26,7 +26,9 @@ nav button{flex:1;max-width:200px;min-width:0;padding-inline:3px;border-color:tr
 button[aria-selected=true],button[aria-pressed=true],button.primary{background:var(--active);color:var(--accent);border-color:var(--accent)}
 [hidden]{display:none!important}
 pre{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-#tmuxOutput{font:12px/1.35 ui-monospace,monospace;background:#0b1016;border-radius:8px;padding:10px;max-height:75vh;overflow:auto;white-space:pre}
+#tmuxOutput,#shellOutput{font:12px/1.35 ui-monospace,monospace;background:#0b1016;border-radius:8px;padding:10px;max-height:75vh;overflow:auto;white-space:pre}
+#shellOutput{font-size:14px;white-space:pre-wrap}
+#shellCommand{display:block;width:100%;font:14px/1.4 ui-monospace,monospace;color:inherit;background:#0b1016;border:1px solid var(--border);border-radius:9px;padding:10px;margin:0 0 8px;resize:vertical}
 details,.card,.row,.item{padding:11px;border:1px solid var(--border);border-radius:10px;background:var(--card);margin:8px 0;min-width:0}
 summary{cursor:pointer;font-weight:650}
 .actions,.bar,.controls,.head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -135,6 +137,16 @@ placeholder="여기를 길게 눌러 붙여넣기 (pk. 로 시작)"><button id="
 <div id="recList"></div></section>
 
 <section id="terminal" hidden><h2>터미널</h2>
+<div class="card"><h3>확인</h3><div id="shellChecks" class="actions"></div>
+<p class="hint">보기만 하는 버튼이라 아무 때나 눌러도 됩니다.</p></div>
+<div class="card"><h3>명령어 입력</h3><p id="shellOff" class="hint" hidden>꺼져 있습니다. 폰의 설정 &gt; 네트워크에서 'GC 웹 명령어 입력'을 켠 뒤 이 메뉴를 다시 여세요.</p>
+<div id="shellInput"><textarea id="shellCommand" rows="3" maxlength="2000" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+aria-label="명령어" placeholder="여기에 명령어를 붙여넣기"></textarea>
+<div class="actions"><button id="shellRun" class="primary">실행</button></div>
+<p class="hint">차를 세우고 인게이지를 해제한 상태에서만 됩니다. 30초가 지나면 멈춥니다. top, nano처럼 화면을 계속 쓰는 명령어는 안 됩니다.</p></div></div>
+<div id="shellResult" class="card" hidden><div class="head"><h3>결과</h3><button id="shellCopy">결과 복사</button></div>
+<pre id="shellOutput" aria-live="polite"></pre></div>
+<h3>실행 기록 화면</h3>
 <div class="actions"><button id="tmux">tmux 화면 읽기</button><label><input id="tmuxAuto" type="checkbox"> 3초마다</label></div>
 <pre id="tmuxOutput" aria-live="polite"></pre></section>
 </main>
@@ -589,7 +601,20 @@ async function remove(body, action, question, button) {
   catch (e) { recStatus.textContent = e.message; }
   finally { button.disabled = false; loadRecords(); }
 }
-// the drive summary as text on the clipboard, to paste into an AI chat (http: no navigator.clipboard, so a textarea)
+// http: no navigator.clipboard, so a textarea
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
+  }
+  const t = el('textarea', {value: text});
+  t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.append(t); t.select();
+  let done = false;
+  try { done = document.execCommand('copy'); } catch (_) {}
+  t.remove();
+  return done;
+}
+// the drive summary as text on the clipboard, to paste into an AI chat
 async function copySummary(path, button) {
   button.disabled = true;
   recStatus.textContent = '요약 만드는 중…';
@@ -597,17 +622,7 @@ async function copySummary(path, button) {
     const r = await fetch(path, {cache: 'no-store'});
     const text = await r.text();
     if (!r.ok) { recStatus.textContent = r.status === 404 ? '요약할 주행 로그가 없습니다 (설정 > 옵션 > 녹화 > 주행 로그 기록).' : '요약을 만들지 못했습니다.'; return; }
-    let done = false;
-    if (navigator.clipboard && window.isSecureContext) {
-      try { await navigator.clipboard.writeText(text); done = true; } catch (_) {}
-    }
-    if (!done) {
-      const t = el('textarea', {value: text});
-      t.style.position = 'fixed'; t.style.opacity = '0';
-      document.body.append(t); t.select();
-      try { done = document.execCommand('copy'); } catch (_) {}
-      t.remove();
-    }
+    const done = await copyText(text);
     recStatus.textContent = done ? '복사했습니다. AI 채팅에 붙여넣으세요.' : '복사하지 못했습니다. "주행 요약"을 열어 직접 복사하세요.';
   } catch (_) { recStatus.textContent = '요약을 만들지 못했습니다.'; }
   finally { button.disabled = false; }
@@ -674,6 +689,41 @@ $('#summaryCopy').addEventListener('click', e => copySummary('/api/summary.json'
 $('#deleteAllLogs').addEventListener('click', e => remove({}, 'delete-all-routes', '주행 로그를 모두 지울까요? (기록 중인 주행은 남깁니다)', e.currentTarget));
 
 // ---------- 터미널 ----------
+let shellBusy = false;
+async function shellShow(label, work) {
+  if (shellBusy) return;
+  shellBusy = true;
+  const buttons = document.querySelectorAll('#shellChecks button, #shellRun'), out = $('#shellOutput');
+  for (const b of buttons) b.disabled = true;
+  $('#shellResult').hidden = false;
+  out.textContent = label + '\n실행 중...';
+  try { out.textContent = label + '\n' + (await work()).output; }
+  catch (e) { out.textContent = label + '\n' + (e instanceof TypeError ? '폰과 연결이 끊겼습니다.' : e.message); }
+  for (const b of buttons) b.disabled = false;
+  shellBusy = false;
+  $('#shellResult').scrollIntoView({block: 'nearest'});
+}
+async function loadShell() {
+  try {
+    const s = await read('/api/shell.json');
+    $('#shellChecks').replaceChildren(...s.checks.map(([name, title]) => {
+      const b = el('button', {textContent: title, disabled: shellBusy});
+      b.addEventListener('click', () => shellShow('[' + title + ']', () => read('/api/check.json?name=' + name)));
+      return b;
+    }));
+    $('#shellOff').hidden = s.allowed;
+    $('#shellInput').hidden = !s.allowed;
+  } catch (_) { $('#shellChecks').textContent = '폰과 연결하지 못했습니다.'; }
+}
+$('#shellRun').addEventListener('click', () => {
+  const command = $('#shellCommand').value.trim();
+  if (command) shellShow('$ ' + command, () => post('/api/shell', 'shell', {command}));
+});
+$('#shellCopy').addEventListener('click', async e => {
+  const b = e.currentTarget, ok = await copyText($('#shellOutput').textContent);
+  b.textContent = ok ? '복사했습니다' : '복사 실패';
+  setTimeout(() => { b.textContent = '결과 복사'; }, 1500);
+});
 let tmuxTimer = null;
 async function loadTmux() {
   const out = $('#tmuxOutput');
@@ -736,7 +786,7 @@ if (window.GcApp) {
 
 // ---------- 메뉴 ----------
 const loaders = {drive: loadStatus, settings: loadSettings, tools: () => { loadSoftware(); if ($('#remote').open) loadRemote(); },
-  records: loadRecords, terminal: loadTmux};
+  records: loadRecords, terminal: () => { loadShell(); loadTmux(); }};
 function openPage(id) {
   if (id !== 'drive') stopVision();
   if (id !== 'records') closePlayer();

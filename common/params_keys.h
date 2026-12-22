@@ -233,6 +233,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DrivingModelReady", {CLEAR_ON_MANAGER_START, STRING}},
     {"DrivingModelRestart", {CLEAR_ON_MANAGER_START, BOOL}},  // manager restarts modeld (not engaged)
     {"GcWebPassword", {PERSISTENT, STRING}},  // GC web's password, made once (s20/web/gcweb.py), shown under Network
+    {"GcWebShell", {PERSISTENT, BOOL, "0"}},  // GC web runs typed commands (s20/web/shell.py), switched only under Network
     {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},
     // GC pilot: the reference planner's settings (longitudinal planner, longcontrol, curve speed), its defaults
     {"TFollowGap1", {PERSISTENT, INT, "100"}},  // 0.01 s, the phone ROM's 1.0 / 1.2 / 1.5 / 1.8 s by the distance button's gap
