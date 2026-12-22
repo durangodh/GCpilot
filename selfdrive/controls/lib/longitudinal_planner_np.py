@@ -8,6 +8,9 @@ Adaptations:
   from carState.cruiseState.leadDistanceBars), from nTune's following times (TFollowGap1..4, the phone ROM's
   1.0 / 1.2 / 1.5 / 1.8 s by default).
 - No navigation obstacles (the phone ROM's nav link is off here).
+- Starting from a standstill, as the reference: behind a lead before the model's stop point (lead_follow, from
+  plannerd) once it moves away, and with no lead at the reference's green (green, from plannerd). The model's stop is
+  left out until the model lets go too, then its accel comes in at the cruise jerk, not in one step. Stopping keeps it.
 """
 import numpy as np
 
@@ -35,6 +38,7 @@ A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
+LEAD_START_V = 0.2       # m/s, the lead moves away (longcontrol's start condition)
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
 
@@ -73,12 +77,24 @@ class LongitudinalPlannerNp:
     self.a_cruise = init_a
     self.output_a_target = init_a
     self.output_should_stop = False
+    self.early_start = False
+    self.start_handover = False
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
     self.j_desired_trajectory = np.zeros(CONTROL_N)
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX):
+  def update_early_start(self, sm, lead_follow, green, reset_state):
+    """on from a standstill once the lead moves away or, with no lead, at green; off when the model lets go, the lead
+    stops or is past the stop point (a red light ahead), the green is gone, or the driver takes over"""
+    lead = sm['radarState'].leadOne
+    go = (lead_follow and lead.vLeadK > LEAD_START_V) if lead.status else green
+    allowed = go and not reset_state
+    waiting = sm['modelV2'].action.shouldStop
+    self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
+    self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
+
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False):
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -108,6 +124,8 @@ class LongitudinalPlannerNp:
       self.a_cruise = self.output_a_target
       self.accel_boost.reset()
       self.curve_speed.reset()
+
+    self.update_early_start(sm, lead_follow, green, reset_state)
 
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
@@ -154,6 +172,17 @@ class LongitudinalPlannerNp:
     # every personality (ECO the least, SPORT the most) boosts the model's accel while its plan runs ahead of the current speed and no curve
     # slowdown is on
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+
+    j_start = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS) * self.dt
+    if self.early_start:
+      # in the model's place: up at the cruise jerk to the car's start accel (the cruise accel is wound up at a standstill)
+      output_a_target_e2e = min(max(self.output_a_target, 0.0) + j_start, self.CP.startAccel)
+      output_should_stop_e2e = False
+    elif self.start_handover:
+      # from the start's accel down to the model's at the cruise jerk
+      floor = self.output_a_target - j_start
+      self.start_handover = bool(output_a_target_e2e < floor)
+      output_a_target_e2e = max(output_a_target_e2e, floor)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),

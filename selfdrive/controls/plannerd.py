@@ -26,7 +26,7 @@ from openpilot.selfdrive.controls.ntune import ntune_scc_get
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
 import cereal.messaging as messaging
-from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner
+from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner, TrafficState
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 
 
@@ -122,7 +122,11 @@ def main():
       longitudinal_planner.update(planner_sm, carrot)
       # the car's set speed with the nav app's cap and the auto turn control's slowdown (no vision curve, no eco)
       v_cruise_kph = min(sm['carState'].vCruise, longitudinal_planner.nav_cap_kph, V_CRUISE_MAX)
-      planner_np.update(sm, v_cruise_kph)
+      # the start from a standstill, before the model lets go: behind a lead before the model's stop point, or with no
+      # lead at the reference's green (its start conditions; not with a blinker on)
+      green = (carrot.trafficState == TrafficState.green and not carrot.carrot_stay_stop
+               and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
+      planner_np.update(sm, v_cruise_kph, carrot.lead_in_stop_range, green)
       planner_execution_time = time.monotonic() - planner_start
       publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time, v_cruise_kph)
       carrot_man = messaging.new_message('carrotMan')

@@ -1,4 +1,5 @@
-"""The phone ROM planner as the phone ROM: the car's set speed, the model's stop always a candidate."""
+"""The phone ROM planner: the car's set speed, the model's stop always a candidate except when starting from a standstill
+behind a lead before the model's stop point (the lead alone decides) or at green with no lead."""
 import cereal.messaging as messaging
 from cereal import car, log
 
@@ -28,7 +29,7 @@ def make_sm(model_stop):
 
 
 def run(model_stop=True, v_cruise=60.):
-  planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True))
+  planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True, startAccel=1.0))
   for _ in range(20):
     sm = make_sm(model_stop)
     sm['carState'].vCruise = v_cruise
@@ -48,7 +49,7 @@ def test_set_speed_is_the_cars():
   # moving, no lead, the model asks for more: the cruise accel follows the car's set speed
   fast, slow = [], []
   for v_cruise, out in ((100., fast), (20., slow)):
-    planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True))
+    planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True, startAccel=1.0))
     for _ in range(40):
       sm = make_sm(False)
       sm['carState'].vEgo, sm['carState'].standstill, sm['carState'].vCruise = 15., False, v_cruise
@@ -62,7 +63,7 @@ def test_nav_cap_holds_the_set_speed_down():
   # the nav app's cap / the auto turn control's slowdown (plannerd's v_cap_kph) below the car's set speed
   out = []
   for v_cap in (145., 20.):
-    planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True))
+    planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True, startAccel=1.0))
     for _ in range(40):
       sm = make_sm(False)
       sm['carState'].vEgo, sm['carState'].standstill, sm['carState'].vCruise = 15., False, 100.
@@ -70,3 +71,144 @@ def test_nav_cap_holds_the_set_speed_down():
       planner.update(sm, v_cap)
     out.append(planner.a_cruise)
   assert out[0] > 0. > out[1]
+
+
+def make_planner():
+  return LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True, startAccel=1.0))
+
+
+def moving_sm(model_stop=True, v_ego=1.):
+  sm = make_sm(model_stop)
+  sm['carState'].vEgo, sm['carState'].standstill = v_ego, False
+  return sm
+
+
+def started_behind_the_lead():
+  planner = make_planner()
+  for _ in range(5):
+    planner.update(make_sm(True), 60., True)
+  assert planner.early_start and not planner.output_should_stop and planner.output_a_target > 0.
+  return planner
+
+
+def test_starts_with_the_lead_and_keeps_going_once_moving():
+  planner = started_behind_the_lead()
+  planner.update(moving_sm(), 60., True)
+  assert planner.early_start and not planner.output_should_stop
+
+
+def test_a_stopped_lead_holds_the_model_stop():
+  planner = make_planner()
+  sm = make_sm(True)
+  sm['radarState'].leadOne.vLead = sm['radarState'].leadOne.vLeadK = 0.
+  planner.update(sm, 60., True)
+  assert not planner.early_start and planner.output_should_stop
+
+
+def test_stopping_behind_a_lead_keeps_the_model_stop():
+  # moving, not started from a standstill: as the phone ROM
+  planner = make_planner()
+  for _ in range(5):
+    planner.update(moving_sm(), 60., True)
+  assert not planner.early_start and planner.output_should_stop
+
+
+def test_the_lead_past_the_stop_point_gives_the_stop_back_to_the_model():
+  planner = started_behind_the_lead()
+  planner.update(moving_sm(), 60., False)
+  assert not planner.early_start and planner.output_should_stop
+
+
+def test_the_model_takes_over_after_it_lets_go():
+  planner = started_behind_the_lead()
+  planner.update(moving_sm(False), 60., True)
+  assert not planner.early_start and not planner.output_should_stop
+  planner.update(moving_sm(True), 60., True)
+  assert not planner.early_start and planner.output_should_stop
+
+
+def test_the_brake_ends_the_lead_start():
+  planner = started_behind_the_lead()
+  sm = moving_sm()
+  sm['carState'].brakePressed = True
+  planner.update(sm, 60., True)
+  assert not planner.early_start
+
+
+def test_the_model_accel_comes_in_without_a_step():
+  planner = make_planner()
+  for _ in range(20):
+    planner.update(make_sm(True), 60., True)
+  start = last = planner.output_a_target
+  assert start > .3
+  for _ in range(40):
+    sm = moving_sm(False)
+    sm['modelV2'].action.desiredAcceleration = 0.
+    planner.update(sm, 60., True)
+    assert planner.output_a_target > last - 1.6 * .05 - 1e-3
+    last = planner.output_a_target
+  assert not planner.start_handover and last < .3
+
+
+def test_the_lead_braking_is_not_held_back_by_the_handover():
+  # the same braking lead with the handover on and off: the same accel, well under the handover's step
+  out = []
+  for handover in (True, False):
+    planner = started_behind_the_lead()
+    if not handover:
+      planner.early_start = False
+    before = planner.output_a_target
+    sm = moving_sm(False, v_ego=5.)
+    sm['modelV2'].action.desiredAcceleration = 0.
+    lead = sm['radarState'].leadOne
+    lead.dRel, lead.vLead, lead.vLeadK, lead.aLeadK = 6., 1., 1., -2.
+    planner.update(sm, 60., True)
+    out.append(planner.output_a_target)
+  assert abs(out[0] - out[1]) < 1e-6
+  assert out[0] < before - .2
+
+
+def no_lead(sm):
+  sm['radarState'].leadOne.status = False
+  return sm
+
+
+def test_starts_at_green_with_no_lead():
+  planner = make_planner()
+  for _ in range(10):
+    planner.update(no_lead(make_sm(True)), 60., False, False)
+  assert planner.output_should_stop
+  for _ in range(10):
+    planner.update(no_lead(make_sm(True)), 60., False, True)
+  assert planner.early_start and not planner.output_should_stop and planner.output_a_target > 0.
+  # the green is gone while the model still stops: stop
+  planner.update(no_lead(moving_sm(True)), 60., False, False)
+  assert not planner.early_start and planner.output_should_stop
+
+
+def test_the_green_start_comes_up_gently():
+  planner = make_planner()
+  for _ in range(40):  # waiting at the light: the cruise accel winds up
+    planner.update(no_lead(make_sm(True)), 60., False, False)
+  accels = [max(planner.output_a_target, 0.)]
+  for _ in range(40):
+    planner.update(no_lead(make_sm(True)), 60., False, True)
+    accels.append(planner.output_a_target)
+  assert max(b - a for a, b in zip(accels, accels[1:], strict=False)) <= 1.6 * .05 + 1e-6
+  assert .9 < max(accels) <= 1.0
+
+
+def test_green_does_not_start_into_a_stopped_lead():
+  planner = make_planner()
+  for _ in range(10):
+    sm = make_sm(True)
+    sm['radarState'].leadOne.vLead = sm['radarState'].leadOne.vLeadK = 0.
+    planner.update(sm, 60., True, True)
+  assert not planner.early_start and planner.output_should_stop
+
+
+def test_green_while_moving_keeps_the_model_stop():
+  planner = make_planner()
+  for _ in range(5):
+    planner.update(no_lead(moving_sm(True)), 60., False, True)
+  assert not planner.early_start and planner.output_should_stop

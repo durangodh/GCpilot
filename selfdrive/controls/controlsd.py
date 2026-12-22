@@ -121,7 +121,7 @@ class Controls:
 
     # accel PID loop
     pid_accel_limits = self.CI.get_pid_accel_limits(self.CP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS)
-    # the phone ROM's longcontrol: the plan and the lead (starts once it moves away, at once in sport)
+    # the phone ROM's longcontrol: the plan and the lead (starts once it moves away)
     t_since_plan = (self.sm.frame - self.sm.recv_frame['longitudinalPlan']) * DT_CTRL
     accel, a_target, jerk = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan, self.sm['radarState'],
                                             self.sm['selfdriveState'].personality)
