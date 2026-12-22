@@ -135,19 +135,34 @@ def test_the_brake_ends_the_lead_start():
   assert not planner.early_start
 
 
-def test_the_model_accel_comes_in_without_a_step():
+def test_the_start_accel_stays_until_the_car_is_off_then_comes_down():
   planner = make_planner()
-  for _ in range(20):
-    planner.update(make_sm(True), 60., True)
-  start = last = planner.output_a_target
-  assert start > .3
   for _ in range(40):
-    sm = moving_sm(False)
-    sm['modelV2'].action.desiredAcceleration = 0.
-    planner.update(sm, 60., True)
-    assert planner.output_a_target > last - 1.6 * .05 - 1e-3
+    planner.update(no_lead(make_sm(True)), 60., False, True)
+  assert planner.output_a_target == 1.0
+  for _ in range(20):  # the model lets go with little accel, the car starts to roll
+    sm = no_lead(moving_sm(False, v_ego=.5))
+    sm['modelV2'].action.desiredAcceleration = .2
+    planner.update(sm, 60., False, True)
+    assert planner.output_a_target == 1.0
+  last = 1.0
+  for _ in range(40):
+    sm = no_lead(moving_sm(False, v_ego=2.))
+    sm['modelV2'].action.desiredAcceleration = .2
+    planner.update(sm, 60., False, True)
+    assert last - 1.6 * .05 - 1e-3 < planner.output_a_target
     last = planner.output_a_target
-  assert not planner.start_handover and last < .3
+  assert not planner.start_handover and last < .5
+
+
+def test_a_braking_model_ends_the_start_accel_at_once():
+  planner = make_planner()
+  for _ in range(40):
+    planner.update(no_lead(make_sm(True)), 60., False, True)
+  sm = no_lead(moving_sm(False, v_ego=.5))
+  sm['modelV2'].action.desiredAcceleration = -.5
+  planner.update(sm, 60., False, True)
+  assert not planner.start_handover and planner.output_a_target < 0.
 
 
 def test_the_lead_braking_is_not_held_back_by_the_handover():
@@ -186,16 +201,13 @@ def test_starts_at_green_with_no_lead():
   assert not planner.early_start and planner.output_should_stop
 
 
-def test_the_green_start_comes_up_gently():
+def test_the_green_start_is_bounded_by_the_start_accel():
   planner = make_planner()
   for _ in range(40):  # waiting at the light: the cruise accel winds up
     planner.update(no_lead(make_sm(True)), 60., False, False)
-  accels = [max(planner.output_a_target, 0.)]
   for _ in range(40):
     planner.update(no_lead(make_sm(True)), 60., False, True)
-    accels.append(planner.output_a_target)
-  assert max(b - a for a, b in zip(accels, accels[1:], strict=False)) <= 1.6 * .05 + 1e-6
-  assert .9 < max(accels) <= 1.0
+    assert planner.output_a_target <= 1.0
 
 
 def test_green_does_not_start_into_a_stopped_lead():

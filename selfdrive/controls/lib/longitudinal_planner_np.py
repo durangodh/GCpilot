@@ -10,7 +10,9 @@ Adaptations:
 - No navigation obstacles (the phone ROM's nav link is off here).
 - Starting from a standstill, as the reference: behind a lead before the model's stop point (lead_follow, from
   plannerd) once it moves away, and with no lead at the reference's green (green, from plannerd). The model's stop is
-  left out until the model lets go too, then its accel comes in at the cruise jerk, not in one step. Stopping keeps it.
+  left out until the model lets go too. The start accel then stays until the model asks for as much or the car is
+  off (START_HOLD_V_EGO), and comes down to the model's at the cruise jerk; a model that brakes is followed at once.
+  Stopping keeps the model's stop.
 """
 import numpy as np
 
@@ -38,6 +40,7 @@ A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
+START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
 LEAD_START_V = 0.2       # m/s, the lead moves away (longcontrol's start condition)
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
@@ -79,6 +82,7 @@ class LongitudinalPlannerNp:
     self.output_should_stop = False
     self.early_start = False
     self.start_handover = False
+    self.a_start = 0.0
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -163,7 +167,8 @@ class LongitudinalPlannerNp:
                                                   action_t=action_t)
     output_should_stop_mpc = should_stop(v_ego, output_a_target_mpc)
     curve_offset = self.curve_speed.update(sm['modelV2'], sm['liveParameters'].roll)
-    output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
+    a_model = sm['modelV2'].action.desiredAcceleration
+    output_a_target_e2e = a_model + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
     self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
@@ -175,14 +180,17 @@ class LongitudinalPlannerNp:
 
     j_start = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS) * self.dt
     if self.early_start:
-      # in the model's place: up at the cruise jerk to the car's start accel (the cruise accel is wound up at a standstill)
-      output_a_target_e2e = min(max(self.output_a_target, 0.0) + j_start, self.CP.startAccel)
+      # in the model's place: the car's start accel, as longcontrol's start (the cruise accel is wound up at a standstill)
+      self.a_start = self.CP.startAccel
+      output_a_target_e2e = self.a_start
       output_should_stop_e2e = False
     elif self.start_handover:
-      # from the start's accel down to the model's at the cruise jerk
-      floor = self.output_a_target - j_start
-      self.start_handover = bool(output_a_target_e2e < floor)
-      output_a_target_e2e = max(output_a_target_e2e, floor)
+      # the start accel until the car is off, then down to the model's at the cruise jerk
+      if v_ego > START_HOLD_V_EGO:
+        self.a_start -= j_start
+      self.start_handover = bool(0.0 <= a_model and output_a_target_e2e < self.a_start)
+      if self.start_handover:
+        output_a_target_e2e = self.a_start
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),

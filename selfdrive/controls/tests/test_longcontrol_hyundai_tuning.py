@@ -14,7 +14,7 @@ def make_cp():
     brand="hyundai",
     flags=0, openpilotLongitudinalControl=True,
     longitudinalTuning=SimpleNamespace(kiBP=[0.0], kiV=[0.0]),
-    startingState=False,
+    startingState=True,
     vEgoStarting=0.1,
     startAccel=1.0,
     stopAccel=-2.0,
@@ -70,10 +70,10 @@ def test_start_waits_for_the_lead_to_move():
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(status=True, v_lead_k=0.1))
   assert control.long_control_state == LongCtrlState.stopping
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(status=True, v_lead_k=0.3))
-  assert control.long_control_state == LongCtrlState.pid
+  assert control.long_control_state == LongCtrlState.starting
   control.long_control_state = LongCtrlState.stopping
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar())
-  assert control.long_control_state == LongCtrlState.pid
+  assert control.long_control_state == LongCtrlState.starting
 
 
 def test_sport_also_waits_for_a_stopped_lead_to_move():
@@ -88,11 +88,11 @@ def test_sport_also_waits_for_a_stopped_lead_to_move():
   assert control.long_control_state == LongCtrlState.stopping
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(status=True, v_lead_k=0.3),
                  log.LongitudinalPersonality.aggressive)
-  assert control.long_control_state == LongCtrlState.pid
+  assert control.long_control_state == LongCtrlState.starting
   # no lead: the plan alone starts it
   control.long_control_state = LongCtrlState.stopping
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(), log.LongitudinalPersonality.aggressive)
-  assert control.long_control_state == LongCtrlState.pid
+  assert control.long_control_state == LongCtrlState.starting
 
 
 def test_standard_and_sport_stop_the_same():
@@ -123,3 +123,26 @@ def test_last_stop_ramps_gently_to_the_hold():
   assert control.long_control_state == LongCtrlState.stopping
   assert abs(accels[0] - (-.2 - 0.8 * 0.01)) < 1e-6
   assert -0.51 < accels[-1] <= -0.5
+
+
+def test_the_genesis_has_the_start_state():
+  from opendbc.car.hyundai.interface import CarInterface
+  CP = CarInterface.get_non_essential_params("HYUNDAI_GENESIS")
+  assert CP.startingState and CP.startAccel == 1.0 and CP.vEgoStarting == pytest.approx(0.1)
+
+
+def test_the_start_accel_comes_at_once_until_the_car_moves():
+  control = LongControl(make_cp())
+  control.long_control_state = LongCtrlState.stopping
+  control.last_output_accel = -.5
+  plan = SimpleNamespace(aTarget=.3, jTargetNow=0., shouldStop=False)
+  lead = make_radar(status=True, v_lead_k=1.)
+  accel, _, _ = control.update(True, make_cs(v_ego=0., a_ego=0.), plan, (-3.5, 2.), 0., lead)
+  assert accel == 1.0
+  control.update(True, make_cs(v_ego=.2, a_ego=.3), plan, (-3.5, 2.), 0., lead)
+  assert control.long_control_state == LongCtrlState.pid
+  # the lead's plan says stop while still standing: back to the hold
+  control.long_control_state = LongCtrlState.starting
+  stop = SimpleNamespace(aTarget=-.3, jTargetNow=0., shouldStop=True)
+  accel, _, _ = control.update(True, make_cs(v_ego=0., a_ego=0.), stop, (-3.5, 2.), 0., lead)
+  assert control.long_control_state == LongCtrlState.stopping and accel <= 0.
