@@ -166,6 +166,8 @@ class CarController(CarControllerBase):
 
     self.accel_last = 0
     self.hyundai_jerk = HyundaiJerk()  # GC pilot: the reference's SCC14 jerk limits / comfort bands (CAN)
+    # GC pilot: the last of a stop as the stock SCC, only on the car it was recorded on
+    self.stock_stop = hyundaican_community.StockStop() if CP.carFingerprint == CAR.HYUNDAI_GENESIS else None
     self.obj_gap = 0
     self.obj_gap_counter = 0
     self.lead_visible = False
@@ -367,7 +369,7 @@ class CarController(CarControllerBase):
         can_sends.extend(hyundaican_community.create_acc_commands(self.packer, CC.enabled, accel,
                                                    3.0 if actuators.longControlState == LongCtrlState.pid else 1.0, int(self.frame / 2),
                                                    hud_control, set_speed_in_units, stopping,
-                                                   CC.cruiseControl.override, CS, stock_cam))
+                                                   CC.cruiseControl.override, CS, stock_cam, self.stock_stop))
 
       self.accel_last = accel
 
