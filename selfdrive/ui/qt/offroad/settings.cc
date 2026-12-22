@@ -778,8 +778,6 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       true,
     },
   });
-  // TrafficLightDetectMode (read every 5 s): the signal alerts and the lead following at a light; the model stops anyway
-  addItem(new HudChoice("TrafficLightDetectMode", tr("Traffic light detection"), tr("With any setting the driving model stops at red lights and starts on green. Off: no signal alerts, and a lead ahead changes nothing. Stop only: the signal stop alert with no lead ahead; the signal go alert only when the light turns green before the car stops. Stop and go: both alerts. Stop only and Stop and go: with the lead before the stop point, the lead alone decides stopping and starting. Default Stop and go"), {tr("Off"), tr("Stop only"), tr("Stop and go")}, {0, 1, 2}));
   // the driving personality (LongitudinalPersonality): the onroad screen's button; the gap: the wheel's distance button
   // the following times by gap: in nTune, TFollow (on request)
   // the curve slowdown choice: in nTune, Curve (CurveSpeedMode)

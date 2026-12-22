@@ -290,7 +290,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DynamicTFollowLC", {PERSISTENT, INT, "100"}},
     {"AChangeCostStarting", {PERSISTENT, INT, "10"}},
     {"TrafficStopDistanceAdjust", {PERSISTENT, INT, "-150"}},
-    {"TrafficLightDetectMode", {PERSISTENT, INT, "2"}},  // 0 off, 1 stop only, 2 stop and go (the reference's, settings)
+    {"TrafficLightDetectMode", {PERSISTENT, INT, "2"}},  // no longer read: the signal alerts are always on (stop and go)
     {"StopDistanceCarrot", {PERSISTENT, INT, "550"}},  // 0.01 m
     {"CruiseEcoControl", {PERSISTENT, INT, "2"}},  // km/h over the set speed, the reference's
     {"VehicleNaviJunctionAssist", {PERSISTENT, BOOL, "0"}},

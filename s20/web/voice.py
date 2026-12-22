@@ -1,8 +1,8 @@
 """GC web voice commands (the GC web app's microphone): what the phone's own speech recognizer heard, up to 5
 candidates, turned into opening a menu, finding a setting and reading its value, or changing it.
 
-  "신호감지 찾아줘"                    the setting, opened, and its value read out
-  "신호감지 정지만으로 바꿔줘"         changed (driving too, as on the screen), "밝기 올려줘" one step
+  "차선변경 시작 찾아줘"               the setting, opened, and its value read out
+  "차선변경 시작 넛지로 바꿔줘"        changed (driving too, as on the screen), "밝기 올려줘" one step
   "가속 찾아줘" -> "두 번째 거 켜줘"   a numbered list, then a number from it ("그거" when it found one)
   "로그 열어줘", "카메라 켜줘"         a menu
 
@@ -35,7 +35,7 @@ KUNITS = {"십": 10, "백": 100, "천": 1000}
 SPELLINGS = ((re.compile(r"깜박"), "깜빡"), (re.compile(r"엑셀|액셀"), "악셀"))  # as a recognizer may write them
 SPOKEN_UNITS = {"km/h": "킬로", "m": "미터", "%": "퍼센트", "초": "초"}
 MAX_LIST = 9
-HELP_TEXT = ("이렇게 말해 보세요. 신호감지 찾아줘. 신호감지 정지만으로 바꿔줘. 밝기 올려줘. 로그 열어줘. 카메라 켜줘. " +
+HELP_TEXT = ("이렇게 말해 보세요. 차선변경 시작 찾아줘. 차선변경 시작 넛지로 바꿔줘. 밝기 올려줘. 로그 열어줘. 카메라 켜줘. " +
              "오파가 다시 시작되는 설정은 화면에서 바꾸세요.")
 
 

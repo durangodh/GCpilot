@@ -269,22 +269,6 @@
         <translation>오픈파일럿 롱컨트롤 전용. 켜면 주행 모델이 설정 속도 안에서 자기 계획대로 속도를 정해요(보이는 대로 감속·정지, 커브·신호등도 모델이 판단). 앞차는 레이더로 지켜요. 끄면 플래너가 앞차·설정 속도·커브를 맡고, 신호등은 아래 신호감지 설정대로 해요. 기본 켬</translation>
     </message>
     <message>
-        <source>Traffic light detection</source>
-        <translation>신호감지</translation>
-    </message>
-    <message>
-        <source>With any setting the driving model stops at red lights and starts on green. Off: no signal alerts, and a lead ahead changes nothing. Stop only: the signal stop alert with no lead ahead; the signal go alert only when the light turns green before the car stops. Stop and go: both alerts. Stop only and Stop and go: with the lead before the stop point, the lead alone decides stopping and starting. Default Stop and go</source>
-        <translation>어느 설정이든 빨간불 정지와 초록불 출발은 주행 모델이 해요. 끔은 신호 알림이 없고, 앞차가 있어도 달라지는 게 없어요. 정지만은 앞차가 없을 때 '신호감지 정지' 알림을 띄우고, '신호감지 출발'은 차가 서기 전에 초록불이 될 때만 띄워요. 정지·출발은 두 알림을 다 띄워요. 정지만과 정지·출발은 앞차가 정지 지점 안쪽에 있으면 앞차만 보고 서고 출발해요. 기본 정지·출발</translation>
-    </message>
-    <message>
-        <source>Stop only</source>
-        <translation>정지만</translation>
-    </message>
-    <message>
-        <source>Stop and go</source>
-        <translation>정지·출발</translation>
-    </message>
-    <message>
         <source>Driving personality</source>
         <translation>주행 성향</translation>
     </message>

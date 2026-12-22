@@ -3,7 +3,7 @@ from s20.web.test_gcweb import FakeParams, FakeState
 
 
 class Params(FakeParams):
-  DEFAULTS = {**FakeParams.DEFAULTS, "TrafficLightDetectMode": "2", "EonClusterHudBrightness": "50",
+  DEFAULTS = {**FakeParams.DEFAULTS, "EonClusterHudBrightness": "50",
               "LaneChangeNeedTorque": "0", "NpilotLogging": "0"}
 
 
@@ -20,14 +20,14 @@ class TestVoice:
     return out
 
   def test_find_reads_the_value(self):
-    out = self.say("신호감지 찾아줘")
-    assert (out["page"], out["keys"]) == ("settings", ["TrafficLightDetectMode"])
-    assert "지금 정지·출발" in out["say"]
-    assert "TrafficLightDetectMode" not in self.params.d
+    out = self.say("차선변경 시작 찾아줘")
+    assert (out["page"], out["keys"]) == ("settings", ["LaneChangeNeedTorque"])
+    assert "지금 자동" in out["say"]
+    assert "LaneChangeNeedTorque" not in self.params.d
 
   def test_change_by_name(self):
-    out = self.say("신호감지를 정지만으로 바꿔 줘.")
-    assert self.params.d["TrafficLightDetectMode"] == 1
+    out = self.say("차선변경 시작을 넛지로 바꿔 줘.")
+    assert self.params.d["LaneChangeNeedTorque"] == 1
     assert out["row"]["value"] == 1
     assert "바꿨어요" in out["say"]
     self.say("밝기 육십으로 해줘")
@@ -53,7 +53,7 @@ class TestVoice:
   def test_no_change_without_a_clear_value(self):
     assert "정수" in self.say("회전 속도 3.5로")["say"]
     assert "사이로" in self.say("회전 속도 150으로")["say"]
-    assert "고를 수 있는 값" in self.say("신호감지 빠르게로 바꿔줘")["say"]
+    assert "고를 수 있는 값" in self.say("차선변경 시작 빠르게로 바꿔줘")["say"]
     assert "다르게" in self.say("크루즈 켜짐 거리 300으로", "크루즈 켜짐 거리 400으로")["say"]
     assert self.params.d == {}
 

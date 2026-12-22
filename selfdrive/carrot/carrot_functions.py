@@ -230,7 +230,7 @@ class CarrotPlanner:
     self.stop_distance = ntune_stop_distance()
     if self.params_count == 10:
       self.myHighModeFactor = 1.2 #float(self.params.get_int("MyHighModeFactor")) / 100.
-      self.trafficLightDetectMode = self.params.get_int("TrafficLightDetectMode") # 0: None, 1:Stop, 2:Stop&Go
+      self.trafficLightDetectMode = 2  # GC pilot: stop and go, fixed (the alerts and the light shown; no option)
     elif self.params_count == 20:
       self.tFollowGap1 = self.params.get_float("TFollowGap1") / 100.
       self.tFollowGap2 = self.params.get_float("TFollowGap2") / 100.

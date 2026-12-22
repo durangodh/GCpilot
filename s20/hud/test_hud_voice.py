@@ -31,14 +31,14 @@ class TestHudVoice:
     return out
 
   def test_direct_change_is_proposed_then_applied_on_the_next_press(self):
-    out = self.ask(op="direct", text="신호감지 정지만으로 바꿔줘")
-    assert out == {"handled": True, "ok": True, "proposal": {"name": "TrafficLightDetectMode", "title": "신호감지(정지만)"},
+    out = self.ask(op="direct", text="차선변경 시작 넛지로 바꿔줘")
+    assert out == {"handled": True, "ok": True, "proposal": {"name": "LaneChangeNeedTorque", "title": "차선변경 시작(넛지)"},
                    "target": 1}
-    assert "TrafficLightDetectMode" not in self.params.d
-    out = self.ask(op="direct_set", name="TrafficLightDetectMode", value=1)
-    assert (out["ok"], out["before"], out["after"]) == (True, 2, 1)
-    assert self.params.d["TrafficLightDetectMode"] == 1
-    assert self.ask(op="direct_set", name="TrafficLightDetectMode", value=1)["ok"] is False  # once
+    assert "LaneChangeNeedTorque" not in self.params.d
+    out = self.ask(op="direct_set", name="LaneChangeNeedTorque", value=1)
+    assert (out["ok"], out["before"], out["after"]) == (True, 0, 1)
+    assert self.params.d["LaneChangeNeedTorque"] == 1
+    assert self.ask(op="direct_set", name="LaneChangeNeedTorque", value=1)["ok"] is False  # once
 
   def test_direct_set_needs_its_proposal(self):
     assert self.ask(op="direct_set", name="EonClusterHudBrightness", value=10)["ok"] is False
@@ -50,8 +50,8 @@ class TestHudVoice:
     assert self.params.d == {}
 
   def test_direct_find_list_and_number(self):
-    out = self.ask(op="direct", text="신호감지 알려줘")
-    assert out["setting"]["title"] == "신호감지" and "정지·출발" in out["setting"]["value"]
+    out = self.ask(op="direct", text="차선변경 시작 알려줘")
+    assert out["setting"]["title"] == "차선변경 시작" and "자동" in out["setting"]["value"]
     out = self.ask(op="direct", text="차선변경 찾아줘")
     assert out["results"][1]["title"] == "2번 차선변경 대기"
     out = self.ask(op="direct", text="첫 번째 거 넛지로")
@@ -71,10 +71,11 @@ class TestHudVoice:
     assert "화면에서만" in self.ask(op="set", name="IsMetric", value=0)["error"]
 
   def test_ai_tools(self):
-    out = self.ask(op="search", keywords=["traffic light", "신호감지"])
-    assert out["results"][0]["name"] == "TrafficLightDetectMode"
-    assert out["results"][0]["choices"] == [[0, "끔"], [1, "정지만"], [2, "정지·출발"]]
-    assert self.ask(op="get", name="신호감지")["setting"]["name"] == "TrafficLightDetectMode"
+    out = self.ask(op="search", keywords=["lane change start", "차선변경 시작"])
+    assert out["results"][0]["name"] == "LaneChangeNeedTorque"
+    assert out["results"][0]["choices"] == [[-1, "끔"], [0, "자동"], [1, "넛지"]]
+    assert self.ask(op="get", name="차선변경 시작")["setting"]["name"] == "LaneChangeNeedTorque"
+    assert self.ask(op="get", name="신호감지")["ok"] is False  # no longer an option
     assert self.ask(op="get", name="없는 설정")["ok"] is False
     out = self.ask(op="set", name="EonClusterHudBrightness", value=70)
     assert (out["ok"], out["after"]) == (True, 70)
