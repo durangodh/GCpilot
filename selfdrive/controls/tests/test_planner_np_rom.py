@@ -1,8 +1,10 @@
 """The phone ROM planner: the car's set speed, the model's stop always a candidate except when starting from a standstill
 behind a lead before the model's stop point (the lead alone decides) or at green with no lead."""
+import pytest
+
 import cereal.messaging as messaging
 from cereal import car, log
-
+from openpilot.common.params import Params
 from openpilot.selfdrive.controls.lib.longitudinal_planner_np import LongitudinalPlannerNp
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -251,3 +253,27 @@ def test_creeping_on_with_the_traffic_is_not_a_stop():
   planner = make_planner()  # the model's plan speeds up again
   planner.update(stopping_sm(.45, 2., -.05), 60., True)
   assert not planner.output_should_stop
+
+
+def curve_accel(a, yaw_rate, extra=None):
+  """the settled target accel in a curve of yaw_rate, the model asking for a; extra: nTune's CurveExtraBrake"""
+  Params().remove("CurveExtraBrake") if extra is None else Params().put("CurveExtraBrake", extra)
+  sm = moving_sm(False, v_ego=8.)
+  sm['radarState'].leadOne.status = False
+  t, model = ModelConstants.T_IDXS, sm['modelV2']
+  model.action.desiredAcceleration = a
+  model.position.t, model.position.x = list(t), [12. * x for x in t]  # speeds up: the accel boost would be on
+  model.velocity.x, model.acceleration.x = [12.] * len(t), [0.] * len(t)
+  model.orientationRate.z = [yaw_rate] * len(t)
+  planner = make_planner()
+  for _ in range(60):
+    planner.update(sm, 60., True)
+  Params().remove("CurveExtraBrake")
+  return planner.output_a_target
+
+
+def test_the_extra_braking_for_a_sharp_curve_is_ntunes():
+  for extra, brake in ((None, .5), (50, .5), (20, .2), (0, 0.), (900, .5), (-10, .5)):  # out of range: the phone ROM's
+    assert curve_accel(-.1, .3, extra) == pytest.approx(-.1 - brake, abs=1e-3)
+  assert curve_accel(.1, .3, 0) == pytest.approx(.1, abs=1e-3)  # the model's own, no accel boost in a sharp curve
+  assert curve_accel(.1, 0., 0) > .15  # straight on: the boost as before

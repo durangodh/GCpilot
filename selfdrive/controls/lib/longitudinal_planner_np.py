@@ -7,6 +7,7 @@ Adaptations:
 - The following time is by the distance button's gap (SccGapAdjust 1..4, read once a second; the phone ROM takes it
   from carState.cruiseState.leadDistanceBars), from nTune's following times (TFollowGap1..4, the phone ROM's
   1.0 / 1.2 / 1.5 / 1.8 s by default).
+- The extra braking for a sharp curve ahead is nTune's (CurveExtraBrake, the phone ROM's 0.5 m/s^2 by default, 0 none).
 - No navigation obstacles (the phone ROM's nav link is off here).
 - Starting from a standstill, as the reference: behind a lead before the model's stop point (lead_follow, from
   plannerd) once it moves away, and with no lead at the reference's green (green, from plannerd). The model's stop is
@@ -26,7 +27,7 @@ from openpilot.selfdrive.carrot.cruise_gap import GAP_DEFAULT, read_gap
 from openpilot.selfdrive.controls.ntune import ntune_scc_get
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
-from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
+from openpilot.selfdrive.controls.lib.curve_speed import MAX_ACCEL_OFFSET, CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import LongitudinalMpc, LongitudinalPlanSource, \
   get_T_FOLLOW_by_gap
@@ -66,6 +67,15 @@ def read_t_follow(params, gap):
   except (TypeError, ValueError):
     t = 0.
   return t if T_FOLLOW_MIN <= t <= T_FOLLOW_MAX else get_T_FOLLOW_by_gap(gap)
+
+
+def read_curve_brake(params):
+  """nTune's extra braking for a sharp curve (CurveExtraBrake, 0.01 m/s^2); the phone ROM's when missing or out of range"""
+  try:
+    a = int(float(params.get("CurveExtraBrake", return_default=True))) * 0.01
+  except (TypeError, ValueError):
+    return MAX_ACCEL_OFFSET
+  return a if 0. <= a <= MAX_ACCEL_OFFSET else MAX_ACCEL_OFFSET
 
 
 class LongitudinalPlannerNp:
@@ -144,6 +154,7 @@ class LongitudinalPlannerNp:
       self.gap_read_t = 1.0
       self.gap = read_gap(self.params)
       self.t_follow_gap = read_t_follow(self.params, self.gap)
+      self.curve_speed.max_offset = read_curve_brake(self.params)
     personality = sm['selfdriveState'].personality
     t_follow = self.t_follow_gap
 
@@ -180,7 +191,8 @@ class LongitudinalPlannerNp:
 
     # every personality (ECO the least, SPORT the most) boosts the model's accel while its plan runs ahead of the current speed and no curve
     # slowdown is on
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    # (a sharp curve holds it back without the extra braking too)
+    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset or -float(self.curve_speed.sharp))
 
     j_start = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS) * self.dt
     if self.early_start:

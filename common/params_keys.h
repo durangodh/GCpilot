@@ -300,6 +300,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"StoppingAccel", {PERSISTENT, INT, "-50"}},  // 0.01 m/s^2
     {"AutoCurveSpeedFactor", {PERSISTENT, INT, "100"}},  // % as the reference (the lane vision turn speed, carrotMan.vTurnSpeed); s20/navi/params_extra.py migrate_curve_mode() 155 -> 120, migrate_curve_ref() 120 -> 100
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
+    {"CurveExtraBrake", {PERSISTENT, INT, "50"}},  // 0.01 m/s^2 more braking for a sharp curve (nTune, Curve), the phone ROM's 0.5
     {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},
     // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)

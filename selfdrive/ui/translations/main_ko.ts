@@ -2992,6 +2992,22 @@ This may take up to a minute.</source>
         <translation>커브 감속 방식</translation>
     </message>
     <message>
+        <source>How much braking a sharp curve ahead adds to the driving model&apos;s own (every Curve slowdown by choice). 0: none, only the model slows for curves: brake yourself if it comes in too fast. Default 0.5</source>
+        <translation>급커브가 보이면 주행 모델의 감속에 더하는 브레이크예요 (커브 감속 방식 세 가지 모두). 0이면 안 더하고 모델만 감속하니, 너무 빠르면 직접 브레이크를 밟으세요. 기본 0.5</translation>
+    </message>
+    <message>
+        <source>Sharp curve extra braking</source>
+        <translation>급커브 추가 브레이크</translation>
+    </message>
+    <message>
+        <source>Slows down more for sharp curves.</source>
+        <translation>급커브에서 더 줄여요.</translation>
+    </message>
+    <message>
+        <source>Slows down less for sharp curves.</source>
+        <translation>급커브에서 덜 줄여요.</translation>
+    </message>
+    <message>
         <source>% of the speed worked out from the nav route&apos;s curve (Curve slowdown by Map near maneuvers or Map).</source>
         <translation>내비 경로 커브로 계산한 속도의 %예요 (커브 감속 방식이 회전 근처 또는 지도일 때).</translation>
     </message>

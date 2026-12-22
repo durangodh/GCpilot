@@ -42,7 +42,7 @@ LONG_PARAMS = ("ExperimentalMode", "LongitudinalPersonality", "LeadAccelResponse
                "LeadAccelResponseTF2", "LeadAccelResponseTF3", "LeadAccelResponseTF4",
                "TFollowGap1", "TFollowGap2", "TFollowGap3", "TFollowGap4", "SpeedTFFactor", "TFollowDecelBoost",
                "CruiseEcoControl", "DynamicTFollowLC", "AChangeCostStarting",
-               "TrafficStopDistanceAdjust", "CurveSpeedMode") \
+               "TrafficStopDistanceAdjust", "CurveSpeedMode", "CurveExtraBrake") \
   + tuple(f"CruiseMaxVals{i}" for i in range(7))
 NTUNE_DIR = "/data/ntune"
 

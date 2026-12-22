@@ -114,6 +114,11 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
             .fromParam("CurveSpeedMode", 1.f)
             .withChoices({tr("Basic"), tr("Map near maneuvers"), tr("Map")})
             .named(tr("Curve slowdown by")),
+        TuneItemInfo(NTUNE_FILES["scc"], "CurveExtraBrake",
+                     tr("How much braking a sharp curve ahead adds to the driving model's own (every Curve slowdown by choice). 0: none, only the model slows for curves: brake yourself if it comes in too fast. Default 0.5"),
+                     0.5f, 0.f, 0.5f, 0.1f, 1, " m/s²")
+            .fromParam("CurveExtraBrake", 100.f)
+            .named(tr("Sharp curve extra braking"), tr("Slows down more for sharp curves."), tr("Slows down less for sharp curves.")),
         TuneItemInfo(NTUNE_FILES["scc"], "MapTurnSpeedFactor",
                      tr("% of the speed worked out from the nav route's curve (Curve slowdown by Map near maneuvers or Map)."),
                      90.f, 50.f, 150.f, 5.f, 0, " %")
