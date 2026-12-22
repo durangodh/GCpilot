@@ -4,6 +4,7 @@ import cereal.messaging as messaging
 from cereal import car, log
 
 from openpilot.selfdrive.controls.lib.longitudinal_planner_np import LongitudinalPlannerNp
+from openpilot.selfdrive.modeld.constants import ModelConstants
 
 
 def make_sm(model_stop):
@@ -224,3 +225,29 @@ def test_green_while_moving_keeps_the_model_stop():
   for _ in range(5):
     planner.update(no_lead(moving_sm(True)), 60., False, True)
   assert not planner.early_start and planner.output_should_stop
+
+
+def stopping_sm(v_ego, plan_v, a):
+  sm = moving_sm(False, v_ego=v_ego)
+  sm['modelV2'].action.desiredAcceleration = a
+  t = ModelConstants.T_IDXS
+  sm['modelV2'].velocity.x = [max(v_ego + (plan_v - v_ego) * min(x, 1.), 0.) for x in t]
+  sm['modelV2'].acceleration.x = [0.] * len(t)
+  lead = sm['radarState'].leadOne
+  lead.dRel, lead.vLead, lead.vLeadK, lead.aLeadK = 8., 0., 0., 0.
+  return sm
+
+
+def test_the_last_stop_holds_the_brake_before_the_creep():
+  planner = make_planner()
+  planner.update(stopping_sm(.45, 0., -.3), 60., True)
+  assert planner.output_should_stop
+  planner = make_planner()  # still faster: as before
+  planner.update(stopping_sm(.8, 0., -.3), 60., True)
+  assert not planner.output_should_stop
+
+
+def test_creeping_on_with_the_traffic_is_not_a_stop():
+  planner = make_planner()  # the model's plan speeds up again
+  planner.update(stopping_sm(.45, 2., -.05), 60., True)
+  assert not planner.output_should_stop

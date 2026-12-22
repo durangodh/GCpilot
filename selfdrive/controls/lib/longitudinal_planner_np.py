@@ -13,6 +13,8 @@ Adaptations:
   left out until the model lets go too. The start accel then stays until the model asks for as much or the car is
   off (START_HOLD_V_EGO), and comes down to the model's at the cruise jerk; a model that brakes is followed at once.
   Stopping keeps the model's stop.
+- The last stop begins at the reference's stopping speed (STOP_V_EGO) while the model's plan ends in a stop: the model
+  lets the brake go below ~2 km/h, the car crept on and then stopped hard at the phone ROM's 0.3 m/s.
 """
 import numpy as np
 
@@ -29,7 +31,8 @@ from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import LongitudinalMpc, LongitudinalPlanSource, \
   get_T_FOLLOW_by_gap
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import T_IDXS as T_IDXS_MPC
-from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan_rom, should_stop, smooth_value
+from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, get_accel_from_plan_rom, should_stop, \
+  smooth_value
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
@@ -40,6 +43,7 @@ A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
 CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
+STOP_V_EGO = 0.5         # m/s, the reference's vEgoStopping
 START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
 LEAD_START_V = 0.2       # m/s, the lead moves away (longcontrol's start condition)
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
@@ -204,4 +208,9 @@ class LongitudinalPlannerNp:
     if (lead.status and lead.dRel < CLOSE_STOP_DIST and lead.vLead < CLOSE_STOP_V_LEAD and
         v_ego < CLOSE_STOP_V_EGO and output_a_target_mpc < 0.):
       self.output_should_stop = True
+    # the last of a stop: the brake holds from here on instead of letting go and creeping
+    if v_ego < STOP_V_EGO and output_a_target < 0. and not (self.early_start or self.start_handover):
+      vel, acc = sm['modelV2'].velocity.x, sm['modelV2'].acceleration.x
+      if len(vel) and get_accel_from_plan(vel, acc, ModelConstants.T_IDXS, action_t=action_t, vEgoStopping=STOP_V_EGO)[1]:
+        self.output_should_stop = True
     self.output_a_target = float(np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX))
