@@ -6,7 +6,16 @@ import pytest
 from cereal import log
 
 import openpilot.selfdrive.controls.lib.longcontrol as longcontrol_module
+from openpilot.common.params import Params
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl, LongCtrlState
+
+
+@pytest.fixture(autouse=True)
+def start_at_once():
+  """the start behind a lead at its quickest level (the levels: test_lead_start.py)"""
+  Params().put("LeadStartLevel", 5)
+  yield
+  Params().remove("LeadStartLevel")
 
 
 def make_cp():

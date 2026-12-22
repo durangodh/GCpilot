@@ -4,11 +4,15 @@ compensation). Standard and sport stop the same, as the phone ROM, held at the r
 
 update() keeps this controlsd's call (the plan message, its age, radarState) and returns the plan's accel and jerk now
 for the actuators' log.
+
+The start behind a lead waits and pushes off by nTune's level (LeadStartLevel, lead_start.py), read once a second.
 """
 import numpy as np
 from cereal import car, log
 from openpilot.common.realtime import DT_CTRL
+from openpilot.common.params import Params
 from openpilot.common.pid import PIDController
+from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartWait, read_lead_start
 from openpilot.selfdrive.controls.ntune import ntune_scc_get
 
 # the phone ROM's: the car delivers less braking than requested by a varying amount (0.16-0.48 m/s^2 in stop-and-go),
@@ -35,14 +39,16 @@ STOPPING_DECEL_RATE = 0.8  # m/s^2/s while trying to stop
 LongCtrlState = car.CarControl.Actuators.LongControlState
 
 
-def long_control_state_trans(CP, active, long_control_state, v_ego, should_stop, brake_pressed, cruise_standstill, lead=None):
+def long_control_state_trans(CP, active, long_control_state, v_ego, should_stop, brake_pressed, cruise_standstill, lead=None,
+                             start_wait=False):
   starting_condition = (not should_stop and
                         not cruise_standstill and
-                        not brake_pressed)
+                        not brake_pressed and
+                        not start_wait)
 
   # don't start until the lead is moving away
   if lead is not None and lead.status:
-    starting_condition = starting_condition and lead.vLeadK > 0.2
+    starting_condition = starting_condition and lead.vLeadK > LEAD_START_V
 
   # kick off with startAccel until the car moves
   started_condition = v_ego > CP.vEgoStarting
@@ -82,11 +88,25 @@ class LongControl:
     self.brake_comp = 0.0
     self.a_target_hist = []
     self.slope_accel = 0.0
+    self.params = Params()
+    self.lead_start = LeadStartWait(DT_CTRL)
+    self.start_part_level = 1.0  # nTune's part of the start accel behind a lead
+    self.start_part = 1.0        # this start's
+    self.level_read_t = 0.0
 
   def reset(self):
     self.pid.reset()
     self.brake_comp = 0.0
     self.a_target_hist = []
+
+  def update_lead_start(self, CS, lead):
+    """the start behind a lead still waits (nTune's level); never while the car rolls"""
+    self.level_read_t -= DT_CTRL
+    if self.level_read_t <= 0.0:
+      self.level_read_t = 1.0
+      self.lead_start.wait, self.start_part_level = read_lead_start(self.params)
+    self.lead_start.update(lead)
+    return CS.vEgo <= self.CP.vEgoStarting and self.lead_start.waiting(lead)
 
   def update_brake_comp(self, CS, a_target):
     if not self.brake_comp_enabled:
@@ -124,9 +144,11 @@ class LongControl:
     self.pid.pos_limit = accel_limits[1]
     self.update_slope_est(CS)
 
+    start_wait = self.update_lead_start(CS, lead)
+    prev_state = self.long_control_state
     self.long_control_state = long_control_state_trans(self.CP, active, self.long_control_state, CS.vEgo,
                                                        long_plan.shouldStop, CS.brakePressed, CS.cruiseState.standstill,
-                                                       lead)
+                                                       lead, start_wait)
     if self.long_control_state == LongCtrlState.off:
       self.reset()
       output_accel = 0.
@@ -139,7 +161,9 @@ class LongControl:
       self.reset()
 
     elif self.long_control_state == LongCtrlState.starting:
-      output_accel = self.CP.startAccel
+      if prev_state != LongCtrlState.starting:
+        self.start_part = self.start_part_level if self.lead_start.behind_lead(lead) else 1.0
+      output_accel = self.CP.startAccel * self.start_part
       self.reset()
 
     else:  # LongCtrlState.pid

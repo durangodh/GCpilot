@@ -14,6 +14,8 @@ Adaptations:
   left out until the model lets go too. The start accel then stays until the model asks for as much or the car is
   off (START_HOLD_V_EGO), and comes down to the model's at the cruise jerk; a model that brakes is followed at once.
   Stopping keeps the model's stop.
+- Behind a lead that start accel is nTune's level's (LeadStartLevel, lead_start.py; longcontrol waits by it too), and
+  nothing asks for more until the car is off.
 - The last stop begins at the reference's stopping speed (STOP_V_EGO) while the model's plan ends in a stop: the model
   lets the brake go below ~2 km/h, the car crept on and then stopped hard at the phone ROM's 0.3 m/s.
 """
@@ -28,6 +30,7 @@ from openpilot.selfdrive.controls.ntune import ntune_scc_get
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import MAX_ACCEL_OFFSET, CurveSpeed
+from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartCap, read_lead_start
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import LongitudinalMpc, LongitudinalPlanSource, \
   get_T_FOLLOW_by_gap
@@ -46,7 +49,6 @@ CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
 STOP_V_EGO = 0.5         # m/s, the reference's vEgoStopping
 START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
-LEAD_START_V = 0.2       # m/s, the lead moves away (longcontrol's start condition)
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
 
@@ -97,6 +99,8 @@ class LongitudinalPlannerNp:
     self.early_start = False
     self.start_handover = False
     self.a_start = 0.0
+    self.lead_start_part = 1.0  # nTune's part of the start accel behind a lead
+    self.lead_start_cap = LeadStartCap()
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -155,6 +159,7 @@ class LongitudinalPlannerNp:
       self.gap = read_gap(self.params)
       self.t_follow_gap = read_t_follow(self.params, self.gap)
       self.curve_speed.max_offset = read_curve_brake(self.params)
+      self.lead_start_part = read_lead_start(self.params)[1]
     personality = sm['selfdriveState'].personality
     t_follow = self.t_follow_gap
 
@@ -197,7 +202,7 @@ class LongitudinalPlannerNp:
     j_start = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS) * self.dt
     if self.early_start:
       # in the model's place: the car's start accel, as longcontrol's start (the cruise accel is wound up at a standstill)
-      self.a_start = self.CP.startAccel
+      self.a_start = self.CP.startAccel * (self.lead_start_part if sm['radarState'].leadOne.status else 1.0)
       output_a_target_e2e = self.a_start
       output_should_stop_e2e = False
     elif self.start_handover:
@@ -207,6 +212,9 @@ class LongitudinalPlannerNp:
       self.start_handover = bool(0.0 <= a_model and output_a_target_e2e < self.a_start)
       if self.start_handover:
         output_a_target_e2e = self.a_start
+    output_a_target_e2e = self.lead_start_cap.update(output_a_target_e2e, self.CP.startAccel, self.lead_start_part,
+                                                     sm['radarState'].leadOne.status, sm['carState'].standstill,
+                                                     v_ego > START_HOLD_V_EGO, reset_state, j_start)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),

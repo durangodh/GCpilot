@@ -66,6 +66,12 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
                      5.5f, 4.0f, 7.0f, 0.1f, 1, "m")
             .named(tr("Stop distance"), tr("Stops further back."),
                    tr("Stops closer. It may not stop at exactly this distance.")),
+        // on request: the start behind a lead in five levels (selfdrive/controls/lib/lead_start.py), read every second
+        TuneItemInfo(NTUNE_FILES["scc"], "LeadStartLevel",
+                     tr("How quickly the car starts when the lead moves away. 5: at once. Lower waits a little longer (up to 1.2 s) and pushes off more gently. Only for starts behind a lead. Default 3"),
+                     3.f, 1.f, 5.f, 1.f, 0)
+            .fromParam("LeadStartLevel", 1.f)
+            .named(tr("Start behind the lead"), tr("Starts sooner and stronger."), tr("Starts later and more gently.")),
         // on request: section enforcement's catch-up (s20/navi/speed.py section_boost_speed), read every second
         TuneItemInfo(NTUNE_FILES["scc"], "AutoNaviSectionBoost",
                      tr("In section speed enforcement, when the average speed so far is low, speeds up to bring the average up to the limit - 2 km/h by the end. This is how far above the section speed it may go. 0: off."),

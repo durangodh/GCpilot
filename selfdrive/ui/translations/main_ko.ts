@@ -2996,6 +2996,22 @@ This may take up to a minute.</source>
         <translation>급커브가 보이면 주행 모델의 감속에 더하는 브레이크예요 (커브 감속 방식 세 가지 모두). 0이면 안 더하고 모델만 감속하니, 너무 빠르면 직접 브레이크를 밟으세요. 기본 0.5</translation>
     </message>
     <message>
+        <source>How quickly the car starts when the lead moves away. 5: at once. Lower waits a little longer (up to 1.2 s) and pushes off more gently. Only for starts behind a lead. Default 3</source>
+        <translation>앞차가 출발할 때 얼마나 빨리 따라 나갈지예요. 5는 바로 출발해요. 낮출수록 조금 더 기다렸다가(최대 1.2초) 부드럽게 출발해요. 앞차 따라 출발할 때만 바뀌어요. 기본 3</translation>
+    </message>
+    <message>
+        <source>Start behind the lead</source>
+        <translation>앞차 출발 반응</translation>
+    </message>
+    <message>
+        <source>Starts sooner and stronger.</source>
+        <translation>더 빨리, 힘 있게 출발해요.</translation>
+    </message>
+    <message>
+        <source>Starts later and more gently.</source>
+        <translation>더 늦게, 부드럽게 출발해요.</translation>
+    </message>
+    <message>
         <source>Sharp curve extra braking</source>
         <translation>급커브 추가 브레이크</translation>
     </message>
