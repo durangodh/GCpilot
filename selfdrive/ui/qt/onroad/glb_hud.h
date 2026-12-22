@@ -42,7 +42,7 @@ public:
   void draw(QPainter &p, const QRect &rect, const GlbModelData &model);
   // the car between the tyre pressures in the left panel: a tap there starts / stops the screen recording
   static QRect recordButtonRect();
-  // the driving personality button in the left panel's bottom right: a tap switches sport <-> standard
+  // the driving personality button in the left panel's bottom right: a tap steps SPORT -> NORMAL -> ECO
   static QRect personalityButtonRect();
   static void cyclePersonality();
   // the border's colour (opaque): grey disengaged, the speed's neon cyan engaged / overriding, orange for a prompt, red for a

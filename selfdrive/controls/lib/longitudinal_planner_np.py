@@ -151,7 +151,7 @@ class LongitudinalPlannerNp:
     self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    # Standard / Aggressive boost the model's accel while its plan runs ahead of the current speed and no curve
+    # every personality (ECO the least, SPORT the most) boosts the model's accel while its plan runs ahead of the current speed and no curve
     # slowdown is on
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
 

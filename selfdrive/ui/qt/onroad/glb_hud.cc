@@ -1408,14 +1408,14 @@ QRect GlbHudRenderer::recordButtonRect() { return record_button_rect; }
 
 QRect GlbHudRenderer::personalityButtonRect() { return personality_button_rect; }
 
-// GC pilot: a tap on the driving personality button switches it as the distance button (standard <-> aggressive,
-// shown as sport) into the setting (LongitudinalPersonality), which selfdrived reads every 0.1 s
+// GC pilot: a tap on the driving personality button steps it SPORT (aggressive) -> NORMAL (standard) -> ECO (relaxed)
+// -> SPORT into the setting (LongitudinalPersonality), which selfdrived reads every 0.1 s
 void GlbHudRenderer::cyclePersonality() {
   const uint64_t now = millis_since_boot();
   int pers = personality_shown;
   if (personality_tapped >= 0 && now - personality_tapped_at < 1000) pers = personality_tapped;
-  if (pers < 0 || pers > 1) pers = 1;
-  const int next = pers == 0 ? 1 : 0;
+  if (pers < 0 || pers > 2) pers = 1;
+  const int next = (pers + 1) % 3;
   personality_tapped = next;
   personality_tapped_at = now;
   Params().putNonBlocking("LongitudinalPersonality", std::to_string(next));
@@ -1631,21 +1631,24 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     labeled("GPU ", gpu_t, gpu_temp > 80 ? hot : CT_WHITE);
 
     // the driving personality (LongitudinalPersonality, this button only; the drive modes are taken out
-    // on request): two of them (on request), sport (aggressive) red, standard grey
-    static const char *pers_names[] = {"스포츠", "표준"};
+    // on request): three of them (on request), SPORT (aggressive) red, NORMAL (standard) grey, ECO (relaxed) green
+    static const char *pers_names[] = {"SPORT", "NORMAL", "ECO"};
     // selfdrived's personality while it runs; the setting itself when it does not (the screen test runs no selfdrived:
     // there the button went back to the last selfdriveState's value a second after a tap)
     int pers = sm.alive("selfdriveState") ? (int)sm["selfdriveState"].getSelfdriveState().getPersonality() : pers_param;
     // a tap shows its choice at once, before selfdrived has read it (at most 0.1 s)
     if (personality_tapped >= 0 && millis_since_boot() - personality_tapped_at < 1000) pers = personality_tapped;
-    if (pers < 0 || pers > 1) pers = 1;  // none yet, or relaxed from before: standard
+    if (pers < 0 || pers > 2) pers = 1;  // none yet: NORMAL
     personality_shown = pers;
     const QString name = QString::fromUtf8(pers_names[pers]);
-    const int pfs = 34;
+    // a longer name (NORMAL) gets a smaller font so its box is no wider than SPORT's (it would cover the GPU temperature)
+    const int max_w = textWidth("SPORT", 34, "Bold");
+    int pfs = 34;
+    while (pfs > 24 && textWidth(name, pfs, "Bold") > max_w) pfs--;
     const int box_w = textWidth(name, pfs, "Bold") + 28, box_h = 56;
     const QRectF pbox(x1 - box_w, bottom_base - 42, box_w, box_h);
     // the HUD app's mode box has the same colours (s20/hud/remote_hud.py PERSONALITY_HUD)
-    static const QColor pers_colors[] = {QColor(201, 34, 49, 220), QColor(130, 130, 130, 220)};
+    static const QColor pers_colors[] = {QColor(201, 34, 49, 220), QColor(130, 130, 130, 220), QColor(0, 203, 0, 220)};
     neonPill(p, pbox.adjusted(-6, 0, 0, 0), pers_colors[pers], name, pfs);  // neon chip (on request)
     // a tap steps it (onroad_home.cc mousePressEvent); a little larger than drawn so it is easy to hit while driving,
     // its top stays under the tyre pressure row's record area

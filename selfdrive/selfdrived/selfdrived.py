@@ -31,13 +31,13 @@ SIMULATION = "SIMULATION" in os.environ
 TESTING_CLOSET = "TESTING_CLOSET" in os.environ
 
 LONGITUDINAL_PERSONALITY_MAP = {v: k for k, v in log.LongitudinalPersonality.schema.enumerants.items()}
-PERSONALITY_LEVELS = 2  # two driving personalities: aggressive (sport) and standard, the screen's button (on request)
+PERSONALITY_LEVELS = 3  # three driving personalities, the screen's button: aggressive SPORT, standard NORMAL, relaxed ECO
 GAP_LONG_PRESS_FRAMES = 70  # the reference's gap long press (CruiseButtonLongDelay 40 + 30 frames)
 
 
 def read_personality(params):
-  """the driving personality setting (LongitudinalPersonality), standard when unset or out of range (relaxed and more
-  relaxed are no longer offered: standard)"""
+  """the driving personality setting (LongitudinalPersonality), standard (NORMAL) when unset or out of range (more
+  relaxed is not offered)"""
   try:
     p = int(params.get("LongitudinalPersonality", return_default=True))
   except (TypeError, ValueError):

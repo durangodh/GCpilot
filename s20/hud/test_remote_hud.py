@@ -61,7 +61,7 @@ class TestRemoteHud(unittest.TestCase):
     self.assertTrue(pkt["enabled"])
     self.assertEqual(pkt["hudFps"], 10)
     self.assertEqual(pkt["gearAnim"], 0)  # no gear popup on the HUD phone (the driving screen has it)
-    self.assertIn(pkt["drivingModeText"], ("", "스포츠", "표준"))  # the driving personality
+    self.assertIn(pkt["drivingModeText"], ("", "SPORT", "NORM", "ECO"))  # the driving personality
     if pkt["drivingModeText"]:
       pers = {v: k for k, v in rh.PERSONALITY_NAMES.items()}[pkt["drivingModeText"]]
       self.assertEqual(rh.PERSONALITY_HUD[pers], pkt["drivingMode"])

@@ -125,11 +125,11 @@ def lead(rs, name):
           "p": round(max(0.0, min(1.0, fin(f(ld, "modelProb")))), 2)}
 
 
-# the driving personality (selfdriveState.personality: 0 aggressive, 1 standard, the S20 screen's button; the
-# drive modes are taken out) on the HUD app's driving mode box (its colours 3 NORM grey, 4 FAST red; the text is
-# drivingModeText)
-PERSONALITY_HUD = {0: 4, 1: 3}
-PERSONALITY_NAMES = {0: "스포츠", 1: "표준"}
+# the driving personality (selfdriveState.personality: 0 aggressive SPORT, 1 standard NORMAL, 2 relaxed ECO, the S20
+# screen's button; the drive modes are taken out) on the HUD app's driving mode box (its colours 2 ECO green, 3 NORM
+# grey, 4 FAST red; the text is drivingModeText)
+PERSONALITY_HUD = {0: 4, 1: 3, 2: 2}
+PERSONALITY_NAMES = {0: "SPORT", 1: "NORM", 2: "ECO"}  # NORM: NORMAL does not fit the HUD app's mode box (105 wide)
 
 
 def gear(cs):

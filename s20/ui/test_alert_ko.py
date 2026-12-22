@@ -37,7 +37,7 @@ class TestKo(unittest.TestCase):
                   ("Calibrating: 42%", "캘리중: 42%"), ("Recalibrating: 7%", "재캘리중: 7%"),
                   ("3 minutes Left", "3분 남음"), ("1 minute Left", "1분 남음"), ("97% full", "97% 사용 중"),
                   ("Remount Device (Pitch: 5.1°, Yaw: -2.0°)", "장치를 다시 장착하세요 (상하: 5.1°, 좌우: -2.0°)"),
-                  ("12.5% frames dropped", "프레임 12.5% 누락"), ("Driving Personality: Relaxed", "주행 성향: 릴렉스"),
+                  ("12.5% frames dropped", "프레임 12.5% 누락"), ("Driving Personality: Relaxed", "주행 성향: ECO"),
                   ("Speed Error: 1.2 m/s", "속도 오류: 1.2 m/s"), ("Drive Mode: SAFE", "주행 모드: 안전"),
                   ("Drive Mode: FAST", "주행 모드: 고속")):
       self.assertEqual(ko(en), k)
