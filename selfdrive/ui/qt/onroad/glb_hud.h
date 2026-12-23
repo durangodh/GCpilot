@@ -64,6 +64,7 @@ private:
   void drawSpeedLimit(QPainter &p, const QPoint &origin);
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
+  void drawBigModel(QPainter &p, int x, int y);
   void drawBottomIcons(QPainter &p);
   void textAnimStart(int x, int y, const QString &text, int size, const QColor &color, bool enabled, int from_size = 350);
   void drawTextAnim(QPainter &p);
@@ -83,6 +84,8 @@ private:
   int show_navi_panel = 1;
   int show_path_status_color = 1;
   QString driving_model;  // the model modeld runs (DrivingModelActive), shown before the steering tune
+  std::string big_model_state;  // BigModelState
+  float big_model_ms = 0.f;     // the shown time of one frame, smoothed
 
 
   // GC pilot: the K-model Nav's route map (selfdrive/navigation/mapsd.py over VisionIPC), right, between the brand

@@ -352,6 +352,15 @@ void drawCached(QPainter &p, QImage &cache, uint64_t &last_render, const QRect &
   p.drawImage(area.topLeft(), cache);
 }
 
+// an icon of the top line (34 px, drawn from twice the size)
+QPixmap infoIcon(const QString &name) {
+  QImageReader reader("../assets/images/hud/" + name + ".svg");
+  reader.setScaledSize(QSize(68, 68));
+  QPixmap pm = QPixmap::fromImage(reader.read());
+  pm.setDevicePixelRatio(2.0);
+  return pm;
+}
+
 }  // namespace
 
 
@@ -398,6 +407,7 @@ void GlbHudRenderer::readParams() {
   show_kmodel_map = paramInt(params, "ShowKModelMap", 1);
   driving_model = model == "default" ? "Scarab" : model == "kmodel_nav" ? "K-model Nav" :
                   model == "big" ? "Impala" : QString::fromStdString(model);
+  big_model_state = params.get("BigModelState");
 }
 
 void GlbHudRenderer::drawModelMap(QPainter &p) {
@@ -1873,7 +1883,7 @@ void GlbHudRenderer::drawSpeedLimit(QPainter &p, const QPoint &origin) {
 }
 
 void GlbHudRenderer::drawInfoLine(QPainter &p) {
-  drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 72), [&](QPainter &cp) { drawInfoLineContent(cp); });
+  drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 108), [&](QPainter &cp) { drawInfoLineContent(cp); });
   // the brand badge under the steering tune, right-aligned
   if (!ic_brand.isNull()) p.drawPixmap(width() - 20 - ic_brand.width(), 66, ic_brand);
 }
@@ -1929,20 +1939,59 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   const bool gps_fresh = sm.rcv_frame("gpsLocationExternal") > 0 &&
                          nanos_since_boot() - sm.rcv_time("gpsLocationExternal") < 3e9;
   if (gps_fresh && acc >= 0.01f && acc <= 20.f) {
-    static const QPixmap gps_icon = [] {
-      QImageReader reader("../assets/images/hud/gps.svg");
-      reader.setScaledSize(QSize(68, 68));
-      QPixmap pm = QPixmap::fromImage(reader.read());
-      pm.setDevicePixelRatio(2.0);
-      return pm;
-    }();
+    static const QPixmap gps_icon = infoIcon("gps");
     p.drawPixmap(tx, 19, gps_icon);
     tx += 34 + 8;
     p.setPen(QColor(0xff, 0xff, 0xff, 200));
     p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, "GPS " + QString::number(acc, 'f', 1) + "m");
   }
 
+  drawBigModel(p, 46, 58);
   p.restore();
+}
+
+// the big model on the Jetson under the CPU load, as the phone ROM's HUD (on request; further right the traffic light
+// would cover it): the time of one frame while it drives (the camera image's warp on the phone, the LAN and the Jetson;
+// every 50 ms a new one is due), else what it is doing. Nothing when it is not used (BigModelState, selfdrive/modeld/big_model.py)
+void GlbHudRenderer::drawBigModel(QPainter &p, int x, int y) {
+  const SubMaster &sm = *(uiState()->sm);
+  const bool driving = big_model_state == "driving";
+  if (!driving) big_model_ms = 0.f;
+  if (big_model_state.empty()) return;
+
+  const QColor green(74, 222, 128), orange(244, 172, 54), red(255, 90, 90), grey(255, 255, 255, 200);
+  QString value;
+  QColor color = grey;
+  if (driving) {
+    value = "--";
+    if (sm.alive("modelV2")) {
+      const float ms = sm["modelV2"].getModelV2().getModelExecutionTime() * 1000.f;
+      big_model_ms = big_model_ms > 0.f ? big_model_ms + (ms - big_model_ms) * 0.2f : ms;  // over ~1 s (5 a second)
+      value = QString::number(qRound(big_model_ms)) + "ms";
+      color = big_model_ms <= 40.f ? green : big_model_ms <= 50.f ? orange : red;
+    }
+  } else if (big_model_state == "switching") {
+    value = QString::fromUtf8("전환 중");
+    color = orange;
+  } else if (big_model_state == "ready") {
+    value = QString::fromUtf8("준비됨");
+    color = green;
+  } else if (big_model_state == "connecting") {
+    value = QString::fromUtf8("연결 중");
+  } else {  // off: stopped too often in this drive
+    value = QString::fromUtf8("꺼짐");
+    color = red;
+  }
+
+  static const QPixmap icon = infoIcon("chip");
+  const QFontMetrics fm(p.font());
+  const QString name = QString::fromUtf8("외부 모델 ");
+  p.drawPixmap(x, y + 7, icon);
+  x += 34 + 8;
+  p.setPen(grey);
+  p.drawText(QRect(x, y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, name);
+  p.setPen(color);
+  p.drawText(QRect(x + fm.horizontalAdvance(name), y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, value);
 }
 
 // GC pilot: the screen recorder's message (still saving / failed) for 2.5 s, right of the left panel
