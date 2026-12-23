@@ -20,11 +20,15 @@ Adaptations:
   nothing asks for more until the car is off.
 - The last stop begins at the reference's stopping speed (STOP_V_EGO) while the model's plan ends in a stop: the model
   lets the brake go below ~2 km/h, the car crept on and then stopped hard at the phone ROM's 0.3 m/s.
+- The cruise accel is from the predicted speed, not smoothed over 1 s (upstream c06483b, #39589): the car follows late,
+  and the speed swung around the set speed. On a hill the prediction stays off for as long as the hill lasts, which
+  made the car slower uphill; that lasting part is taken out and half of the hill's accel added (CruiseSpeed).
 """
 import numpy as np
 
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
 from openpilot.common.constants import CV
+from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.carrot.cruise_gap import GAP_DEFAULT, read_gap
@@ -37,8 +41,7 @@ from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import LongitudinalMpc, LongitudinalPlanSource, \
   get_T_FOLLOW_by_gap
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import T_IDXS as T_IDXS_MPC
-from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, get_accel_from_plan_rom, should_stop, \
-  smooth_value
+from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, get_accel_from_plan_rom, should_stop
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
@@ -51,18 +54,43 @@ CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
 STOP_V_EGO = 0.5         # m/s, the reference's vEgoStopping
+CRUISE_PREDICT_TAU = 2.0  # s, upstream's v_desired_filter
+CRUISE_HILL_TAU = 3.0     # s, how soon a lasting difference counts as a hill
+CRUISE_HILL_GAIN = 0.5    # the part of the hill's accel that is added; all of it swings more after the hill
+CRUISE_HILL_MAX = 0.6     # m/s^2, a 6% hill
 START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
 
 
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN):
-  target_accel = smooth_value(v_cruise - v_ego, a_cruise_prev, tau=1.0, dt=dt)
-  target_accel = np.clip(target_accel, a_min, ACCEL_MAX)
+def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN, a_hill=0.0):
+  target_accel = np.clip(v_cruise - v_ego + a_hill, a_min, ACCEL_MAX)
   j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
   target_accel = float(np.clip(target_accel, min(a_cruise_prev, a_target_prev) - j_cruise * dt, a_cruise_prev + j_cruise * dt))
 
   return target_accel
+
+
+class CruiseSpeed:
+  """the speed the car is about to have: the measured one, ahead by the planned accel the car has not followed yet"""
+  def __init__(self, dt):
+    self.dt = dt
+    self.v = FirstOrderFilter(0.0, CRUISE_PREDICT_TAU, dt)
+    self.lasting = FirstOrderFilter(0.0, CRUISE_HILL_TAU, dt)  # m/s, the part of v - v_ego that stays: a hill
+
+  def reset(self, v_ego):
+    self.v.x = v_ego
+    self.lasting.x = 0.0
+
+  def update(self, v_ego):
+    """the predicted speed and the accel a hill takes (+ uphill)"""
+    self.v.x = max(0.0, self.v.update(v_ego))
+    limit = CRUISE_HILL_MAX * CRUISE_PREDICT_TAU
+    self.lasting.x = float(np.clip(self.lasting.update(self.v.x - v_ego), -limit, limit))
+    return self.v.x - self.lasting.x, CRUISE_HILL_GAIN * self.lasting.x / CRUISE_PREDICT_TAU
+
+  def follow(self, a_prev, a_target):
+    self.v.x += self.dt * (a_target + a_prev) / 2.0
 
 
 def read_t_follow(params, gap):
@@ -97,6 +125,7 @@ class LongitudinalPlannerNp:
     self.gap_read_t = 0.0
 
     self.a_cruise = init_a
+    self.cruise_speed = CruiseSpeed(dt)
     self.output_a_target = init_a
     self.output_should_stop = False
     self.early_start = False
@@ -147,6 +176,7 @@ class LongitudinalPlannerNp:
     if reset_state:
       self.output_a_target = np.clip(sm['carState'].aEgo, ACCEL_MIN, ACCEL_MAX)
       self.a_cruise = self.output_a_target
+      self.cruise_speed.reset(v_ego)
       self.accel_boost.reset()
       self.curve_speed.reset()
 
@@ -194,7 +224,8 @@ class LongitudinalPlannerNp:
     output_a_target_e2e = a_model + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
+    v_predicted, a_hill = self.cruise_speed.update(v_ego)
+    self.a_cruise = get_cruise_accel(v_cruise, v_predicted, self.a_cruise, self.output_a_target, self.dt, a_cruise_min, a_hill)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     # every personality (ECO the least, SPORT the most) boosts the model's accel while its plan runs ahead of the current
@@ -236,4 +267,6 @@ class LongitudinalPlannerNp:
       vel, acc = sm['modelV2'].velocity.x, sm['modelV2'].acceleration.x
       if len(vel) and get_accel_from_plan(vel, acc, ModelConstants.T_IDXS, action_t=action_t, vEgoStopping=STOP_V_EGO)[1]:
         self.output_should_stop = True
+    a_prev = self.output_a_target
     self.output_a_target = float(np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX))
+    self.cruise_speed.follow(a_prev, self.output_a_target)
