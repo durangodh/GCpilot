@@ -1190,137 +1190,89 @@ void glowLine(QPainter &p, qreal x, qreal y, qreal w, const QColor &col, qreal h
   p.restore();
 }
 
-// fixed pseudo-random numbers (the same stroke every time)
-struct BrushRand {
-  uint32_t s;
-  explicit BrushRand(uint32_t seed) : s(seed) {}
-  qreal next() { s = s * 1664525u + 1013904223u; return (s >> 8) / qreal(1 << 24); }
-  qreal range(qreal a, qreal b) { return a + (b - a) * next(); }
-};
+// smooth noise 0..1 on a grid (value noise), the same every time
+qreal brushNoise(qreal x, qreal y) {
+  auto cell = [](int i, int j) {
+    uint32_t n = (uint32_t)i * 374761393u + (uint32_t)j * 668265263u + 20261214u;
+    n = (n ^ (n >> 13)) * 1274126177u;
+    return ((n ^ (n >> 16)) & 0xffff) / 65535.0;
+  };
+  const int i = (int)std::floor(x), j = (int)std::floor(y);
+  qreal u = x - i, v = y - j;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  return (cell(i, j) * (1 - u) + cell(i + 1, j) * u) * (1 - v) + (cell(i, j + 1) * (1 - u) + cell(i + 1, j + 1) * u) * v;
+}
 
-// smooth noise in [-1, 1] along t (a few random values joined smoothly)
-struct BrushNoise {
-  qreal v[17];
-  explicit BrushNoise(BrushRand &r) { for (qreal &x : v) x = r.range(-1.0, 1.0); }
-  qreal at(qreal t) const {
-    const qreal f = std::clamp(t, 0.0, 1.0) * 16.0;
-    const int i = std::min(15, int(f));
-    const qreal u = f - i, s = u * u * (3.0 - 2.0 * u);
-    return v[i] * (1.0 - s) + v[i + 1] * s;
-  }
-};
+qreal smoothStep(qreal a, qreal b, qreal x) {
+  const qreal u = std::clamp((x - a) / (b - a), 0.0, 1.0);
+  return u * u * (3 - 2 * u);
+}
 
-// a dry brush stroke from left to right (the shape of a stock "brush stroke" sample): a blunt start full of paint,
-// the top half running dry first into thin streaks, the solid lower part narrowing to a point, the streaks going on
-// past it to the far right
+// a slightly bowed stroke of a flat brush from left to right: a round start, parallel bristle marks lighter and darker, a
+// slit opening past the middle and the bristles ending in tufts of different lengths
 QImage brushImage(qreal w, qreal h, const QColor &col) {
   const qreal pad = h * 0.6;
-  QImage img(QSize(int(w + 2 * pad), int(h * 1.6 + 2 * pad)), QImage::Format_ARGB32_Premultiplied);
+  QImage img(QSize(int(w + 2 * pad), int(h * 1.2 + 2 * pad)), QImage::Format_ARGB32_Premultiplied);
   img.fill(Qt::transparent);
-  const qreal x0 = pad, y0 = (img.height() - h) / 2.0 + h * 0.08;  // the stroke's top-left
-  BrushRand rnd(20261214u);
-  BrushNoise nt(rnd), nb(rnd);
-  auto X = [&](qreal t) { return x0 + w * t; };
-  auto top = [&](qreal t) { return y0 - h * 0.16 * t + h * 0.025 * nt.at(t); };             // rises a little to the right
-  const qreal tip = 0.80;                                                                       // where the solid part ends
-  auto bottom = [&](qreal t) {
-    const qreal flat = y0 + h - h * 0.04 * t + h * 0.025 * nb.at(t);
-    if (t < 0.5) return flat;
-    const qreal u = (t - 0.5) / (tip - 0.5), tipy = top(tip) + h * 0.32;
-    return flat + (tipy - flat) * (u * u * (3.0 - 2.0 * u));
+  const qreal mid = img.height() / 2.0, len = w / h;
+
+  // where the bristles end, from the top edge (-1) to the bottom edge (1)
+  static const qreal ends[][2] = {{-1.0, 0.76}, {-0.88, 0.86}, {-0.74, 0.90}, {-0.62, 0.97}, {-0.48, 0.99}, {-0.38, 0.92}, {-0.26, 0.96},
+                                  {-0.14, 0.97}, {0.02, 0.95}, {0.12, 0.94}, {0.22, 0.90}, {0.32, 0.80}, {0.42, 0.80}, {0.52, 0.93},
+                                  {0.64, 0.98}, {0.76, 1.0}, {0.88, 0.97}, {0.95, 0.90}, {1.0, 0.84}};
+  auto endAt = [&](qreal v) {
+    const int n = std::size(ends);
+    if (v <= ends[0][0]) return ends[0][1];
+    for (int i = 1; i < n; i++) {
+      if (v <= ends[i][0]) return ends[i - 1][1] + (ends[i][1] - ends[i - 1][1]) * (v - ends[i - 1][0]) / (ends[i][0] - ends[i - 1][0]);
+    }
+    return ends[n - 1][1];
   };
 
   QImage paint(img.size(), QImage::Format_ARGB32_Premultiplied);
   paint.fill(Qt::transparent);
-  {
-    QPainter q(&paint);
-    q.setRenderHint(QPainter::Antialiasing);
-    q.setPen(Qt::NoPen);
-    q.setBrush(col);
-    // the solid body with its blunt, stepped start
-    const int N = 120;
-    QPainterPath body;
-    body.moveTo(X(0.0), top(0.0) + h * 0.04);
-    for (int i = 0; i <= N; i++) { const qreal t = tip * i / N; body.lineTo(X(t), top(t) + h * rnd.range(-0.006, 0.006) * (1 + 2 * t)); }
-    for (int i = N; i >= 0; i--) { const qreal t = tip * i / N; body.lineTo(X(t), bottom(t) + h * rnd.range(-0.006, 0.006) * (1 + 2 * t)); }
-    body.lineTo(X(0.035), bottom(0.0));
-    body.lineTo(X(0.031), top(0.0) + h * 0.80);
-    body.lineTo(X(0.033), top(0.0) + h * 0.64);
-    body.lineTo(X(0.012), top(0.0) + h * 0.60);
-    body.lineTo(X(0.002), top(0.0) + h * 0.56);
-    body.lineTo(X(0.004), top(0.0) + h * 0.30);
-    body.closeSubpath();
-    q.drawPath(body);
-
-    // streaks past the solid part (upper band to the far right, a few under the point)
-    auto streak = [&](qreal t0, qreal t1, qreal y_of_t_frac, qreal width, bool lower, bool broken) {
-      QPainterPath s;
-      const int M = 40;
-      for (int i = 0; i <= M; i++) {
-        const qreal t = t0 + (t1 - t0) * i / M;
-        const qreal y = lower ? bottom(std::min(t, 0.5)) - h * y_of_t_frac - h * 0.10 * (t - t0)
-                              : top(t) + h * y_of_t_frac * (1.0 - 0.35 * std::max(0.0, t - tip) / (1.0 - tip));
-        i ? s.lineTo(X(t), y) : s.moveTo(X(t), y);
+  for (int x = int(pad) - 1; x < paint.width(); x++) {
+    const qreal px = x + 0.5 - pad, t = px / w, g = t * len;
+    if (t > 1.0) break;
+    // a slight bow: down past the start, up again to the right
+    const qreal center = mid + h * (0.24 * std::sin(M_PI * std::pow(std::max(t, 0.0), 0.85)) - 0.12 * t + 0.03 * (brushNoise(g * 0.5, 3.5) - 0.5));
+    const qreal half = h * (0.50 - 0.05 * smoothStep(0.3, 1.0, t));
+    const qreal rough_top = 0.05 * brushNoise(g * 0.8, 50.5) + 0.05 * brushNoise(g * 4, 70.5);
+    const qreal rough_low = 0.05 * brushNoise(g * 0.8, 40.5) + 0.04 * brushNoise(g * 4, 60.5);
+    // the slit opens past the middle
+    const qreal slit_v = 0.34 + 0.05 * (brushNoise(g * 0.9, 21.5) - 0.5);
+    const qreal slit_w = 0.17 * smoothStep(0.44, 0.74, t) * (0.6 + 0.8 * brushNoise(g * 0.7, 25.5)) - 0.03;
+    // and the brush gets drier
+    const qreal dry = 0.54 * std::pow(smoothStep(0.34, 1.0, t), 0.8);
+    for (int y = 0; y < paint.height(); y++) {
+      qreal sum = 0.0, tone = 0.0;
+      for (qreal dy : {0.125, 0.375, 0.625, 0.875}) {  // fine across the bristles
+        const qreal v = (y + dy - center) / half;
+        if (std::abs(v) > 1.05) continue;
+        // a round start, fuller at the top
+        const qreal u = v > 0 ? v * 0.97 : v * 0.88;
+        const qreal start = h * (0.55 * (1.0 - std::sqrt(std::max(0.0, 1.0 - u * u))) + 0.09 * brushNoise(v * 5 + 20, 1.5));
+        const qreal begin = smoothStep(start - 0.7, start + 0.9, px);
+        if (begin <= 0.0) continue;
+        const qreal edge = 1.0 - smoothStep(0.95 - (v > 0 ? rough_low : rough_top), 1.02 - (v > 0 ? rough_low : rough_top), std::abs(v));
+        const qreal tip = endAt(v) + 0.13 * (brushNoise(v * 12.0 + 40, 5.5) - 0.6) + 0.03 * (brushNoise(g * 7, v * 12 + 5) - 0.5);
+        const qreal end = 1.0 - smoothStep(tip - 0.010, tip + 0.004, t);
+        const qreal slit = smoothStep(slit_w - 0.03, slit_w + 0.03, std::abs(v - slit_v) + 0.07 * (brushNoise(g * 1.8, v * 9 + 15) - 0.5));
+        // small bare spots between the bristles, long and thin
+        const qreal grain = 0.45 * brushNoise(g * 0.8 + 7, v * 7.0 + 30) + 0.38 * brushNoise(g * 1.4 + 90, v * 15.0 + 80) + 0.17 * brushNoise(g * 3.5 + 50, v * 19.0 + 10);
+        const qreal wet = smoothStep(dry - 0.04, dry + 0.03, grain);
+        const qreal a = begin * edge * end * slit * wet;
+        sum += a;
+        // the bristle marks, the same along the whole stroke
+        tone += a * (0.45 * brushNoise(v * 11.0 + 60, 9.5 + g * 0.12) + 0.55 * brushNoise(v * 19.0 + 10, 33.5 + g * 0.22));
       }
-      QLinearGradient g(X(t0), 0, X(t1), 0);
-      QColor c0 = col, c1 = col; c1.setAlpha(0);
-      g.setColorAt(0, c0); g.setColorAt(0.85, c0); g.setColorAt(1, c1);
-      QPen pen(QBrush(g), width, Qt::SolidLine, Qt::FlatCap);
-      if (broken) {  // one or two breaks along it (dashes in units of the width)
-        const qreal d1 = rnd.range(25, 70), d2 = rnd.range(1.0, 4.0);
-        pen.setDashPattern({d1, d2, d1 * rnd.range(0.5, 1.2), d2 * rnd.range(0.5, 2.0)});
-      }
-      q.setPen(pen); q.setBrush(Qt::NoBrush);
-      q.drawPath(s);
-    };
-    for (int k = 0; k < 36; k++) {
-      const qreal yf = rnd.range(0.02, 0.45);
-      streak(rnd.range(0.45, 0.78), rnd.range(0.82, 1.0), yf, h * rnd.range(0.03, 0.075), false, rnd.next() < 0.5);
-    }
-    const qreal low_y[] = {0.05, 0.13, 0.24};
-    for (int k = 0; k < 3; k++) {
-      streak(rnd.range(0.5, 0.6), rnd.range(0.74, 0.9), low_y[k], h * rnd.range(0.025, 0.045), true, false);
-    }
-    // a few specks of paint near the end
-    for (int k = 0; k < 10; k++) {
-      const qreal t = rnd.range(0.82, 1.0);
-      q.setPen(Qt::NoPen); q.setBrush(col);
-      q.drawEllipse(QPointF(X(t), top(t) + h * rnd.range(0.0, 0.45)), h * 0.025, h * 0.02);
-    }
-
-    // the dry part: thin broken gaps along the stroke, few at first and more to the right, mostly in the top half
-    q.setCompositionMode(QPainter::CompositionMode_DestinationOut);
-    for (int k = 0; k < 170; k++) {
-      const qreal t0 = 0.26 + 0.74 * std::sqrt(rnd.next());
-      const qreal len = rnd.range(0.01, 0.10) * (0.6 + t0);
-      const qreal band = t0 < 0.5 ? 0.48 : std::min(0.48 + 0.6 * (t0 - 0.5), 0.75);
-      const qreal yf = rnd.range(0.05, band) * (t0 < 0.4 ? rnd.range(0.4, 1.0) : 1.0);
-      const qreal gw = h * rnd.range(0.015, 0.05) * (0.6 + t0);
-      // a gap of a few pieces, each a little up or down, thinner or wider
-      qreal t = t0;
-      qreal y = top(t0) + h * yf;
-      const int pieces = 2 + int(rnd.next() * 4);
-      for (int j = 0; j < pieces && t < 1.0; j++) {
-        const qreal t1 = std::min(1.0, t + len / pieces * rnd.range(0.6, 1.4));
-        const qreal y1 = y + h * rnd.range(-0.012, 0.012) - h * 0.16 * (t1 - t);
-        q.setPen(QPen(QColor(0, 0, 0, 255), gw * rnd.range(0.6, 1.4), Qt::SolidLine, Qt::RoundCap));
-        q.drawLine(QPointF(X(t), y), QPointF(X(t1), y1));
-        t = t1 + len / pieces * rnd.range(0.0, 0.3);
-        y = y1;
-      }
-    }
-    for (int k = 0; k < 40; k++) {
-      const qreal t0 = rnd.range(0.3, 0.95), t1 = std::min(1.0, t0 + rnd.range(0.02, 0.09));
-      const qreal yf = rnd.range(0.02, 0.14);
-      q.setPen(QPen(QColor(0, 0, 0, 255), h * rnd.range(0.015, 0.04), Qt::SolidLine, Qt::RoundCap));
-      q.drawLine(QPointF(X(t0), top(t0) + h * yf), QPointF(X(t1), top(t1) + h * yf));
-    }
-    // a gap that splits the point from the lower streaks
-    {
-      QPainterPath s;
-      for (int i = 0; i <= 40; i++) { const qreal t = 0.55 + 0.3 * i / 40; const qreal y = std::min(bottom(t), bottom(0.5)) - h * 0.06; i ? s.lineTo(X(t), y) : s.moveTo(X(t), y); }
-      q.setPen(QPen(QColor(0, 0, 0, 255), h * 0.03, Qt::SolidLine, Qt::RoundCap));
-      q.drawPath(s);
+      if (sum <= 0.0) continue;
+      const qreal k = std::clamp((tone / sum - 0.5) * 2.2, -1.0, 1.0);  // -1 dark .. 1 light
+      const QColor c = k > 0 ? QColor(int(col.red() + (255 - col.red()) * 0.28 * k), int(col.green() + (255 - col.green()) * 0.28 * k),
+                                      int(col.blue() + (255 - col.blue()) * 0.28 * k))
+                             : QColor(int(col.red() * (1 + 0.42 * k)), int(col.green() * (1 + 0.42 * k)), int(col.blue() * (1 + 0.42 * k)));
+      reinterpret_cast<QRgb *>(paint.scanLine(y))[x] = qPremultiply(qRgba(c.red(), c.green(), c.blue(), qRound(sum / 4.0 * col.alpha())));
     }
   }
   QPainter p(&img);
@@ -1333,7 +1285,7 @@ QImage brushImage(qreal w, qreal h, const QColor &col) {
     QColor g = col; g.setAlpha(255);
     t.fillRect(tint.rect(), g);
   }
-  p.setOpacity(0.05);
+  p.setOpacity(0.022);
   for (int r : {3, 6, 9})
     for (int a = 0; a < 12; a++) {
       const qreal ang = a * M_PI / 6.0;
@@ -1550,7 +1502,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const QColor glow = a_ego > 0.25f ? QColor(60, 220, 120) : a_ego < -0.35f ? QColor(255, 70, 70) : NEON_CYAN;
     neonText(p, x0 + 6, area_top + 160, speed_str, speed_str.size() >= 3 ? 120 : 150, "SemiBold", glow);
     // on request a brush stroke from left to right, a little lower so it stands off the speed, on under the set speed
-    brushLine(p, x0, area_top + 200, x1 - x0, glow, 36);
+    brushLine(p, x0, area_top + 200, x1 - x0, glow, 40);
 
     // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
     // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled)
