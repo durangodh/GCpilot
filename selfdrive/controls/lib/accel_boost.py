@@ -8,11 +8,11 @@ PLAN_GATE = [-0.5, 1.0]  # m/s the plan runs ahead of holding the current speed:
 
 def get_accel_boost(personality=log.LongitudinalPersonality.standard):
   # extra accel on top of the model's in m/s^2, and the extra fraction of the model's accel when speeding up
-  # the phone ROM's; GC pilot: aggressive = SPORT, standard = NORMAL, relaxed = ECO (the model's accel as it is)
+  # GC pilot: aggressive = SPORT (the phone ROM's), standard = NORMAL (halfway), relaxed = ECO (the phone ROM's standard)
   if personality in (log.LongitudinalPersonality.relaxed, log.LongitudinalPersonality.moreRelaxed):
-    return 0.0, 0.0
-  elif personality==log.LongitudinalPersonality.standard:
     return 0.15, 0.1
+  elif personality==log.LongitudinalPersonality.standard:
+    return 0.225, 0.15
   elif personality==log.LongitudinalPersonality.aggressive:
     return 0.3, 0.2
   else:
