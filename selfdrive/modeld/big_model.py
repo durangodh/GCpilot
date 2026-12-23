@@ -21,7 +21,8 @@ from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 
 KEY = 'big'
 SPEC_FILE = Path(__file__).with_name('big_model.json')
-PHONE_IP, JETSON_IP, PREFIX = '192.168.77.1', '192.168.77.2', '192.168.77.0/24'
+# 198.18.0.0/15 is reserved for device tests: no home Wi-Fi or phone hotspot uses it
+PHONE_IP, JETSON_IP, PREFIX = '198.18.77.1', '198.18.77.2', '198.18.77.0/24'
 PORT = 5599
 LINK_TIMEOUT = 10.   # comma's wait_for_chestnut
 LOAD_TIMEOUT = 60.   # comma's BIG_MODEL_TIMEOUT

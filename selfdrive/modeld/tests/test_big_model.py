@@ -300,7 +300,7 @@ def test_link(tmp_path, monkeypatch):
   (tmp_path / 'eth0' / 'carrier').write_text('1\n')
   calls.clear()
   assert big_model.wait_for_link(.2)
-  assert calls == ['link set eth0 up', '-4 addr show dev eth0', 'addr add 192.168.77.1/24 dev eth0',
-                   'route replace 192.168.77.0/24 dev eth0 src 192.168.77.1 table main', 'rule show',
-                   'rule add to 192.168.77.0/24 lookup main pref 5000']
+  assert calls == ['link set eth0 up', '-4 addr show dev eth0', 'addr add 198.18.77.1/24 dev eth0',
+                   'route replace 198.18.77.0/24 dev eth0 src 198.18.77.1 table main', 'rule show',
+                   'rule add to 198.18.77.0/24 lookup main pref 5000']
   assert not any('default' in c for c in calls)

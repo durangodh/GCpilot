@@ -46,7 +46,7 @@ LAN=$(for d in /sys/class/net/*; do n=$(basename "$d"); [ -e "$d/device" ] && [ 
 # internet connection over this port keeps working until then
 nmcli -t -f NAME connection show | grep -x bigmodel-phone >/dev/null && nmcli connection delete bigmodel-phone
 nmcli connection add type ethernet ifname "$LAN" con-name bigmodel-phone autoconnect yes save yes \
-  connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 192.168.77.2/24 ipv4.never-default yes ipv6.method disabled
+  connection.autoconnect-priority 100 ipv4.method manual ipv4.addresses 198.18.77.2/24 ipv4.never-default yes ipv6.method disabled
 
 cat > /etc/systemd/system/bigmodel-power.service <<EOF
 [Unit]
@@ -78,7 +78,7 @@ SupplementaryGroups=video render
 WorkingDirectory=$ROOT
 Environment=PYTHONUNBUFFERED=1 PYTHONPATH=$ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 ExecStartPre=+/sbin/sysctl -q -w net.ipv4.ip_nonlocal_bind=1
-ExecStart=$ROOT/venv/bin/python -m jetlink.server.main --backend trt --transport tcp --host 192.168.77.2 --port 5599 --cache $ROOT/cache
+ExecStart=$ROOT/venv/bin/python -m jetlink.server.main --backend trt --transport tcp --host 198.18.77.2 --port 5599 --cache $ROOT/cache
 Restart=always
 RestartSec=3
 TimeoutStopSec=15
@@ -88,7 +88,7 @@ KillSignal=SIGINT
 WantedBy=multi-user.target
 EOF
 
-# gives the phone its address (192.168.77.1) and no gateway or name server, so its internet stays as it is
+# gives the phone its address (198.18.77.1) and no gateway or name server, so its internet stays as it is
 cat > /etc/systemd/system/bigmodel-dhcp.service <<EOF
 [Unit]
 Description=Address for the phone on the LAN
@@ -96,7 +96,7 @@ After=NetworkManager.service
 
 [Service]
 ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface=$LAN --bind-dynamic --no-ping \\
-  --dhcp-range=192.168.77.1,192.168.77.1,255.255.255.0,infinite --dhcp-option=3 --dhcp-option=6 --dhcp-authoritative --leasefile-ro
+  --dhcp-range=198.18.77.1,198.18.77.1,255.255.255.0,infinite --dhcp-option=3 --dhcp-option=6 --dhcp-authoritative --leasefile-ro
 Restart=always
 RestartSec=3
 
