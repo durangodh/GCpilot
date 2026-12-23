@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import os
-import threading
 import time
 import numpy as np
 import cereal.messaging as messaging
@@ -81,40 +80,6 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
                                   shouldStop=bool(stop),
                                   desiredVelocity=float(desired_velocity_now))
 
-def load_big_model(params, small):
-  """comma's big model on the Jetson (big_model.py), loaded before the drive as comma's modeld does; None: the phone's
-  model drives"""
-  params.put_bool("BigModelLoading", True)
-  model, link = None, False
-
-  def load():
-    nonlocal model, link
-    try:
-      link = big_model.wait_for_link()
-      if not link:
-        cloudlog.error("big model: no LAN link to the Jetson")
-        return
-      m = big_model.BigModel(small)
-      m.warmup()
-      model = m
-    except Exception:
-      cloudlog.exception("big model load failed")
-
-  loader = threading.Thread(target=load, daemon=True)
-  loader.start()
-  loader.join(big_model.LINK_TIMEOUT + big_model.LOAD_TIMEOUT)
-  loaded = model
-  if loaded is None and link and not params.get_bool("BigModelRetry"):
-    # the Jetson can still be starting, retry once with an onroad cycle
-    cloudlog.error("big model load failed, cycling onroad to retry")
-    params.put_bool("BigModelRetry", True)
-    params.put_bool("OnroadCycleRequested", True)
-  else:
-    params.put_bool("BigModelActive", loaded is not None)
-  params.put_bool("BigModelLoading", False)
-  return loaded
-
-
 class FrameMeta:
   frame_id: int = 0
   timestamp_sof: int = 0
@@ -139,11 +104,14 @@ def main(demo=False):
     cloudlog.exception(f"driving model {selected} could not be loaded, using the default")
     model = DrivingModel()
   model.warmup()
-  small_model = model
-  params.put_bool("BigModelLoading", False)
-  params.remove("BigModelActive")
+  # the big model on the Jetson takes over while not engaged (big_model.py)
+  params.remove("BigModelState")
+  jetson = None
   if params.get_bool("BigModelEnabled"):
-    model = load_big_model(params, small_model) or small_model
+    try:
+      jetson = big_model.JetsonSwitch(params, model)
+    except Exception:
+      cloudlog.exception("big model: not used")
   params.put("DrivingModelActive", model.key)
   cloudlog.warning(f"driving model: {model.key}")
 
@@ -173,7 +141,7 @@ def main(demo=False):
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry", "s20Noo"])
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "wideRoadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
-                  "controlsState", "liveDelay", "carrotMan", "radarState", "livePose", "navInstruction"])
+                  "controlsState", "liveDelay", "carrotMan", "radarState", "livePose", "navInstruction", "selfdriveState", "onroadEvents"])
 
   publish_state = PublishState()
   map_input = MapInput()  # the K-model Nav route map (selfdrive/navigation/mapsd.py)
@@ -272,6 +240,16 @@ def main(demo=False):
       meta_extra = meta_main
 
     sm.update(0)
+    if jetson is not None:
+      engaged = not sm.alive['selfdriveState'] or sm['selfdriveState'].enabled
+      entry_blocked = any(e.name == log.OnroadEvent.EventName.bigModelLoading for e in sm['onroadEvents']) and \
+                      sm.logMonoTime['selfdriveState'] > sm.logMonoTime['onroadEvents']
+      driver = jetson.update(engaged, entry_blocked)
+      if driver is not model:
+        cloudlog.warning(f"driving model: {driver.key}")
+        model = driver
+        params.put_nonblocking("DrivingModelActive", model.key)
+        run_count = 0
     desire = DH.desire
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["roadCameraState"].frameId
@@ -362,14 +340,12 @@ def main(demo=False):
                                       (sm["wideRoadCameraState"] if use_extra_client else sm["roadCameraState"]).measuredGreyFraction),
                                navigation=k_navigation, nav_map=nav_map, prepare_only=prepare_only)
     except Exception:
-      if model is small_model:
+      if jetson is None or not jetson.driving:
         raise
-      # comma: fall back to the small model for the rest of the drive
+      # comma: fall back to the small model
       cloudlog.exception("big model failed, fall back to small")
-      params.put_bool("BigModelActive", False)
-      model.close()
-      model = small_model
-      params.put("DrivingModelActive", model.key)
+      model = jetson.failed()
+      params.put_nonblocking("DrivingModelActive", model.key)
       run_count = 0
       model_output = None
     mt2 = time.perf_counter()

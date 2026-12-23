@@ -1,13 +1,14 @@
 """The big model on the Jetson (selfdrive/modeld/big_model.py) against the real server (third_party/jetlink) on a local
 port, with an engine that answers fixed numbers."""
 import json
+import socket
 import threading
 import time
 
 import numpy as np
 import pytest
 
-from openpilot.selfdrive.modeld import big_model, modeld
+from openpilot.selfdrive.modeld import big_model
 
 big_model.jetlink()
 from jetlink.server.backends.base import IO, write_sidecar
@@ -17,6 +18,7 @@ from jetlink.server.session import EngineHost
 from jetlink.transport.tcp import TcpTransport
 
 SPEC = big_model.read_spec()
+REAL = big_model.BigModel
 
 
 class FakeEngine:
@@ -107,6 +109,10 @@ class Server:
       pass  # the socket was closed
 
   def close(self):
+    try:
+      self.socket.shutdown(socket.SHUT_RDWR)  # wakes accept(), which would still take one connection
+    except OSError:
+      pass
     self.socket.close()
     if self.transport is not None:
       self.transport.close()
@@ -241,47 +247,144 @@ def test_no_usable_jetson(tmp_path, case):
 
 
 class FakeParams(dict):
-  def put_bool(self, key, value):
+  def put_nonblocking(self, key, value):
     self[key] = value
 
-  def get_bool(self, key):
-    return bool(self.get(key))
+
+class Switch:
+  """JetsonSwitch on a clock of its own; each connected big model is a real one on the test server"""
+
+  def __init__(self, monkeypatch, connect_model):
+    self.params = FakeParams()
+    self.small = Small()
+    self.t = 100.
+    monkeypatch.setattr(big_model, 'background_priority', lambda: None)
+    monkeypatch.setattr(big_model, 'wait_for_link', lambda: True)
+    monkeypatch.setattr(big_model, 'BigModel', connect_model)
+    monkeypatch.setattr(big_model, 'PING_TIME', .05)
+    monkeypatch.setattr(big_model, 'RETRY_TIME', .05)
+    self.sw = big_model.JetsonSwitch(self.params, self.small)
+    monkeypatch.setattr(self.sw, 'now', lambda: self.t)
+
+  @property
+  def state(self):
+    return self.params['BigModelState']
+
+  def step(self, engaged=False, entry_blocked=False, dt=.05):
+    self.t += dt
+    return self.sw.update(engaged, entry_blocked)
+
+  def wait(self, connected=True):
+    end = time.monotonic() + 5
+    while (self.sw.model is not None) != connected:
+      assert time.monotonic() < end
+      time.sleep(.01)
+
+  def close(self):
+    # its thread would go on with the next test's server
+    self.sw.state = 'off'
+    for model in (self.sw.model, self.sw.current):
+      if isinstance(model, REAL):
+        model.close()
+    self.sw.thread.join(10)
+    assert not self.sw.thread.is_alive()
+
+  def take_over(self):
+    self.wait()
+    self.step()
+    self.step(dt=big_model.DISENGAGED_TIME)
+    for _ in range(100):  # a ping can be under way
+      model = self.step(entry_blocked=True, dt=0.)
+      if model is not self.small:
+        return model
+      time.sleep(.01)
+    raise AssertionError('did not take over')
 
 
-class FakeBig:
-  def __init__(self, small):
-    self.warmed = False
-
-  def warmup(self):
-    self.warmed = True
-
-
-def test_load(monkeypatch):
-  monkeypatch.setattr(big_model, 'wait_for_link', lambda: True)
-  monkeypatch.setattr(big_model, 'BigModel', FakeBig)
-  params = FakeParams()
-  assert modeld.load_big_model(params, Small()).warmed
-  assert params == {'BigModelActive': True, 'BigModelLoading': False}
+@pytest.fixture
+def switch(server, monkeypatch):
+  s = Switch(monkeypatch, lambda small: REAL(small, host='127.0.0.1', port=server.port, timeout=2.))
+  yield s
+  s.close()
 
 
-def test_load_retries_once(monkeypatch):
+def test_phone_model_drives_while_engaged(switch):
+  assert switch.state == 'connecting' and switch.step(engaged=True) is switch.small
+  switch.wait()
+  for _ in range(200):  # ready, but never while engaged, whatever selfdrived's events say
+    assert switch.step(engaged=True, entry_blocked=True) is switch.small
+  assert switch.state == 'ready'
+
+
+def test_takes_over_once_disengaged(server, switch):
+  switch.wait()
+  switch.step(engaged=True)
+  assert switch.step() is switch.small and switch.state == 'ready'  # a short disengagement does not count
+  assert switch.step(engaged=True, dt=.9) is switch.small
+  switch.step()
+  # it asks for no engaging first, and waits for the answer
+  assert switch.step(dt=big_model.DISENGAGED_TIME) is switch.small and switch.state == 'switching'
+  assert switch.step() is switch.small
+  # engaged in that moment: the phone's model stays
+  assert switch.step(engaged=True, entry_blocked=True) is switch.small and switch.state == 'ready'
+  model = switch.take_over()
+  assert model.key == 'big' and switch.small.resets == 1
+  server.engine.seen.clear()
+  # no engaging until its history is filled
+  for _ in range(big_model.WARM_FRAMES):
+    assert switch.step(dt=1.) is model and switch.state == 'switching'
+    run(model)
+  assert server.engine.seen[0]['state'] == 0 and server.engine.seen[-1]['state'] == big_model.WARM_FRAMES - 1
+  assert switch.step() is model and switch.state == 'driving'
+  assert switch.step(engaged=True) is model
+
+
+def test_comes_back_after_a_failure(server, switch):
+  model = switch.take_over()
+  run(model)
+  switch.step(engaged=True)
+  server.transport.close()
+  with pytest.raises(Exception):
+    run(model)
+  assert switch.sw.failed() is switch.small and switch.state == 'connecting'
+  assert switch.step(engaged=True) is switch.small
+  switch.wait()  # connected again
+  assert switch.step(engaged=True, dt=10.) is switch.small and switch.state == 'ready'
+  again = switch.take_over()
+  assert again is not model and run(again) is not None
+
+
+def test_stays_on_the_phone_after_repeated_failures(switch):
+  for i in range(big_model.MAX_FAILURES):
+    switch.take_over()
+    switch.sw.failed()
+    assert switch.state == ('off' if i == big_model.MAX_FAILURES - 1 else 'connecting')
+  time.sleep(.3)
+  assert switch.sw.model is None and switch.step(dt=10., entry_blocked=True) is switch.small and switch.state == 'off'
+
+
+def test_lost_while_it_waits(server, switch):
+  switch.wait()
+  switch.step(engaged=True)
+  transport = server.transport
+  transport.close()
+  end = time.monotonic() + 5
+  while server.transport is transport:  # noticed by the ping and connected again; the phone's model never stopped
+    assert time.monotonic() < end and switch.step(engaged=True) is switch.small
+    time.sleep(.01)
+  assert run(switch.take_over()) is not None
+
+
+@pytest.mark.parametrize('case', ['no cable', 'no Jetson'])
+def test_not_there(monkeypatch, case):
   def fail(small):
     raise TimeoutError
-  monkeypatch.setattr(big_model, 'wait_for_link', lambda: True)
-  monkeypatch.setattr(big_model, 'BigModel', fail)
-  params = FakeParams()
-  assert modeld.load_big_model(params, Small()) is None
-  assert params == {'BigModelRetry': True, 'OnroadCycleRequested': True, 'BigModelLoading': False}
-  params.pop('OnroadCycleRequested')
-  assert modeld.load_big_model(params, Small()) is None
-  assert params == {'BigModelRetry': True, 'BigModelActive': False, 'BigModelLoading': False}
-
-
-def test_load_without_a_cable_does_not_retry(monkeypatch):
-  monkeypatch.setattr(big_model, 'wait_for_link', lambda: False)
-  params = FakeParams()
-  assert modeld.load_big_model(params, Small()) is None
-  assert params == {'BigModelActive': False, 'BigModelLoading': False}
+  s = Switch(monkeypatch, fail)
+  monkeypatch.setattr(big_model, 'wait_for_link', lambda: case != 'no cable')
+  for _ in range(20):
+    assert s.step(entry_blocked=True, dt=1.) is s.small and s.state == 'connecting'
+    time.sleep(.01)
+  s.close()
 
 
 def test_link(tmp_path, monkeypatch):

@@ -851,13 +851,13 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOWER, VisualAlert.none, AudibleAlert.none, .2),
   },
 
-  # comma's big model (on the Jetson, selfdrive/modeld/big_model.py)
+  # comma's big model (on the Jetson, selfdrive/modeld/big_model.py); Loading: it takes over
   EventName.bigModelLoading: {
-    ET.NO_ENTRY: NoEntryAlert("Big Model Loading"),
+    ET.NO_ENTRY: NoEntryAlert("Switching to the Jetson Model"),
   },
   EventName.bigModelFailed: {
     ET.SOFT_DISABLE: soft_disable_alert("Big Model Failed"),
-    ET.PERMANENT: NormalPermanentAlert("Big Model Failed", "Restart the car to retry, small model is still available", duration=20.),
+    ET.PERMANENT: NormalPermanentAlert("Big Model Failed", "The phone's model drives, the Jetson is connected again", duration=20.),
   },
 
   # Different openpilot services communicate between each other at a certain

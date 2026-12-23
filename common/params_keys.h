@@ -230,9 +230,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DrivingModel", {PERSISTENT, STRING, "default"}},  // Settings > Software, selfdrive/modeld/driving_models.py
     {"DrivingModelActive", {CLEAR_ON_MANAGER_START, STRING}},  // the model modeld runs
     {"BigModelEnabled", {PERSISTENT, BOOL, "0"}},  // Settings > Software, selfdrive/modeld/big_model.py
-    {"BigModelActive", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
-    {"BigModelLoading", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, BOOL}},
-    {"BigModelRetry", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
+    {"BigModelState", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, STRING}},
     {"DrivingModelPrep", {CLEAR_ON_MANAGER_START, STRING}},  // selfdrive/modeld/model_prep.py
     {"DrivingModelReady", {CLEAR_ON_MANAGER_START, STRING}},
     {"DrivingModelRestart", {CLEAR_ON_MANAGER_START, BOOL}},  // manager restarts modeld (not engaged)

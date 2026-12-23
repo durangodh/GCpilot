@@ -223,12 +223,18 @@ void SoftwarePanel::updateModelLabel(bool blocked) {
 }
 
 void SoftwarePanel::updateBigModelLabel() {
-  QString desc = tr("Drives with comma's big model on a Jetson connected with a LAN cable. Without the Jetson, or once it stops, the phone's own model drives. A change applies from the next start.");
-  if (is_onroad && params.getBool("BigModelLoading")) {
-    desc += "\n" + tr("Connecting to the Jetson. It can take a minute or two.");
-  } else if (is_onroad && !params.get("BigModelActive").empty()) {
-    desc += "\n" + (params.getBool("BigModelActive") ? tr("Driving now with the Jetson.") :
-                    tr("The Jetson does not answer, so the phone's model drives. Check its power and the LAN cable, then restart the car."));
+  QString desc = tr("Drives with comma's big model on a Jetson connected with a LAN cable. The phone's own model drives first; once the Jetson is ready, it takes over when you disengage. When the Jetson stops, the phone's model drives. A change applies from the next start.");
+  const std::string state = is_onroad ? params.get("BigModelState") : "";  // selfdrive/modeld/big_model.py
+  if (state == "connecting") {
+    desc += "\n" + tr("The phone's model drives now. Connecting to the Jetson; if this stays, check its power and the LAN cable.");
+  } else if (state == "ready") {
+    desc += "\n" + tr("The Jetson is ready. It takes over when you disengage.");
+  } else if (state == "switching") {
+    desc += "\n" + tr("Changing to the Jetson. You can engage in a few seconds.");
+  } else if (state == "driving") {
+    desc += "\n" + tr("Driving now with the Jetson.");
+  } else if (state == "off") {
+    desc += "\n" + tr("The Jetson stopped several times, so the phone's model drives until the next start. Check its power and the LAN cable.");
   }
   bigModelToggle->setDescription(desc);
 }
@@ -243,7 +249,7 @@ void SoftwarePanel::updateLabels() {
   fs_watch->addParam("UpdateFailedCount");
   fs_watch->addParam("UpdaterState");
   fs_watch->addParam("UpdateAvailable");
-  for (const char *key : {"DrivingModel", "DrivingModelPrep", "DrivingModelReady", "DrivingModelActive", "BigModelLoading", "BigModelActive"}) {
+  for (const char *key : {"DrivingModel", "DrivingModelPrep", "DrivingModelReady", "DrivingModelActive", "BigModelState"}) {
     fs_watch->addParam(key);
   }
 

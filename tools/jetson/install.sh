@@ -65,7 +65,8 @@ TimeoutStartSec=60
 WantedBy=multi-user.target
 EOF
 
-# listens on the phone's LAN address only; it starts loading the model before the cable is up
+# listens on the phone's LAN address only; it starts loading the model before the cable is up. It serves one connection
+# at a time: a pulled cable has to end the old one within seconds, or the phone could not connect again
 cat > /etc/systemd/system/bigmodel.service <<EOF
 [Unit]
 Description=comma's big driving model for the phone
@@ -79,6 +80,7 @@ SupplementaryGroups=video render
 WorkingDirectory=$ROOT
 Environment=PYTHONUNBUFFERED=1 PYTHONPATH=$ROOT OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 ExecStartPre=+/sbin/sysctl -q -w net.ipv4.ip_nonlocal_bind=1
+ExecStartPre=+/sbin/sysctl -q -w net.ipv4.tcp_keepalive_time=5 net.ipv4.tcp_keepalive_intvl=2 net.ipv4.tcp_keepalive_probes=3 net.ipv4.tcp_retries2=6
 ExecStart=$ROOT/venv/bin/python -m jetlink.server.main --backend trt --transport tcp --host 198.18.77.2 --port 5599 --cache $ROOT/cache
 Restart=always
 RestartSec=3

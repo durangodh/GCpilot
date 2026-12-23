@@ -123,8 +123,7 @@ class SelfdriveD:
     self.experimental_mode = bool(self.CP.openpilotLongitudinalControl)
     self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
-    self.big_model_loading = self.params.get_bool("BigModelLoading")
-    self.big_model_active = self.params.get("BigModelActive")  # None: not used
+    self.big_model_state = self.params.get("BigModelState")  # None: not used
 
     car_recognized = self.CP.brand != 'mock'
 
@@ -158,11 +157,10 @@ class SelfdriveD:
     self.phone_battery_low = False
     self.npilot_onroad_test = False
     self.updater_busy = False
-    # comma's big model handling: loading, driving, failed, and when that last changed
-    self.big_loading_prev = False
-    self.big_model_drives = False
+    self.big_model_state_prev = None
+    self.big_model_change_t = 0.
+    self.big_model_drove = False
     self.big_model_failed = False
-    self.big_model_ready_t = 0.
     self.state_machine = StateMachine()
     self.reverse_reengage = ReverseReengage()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
@@ -198,24 +196,27 @@ class SelfdriveD:
       self.events.add(EventName.joystickDebug)
       self.startup_event = None
 
-    # comma's: no engaging while the big model loads, and a soft disable when it fails while engaged
-    if self.big_loading_prev and not self.big_model_loading:
-      self.big_model_ready_t = time.monotonic()
-    self.big_loading_prev = self.big_model_loading
-    if self.big_loading_prev:
+    # the big model on the Jetson (modeld/big_model.py): no engaging while it takes over, and as comma a soft disable
+    # when it fails while engaged
+    state = self.big_model_state
+    if self.big_model_state_prev == 'switching' and state == 'connecting' and not self.enabled:
+      self.big_model_change_t = time.monotonic()  # it failed while its history was filling
+    self.big_model_state_prev = state
+    if state == 'switching':
       self.events.add(EventName.bigModelLoading)
-    model_unavailable = self.big_model_active is True and self.sm.seen['modelV2'] and not self.sm.alive['modelV2']
-    big_failed = self.big_model_active is False or model_unavailable
+    big_drives = state == 'driving'
+    self.big_model_drove |= big_drives
+    model_unavailable = big_drives and self.sm.seen['modelV2'] and not self.sm.alive['modelV2']
+    big_failed = model_unavailable or (self.big_model_drove and not big_drives)
+    big_failed_engaged = big_failed and (self.enabled or model_unavailable)
     if big_failed and not self.big_model_failed:
       self.events.add(EventName.bigModelFailed)
-      self.big_model_ready_t = time.monotonic()
+      self.big_model_change_t = time.monotonic()
     self.big_model_failed = big_failed
-    if self.big_model_active:
-      self.big_model_drives = True
-    if not self.enabled and not model_unavailable:
-      self.big_model_drives = False
-    # the load (and a change to the small model) holds modelV2 and what follows it back on purpose
-    big_model_settling = self.big_loading_prev or time.monotonic() < self.big_model_ready_t + 5.
+    if not self.enabled:
+      self.big_model_drove = big_drives
+    # a change of the model holds modelV2 and what follows it back
+    big_model_settling = state == 'switching' or time.monotonic() < self.big_model_change_t + 5.
 
     if self.sm.recv_frame['alertDebug'] > 0:
       self.events.add(EventName.longitudinalManeuver)
@@ -397,7 +398,7 @@ class SelfdriveD:
     # All events here should at least have NO_ENTRY and SOFT_DISABLE.
     num_events = len(self.events)
 
-    if self.big_model_drives and big_failed:
+    if big_failed_engaged:
       self.events.add(EventName.bigModelFailed)
 
     not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning}
@@ -663,8 +664,7 @@ class SelfdriveD:
       self.personality = read_personality(self.params)
       self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
-      self.big_model_loading = self.params.get_bool("BigModelLoading")
-      self.big_model_active = self.params.get("BigModelActive")
+      self.big_model_state = self.params.get("BigModelState")
       self.npilot_onroad_test = NPILOT and self.params.get_bool("NpilotOnroadTest")
       self.updater_busy = self.params.get("UpdaterState") not in (None, "", "idle")
       time.sleep(0.1)

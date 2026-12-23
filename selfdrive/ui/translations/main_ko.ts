@@ -2125,20 +2125,28 @@ This may take up to a minute.</source>
         <translation>빅모델 (젯슨)</translation>
     </message>
     <message>
-        <source>Drives with comma&apos;s big model on a Jetson connected with a LAN cable. Without the Jetson, or once it stops, the phone&apos;s own model drives. A change applies from the next start.</source>
-        <translation>랜선으로 연결한 젯슨에서 콤마 빅모델을 돌려 주행해요. 젯슨이 없거나 중간에 멈추면 폰 모델로 주행해요. 바꾸면 다음 시동부터 적용돼요.</translation>
+        <source>Drives with comma&apos;s big model on a Jetson connected with a LAN cable. The phone&apos;s own model drives first; once the Jetson is ready, it takes over when you disengage. When the Jetson stops, the phone&apos;s model drives. A change applies from the next start.</source>
+        <translation>랜선으로 연결한 젯슨에서 콤마 빅모델을 돌려 주행해요. 출발은 폰 모델로 하고, 젯슨이 준비된 뒤 인게이지를 해제하면 젯슨으로 바뀌어요. 젯슨이 멈추면 폰 모델로 주행해요. 이 설정을 바꾸면 다음 시동부터 적용돼요.</translation>
     </message>
     <message>
-        <source>Connecting to the Jetson. It can take a minute or two.</source>
-        <translation>젯슨에 연결하는 중이에요. 1~2분 걸릴 수 있어요.</translation>
+        <source>The phone&apos;s model drives now. Connecting to the Jetson; if this stays, check its power and the LAN cable.</source>
+        <translation>지금은 폰 모델이에요. 젯슨에 연결하는 중이에요. 계속 이대로면 젯슨 전원과 랜선을 확인해 주세요.</translation>
+    </message>
+    <message>
+        <source>The Jetson is ready. It takes over when you disengage.</source>
+        <translation>젯슨이 준비됐어요. 인게이지를 해제하면 젯슨으로 바뀌어요.</translation>
+    </message>
+    <message>
+        <source>Changing to the Jetson. You can engage in a few seconds.</source>
+        <translation>젯슨으로 바꾸는 중이에요. 몇 초 뒤에 인게이지할 수 있어요.</translation>
     </message>
     <message>
         <source>Driving now with the Jetson.</source>
         <translation>지금 젯슨으로 주행 중이에요.</translation>
     </message>
     <message>
-        <source>The Jetson does not answer, so the phone&apos;s model drives. Check its power and the LAN cable, then restart the car.</source>
-        <translation>젯슨이 응답하지 않아 폰 모델로 주행해요. 젯슨 전원과 랜선을 확인하고 시동을 다시 걸어 주세요.</translation>
+        <source>The Jetson stopped several times, so the phone&apos;s model drives until the next start. Check its power and the LAN cable.</source>
+        <translation>젯슨이 여러 번 멈춰서 다음 시동까지 폰 모델로 주행해요. 젯슨 전원과 랜선을 확인해 주세요.</translation>
     </message>
     <message>
         <source>Disengage to change the driving model</source>

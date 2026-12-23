@@ -1,14 +1,18 @@
-"""comma's big driving model on a Jetson on the wired LAN, used the way comma's modeld uses it on its external GPU:
+"""comma's big driving model on a Jetson on the wired LAN. comma loads it before the drive; here the phone's model drives
+meanwhile, and the models change only while not engaged (JetsonSwitch):
 
-  - it is loaded before the drive (up to LOAD_TIMEOUT); the phone's own model is loaded too and stands by
-  - when it fails, the phone's model drives for the rest of the drive; it does not come back until the car restarts
+  - the phone's own model drives from the start; the Jetson is connected in the background
+  - once it is ready and openpilot is not engaged, it takes over; engaging waits until its history is filled
+  - when it fails, the phone's model drives at once (a soft disable while engaged) and the Jetson is connected again
 
 The phone warps the camera frames, the Jetson (tools/jetson, third_party/jetlink) runs the model and keeps its state.
 big_model.json is the model's pinned contract: comma's big model in openpilot 1.0.1 (Impala). tools/jetson/get_model.py makes it.
 """
 import json
+import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -26,6 +30,11 @@ PHONE_IP, JETSON_IP, PREFIX = '198.18.77.1', '198.18.77.2', '198.18.77.0/24'
 PORT = 5599
 LINK_TIMEOUT = 10.   # comma's wait_for_chestnut
 LOAD_TIMEOUT = 60.   # comma's BIG_MODEL_TIMEOUT
+RETRY_TIME = 5.      # after a failed connection or a failure while driving
+PING_TIME = 2.       # a ready Jetson that waits is checked this often
+DISENGAGED_TIME = 1. # not engaged for this long before the Jetson takes over
+WARM_FRAMES = 60     # no engaging until it ran this many after it took over; its answer depends on the last 36 images
+MAX_FAILURES = 3     # while driving; then the phone's model drives until the next start
 # modelV2 counts as dead after 0.5 s. (comma waits 3 s for its GPU.) A lost LAN packet is sent again after 0.2 s
 FRAME_TIMEOUT = 0.5
 NET_DIR = Path('/sys/class/net')
@@ -121,6 +130,7 @@ class BigModel:
   def connect(self, host, port, end):
     client_class, _ = jetlink()
     # the Jetson may still be starting: keep trying until it answers with the pinned model loaded
+    problem = None
     while True:
       client = None
       try:
@@ -135,7 +145,9 @@ class BigModel:
           client.close()
         if time.monotonic() > end - 1:
           raise
-        cloudlog.warning(f"big model: not ready: {e}")
+        if str(e) != problem:
+          problem = str(e)
+          cloudlog.warning(f"big model: not ready: {e}")
         time.sleep(1)
 
   def validate_camera(self, client):
@@ -177,5 +189,141 @@ class BigModel:
       self.infer(np.zeros(self.spec.warped_shape, dtype=np.uint8))
     self.fresh = True
 
+  def ping(self):
+    self.client.ping()
+
   def close(self):
     self.client.close()
+
+
+class State:
+  """BigModelState, read by selfdrived and the settings"""
+  CONNECTING = 'connecting'  # the phone's model drives
+  READY = 'ready'            # the phone's model drives, the Jetson waits for a disengagement
+  SWITCHING = 'switching'    # selfdrived allows no engaging
+  DRIVING = 'driving'        # the Jetson drives
+  OFF = 'off'                # failed MAX_FAILURES times
+
+
+def background_priority():
+  """modeld's threads start with its realtime priority on its core; only for the calling thread"""
+  try:
+    os.sched_setscheduler(0, os.SCHED_OTHER, os.sched_param(0))
+    os.sched_setaffinity(0, range(os.cpu_count()))
+  except OSError:
+    cloudlog.exception("big model: background priority")
+
+
+class JetsonSwitch:
+  """update() gives the model to run, once per frame. Only modeld's thread changes the state."""
+
+  def __init__(self, params, small):
+    jetlink()  # import and check now, not while driving
+    read_spec()
+    self.params = params
+    self.small = small
+    self.current = small   # the one that drives
+    self.model = None      # the connected big model, waiting
+    self.lock = threading.Lock()  # held while the background thread uses it
+    self.driving = False
+    self.failures = 0
+    self.disengaged_since = None
+    self.warm_frame = 0
+    self.state = None
+    self.set_state(State.CONNECTING)
+    self.connect()
+
+  def set_state(self, state):
+    if state != self.state:
+      self.state = state
+      self.params.put_nonblocking("BigModelState", state)
+      cloudlog.warning(f"big model: {state}")
+
+  def connect(self, delay=0.):
+    self.thread = threading.Thread(target=self.background, args=(delay,), daemon=True)
+    self.thread.start()
+
+  def background(self, delay):
+    """connects, then keeps the connection checked until the model is taken over"""
+    background_priority()
+    time.sleep(delay)
+    problem = None
+    while self.state != State.OFF:
+      model = None
+      try:
+        if not wait_for_link():
+          raise ConnectionError('no LAN link to the Jetson')
+        model = BigModel(self.small)
+        model.warmup()
+        with self.lock:
+          self.model = model
+        problem = None
+        while True:
+          time.sleep(PING_TIME)
+          with self.lock:
+            if self.model is not model:
+              return  # taken over
+            try:
+              model.ping()
+            except Exception:
+              self.model = None
+              raise
+      except Exception as e:
+        if model is not None:
+          model.close()
+        if str(e) != problem:
+          problem = str(e)
+          cloudlog.warning(f"big model: not connected: {e}")
+        time.sleep(RETRY_TIME)
+
+  def now(self):
+    return time.monotonic()
+
+  def update(self, engaged, entry_blocked):
+    """engaged: also True while that is not known. entry_blocked: selfdrived confirms that it allows no engaging, and
+    was not engaged after that. Returns the model to run."""
+    now = self.now()
+    if self.driving:
+      if self.current.frame >= self.warm_frame:
+        self.set_state(State.DRIVING)
+      return self.current
+
+    if engaged:
+      self.disengaged_since = None
+    elif self.disengaged_since is None:
+      self.disengaged_since = now
+
+    if self.state == State.OFF:
+      return self.small
+    if self.model is None:
+      self.set_state(State.CONNECTING)
+    elif engaged or now - self.disengaged_since < DISENGAGED_TIME:
+      self.set_state(State.READY)
+    else:
+      self.set_state(State.SWITCHING)
+      if entry_blocked and self.lock.acquire(blocking=False):
+        try:
+          model, self.model = self.model, None
+        finally:
+          self.lock.release()
+        if model is not None:
+          self.small.reset()  # it stands by with an empty history
+          self.current = model
+          self.driving = True
+          self.warm_frame = model.frame + WARM_FRAMES
+          return model
+    return self.small
+
+  def failed(self):
+    """The Jetson stopped answering. Returns the phone's model."""
+    self.current.close()
+    self.current = self.small
+    self.driving = False
+    self.disengaged_since = None
+    self.failures += 1
+    if self.failures < MAX_FAILURES:
+      self.set_state(State.CONNECTING)
+      self.connect(RETRY_TIME)
+    else:
+      self.set_state(State.OFF)
+    return self.small
