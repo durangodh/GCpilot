@@ -1,10 +1,13 @@
 """The phone ROM planner: the car's set speed, the model's stop always a candidate except when starting from a standstill
 behind a lead before the model's stop point (the lead alone decides) or at green with no lead."""
+from types import SimpleNamespace
+
 import pytest
 
 import cereal.messaging as messaging
 from cereal import car, log
 from openpilot.common.params import Params
+from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.controls.lib.longitudinal_planner_np import LongitudinalPlannerNp
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -74,6 +77,39 @@ def test_nav_cap_holds_the_set_speed_down():
       planner.update(sm, v_cap)
     out.append(planner.a_cruise)
   assert out[0] > 0. > out[1]
+
+
+def slowest(atc_slowdown, v_cap=20.):
+  planner = make_planner()
+  for _ in range(100):
+    sm = make_sm(False)
+    sm['carState'].vEgo, sm['carState'].standstill = 15., False
+    sm['radarState'].leadOne.status = False
+    planner.update(sm, v_cap, atc_slowdown=atc_slowdown)
+  return planner.output_a_target
+
+
+def test_only_the_auto_turn_slowdown_brakes_harder():
+  # a camera's cap or a lower set speed: the phone ROM's -0.5
+  assert slowest(False) == pytest.approx(-.5)
+  assert slowest(True) == pytest.approx(-1.2)
+
+
+@pytest.mark.parametrize('atc_kph, nav_kph, set_kph, expected', [
+  (30., 250., 60., True),   # a turn ahead
+  (250., 250., 60., False), # none
+  (30., 25., 60., False),   # a camera's cap is lower
+  (30., 250., 25., False),  # the set speed is lower
+])
+def test_whose_slowdown_it_is(atc_kph, nav_kph, set_kph, expected):
+  planner = LongitudinalPlanner(car.CarParams.new_message(openpilotLongitudinalControl=True))
+  planner.signal_display = None
+  planner.s20_navi = SimpleNamespace(apply=lambda set_ms, *args: (min(set_ms, nav_kph / 3.6), None))
+  planner.atc = SimpleNamespace(update=lambda cs, highway: atc_kph, atcType='none', xDistToTurn=0., xTurnInfo=-1, active=False)
+  sm = messaging.SubMaster(['carState', 'modelV2'])
+  planner.update_nav(sm, SimpleNamespace(), set_kph)
+  assert planner.atc_slowdown is expected
+  assert planner.nav_cap_kph == pytest.approx(min(atc_kph, nav_kph)) or not expected
 
 
 def make_planner():

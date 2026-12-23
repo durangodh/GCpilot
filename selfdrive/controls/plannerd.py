@@ -126,7 +126,7 @@ def main():
       # lead at the reference's green (its start conditions; not with a blinker on)
       green = (carrot.trafficState == TrafficState.green and not carrot.carrot_stay_stop
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
-      planner_np.update(sm, v_cruise_kph, carrot.lead_in_stop_range, green)
+      planner_np.update(sm, v_cruise_kph, carrot.lead_in_stop_range, green, longitudinal_planner.atc_slowdown)
       planner_execution_time = time.monotonic() - planner_start
       publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time, v_cruise_kph)
       carrot_man = messaging.new_message('carrotMan')
