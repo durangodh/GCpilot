@@ -3,7 +3,9 @@
 
 Adaptations:
 - The set speed is the car's, held down by the nav app's cap (cameras, bumps, section enforcement, route curve) and the
-  auto turn control's slowdown (v_cap_kph, from plannerd).
+  auto turn control's slowdown (v_cap_kph, from plannerd). While that slowdown is the lowest (atc_slowdown), the cruise
+  accel may go down to the deceleration it is planned with (A_ATC_MIN); with the phone ROM's -0.5 the car was still at
+  44 km/h where 20 was planned.
 - The following time is by the distance button's gap (SccGapAdjust 1..4, read once a second; the phone ROM takes it
   from carState.cruiseState.leadDistanceBars), from nTune's following times (TFollowGap1..4, the phone ROM's
   1.0 / 1.2 / 1.5 / 1.8 s by default).
@@ -44,6 +46,7 @@ J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
 J_CRUISE_BP = [0., 10.0, 25., 40.]
 A_CRUISE_MIN = -0.5
 A_FORCE_DECEL_MIN = -1.2  # unresponsive driver, soft disable
+A_ATC_MIN = -1.2  # the auto turn control's (s20/navi/atc.py autoNaviSpeedDecelRate)
 CLOSE_STOP_DIST = 3.0    # m
 CLOSE_STOP_V_EGO = 0.6   # m/s
 CLOSE_STOP_V_LEAD = 0.5  # m/s
@@ -116,7 +119,7 @@ class LongitudinalPlannerNp:
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False):
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False):
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -127,7 +130,7 @@ class LongitudinalPlannerNp:
       v_cruise *= vCluRatio
       v_cruise = int(v_cruise * CV.MS_TO_KPH + 0.25) * CV.KPH_TO_MS
 
-    a_cruise_min = A_CRUISE_MIN
+    a_cruise_min = A_ATC_MIN if atc_slowdown else A_CRUISE_MIN
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
       a_cruise_min = A_FORCE_DECEL_MIN

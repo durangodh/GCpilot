@@ -121,6 +121,7 @@ class LongitudinalPlanner:
 
     self.v_cruise_kph = 0.0
     self.nav_cap_kph = NO_LIMIT_KPH  # the nav app's and the auto turn control's cap (update_nav)
+    self.atc_slowdown = False  # the auto turn control's is the lowest, below the set speed too
     self.gap = 4  # the distance button's gap 1..4, for the screen (plannerd)
 
     self.params = RefParams()
@@ -455,6 +456,7 @@ class LongitudinalPlanner:
     # the curve slowdown as the phone ROM: the model slows for curves itself (with its curve offset in the phone ROM's
     # planner); the map choices are in the nav app's cap above. No vision curve speed lowers the set speed (GC pilot)
     self.nav_cap_kph = cap_kph  # the nav app's cap, for the phone ROM planner (plannerd)
+    self.atc_slowdown = False
     turn_ok = sm.alive['modelV2'] and sm.valid['modelV2'] and sm.alive['carState'] and sm.valid['carState']
     turn = curve_speed(sm['modelV2'], v_ego, self.curve_factor, self.curve_lower_kph, speed_ratio=cs.exState.vCluRatio,
                        a_ego=cs.aEgo) if turn_ok else None
@@ -479,6 +481,7 @@ class LongitudinalPlanner:
       try:
         atc_kph = self.atc.update(cs, highway=suspended)
         cap_kph = min(cap_kph, atc_kph)
+        self.atc_slowdown = atc_kph < min(self.nav_cap_kph, v_cruise_kph)
         self.nav_cap_kph = min(self.nav_cap_kph, atc_kph)  # and the auto turn control's slowdown
         atc_type, x_dist, x_info, active = self.atc.atcType, self.atc.xDistToTurn, self.atc.xTurnInfo, 2 if self.atc.active else 0
       except Exception:
