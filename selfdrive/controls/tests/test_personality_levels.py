@@ -21,15 +21,14 @@ def test_sport_keeps_the_sport_values():
   assert get_accel_boost(SPORT) == (0.3, 0.2)
 
 
-def test_eco_is_the_earlier_standard():
+def test_normal_is_the_phone_roms_standard():
+  assert get_jerk_factor(NORMAL) == 1.0
+  assert get_accel_boost(NORMAL) == (0.15, 0.1)
+
+
+def test_eco_adds_nothing_to_the_model():
   assert get_jerk_factor(ECO) == 1.0
-  assert get_accel_boost(ECO) == (0.15, 0.1)
-
-
-def test_normal_is_halfway():
-  assert get_jerk_factor(NORMAL) == (get_jerk_factor(SPORT) + get_jerk_factor(ECO)) / 2
-  for n, s, e in zip(get_accel_boost(NORMAL), get_accel_boost(SPORT), get_accel_boost(ECO), strict=True):
-    assert abs(n - (s + e) / 2) < 1e-9
+  assert get_accel_boost(ECO) == (0.0, 0.0)
 
 
 def test_three_levels_on_the_screen_and_hud():

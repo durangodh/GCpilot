@@ -70,11 +70,11 @@ CLIP_MODEL_LEAD_ACCEL = 2.0
 LEAD_FALLBACK_RANGE = [2.5, 3.5]
 
 def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
-  # GC pilot: aggressive = SPORT, standard = NORMAL (halfway), relaxed = ECO (the earlier standard)
+  # the phone ROM's; GC pilot: aggressive = SPORT, standard = NORMAL, relaxed = ECO
   if personality in (log.LongitudinalPersonality.relaxed, log.LongitudinalPersonality.moreRelaxed):
     return 1.0
   elif personality==log.LongitudinalPersonality.standard:
-    return 0.75
+    return 1.0
   elif personality==log.LongitudinalPersonality.aggressive:
     return 0.5
   else:
