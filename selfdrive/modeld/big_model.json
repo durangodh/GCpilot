@@ -1,8 +1,8 @@
 {
-  "sha256": "833d8f965c5db6dcfdf4ef6a5ac29e1470283b3e10bb6c0fd9094c3cca5b6432",
-  "nbytes": 766137036,
+  "sha256": "c15008cfb1d690ea2a9e17a8f579b1b92bbbc8bd1be98da6fbb369ca32d5b37b",
+  "nbytes": 761762846,
   "frame_skip": 4,
-  "checkpoint": "f22e06e5-3b3f-48d2-a6b9-2f32dc20e707/56320/96459b27-133d-440c-9c50-3eb0f95bcb58/32768",
+  "checkpoint": "817790d4-5c07-4489-93d1-d96f3608f42d/56320/7b28765f-05db-4829-9f83-ad42645e1906/24576",
   "input_shapes": {
     "new_img": [2, 6, 128, 256],
     "desire": [8],

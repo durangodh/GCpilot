@@ -4,7 +4,7 @@
   - when it fails, the phone's model drives for the rest of the drive; it does not come back until the car restarts
 
 The phone warps the camera frames, the Jetson (tools/jetson, third_party/jetlink) runs the model and keeps its state.
-big_model.json is the model's pinned contract: comma's 1.0 big model (Springbock, commaai/openpilot_driving_models).
+big_model.json is the model's pinned contract: comma's big model in openpilot 1.0.1 (Impala). tools/jetson/get_model.py makes it.
 """
 import json
 import subprocess

@@ -22,13 +22,14 @@ echo "== 2/6 program"
 systemctl stop bigmodel.service 2>/dev/null || true
 mkdir -p "$ROOT/cache"
 rm -rf "$ROOT/jetlink" && cp -R "$SRC/third_party/jetlink/jetlink" "$ROOT/jetlink"
-cp "$SRC/selfdrive/modeld/big_model.json" "$SRC/tools/jetson/power_setup.py" "$SRC/tools/jetson/get_model.py" "$ROOT/"
+cp "$SRC/selfdrive/modeld/big_model.json" "$SRC/tools/jetson/power_setup.py" "$SRC/tools/jetson/get_model.py" \
+  "$SRC/tools/jetson/big_model_graph.onnx.gz" "$ROOT/"
 chown -R "$OWNER" "$ROOT"
 [ -x "$ROOT/venv/bin/python" ] || sudo -u "$OWNER" python3 -m venv --system-site-packages "$ROOT/venv"
 sudo -u "$OWNER" "$ROOT/venv/bin/pip" install -q numpy==1.26.4 onnx==1.23.0 cuda-python==12.9.0
 
 echo "== 3/6 model (770 MB)"
-sudo -u "$OWNER" python3 "$ROOT/get_model.py" "$ROOT/big_model.json" "$ROOT/big_driving_supercombo.onnx"
+sudo -u "$OWNER" "$ROOT/venv/bin/python" "$ROOT/get_model.py" "$ROOT/big_model.json" "$ROOT/big_driving_supercombo.onnx"
 
 echo "== 4/6 power mode"
 python3 "$ROOT/power_setup.py" || echo "WARNING: not at full speed, see above"

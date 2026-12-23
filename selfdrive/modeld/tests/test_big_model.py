@@ -132,8 +132,8 @@ def run(model, desire=None, **kwargs):
 
 
 def test_pinned_model():
-  # comma's 1.0 big model, and the warp's image goes in as it is
-  assert SPEC.checkpoint.endswith('96459b27-133d-440c-9c50-3eb0f95bcb58/32768')
+  # comma's big model in openpilot 1.0.1 (Impala), and the warp's image goes in as it is
+  assert SPEC.checkpoint.endswith('7b28765f-05db-4829-9f83-ad42645e1906/24576')
   assert SPEC.warped_shape == (2, 6, 128, 256)
   assert list(SPEC.packed_shapes) == ['desire', 'traffic_convention', 'action_t']
   assert SPEC.output_slices['pad'].stop == SPEC.output_nelem

@@ -397,7 +397,7 @@ void GlbHudRenderer::readParams() {
   kmodel_nav = model == "kmodel_nav";
   show_kmodel_map = paramInt(params, "ShowKModelMap", 1);
   driving_model = model == "default" ? "Scarab" : model == "kmodel_nav" ? "K-model Nav" :
-                  model == "big" ? "Springbock" : QString::fromStdString(model);
+                  model == "big" ? "Impala" : QString::fromStdString(model);
 }
 
 void GlbHudRenderer::drawModelMap(QPainter &p) {
