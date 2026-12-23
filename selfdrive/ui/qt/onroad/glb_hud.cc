@@ -1503,7 +1503,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     // no line under the clock row (on request)
   }
 
-  // the gear (for its box at the bottom), then the speed, the set speed, E2E / ACC and the speed applied now
+  // the gear (for its box at the bottom), then the speed, the set speed and the speed applied now
   bool gear_changed = false;
   {
     // gear: P R N and the gear step in D (g_blinker), the one in use white
@@ -1529,8 +1529,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // on request in neon: the speed glowing in the colour of what the car does (green speeding up, red slowing down,
-  // cyan steady) with a line under it; on the right the set speed in a white box, under it what sets the speed
-  // (ACC / E2E / OFF in white text) and over it the speed applied now and why (the curve's: "커브 65")
+  // cyan steady) with a line under it; on the right the set speed in a white box and over it
+  // the speed applied now and why (the curve's: "커브 65"); no ACC / E2E / OFF (on request)
   {
     const int area_top = top_y + 168;
     const float v_ego_disp = std::max(0.0f, (float)car_state.getVEgoCluster()) * ms_to_disp;
@@ -1538,8 +1538,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     const float a_ego = car_state.getAEgo();
     const QColor glow = a_ego > 0.25f ? QColor(60, 220, 120) : a_ego < -0.35f ? QColor(255, 70, 70) : NEON_CYAN;
     neonText(p, x0 + 6, area_top + 160, speed_str, speed_str.size() >= 3 ? 120 : 150, "SemiBold", glow);
-    // on request a brush stroke from left to right, a little lower so it stands off the speed
-    brushLine(p, x0, area_top + 200, 300, glow, 28);
+    // on request a brush stroke from left to right, a little lower so it stands off the speed, on under the set speed
+    brushLine(p, x0, area_top + 200, x1 - x0, glow, 36);
 
     // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
     // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled)
@@ -1553,14 +1553,6 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     p.drawRoundedRect(capsule, 26, 26);
     textAt(p, (int)capsule.center().x(), (int)capsule.top() + 30, "SET", 22, "Bold", QColor(120, 255, 120), Qt::AlignHCenter);
     textAt(p, (int)capsule.center().x(), (int)capsule.bottom() - 14, cruise_str, 62, "Bold", CT_WHITE, Qt::AlignHCenter, true);
-
-    // the mode that is on (on request; it showed what set the speed at that moment, so mostly ACC in experimental
-    // mode too): E2E with openpilot longitudinal (Autospeed is always on), else ACC; OFF when openpilot does not do the speed
-    const bool long_active = sm["carControl"].getCarControl().getLongActive();
-    const bool e2e = sm["selfdriveState"].getSelfdriveState().getExperimentalMode();
-    const QString mode = !long_active ? QString("OFF") : e2e ? QString("E2E") : QString("ACC");
-    // white text only, no coloured pill (on request)
-    textAt(p, (int)capsule.center().x(), (int)capsule.bottom() + 43, mode, 26, "Bold", CT_WHITE, Qt::AlignHCenter);
 
     // the speed applied now and why, as the reference HUD: the lowest of the nav limiter's apply_kph / apply_source
     // (cameras, bumps, sections, route curve), the auto turn control's speed, the planner's vision curve speed (it is only set when it is
