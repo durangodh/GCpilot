@@ -214,3 +214,140 @@ def test_a_failed_download_says_why(fake_model, monkeypatch):
   with pytest.raises(mp.PrepError) as e:
     mp.download('fake', FakeParams(), lambda: True)
   assert e.value.reason == 'HTTP 403'
+
+
+def measured(base_ms=40., other_ms=30., error=0.001, steady=True):
+  return dict(base_ms=base_ms, other_ms=other_ms, error=error, steady=steady)
+
+
+@pytest.fixture
+def tuning(fake_model, monkeypatch):
+  """a ready model; the builds and the GPU timing replaced: results by build name"""
+  write_build(fake_model)
+  (fake_model / dm.MODEL_FILE).write_bytes(DATA)
+  calls = []
+  results = {}
+
+  def compile_model(key, target, keep_going, rt, settings=None):
+    if not keep_going():
+      raise mp.Cancelled
+    name = target.name.removeprefix('tune_').removesuffix('.pkl.tmp')
+    assert settings == mp.TUNE_BUILDS[name]
+    calls.append(name)
+    target.write_bytes(name.encode())
+
+  def run_child(args, env, keep_going, stage, **kwargs):
+    assert args[2] == str(fake_model / dm.ARTIFACT_FILE)
+    result = results[args[3].rsplit('tune_', 1)[1].removesuffix('.pkl')]
+    if isinstance(result, Exception):
+      raise result
+    return 'a warning\n' + json.dumps(result) + '\n'
+  monkeypatch.setattr(mp, 'compile_model', compile_model)
+  monkeypatch.setattr(mp, 'run_child', run_child)
+  monkeypatch.setattr(mp, 'STILL_POLL_S', 0)
+  return fake_model, results, calls
+
+
+def test_the_fastest_build_with_the_same_results_stays(tuning):
+  folder, results, calls = tuning
+  results.update(waits=measured(other_ms=36.), layout4=measured(other_ms=31.), layout8=measured(other_ms=33.))
+  assert mp.tune('fake', lambda: True, RT)
+  assert dm.driving_artifact('fake', *RT).read_bytes() == b'layout4'
+  assert json.loads((folder / dm.BUILD_FILE).read_text())['tuned'] == 'layout4'
+  assert not list(folder.glob('tune_*'))  # ~70 MB each
+  assert calls == ['waits', 'layout4', 'layout8']
+  assert not mp.tune('fake', lambda: True, RT)  # measured once
+  assert calls == ['waits', 'layout4', 'layout8']
+
+
+@pytest.mark.parametrize('result', [
+  measured(other_ms=39.5),           # no real gain
+  measured(error=0.5),               # other results
+  measured(error=float('inf')),      # not finite
+  measured(steady=False),            # not the same every time
+  mp.PrepError('compare'),           # the GPU run failed
+])
+def test_the_first_build_stays_unless_another_is_better(tuning, result):
+  folder, results, _ = tuning
+  results.update(dict.fromkeys(mp.TUNE_BUILDS, result))
+  assert not mp.tune('fake', lambda: True, RT)
+  assert dm.driving_artifact('fake', *RT).read_bytes() == b'built'
+  assert not list(folder.glob('tune_*'))
+  assert mp.load_tune('fake', RT)['done']
+
+
+def test_an_interrupted_tuning_goes_on_where_it_was(tuning):
+  folder, results, calls = tuning
+  results.update(waits=measured(other_ms=30.), layout4=measured(other_ms=35.), layout8=measured(other_ms=35.))
+  with pytest.raises(mp.Cancelled):  # engaged, or another model chosen, before the second build
+    mp.tune('fake', lambda: len(calls) < 1, RT)
+  assert dm.driving_artifact('fake', *RT).read_bytes() == b'built'  # still usable
+  assert mp.tune('fake', lambda: True, RT)
+  assert calls == ['waits', 'layout4', 'layout8']
+  assert dm.driving_artifact('fake', *RT).read_bytes() == b'waits'
+
+
+def test_cut_while_installing_the_measured_best_is_installed_next_time(tuning, monkeypatch):
+  folder, results, calls = tuning
+  results.update(dict.fromkeys(mp.TUNE_BUILDS, measured(other_ms=30.)))
+  install = mp.install
+
+  def cut(*args, **kwargs):
+    (folder / dm.BUILD_FILE).unlink()
+    raise KeyboardInterrupt
+  monkeypatch.setattr(mp, 'install', cut)
+  with pytest.raises(KeyboardInterrupt):
+    mp.tune('fake', lambda: True, RT)
+  assert not mp.is_ready('fake', RT)
+  monkeypatch.setattr(mp, 'install', install)
+  write_build(folder)  # the next start builds it again
+  assert mp.tune('fake', lambda: True, RT)
+  assert len(calls) == 3  # nothing measured twice
+  assert json.loads((folder / dm.BUILD_FILE).read_text())['tuned'] == 'waits'
+  assert not list(folder.glob('tune_*'))
+
+
+def test_the_timing_waits_until_the_car_stands(tuning):
+  _, results, _ = tuning
+  results.update(dict.fromkeys(mp.TUNE_BUILDS, measured()))
+  polls = iter([False, True, False, True, True] + [True] * 4)
+  mp.tune('fake', lambda: True, RT, lambda: next(polls))
+  assert next(polls, None) is None
+
+
+def test_a_new_first_build_is_measured_again(tuning):
+  folder, results, calls = tuning
+  results.update(dict.fromkeys(mp.TUNE_BUILDS, measured(other_ms=30.)))
+  assert mp.tune('fake', lambda: True, RT)
+  write_build(folder, artifact=b'other')
+  build = json.loads((folder / dm.BUILD_FILE).read_text())
+  (folder / dm.BUILD_FILE).write_text(json.dumps(build | {'artifact': hashlib.sha256(b'other').hexdigest()}))
+  assert mp.tune('fake', lambda: True, RT)
+  assert len(calls) == 6
+
+
+@pytest.mark.parametrize('active, restart', [('fake', True), ('default', None)])
+def test_a_faster_build_replaces_the_one_that_drives(tuning, active, restart):
+  _, results, _ = tuning
+  results.update(dict.fromkeys(mp.TUNE_BUILDS, measured(other_ms=30.)))
+  params = FakeParams(DrivingModel='fake', DrivingModelActive=active)
+  mp.keep_tuned('fake', params, RT)
+  assert params.get('DrivingModelRestart') is restart
+
+
+def test_compare_takes_the_fastest_round_and_checks_the_results():
+  import numpy as np
+  from openpilot.selfdrive.modeld.gpu_compare import compare
+  times = {'base': iter([50., 40., 45.]), 'other': iter([30., 70., 35.])}
+  out = {'base': np.ones(4, np.float32), 'other': np.ones(4, np.float32) * 1.001}
+
+  def run(name):
+    return lambda: (next(times[name]), {'outputs': out[name]})
+  result = compare(run('base'), run('other'), rounds=3, pause=0)
+  assert (result['base_ms'], result['other_ms'], result['steady']) == (40., 30., True)
+  assert result['error'] == pytest.approx(0.001, rel=0.01)
+  noise = iter(range(10))
+  changing = compare(lambda: (1., {'outputs': out['base']}), lambda: (1., {'outputs': out['base'] + next(noise)}), rounds=2, pause=0)
+  assert not changing['steady']
+  bad = compare(lambda: (1., {'outputs': out['base']}), lambda: (1., {'outputs': out['base'] * np.nan}), rounds=2, pause=0)
+  assert bad['error'] == float('inf')

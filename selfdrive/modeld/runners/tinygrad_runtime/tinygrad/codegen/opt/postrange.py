@@ -6,7 +6,7 @@ from tinygrad.uop.ops import axis_colors, axis_to_pos
 from tinygrad.device import Buffer
 from tinygrad.dtype import dtypes
 from tinygrad.helpers import colored, getenv, DEBUG, NOOPT, round_up, prod, merge_dicts, get_single_element, flatten
-from tinygrad.helpers import ALLOW_TF32, count, Context
+from tinygrad.helpers import ALLOW_TF32, QCOM_LAYOUT, count, Context
 from tinygrad.codegen.opt import Opt, OptOps, KernelOptError, check
 from tinygrad.codegen.simplify import pm_flatten_range
 from tinygrad.renderer import Renderer, TensorCore
@@ -277,5 +277,8 @@ def apply_opts(ast:UOp, ren:Renderer, beam:int=0) -> UOp:
     from tinygrad.codegen.opt.heuristic import hand_coded_optimizations
     # NOTE: hand_coded_optimizations doesn't support multiblock opts yet
     if not any(u.op is Ops.STAGE for u in ast.backward_slice):
-      k = hand_coded_optimizations(k)
+      if ren.target.device == "QCOM" and QCOM_LAYOUT:
+        from tinygrad.codegen.opt.qcom_layout import qcom_layout
+        k = qcom_layout(k, hand_coded_optimizations)
+      else: k = hand_coded_optimizations(k)
   return k.get_optimized_ast(name_override=ast.arg.name if ast.arg is not None and ast.arg.name != "test" else None)
