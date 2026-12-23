@@ -89,6 +89,9 @@ SoftwarePanel::SoftwarePanel(QWidget* parent) : ListWidget(parent) {
   connect(modelBtn, &ButtonControl::clicked, this, &SoftwarePanel::selectModel);
   addItem(modelBtn);
 
+  bigModelToggle = new ParamControl("BigModelEnabled", tr("Big model (Jetson)"), "", "", this);
+  addItem(bigModelToggle);
+
   // GC pilot: the Mapbox key for the K-model Nav's route map (selfdrive/navigation/mapsd.py, MapboxToken); the eye
   // button hides it while typed, and once saved only whether one is saved is shown
   mapboxBtn = new ButtonControl(tr("Map key"), tr("ENTER"),
@@ -219,6 +222,17 @@ void SoftwarePanel::updateModelLabel(bool blocked) {
   modelBtn->setDescription(desc);
 }
 
+void SoftwarePanel::updateBigModelLabel() {
+  QString desc = tr("Drives with comma's big model on a Jetson connected with a LAN cable. Without the Jetson, or once it stops, the phone's own model drives. A change applies from the next start.");
+  if (is_onroad && params.getBool("BigModelLoading")) {
+    desc += "\n" + tr("Connecting to the Jetson. It can take a minute or two.");
+  } else if (is_onroad && !params.get("BigModelActive").empty()) {
+    desc += "\n" + (params.getBool("BigModelActive") ? tr("Driving now with the Jetson.") :
+                    tr("The Jetson does not answer, so the phone's model drives. Check its power and the LAN cable, then restart the car."));
+  }
+  bigModelToggle->setDescription(desc);
+}
+
 void SoftwarePanel::showEvent(QShowEvent *event) {
   updateLabels();
 }
@@ -229,7 +243,7 @@ void SoftwarePanel::updateLabels() {
   fs_watch->addParam("UpdateFailedCount");
   fs_watch->addParam("UpdaterState");
   fs_watch->addParam("UpdateAvailable");
-  for (const char *key : {"DrivingModel", "DrivingModelPrep", "DrivingModelReady", "DrivingModelActive"}) {
+  for (const char *key : {"DrivingModel", "DrivingModelPrep", "DrivingModelReady", "DrivingModelActive", "BigModelLoading", "BigModelActive"}) {
     fs_watch->addParam(key);
   }
 
@@ -285,6 +299,7 @@ void SoftwarePanel::updateLabels() {
   const QString target_branch = QString::fromStdString(params.get("UpdaterTargetBranch"));
   targetBranchBtn->setText(target_branch.isEmpty() ? tr("SELECT") : target_branch);
   updateModelLabel(blocked);
+  updateBigModelLabel();
   targetBranchBtn->setEnabled(!blocked);  // npilot: 브랜치를 고르면 바로 확인을 보내므로 업데이터가 도는 동안(인게이지 아님)만
 
   // current version: "0.11.4 / ch3-model / 5d45910 / Nov 29" -> 값은 커밋, 설명은 버전·날짜

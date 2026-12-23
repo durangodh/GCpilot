@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import threading
 import time
 import numpy as np
 import cereal.messaging as messaging
@@ -20,7 +21,7 @@ from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_observer import BoundaryObserver
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, get_accel_from_plan_rom, should_stop, smooth_value, \
   get_curvature_from_plan
-from openpilot.selfdrive.modeld import driving_models
+from openpilot.selfdrive.modeld import big_model, driving_models
 from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
@@ -80,6 +81,40 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
                                   shouldStop=bool(stop),
                                   desiredVelocity=float(desired_velocity_now))
 
+def load_big_model(params, small):
+  """comma's big model on the Jetson (big_model.py), loaded before the drive as comma's modeld does; None: the phone's
+  model drives"""
+  params.put_bool("BigModelLoading", True)
+  model, link = None, False
+
+  def load():
+    nonlocal model, link
+    try:
+      link = big_model.wait_for_link()
+      if not link:
+        cloudlog.error("big model: no LAN link to the Jetson")
+        return
+      m = big_model.BigModel(small)
+      m.warmup()
+      model = m
+    except Exception:
+      cloudlog.exception("big model load failed")
+
+  loader = threading.Thread(target=load, daemon=True)
+  loader.start()
+  loader.join(big_model.LINK_TIMEOUT + big_model.LOAD_TIMEOUT)
+  loaded = model
+  if loaded is None and link and not params.get_bool("BigModelRetry"):
+    # the Jetson can still be starting, retry once with an onroad cycle
+    cloudlog.error("big model load failed, cycling onroad to retry")
+    params.put_bool("BigModelRetry", True)
+    params.put_bool("OnroadCycleRequested", True)
+  else:
+    params.put_bool("BigModelActive", loaded is not None)
+  params.put_bool("BigModelLoading", False)
+  return loaded
+
+
 class FrameMeta:
   frame_id: int = 0
   timestamp_sof: int = 0
@@ -103,9 +138,14 @@ def main(demo=False):
       raise
     cloudlog.exception(f"driving model {selected} could not be loaded, using the default")
     model = DrivingModel()
+  model.warmup()
+  small_model = model
+  params.put_bool("BigModelLoading", False)
+  params.remove("BigModelActive")
+  if params.get_bool("BigModelEnabled"):
+    model = load_big_model(params, small_model) or small_model
   params.put("DrivingModelActive", model.key)
   cloudlog.warning(f"driving model: {model.key}")
-  model.warmup()
 
   # visionipc clients
   while True:
@@ -315,11 +355,23 @@ def main(demo=False):
     nav_map = map_input.update(model, nav_fresh)
 
     mt1 = time.perf_counter()
-    model_output = model.run([buf_main.data, buf_extra.data], np.stack([model_transform_main, model_transform_extra]),
-                             vec_desire, traffic_convention, np.array([lat_action_t, long_action_t], dtype=np.float32), vision_buffers=True,
-                             night=(sm["roadCameraState"].measuredGreyFraction,
-                                    (sm["wideRoadCameraState"] if use_extra_client else sm["roadCameraState"]).measuredGreyFraction),
-                             navigation=k_navigation, nav_map=nav_map, prepare_only=prepare_only)
+    try:
+      model_output = model.run([buf_main.data, buf_extra.data], np.stack([model_transform_main, model_transform_extra]),
+                               vec_desire, traffic_convention, np.array([lat_action_t, long_action_t], dtype=np.float32), vision_buffers=True,
+                               night=(sm["roadCameraState"].measuredGreyFraction,
+                                      (sm["wideRoadCameraState"] if use_extra_client else sm["roadCameraState"]).measuredGreyFraction),
+                               navigation=k_navigation, nav_map=nav_map, prepare_only=prepare_only)
+    except Exception:
+      if model is small_model:
+        raise
+      # comma: fall back to the small model for the rest of the drive
+      cloudlog.exception("big model failed, fall back to small")
+      params.put_bool("BigModelActive", False)
+      model.close()
+      model = small_model
+      params.put("DrivingModelActive", model.key)
+      run_count = 0
+      model_output = None
     mt2 = time.perf_counter()
     model_execution_time = mt2 - mt1
 

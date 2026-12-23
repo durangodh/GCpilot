@@ -2121,6 +2121,26 @@ This may take up to a minute.</source>
         <translation>주행 모델</translation>
     </message>
     <message>
+        <source>Big model (Jetson)</source>
+        <translation>빅모델 (젯슨)</translation>
+    </message>
+    <message>
+        <source>Drives with comma&apos;s big model on a Jetson connected with a LAN cable. Without the Jetson, or once it stops, the phone&apos;s own model drives. A change applies from the next start.</source>
+        <translation>랜선으로 연결한 젯슨에서 콤마 빅모델을 돌려 주행해요. 젯슨이 없거나 중간에 멈추면 폰 모델로 주행해요. 바꾸면 다음 시동부터 적용돼요.</translation>
+    </message>
+    <message>
+        <source>Connecting to the Jetson. It can take a minute or two.</source>
+        <translation>젯슨에 연결하는 중이에요. 1~2분 걸릴 수 있어요.</translation>
+    </message>
+    <message>
+        <source>Driving now with the Jetson.</source>
+        <translation>지금 젯슨으로 주행 중이에요.</translation>
+    </message>
+    <message>
+        <source>The Jetson does not answer, so the phone&apos;s model drives. Check its power and the LAN cable, then restart the car.</source>
+        <translation>젯슨이 응답하지 않아 폰 모델로 주행해요. 젯슨 전원과 랜선을 확인하고 시동을 다시 걸어 주세요.</translation>
+    </message>
+    <message>
         <source>Disengage to change the driving model</source>
         <translation>인게이지를 풀어야 주행 모델을 바꿀 수 있어요</translation>
     </message>

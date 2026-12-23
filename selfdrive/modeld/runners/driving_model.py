@@ -149,14 +149,24 @@ class DrivingModel:
       np.copyto(self.frames[index], frame[:self.frame_copy_size])
     return self.frame_copies
 
-  def run(self, frames, transforms, desire, traffic_convention, action_t, vision_buffers=False, night=(0.0, 0.0),
-          navigation=None, nav_map=None, prepare_only=False):
+  def warp(self, frames, transforms, vision_buffers=False, night=(0.0, 0.0), prepare_only=False):
+    """the camera frames as the driving model's input image, with the host inputs written to self.npy uploaded along"""
     for frame in frames:
       if frame.dtype != np.uint8 or frame.size < self.frame_copy_size:
         raise ValueError('Invalid NV12 camera frame')
     input_frames = self.frame_inputs(frames, vision_buffers)
-    frames_mapped = input_frames is not self.frame_copies
     self.npy['tfm'][:] = transforms
+    if input_frames is not self.frame_copies:
+      self.input_device_values.copy_from(self.input_host_values)
+    else:
+      self.input_device.copy_from(self.input_host)
+    new_img = self.run_warp(input_frame_0=input_frames[0], input_frame_1=input_frames[1], M_inv=self.transforms)
+    if prepare_only:
+      return None
+    return self.image_filter(new_img, night) if self.image_filter is not None else new_img
+
+  def run(self, frames, transforms, desire, traffic_convention, action_t, vision_buffers=False, night=(0.0, 0.0),
+          navigation=None, nav_map=None, prepare_only=False):
     desire = np.asarray(desire, dtype=np.float32).copy()
     desire[0] = 0
     if self.nav_map and nav_map is not None:
@@ -170,15 +180,11 @@ class DrivingModel:
       self.npy['navigation'][:] = 0 if navigation is None else navigation
     if self.nav_map:
       self.npy['nav_map'][:] = 0 if nav_map is None else nav_map
-    if frames_mapped:
-      self.input_device_values.copy_from(self.input_host_values)
-    else:
-      self.input_device.copy_from(self.input_host)
-    new_img = self.run_warp(input_frame_0=input_frames[0], input_frame_1=input_frames[1], M_inv=self.transforms)
+    new_img = self.warp(frames, transforms, vision_buffers, night, prepare_only)
     # the reference: after dropped camera frames only the warp runs; the model and its history wait for the next frame
     if prepare_only:
       return None
-    self.input_queues['new_img'] = self.image_filter(new_img, night) if self.image_filter is not None else new_img
+    self.input_queues['new_img'] = new_img
     self.run_model(output_buffers=self.outputs, **self.input_queues)
     raw = self.outputs['outputs'].numpy()[0]
     for name, next_name in self.state_pairs.items():

@@ -99,6 +99,8 @@ private:
   void selectModel();
   ButtonControl *mapboxBtn;  // GC pilot: the Mapbox key of the K-model Nav's route map (MapboxToken)
   void updateModelLabel(bool blocked);
+  ParamControl *bigModelToggle;  // GC pilot: comma's big model on a Jetson (selfdrive/modeld/big_model.py)
+  void updateBigModelLabel();
 
   Params params;
   ParamWatcher *fs_watch;

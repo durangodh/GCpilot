@@ -123,6 +123,8 @@ class SelfdriveD:
     self.experimental_mode = bool(self.CP.openpilotLongitudinalControl)
     self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
+    self.big_model_loading = self.params.get_bool("BigModelLoading")
+    self.big_model_active = self.params.get("BigModelActive")  # None: not used
 
     car_recognized = self.CP.brand != 'mock'
 
@@ -156,6 +158,11 @@ class SelfdriveD:
     self.phone_battery_low = False
     self.npilot_onroad_test = False
     self.updater_busy = False
+    # comma's big model handling: loading, driving, failed, and when that last changed
+    self.big_loading_prev = False
+    self.big_model_drives = False
+    self.big_model_failed = False
+    self.big_model_ready_t = 0.
     self.state_machine = StateMachine()
     self.reverse_reengage = ReverseReengage()
     self.rk = Ratekeeper(100, print_delay_threshold=None)
@@ -190,6 +197,25 @@ class SelfdriveD:
     if self.sm['controlsState'].lateralControlState.which() == 'debugState':
       self.events.add(EventName.joystickDebug)
       self.startup_event = None
+
+    # comma's: no engaging while the big model loads, and a soft disable when it fails while engaged
+    if self.big_loading_prev and not self.big_model_loading:
+      self.big_model_ready_t = time.monotonic()
+    self.big_loading_prev = self.big_model_loading
+    if self.big_loading_prev:
+      self.events.add(EventName.bigModelLoading)
+    model_unavailable = self.big_model_active is True and self.sm.seen['modelV2'] and not self.sm.alive['modelV2']
+    big_failed = self.big_model_active is False or model_unavailable
+    if big_failed and not self.big_model_failed:
+      self.events.add(EventName.bigModelFailed)
+      self.big_model_ready_t = time.monotonic()
+    self.big_model_failed = big_failed
+    if self.big_model_active:
+      self.big_model_drives = True
+    if not self.enabled and not model_unavailable:
+      self.big_model_drives = False
+    # the load (and a change to the small model) holds modelV2 and what follows it back on purpose
+    big_model_settling = self.big_loading_prev or time.monotonic() < self.big_model_ready_t + 5.
 
     if self.sm.recv_frame['alertDebug'] > 0:
       self.events.add(EventName.longitudinalManeuver)
@@ -371,6 +397,9 @@ class SelfdriveD:
     # All events here should at least have NO_ENTRY and SOFT_DISABLE.
     num_events = len(self.events)
 
+    if self.big_model_drives and big_failed:
+      self.events.add(EventName.bigModelFailed)
+
     not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning}
     if self.sm.recv_frame['managerState'] and len(not_running):
       if not_running != self.not_running_prev:
@@ -402,7 +431,7 @@ class SelfdriveD:
     # generic catch-all. ideally, a more specific event should be added above instead
     has_disable_events = self.events.contains(ET.NO_ENTRY) and (self.events.contains(ET.SOFT_DISABLE) or self.events.contains(ET.IMMEDIATE_DISABLE))
     no_system_errors = (not has_disable_events) or (len(self.events) == num_events)
-    if not self.sm.all_checks() and no_system_errors:
+    if not self.sm.all_checks() and no_system_errors and not big_model_settling:
       if not self.sm.all_alive():
         self.events.add(EventName.commIssue)
       elif not self.sm.all_freq_ok():
@@ -421,7 +450,7 @@ class SelfdriveD:
     else:
       self.logged_comm_issue = None
 
-    if not self.CP.notCar:
+    if not self.CP.notCar and not big_model_settling:
       if not self.sm['livePose'].posenetOK:
         self.events.add(EventName.posenetInvalid)
       if not self.sm['livePose'].inputsOK:
@@ -473,7 +502,7 @@ class SelfdriveD:
 
     # TODO: fix simulator
     if not SIMULATION or REPLAY:
-      if self.sm['modelV2'].frameDropPerc > 20:
+      if self.sm['modelV2'].frameDropPerc > 20 and not big_model_settling:
         self.events.add(EventName.modeldLagging)
 
     # the distance button sets only the following gap (a short press 4 -> 3 -> 2 -> 1 -> 4, as the phone ROM); the
@@ -634,6 +663,8 @@ class SelfdriveD:
       self.personality = read_personality(self.params)
       self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
       self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
+      self.big_model_loading = self.params.get_bool("BigModelLoading")
+      self.big_model_active = self.params.get("BigModelActive")
       self.npilot_onroad_test = NPILOT and self.params.get_bool("NpilotOnroadTest")
       self.updater_busy = self.params.get("UpdaterState") not in (None, "", "idle")
       time.sleep(0.1)

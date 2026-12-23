@@ -156,6 +156,8 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     s20OvertakeDEPRECATED @117;  # the overtake was removed
     audioLaneChange @118;  # the reference's ATC voice cues (selfdrived update_atc_events)
     audioTurn @119;
+    bigModelLoading @120;
+    bigModelFailed @121;
 
     soundsUnavailableDEPRECATED @47;
   }

@@ -1,0 +1,54 @@
+# 젯슨으로 빅모델 돌리기
+
+콤마 1.0 배포판의 빅모델(Springbock)을 젯슨에서 돌리고 폰이 랜선으로 받아 씁니다. 방식은 콤마가 외장 GPU를 쓸 때와 같습니다.
+
+- 출발 전에 젯슨에 연결합니다(최대 1분 남짓). 그동안은 인게이지가 안 됩니다.
+- 젯슨이 없거나 응답이 없으면 폰 모델로 주행합니다.
+- 주행 중 젯슨이 멈추면 경고와 함께 인게이지가 풀리고 폰 모델로 바뀝니다. 다시 인게이지할 수 있고, 젯슨은 다음 시동부터 다시 씁니다.
+
+## 준비물
+
+- Jetson Orin Nano Super 8GB, JetPack 6.2 이상, 저장 공간 10GB 이상
+- 기가비트 랜 포트가 있는 USB-C 허브, 랜선
+- 젯슨 전원은 폰과 따로
+
+## 연결
+
+- 폰 C 포트 → 허브
+- 판다 → 허브의 USB 포트(PD 포트 아님)
+- 젯슨 랜 포트 → 허브 랜 포트
+
+## 젯슨 설치(집에서 한 번)
+
+젯슨을 와이파이로 인터넷에 연결하고 터미널에서 실행합니다.
+
+```
+git clone --depth 1 --filter=blob:none --no-checkout -b g_jetson https://github.com/durangodh/GCpilot bigmodel
+cd bigmodel
+git sparse-checkout set --no-cone /tools/jetson/ /third_party/jetlink/ /selfdrive/modeld/big_model.json
+git checkout
+sudo bash tools/jetson/install.sh
+sudo reboot
+```
+
+다시 부팅하면 젯슨의 랜 포트는 폰 전용이 됩니다. 젯슨 인터넷은 와이파이로 씁니다.
+
+## 폰 설정
+
+설정 → 소프트웨어 → **빅모델 (젯슨)** 을 켭니다. 다음 시동부터 적용됩니다. 같은 자리에 지금 상태가 나옵니다.
+
+## 확인(젯슨에서)
+
+```
+systemctl status bigmodel          # active (running)이면 정상
+journalctl -u bigmodel -n 30       # 오류 내용
+sudo nvpmodel -q                   # MAXN_SUPER이면 정상
+```
+
+## 지우기(젯슨에서)
+
+```
+sudo systemctl disable --now bigmodel bigmodel-dhcp bigmodel-power
+sudo nmcli connection delete bigmodel-phone
+sudo rm -r /opt/bigmodel /etc/systemd/system/bigmodel*.service
+```
