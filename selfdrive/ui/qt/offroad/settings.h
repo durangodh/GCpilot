@@ -101,6 +101,7 @@ private:
   void updateModelLabel(bool blocked);
   ParamControl *bigModelToggle;  // GC pilot: comma's big model on a Jetson (selfdrive/modeld/big_model.py)
   void updateBigModelLabel();
+  QWidget *jetsonWiring;  // how it is connected, while the switch is on (jetson_wiring.h)
 
   Params params;
   ParamWatcher *fs_watch;

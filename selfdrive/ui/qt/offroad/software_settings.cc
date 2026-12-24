@@ -12,6 +12,7 @@
 #include "common/params.h"
 #include "common/util.h"
 #include "selfdrive/ui/ui.h"
+#include "selfdrive/ui/qt/offroad/jetson_wiring.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/widgets/controls.h"
 #include "selfdrive/ui/qt/widgets/input.h"
@@ -91,6 +92,9 @@ SoftwarePanel::SoftwarePanel(QWidget* parent) : ListWidget(parent) {
 
   bigModelToggle = new ParamControl("BigModelEnabled", tr("Big model (Jetson)"), "", "", this);
   addItem(bigModelToggle);
+  jetsonWiring = new JetsonWiring(this);
+  addItem(jetsonWiring);
+  connect(bigModelToggle, &ToggleControl::toggleFlipped, [=](bool on) { jetsonWiring->setVisible(on); });
 
   // GC pilot: the Mapbox key for the K-model Nav's route map (selfdrive/navigation/mapsd.py, MapboxToken); the eye
   // button hides it while typed, and once saved only whether one is saved is shown
@@ -237,6 +241,7 @@ void SoftwarePanel::updateBigModelLabel() {
     desc += "\n" + tr("The Jetson stopped several times, so the phone's model drives until the next start. Check its power and the LAN cable.");
   }
   bigModelToggle->setDescription(desc);
+  jetsonWiring->setVisible(params.getBool("BigModelEnabled"));
 }
 
 void SoftwarePanel::showEvent(QShowEvent *event) {

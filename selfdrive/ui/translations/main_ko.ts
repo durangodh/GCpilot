@@ -2083,6 +2083,121 @@ This may take up to a minute.</source>
     </message>
 </context>
 <context>
+    <name>JetsonWiring</name>
+    <message>
+        <source>The phone&apos;s USB list cannot be read, so the connections are not shown.</source>
+        <translation>폰의 USB 목록을 읽을 수 없어서 연결 상태를 못 보여줘요.</translation>
+    </message>
+    <message>
+        <source>Plug the USB hub into the phone.</source>
+        <translation>폰에 USB 허브를 꽂아 주세요.</translation>
+    </message>
+    <message>
+        <source>Plug the car charger into the hub&apos;s PD port.</source>
+        <translation>차량 충전기를 허브의 PD 포트에 꽂아 주세요.</translation>
+    </message>
+    <message>
+        <source>The panda is not seen. Check its cable and the car&apos;s power.</source>
+        <translation>판다가 안 보여요. 판다 케이블과 차 전원을 확인해 주세요.</translation>
+    </message>
+    <message>
+        <source>The phone does not know this hub&apos;s LAN port. Another hub or LAN adapter is needed.</source>
+        <translation>폰이 이 허브의 랜 포트를 못 알아봐요. 다른 허브나 랜카드가 필요해요.</translation>
+    </message>
+    <message>
+        <source>The LAN port runs on slow USB. Turn the hub&apos;s USB-C plug over.</source>
+        <translation>랜 포트가 느린 USB로 붙었어요. 허브의 C 플러그를 뒤집어 꽂아 주세요.</translation>
+    </message>
+    <message>
+        <source>Driving now with the Jetson.</source>
+        <translation>지금 젯슨으로 주행 중이에요.</translation>
+    </message>
+    <message>
+        <source>The Jetson is connected.</source>
+        <translation>젯슨이 연결됐어요.</translation>
+    </message>
+    <message>
+        <source>Nothing at the other end of the LAN cable. Check the cable and the Jetson&apos;s power.</source>
+        <translation>랜선 끝에 아무것도 없어요. 랜선과 젯슨 전원을 확인해 주세요.</translation>
+    </message>
+    <message>
+        <source>The Jetson stopped several times. It is tried again from the next start.</source>
+        <translation>젯슨이 여러 번 멈췄어요. 다음 시동부터 다시 연결해요.</translation>
+    </message>
+    <message>
+        <source>Connecting to the Jetson. It takes a while after it is switched on.</source>
+        <translation>젯슨에 연결하는 중이에요. 젯슨을 막 켰다면 조금 걸려요.</translation>
+    </message>
+    <message>
+        <source>All cables are in. The Jetson is connected when the car starts.</source>
+        <translation>선은 다 꽂혔어요. 시동을 켜면 젯슨에 연결돼요.</translation>
+    </message>
+    <message>
+        <source>The phone knows the LAN port. The Jetson is checked when the car starts.</source>
+        <translation>폰이 랜 포트를 알아봤어요. 젯슨은 시동을 켜면 확인해요.</translation>
+    </message>
+    <message>
+        <source>USB hub</source>
+        <translation>USB 허브</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>연결됨</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>연결 안 됨</translation>
+    </message>
+    <message>
+        <source>Not known</source>
+        <translation>알 수 없음</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>폰</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s USB-C cable</source>
+        <translation>허브에 달린 C 케이블</translation>
+    </message>
+    <message>
+        <source>Car charger</source>
+        <translation>차량 충전기</translation>
+    </message>
+    <message>
+        <source>USB-C cable</source>
+        <translation>C 케이블</translation>
+    </message>
+    <message>
+        <source>Panda</source>
+        <translation>판다</translation>
+    </message>
+    <message>
+        <source>A-A cable without 5V</source>
+        <translation>5V 없는 A-A 케이블</translation>
+    </message>
+    <message>
+        <source>No LAN port seen</source>
+        <translation>랜 포트 안 보임</translation>
+    </message>
+    <message>
+        <source>LAN cable is in</source>
+        <translation>랜선 꽂힘</translation>
+    </message>
+    <message>
+        <source>No LAN cable</source>
+        <translation>랜선 연결 안 됨</translation>
+    </message>
+    <message>
+        <source>LAN port is ready</source>
+        <translation>랜 포트 인식됨</translation>
+    </message>
+    <message>
+        <source>LAN cable</source>
+        <translation>랜선</translation>
+    </message>
+</context>
+<context>
     <name>SoftwarePanel</name>
     <message>
         <source>Map key</source>
