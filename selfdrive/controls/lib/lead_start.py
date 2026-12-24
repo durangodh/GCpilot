@@ -43,7 +43,7 @@ class LeadStartWait:
 
 
 class LeadStartCap:
-  """planner: the most accel from a standstill behind a lead, held until the car is off and let up at the jerk after
+  """planner: the most accel from a standstill behind a lead, held until the wheels turn and let up at the jerk after
   that; none at the quickest level"""
   def __init__(self):
     self.a = math.inf

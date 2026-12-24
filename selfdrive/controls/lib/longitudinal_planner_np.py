@@ -17,7 +17,7 @@ Adaptations:
   off (START_HOLD_V_EGO), and comes down to the model's at the cruise jerk; a model that brakes is followed at once.
   Stopping keeps the model's stop.
 - Behind a lead that start accel is nTune's level's (LeadStartLevel, lead_start.py; longcontrol waits by it too), and
-  nothing asks for more until the car is off.
+  nothing asks for more until the wheels turn (LEAD_OFF_V_EGO); held to 5 km/h the car fell behind the lead.
 - The last stop begins at the reference's stopping speed (STOP_V_EGO) while the model's plan ends in a stop: the model
   lets the brake go below ~2 km/h, the car crept on and then stopped hard at the phone ROM's 0.3 m/s.
 - The cruise accel is from the predicted speed, not smoothed over 1 s (upstream c06483b, #39589): the car follows late,
@@ -59,6 +59,7 @@ CRUISE_HILL_TAU = 3.0     # s, how soon a lasting difference counts as a hill
 CRUISE_HILL_GAIN = 0.5    # the part of the hill's accel that is added; all of it swings more after the hill
 CRUISE_HILL_MAX = 0.6     # m/s^2, a 6% hill
 START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
+LEAD_OFF_V_EGO = 1 / 3.6     # m/s, the wheels turn: the end of the level's start accel behind a lead
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
 
@@ -248,7 +249,7 @@ class LongitudinalPlannerNp:
         output_a_target_e2e = self.a_start
     output_a_target_e2e = self.lead_start_cap.update(output_a_target_e2e, self.CP.startAccel, self.lead_start_part,
                                                      sm['radarState'].leadOne.status, sm['carState'].standstill,
-                                                     v_ego > START_HOLD_V_EGO, reset_state, j_start)
+                                                     v_ego > LEAD_OFF_V_EGO, reset_state, j_start)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),

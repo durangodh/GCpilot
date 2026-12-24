@@ -94,7 +94,7 @@ def test_a_rolling_car_does_not_wait(level):
 
 
 @pytest.mark.parametrize("n", LEAD_START_LEVELS)
-def test_the_plan_asks_no_more_than_the_level_until_the_car_is_off(level, n):
+def test_the_plan_asks_no_more_than_the_level_until_the_wheels_turn(level, n):
   level(n)
   part = LEAD_START_LEVELS[n][1]
   planner = make_planner()
@@ -102,14 +102,16 @@ def test_the_plan_asks_no_more_than_the_level_until_the_car_is_off(level, n):
     planner.update(make_sm(True), 60., True)
   assert planner.output_a_target == pytest.approx(part)
   for _ in range(20):  # the model lets go and asks for 1.0
-    planner.update(moving_sm(False, v_ego=.5), 60., True)
+    planner.update(moving_sm(False, v_ego=.2), 60., True)
   assert planner.output_a_target == pytest.approx(part) if n < 5 else planner.output_a_target >= 1.
   last = planner.output_a_target
-  for _ in range(40):  # past 5 km/h the model's own comes back without a jump
-    planner.update(moving_sm(False, v_ego=2.), 60., True)
+  for i in range(40):  # past 1 km/h the model's own comes back within a second and without a jump
+    planner.update(moving_sm(False, v_ego=.5), 60., True)
     if n < 5:
       assert planner.output_a_target - last < 1.6 * .05 + 1e-3
     last = planner.output_a_target
+    if i == 19:
+      assert last >= 1.
   assert planner.lead_start_cap.a == math.inf and last >= 1.
 
 
