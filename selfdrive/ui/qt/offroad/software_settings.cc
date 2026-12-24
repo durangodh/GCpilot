@@ -12,19 +12,11 @@
 #include "common/params.h"
 #include "common/util.h"
 #include "selfdrive/ui/ui.h"
-#include "selfdrive/ui/qt/offroad/jetson_wiring.h"
 #include "selfdrive/ui/qt/util.h"
 #include "selfdrive/ui/qt/widgets/controls.h"
 #include "selfdrive/ui/qt/widgets/input.h"
 #include "system/hardware/hw.h"
 
-
-// GC pilot: the keys of selfdrive/modeld/driving_models.py (default first), and their names
-static const QStringList MODEL_KEYS = {"default", "kmodel_nav"};
-
-static QStringList modelNames() {
-  return {SoftwarePanel::tr("Default (Scarab)"), "K-model Nav"};
-}
 
 void SoftwarePanel::checkForUpdates() {
   std::system("pkill -SIGUSR1 -f system.updated.updated");
@@ -84,31 +76,6 @@ SoftwarePanel::SoftwarePanel(QWidget* parent) : ListWidget(parent) {
   // npilot: 버튼에 브랜치 이름, 설명은 바꿀 때 무슨 일이 일어나는지
   targetBranchBtn->setDescription(tr("Changing it downloads that branch and installs it on reboot."));
 
-  // GC pilot: the driving model. While not engaged, model_prep downloads and builds a chosen model and then switches to
-  // it; a ready model chosen while driving (not engaged) replaces the running one at once (manager restarts modeld)
-  modelBtn = new ButtonControl(tr("Driving Model"), tr("SELECT"));
-  connect(modelBtn, &ButtonControl::clicked, this, &SoftwarePanel::selectModel);
-  addItem(modelBtn);
-
-  bigModelToggle = new ParamControl("BigModelEnabled", tr("Big model (Jetson)"), "", "", this);
-  addItem(bigModelToggle);
-  jetsonWiring = new JetsonWiring(this);
-  addItem(jetsonWiring);
-  connect(bigModelToggle, &ToggleControl::toggleFlipped, [=](bool on) { jetsonWiring->setVisible(on); });
-
-  // GC pilot: the Mapbox key for the K-model Nav's route map (selfdrive/navigation/mapsd.py, MapboxToken); the eye
-  // button hides it while typed, and once saved only whether one is saved is shown
-  mapboxBtn = new ButtonControl(tr("Map key"), tr("ENTER"),
-                                tr("The Mapbox key the K-model Nav's map is drawn with. Without it the map stays black."));
-  connect(mapboxBtn, &ButtonControl::clicked, [=]() {
-    const QString key = InputDialog::getText(tr("Enter the Mapbox key"), this, tr("It starts with pk."), true, 1).trimmed();
-    if (!key.isEmpty()) {
-      params.put("MapboxToken", key.toStdString());
-      updateLabels();
-    }
-  });
-  addItem(mapboxBtn);
-
   // uninstall button
   if (QFileInfo::exists("/etc/npilot-rootfs-version")) {
     auto deleteBtn = new ButtonControl(tr("Delete openpilot"), tr("DELETE"), tr("Opens the install screen, for example to change the repository."));
@@ -157,93 +124,6 @@ SoftwarePanel::SoftwarePanel(QWidget* parent) : ListWidget(parent) {
   updateLabels();
 }
 
-void SoftwarePanel::selectModel() {
-  if (uiState()->engaged()) {
-    ConfirmationDialog::alert(tr("Disengage to change the driving model"), this);
-    return;
-  }
-  const QStringList names = modelNames();
-  const int cur = std::max(0, (int)MODEL_KEYS.indexOf(QString::fromStdString(params.get("DrivingModel"))));
-  const QString selection = MultiOptionDialog::getSelection(tr("Select a driving model"), names, names[cur], this);
-  const int index = names.indexOf(selection);
-  if (index < 0 || index == cur) {
-    return;
-  }
-  const QString key = MODEL_KEYS[index];
-  const QStringList ready = QString::fromStdString(params.get("DrivingModelReady")).split(",", Qt::SkipEmptyParts);
-  if (!is_onroad || (index != 0 && !ready.contains(key))) {
-    // not ready yet: model_prep gets it ready while not engaged and then switches to it
-    params.put("DrivingModel", key.toStdString());
-  } else if (ConfirmationDialog::confirm(tr("Driving assistance stops for a few seconds while the model changes. Change it now?"), tr("Change"), this) &&
-             !uiState()->engaged()) {
-    params.put("DrivingModel", key.toStdString());
-    params.putBool("DrivingModelRestart", true);
-  }
-  updateLabels();
-}
-
-void SoftwarePanel::updateModelLabel(bool blocked) {
-  const QStringList names = modelNames();
-  const QString key = QString::fromStdString(params.get("DrivingModel"));
-  const int index = std::max(0, (int)MODEL_KEYS.indexOf(key));
-  const QStringList ready = QString::fromStdString(params.get("DrivingModelReady")).split(",", Qt::SkipEmptyParts);
-  const QString prep = QString::fromStdString(params.get("DrivingModelPrep"));
-  const QString active = QString::fromStdString(params.get("DrivingModelActive"));
-  modelBtn->setText(names[index]);
-  modelBtn->setEnabled(!blocked);
-
-  QString desc = tr("The model that drives. The k-model is a model comma is still testing.");
-  if (is_onroad && MODEL_KEYS.contains(active)) {
-    desc += "\n" + tr("Driving now with: %1").arg(names[MODEL_KEYS.indexOf(active)]);
-  }
-  if (index == 0) {
-    modelBtn->setBadge(tr("OK"), "#4fbf6c");  // the default is always built (scons)
-  } else if (blocked && (prep.startsWith("download") || prep == "build")) {
-    modelBtn->setBadge(tr("Paused"), "#f4c21b");
-    desc += "\n" + tr("Paused while engaged; it starts again once disengaged.");
-  } else if (prep.startsWith("download")) {
-    modelBtn->setBadge(tr("Downloading %1%").arg(prep.section(' ', 1, 1)), "#f4c21b");
-    desc += "\n" + tr("Downloading the model (70 MB).");
-  } else if (prep == "build") {
-    modelBtn->setBadge(tr("Preparing"), "#f4c21b");
-    desc += "\n" + tr("Preparing it for this phone (a few minutes). It changes over by itself once ready.");
-  } else if (prep.startsWith("failed")) {
-    modelBtn->setBadge(tr("Failed"), "#ff7b7f");
-    const QString stage = prep.section(' ', 1, 1);
-    const QString reason = prep.section(' ', 2);  // model_prep's short reason: "ReadTimeout", "HTTP 403"
-    desc += "\n" + (stage == "space" ? tr("Not enough storage (about 200 MB needed).") :
-                    stage == "download" ? tr("Could not download it. Check the internet connection; it goes on in 30 seconds.") :
-                                          tr("Could not prepare it for this phone; it tries again in 5 minutes."));
-    if (!reason.isEmpty()) {
-      desc += " (" + reason + ")";
-    }
-  } else if (ready.contains(key)) {
-    modelBtn->setBadge(tr("OK"), "#4fbf6c");
-  } else {
-    modelBtn->setBadge(tr("Not ready"), "#ff7b7f");
-    desc += "\n" + tr("Starts downloading in a moment (while not engaged).");
-  }
-  modelBtn->setDescription(desc);
-}
-
-void SoftwarePanel::updateBigModelLabel() {
-  QString desc = tr("Drives with comma's big model on a Jetson connected with a LAN cable. The phone's own model drives first; once the Jetson is ready, it takes over when you disengage. When the Jetson stops, the phone's model drives. A change applies from the next start.");
-  const std::string state = is_onroad ? params.get("BigModelState") : "";  // selfdrive/modeld/big_model.py
-  if (state == "connecting") {
-    desc += "\n" + tr("The phone's model drives now. Connecting to the Jetson; if this stays, check its power and the LAN cable.");
-  } else if (state == "ready") {
-    desc += "\n" + tr("The Jetson is ready. It takes over when you disengage.");
-  } else if (state == "switching") {
-    desc += "\n" + tr("Changing to the Jetson. You can engage in a few seconds.");
-  } else if (state == "driving") {
-    desc += "\n" + tr("Driving now with the Jetson.");
-  } else if (state == "off") {
-    desc += "\n" + tr("The Jetson stopped several times, so the phone's model drives until the next start. Check its power and the LAN cable.");
-  }
-  bigModelToggle->setDescription(desc);
-  jetsonWiring->setVisible(params.getBool("BigModelEnabled"));
-}
-
 void SoftwarePanel::showEvent(QShowEvent *event) {
   updateLabels();
 }
@@ -254,15 +134,10 @@ void SoftwarePanel::updateLabels() {
   fs_watch->addParam("UpdateFailedCount");
   fs_watch->addParam("UpdaterState");
   fs_watch->addParam("UpdateAvailable");
-  for (const char *key : {"DrivingModel", "DrivingModelPrep", "DrivingModelReady", "DrivingModelActive", "BigModelState"}) {
-    fs_watch->addParam(key);
-  }
 
   if (!isVisible()) {
     return;
   }
-
-  mapboxBtn->setValue(params.get("MapboxToken").empty() ? tr("None") : tr("Saved"));
 
   // npilot: updater runs offroad, and onroad while not engaged (process_config not_engaged)
   const bool blocked = is_onroad && engaged;
@@ -309,8 +184,6 @@ void SoftwarePanel::updateLabels() {
   }
   const QString target_branch = QString::fromStdString(params.get("UpdaterTargetBranch"));
   targetBranchBtn->setText(target_branch.isEmpty() ? tr("SELECT") : target_branch);
-  updateModelLabel(blocked);
-  updateBigModelLabel();
   targetBranchBtn->setEnabled(!blocked);  // npilot: 브랜치를 고르면 바로 확인을 보내므로 업데이터가 도는 동안(인게이지 아님)만
 
   // current version: "0.11.4 / ch3-model / 5d45910 / Nov 29" -> 값은 커밋, 설명은 버전·날짜

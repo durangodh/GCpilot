@@ -231,7 +231,6 @@ UiPanel::UiPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("S20GlbOnroad", tr("New driving screen"), tr("On: the driving screen with the left info panel, the navi panel and the map. Off: the previous screen."), "", this));
   addItem(new ParamControl("S20ShowLeftHud", tr("Left HUD panel"), tr("On: shows the left panel with the speed, set speed, speed limit, speed camera, tyre pressures, cruise gap and device state."), "", this));
   addItem(new ParamControl("S20ShowNaviPanel", tr("Right navi panel"), tr("On: shows the bottom right panel with the turn, arrival time and remaining distance while the nav app has a route."), "", this));
-  addItem(new ParamControl("ShowKModelMap", tr("Mapbox map"), tr("On: the map the K-model Nav sees (drawn from Mapbox; shown in colors: roads gray, route blue, the car yellow) between the top right badge and the navi panel, while that model drives and a map key is saved."), "", this));
   addItem(new ParamControl("ShowGearAnimation", tr("Gear popup animation"), tr("On: a new gear pops up in the middle of the screen."), "", this));
   auto *status_color = new ParamControl("ShowPathStatusColor", tr("Path status colour"), tr("On: no lead green, behind a lead yellow, accelerating orange, disengaged black (slowing shows red on the border's top half). Off: blue."), "", this);
   status_color->showDescription();
@@ -258,13 +257,6 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   addItem(new ParamControl("DhBcanBlinker", tr("ESP32 blinker"), tr("When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone's hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone."), "", this));
   addItem(new ParamControl("DhBcanBlinkerCancel", tr("Stop after the lane change"), tr("Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later."), "", this));
   addItem(new ParamControl("DhBcanBlinkerHold", tr("Hold the blinker"), tr("A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later."), "", this));
-  // the reference's model desire lamp (ModelDesireIndicator, needs its AutoBlinkerControl on: the lane change helper
-  // in modeld then watches the model), out through the ESP32 (s20/glb/model_lamp.py)
-  auto model_lamp = new ParamControl("ModelDesireIndicator", tr("Model blinker (test)"), tr("Only while the K-model Nav drives: while openpilot steers, turns on the blinker on its own when the driver has not: when the model is already turning (from 10 km/h, held until the wheel comes back), and when the model predicts a lane change toward a free side (from 30 km/h, held while it lasts). The lamp only; it never starts a lane change. Wrong lamps are possible. Needs the ESP32 blinker and Hold the blinker. Default Off"), "", this);
-  addItem(model_lamp);
-  QObject::connect(model_lamp, &ToggleControl::toggleFlipped, [=](bool on) {
-    params.put("AutoBlinkerControl", on ? "1" : "0");
-  });
   blinkerStatus = new LabelControl(tr("ESP32 link"), "");
   addItem(blinkerStatus);
 

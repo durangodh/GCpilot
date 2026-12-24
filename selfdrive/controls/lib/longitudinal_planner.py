@@ -505,13 +505,6 @@ class LongitudinalPlanner:
       msg.atcType = "none"
       msg.xTurnInfo = -1
 
-  def fill_nav_instruction(self, msg):
-    """the reference's navInstructionCarrot (the auto turn control's guide) as navInstruction: msg builder"""
-    if self.atc is not None:
-      self.atc.fill_nav_instruction(msg)
-    else:
-      msg.valid = False
-
   def update_signal_alert(self, sm, carrot):
     """GC pilot: the reference planner's signal notices as the phone ROM's alerts (longitudinalPlan.signalStopGo:
     "신호감지 정지" / "신호감지 출발", selfdrived s20SignalStop / s20SignalGo)"""

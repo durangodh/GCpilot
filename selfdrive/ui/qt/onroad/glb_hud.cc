@@ -401,96 +401,8 @@ void GlbHudRenderer::readParams() {
   show_left_hud = paramInt(params, "S20ShowLeftHud", 1);
   show_navi_panel = paramInt(params, "S20ShowNaviPanel", 1);
   show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
-  // GC pilot: the driving model's name (selfdrive/modeld/driving_models.py keys)
-  const std::string model = params.get("DrivingModelActive");
-  kmodel_nav = model == "kmodel_nav";
-  show_kmodel_map = paramInt(params, "ShowKModelMap", 1);
-  driving_model = model == "default" ? "Scarab" : model == "kmodel_nav" ? "K-model Nav" :
-                  model == "big" ? "Impala" : QString::fromStdString(model);
-  big_model_state = params.get("BigModelState");
-}
-
-void GlbHudRenderer::drawModelMap(QPainter &p) {
-  const uint64_t now = millis_since_boot();
-  if (!kmodel_nav || !show_kmodel_map) {
-    kmap_client.reset();
-    kmap_received_at = 0;
-    return;
-  }
-  // connect once a second; a server gone for 2 s (mapsd restarted) gets a new client
-  if (kmap_client && kmap_client->is_connected() && kmap_received_at != 0 && now - kmap_received_at > 2000) {
-    kmap_client.reset();
-    kmap_received_at = 0;
-  }
-  if (!kmap_client) kmap_client = std::make_unique<VisionIpcClient>("mapsd", VISION_STREAM_MAP, true);
-  if (!kmap_client->is_connected() && (kmap_connect_at == 0 || now - kmap_connect_at >= 1000)) {
-    kmap_connect_at = now;
-    if (kmap_client->connect(false)) kmap_received_at = now;
-  }
-  if (kmap_client->is_connected()) {
-    VisionIpcBufExtra extra = {};
-    VisionBuf *buf = kmap_client->recv(&extra, 0);
-    if (buf != nullptr && buf->width == 256 && buf->height == 256) {
-      const uint8_t *src = static_cast<const uint8_t *>(buf->addr);
-      // shown in display colors only (the model's picture is unchanged): black -> dark background, the route's
-      // gray (128) -> blue, the roads' white (255) -> light gray, the edges blended between them
-      static const QVector<QRgb> kmap_colors = [] {
-        QVector<QRgb> table(256);
-        const int bg[3] = {22, 28, 40}, route[3] = {40, 140, 255}, road[3] = {150, 158, 170};
-        for (int v = 0; v < 256; v++) {
-          const bool low = v <= 128;
-          const float t = low ? v / 128.f : (v - 128) / 127.f;
-          const int *a = low ? bg : route, *b = low ? route : road;
-          table[v] = qRgb(qRound(a[0] + (b[0] - a[0]) * t), qRound(a[1] + (b[1] - a[1]) * t), qRound(a[2] + (b[2] - a[2]) * t));
-        }
-        return table;
-      }();
-      kmap_image = QImage(src, buf->width, buf->height, buf->stride, QImage::Format_Indexed8).copy();
-      kmap_image.setColorTable(kmap_colors);
-      kmap_has_content = extra.timestamp_sof != 0 &&
-                         std::any_of(src, src + buf->stride * buf->height, [](uint8_t v) { return v != 0; });
-      kmap_received_at = now;
-    }
-  }
-  // black (no key, no route or no position) or stale: nothing
-  if (!kmap_has_content || kmap_image.isNull() || kmap_received_at == 0 || now - kmap_received_at > 2000) return;
-
-  // the nav panel's geometry (drawNaviPanel): right-aligned with it, between the brand badge and its top, low in
-  // that gap (just above the panel)
-  const qreal ui_scale = std::min(width() / 1920.0, height() / 1080.0);
-  const int right = width() - qRound(10 * ui_scale);
-  const int panel_top = height() - qRound(5 * ui_scale) - qRound(320 * ui_scale);
-  const int top_limit = 66 + (ic_brand.isNull() ? 0 : ic_brand.height());
-  const int gap = qRound(16 * ui_scale);
-  // as wide as the nav panel (500), square when it fits, else lower and cropped around the middle (never stretched)
-  const int w = qRound(500 * ui_scale);
-  const int h = std::min(w, panel_top - top_limit - 2 * gap);
-  if (h < 120) return;
-  const QRect box(right - w, panel_top - gap - h, w, h);
-  const qreal src_h = kmap_image.height() * static_cast<qreal>(h) / w;
-  const QRectF src(0, (kmap_image.height() - src_h) / 2.0, kmap_image.width(), src_h);
-  const int radius = qRound(24 * ui_scale);
-
-  p.save();
-  p.setRenderHint(QPainter::Antialiasing);
-  p.setRenderHint(QPainter::SmoothPixmapTransform);
-  QPainterPath clip;
-  clip.addRoundedRect(QRectF(box), radius, radius);
-  p.setClipPath(clip);
-  p.drawImage(QRectF(box), kmap_image, src);
-  // the ego (the renderer's arrow at (128, 192)) redrawn in yellow over its white one, a little larger to cover it
-  const qreal sx = box.width() / src.width(), sy = box.height() / src.height();
-  const QPointF ego(box.x() + 128 * sx, box.y() + (192 - src.y()) * sy);
-  const qreal a = 1.3 * sx;
-  const QPointF arrow[4] = {ego + QPointF(0, -9 * a), ego + QPointF(7 * a, 7 * a), ego + QPointF(0, 3 * a), ego + QPointF(-7 * a, 7 * a)};
-  p.setPen(QPen(QColor(0, 0, 0, 220), std::max(1.0, 1.5 * ui_scale)));
-  p.setBrush(QColor(255, 200, 0));
-  p.drawPolygon(arrow, 4);
-  p.setClipping(false);
-  p.setPen(QPen(QColor(255, 255, 255, 220), std::max(1, qRound(2 * ui_scale))));
-  p.setBrush(Qt::NoBrush);
-  p.drawRoundedRect(box, radius, radius);
-  p.restore();
+  external_model = !params.get("JetlinkAddress").empty();
+  external_model_status = params.get("JetlinkStatus");
 }
 
 void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &model) {
@@ -515,7 +427,6 @@ void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &mo
   }
   updateNavi();
   drawNaviPanel(p);
-  drawModelMap(p);
   drawMainHud(p);
   drawInfoLine(p);
   drawTrafficLight(p, width() / 2, 16);  // the nav / driving model's traffic light, top middle
@@ -1046,30 +957,6 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
   draw_eta_part(QString::fromUtf8("예정"), quarter_size, qRound(15 * ui_scale));
   draw_eta_part(distance_text, full_size, qRound(3 * ui_scale));
   draw_eta_part(distance_unit, half_size, 0);
-
-  // K-model Nav turning for the route (GC pilot's own rule, not the reference's): steering on, the model's turn
-  // desire for the route's side >= 0.5 within 100 m of the nav maneuver (navInstruction, the model's nav input;
-  // a U-turn counts as left). Purple, below the ETA, the side as the arrow
-  if (kmodel_nav && sm.alive("navInstruction") && sm["navInstruction"].getValid() && sm.alive("carControl") &&
-      sm["carControl"].getCarControl().getLatActive()) {
-    const auto ni = sm["navInstruction"].getNavInstruction();
-    const QString modifier = QString::fromStdString(ni.getManeuverModifier());
-    const int nav_side = (modifier.contains("left") || modifier.contains("uturn")) ? -1 : modifier.contains("right") ? 1 : 0;
-    const auto desire_state = sm["modelV2"].getModelV2().getMeta().getDesireState();
-    const float turn_prob = desire_state.size() > 2 ? (nav_side < 0 ? desire_state[1] : desire_state[2]) : 0.f;
-    if (nav_side != 0 && ni.getManeuverDistance() >= 0.f && ni.getManeuverDistance() < 100.f && turn_prob >= 0.5f) {
-      const QString nav_model_str = nav_side < 0 ? QString::fromUtf8("모델 회전 ◀") : QString::fromUtf8("모델 회전 ▶");
-      glbFont(p, std::max(20, qRound(32 * ui_scale)), "Bold");
-      const int pad = qRound(14 * ui_scale);
-      const QRect pill(info_x, compact_box.y() + qRound(152 * ui_scale),
-                       QFontMetrics(p.font()).horizontalAdvance(nav_model_str) + pad * 2, qRound(56 * ui_scale));
-      p.setPen(Qt::NoPen);
-      p.setBrush(QColor(120, 60, 210, 230));
-      p.drawRoundedRect(pill, qRound(12 * ui_scale), qRound(12 * ui_scale));
-      p.setPen(Qt::white);
-      p.drawText(pill, Qt::AlignCenter, nav_model_str);
-    }
-  }
 
   QString road_text = navi_safety_description;
   const bool has_safety_description = !road_text.isEmpty();
@@ -1846,7 +1733,8 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   QString right_str;
   right_str.sprintf("LT(%.2f/%.3f)  SR(%.2f/%.2f)", torque_state.getLatAccelFactor(), torque_state.getFriction(),
                     sm["carControl"].getCarControl().getSteerRatio(), live_params.getSteerRatio());
-  if (!driving_model.isEmpty()) right_str = driving_model + "  " + right_str;
+  const bool big = sm.alive("modelV2") && sm["modelV2"].getModelV2().getBig();
+  right_str = (big ? QString::fromUtf8("외부 모델") : QString("Scarab")) + "  " + right_str;
 
   glbFont(p, 34, "Regular");
   const QRect line(35, 12, width() - 55, 48);
@@ -1890,52 +1778,43 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
     p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, "GPS " + QString::number(acc, 'f', 1) + "m");
   }
 
-  drawBigModel(p, 46, 58);
+  drawExternalModel(p, 46, 58);
   p.restore();
 }
 
-// the big model on the Jetson under the CPU load, as the phone ROM's HUD (on request; further right the traffic light
-// would cover it): the time of one frame while it drives (the camera image's warp on the phone, the LAN and the Jetson;
-// every 50 ms a new one is due), else what it is doing. Nothing when it is not used (BigModelState, selfdrive/modeld/big_model.py)
-void GlbHudRenderer::drawBigModel(QPainter &p, int x, int y) {
+// the external model under the CPU load, as the phone ROM's HUD (custom_hud.cc): the time of a frame while it drives,
+// else its state (JetlinkStatus, selfdrive/modeld/remote_model.py). Nothing when none is set. Further right the traffic
+// light would cover it
+void GlbHudRenderer::drawExternalModel(QPainter &p, int x, int y) {
+  if (!external_model) return;
   const SubMaster &sm = *(uiState()->sm);
-  const bool driving = big_model_state == "driving";
-  if (!driving) big_model_ms = 0.f;
-  if (big_model_state.empty()) return;
-
-  const QColor green(74, 222, 128), orange(244, 172, 54), red(255, 90, 90), grey(255, 255, 255, 200);
-  QString value;
-  QColor color = grey;
-  if (driving) {
-    value = "--";
-    if (sm.alive("modelV2")) {
-      const float ms = sm["modelV2"].getModelV2().getModelExecutionTime() * 1000.f;
-      big_model_ms = big_model_ms > 0.f ? big_model_ms + (ms - big_model_ms) * 0.2f : ms;  // over ~1 s (5 a second)
-      value = QString::number(qRound(big_model_ms)) + "ms";
-      color = big_model_ms <= 40.f ? green : big_model_ms <= 50.f ? orange : red;
-    }
-  } else if (big_model_state == "switching") {
-    value = QString::fromUtf8("전환 중");
-    color = orange;
-  } else if (big_model_state == "ready") {
+  const auto model = sm["modelV2"].getModelV2();
+  const bool alive = sm.alive("modelV2");
+  const QColor good(74, 222, 128), warn(244, 172, 54), bad(255, 90, 90), ink(255, 255, 255, 200);
+  QString value = "-";
+  QColor color = ink;
+  if (alive && model.getBig()) {
+    const int ms = std::round(model.getModelExecutionTime() * 1000);
+    value = QString::number(ms) + "ms";
+    color = ms > 50 ? warn : good;
+  } else if (alive && (external_model_status == "ready" || external_model_status == "running")) {
     value = QString::fromUtf8("준비됨");
-    color = green;
-  } else if (big_model_state == "connecting") {
-    value = QString::fromUtf8("연결 중");
-  } else {  // off: stopped too often in this drive
-    value = QString::fromUtf8("꺼짐");
-    color = red;
+  } else if (alive && (external_model_status == "reconnecting" || external_model_status == "not connected")) {
+    value = QString::fromUtf8("끊김");
+    color = warn;
+  } else if (alive && !external_model_status.empty()) {
+    value = QString::fromUtf8("오류");
+    color = bad;
   }
 
-  static const QPixmap icon = infoIcon("chip");
-  const QFontMetrics fm(p.font());
+  static const QPixmap icon = infoIcon("model");
   const QString name = QString::fromUtf8("외부 모델 ");
   p.drawPixmap(x, y + 7, icon);
   x += 34 + 8;
-  p.setPen(grey);
+  p.setPen(ink);
   p.drawText(QRect(x, y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, name);
   p.setPen(color);
-  p.drawText(QRect(x + fm.horizontalAdvance(name), y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, value);
+  p.drawText(QRect(x + QFontMetrics(p.font()).horizontalAdvance(name), y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, value);
 }
 
 // GC pilot: the screen recorder's message (still saving / failed) for 2.5 s, right of the left panel

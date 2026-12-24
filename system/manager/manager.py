@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import datetime
+import glob
 import os
+import shutil
 import signal
 import sys
 import time
@@ -47,6 +49,9 @@ def manager_init() -> None:
   if NPILOT:
     from s20.timezoned import apply_env
     apply_env(params)
+    # the downloadable K-models were removed: their files (about 130 MB) go too
+    for folder in glob.glob('/data/models/kmodel_*'):
+      shutil.rmtree(folder, ignore_errors=True)
     from s20.navi.params_extra import migrate_autospeed_on, migrate_camera_defaults, migrate_camera_ref, migrate_curve_mode, \
       migrate_curve_ref, migrate_curve_rom, migrate_road_adjust_ref, \
       migrate_long_ref_defaults, migrate_cruise_max_ref, migrate_cruise_max_rom, migrate_t_follow_rom, migrate_atc_on_off
@@ -140,7 +145,7 @@ def manager_cleanup() -> None:
 # npilot: 온로드 시험(NpilotOnroadTest) 중 띄우는 운전용 프로세스
 # GC pilot: soundd too, so the screen recording's spoken start / stop is heard in the test (no selfdrived there, so
 # it has no alert to play)
-NPILOT_ONROAD_TEST_PROCS = {"npilot_camerad", "modeld", "calibrationd", "soundd"}
+NPILOT_ONROAD_TEST_PROCS = {"npilot_camerad", "modeld", "calibrationd", "soundd", "npilot_iphone_link"}
 
 
 def manager_thread() -> None:
@@ -209,14 +214,6 @@ def manager_thread() -> None:
       not_run = ignore + [name for name, p in managed_processes.items()
                           if name not in NPILOT_ONROAD_TEST_PROCS and not p.should_run(False, params, sm['carParams'])]
     ensure_running(managed_processes.values(), started, params=params, CP=sm['carParams'], not_run=not_run)
-
-    # GC pilot: a driving model chosen while not engaged (Settings > Software): modeld restarts with it
-    if params.get_bool("DrivingModelRestart"):
-      params.remove("DrivingModelRestart")
-      modeld = managed_processes.get("modeld")
-      if started and modeld is not None and modeld.proc is not None and not params.get_bool("IsEngaged"):
-        modeld.stop()
-        modeld.start()
 
     running = ' '.join("{}{}\u001b[0m".format("\u001b[32m" if p.proc.is_alive() else "\u001b[31m", p.name)
                        for p in managed_processes.values() if p.proc)

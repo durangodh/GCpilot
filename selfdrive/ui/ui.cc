@@ -143,7 +143,7 @@ UIState::UIState(QObject *parent) : QObject(parent) {
     "pandaStates", "carParams", "driverMonitoringState", "carState", "driverStateV2",
     "wideRoadCameraState", "managerState", "selfdriveState", "longitudinalPlan",
     "gpsLocationExternal", "carControl", "liveParameters", "liveTorqueParameters", "naviData",
-    "liveDelay", "s20Noo", "carrotMan", "navInstruction"
+    "liveDelay", "s20Noo", "carrotMan"
   });
   prime_state = new PrimeState(this);
   language = QString::fromStdString(Params().get("LanguageSetting"));
@@ -241,16 +241,7 @@ void Device::updateWakefulness(const UIState &s) {
   // the interactive timeout like comma's and the first touch wakes it.
   // hardwared's onroad (deviceState.started) too: the onroad test runs without ignition also with a panda.
   const bool onroad = isNpilotOS() && (*s.sm)["deviceState"].getDeviceState().getStarted();
-  // GC pilot: the screen stays on while a driving model is downloaded or prepared (selfdrive/modeld/model_prep.py)
-  if (s.sm->frame % UI_FREQ == 0) {
-    const std::string prep = Params().get("DrivingModelPrep");
-    const bool busy = prep.rfind("download", 0) == 0 || prep == "build";
-    if (model_prep_busy && !busy) {
-      resetInteractiveTimeout();  // done (OK or failed): shown for the usual time before the screen goes off
-    }
-    model_prep_busy = busy;
-  }
-  setAwake(onroad || s.scene.ignition || s.scene.started || interactive_timeout > 0 || model_prep_busy);
+  setAwake(onroad || s.scene.ignition || s.scene.started || interactive_timeout > 0);
 }
 
 UIState *uiState() {

@@ -156,8 +156,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     s20OvertakeDEPRECATED @117;  # the overtake was removed
     audioLaneChange @118;  # the reference's ATC voice cues (selfdrived update_atc_events)
     audioTurn @119;
-    bigModelLoading @120;
-    bigModelFailed @121;
+    externalModelLost @120;
 
     soundsUnavailableDEPRECATED @47;
   }
@@ -1139,6 +1138,7 @@ struct ModelDataV2 {
 
   # e2e lateral planner
   action @26: Action;
+  big @28 :Bool;  # the external model drives (selfdrive/modeld/remote_model.py)
   blendfulTrust @27 :Float32;  # GC pilot: unused (the steering auto mode was removed), kept for the log schema
 
   gpuExecutionTimeDEPRECATED @17 :Float32;

@@ -518,6 +518,7 @@ struct CarControl {
       cruiseOff @11;
       laneChange @12;  # GC pilot: the reference's ATC voice (audio_lane_change.wav)
       audioTurn @13;   # GC pilot: the reference's ATC voice (audio_turn.wav)
+      engageExternalModel @14;
     }
   }
 

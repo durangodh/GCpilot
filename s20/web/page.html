@@ -102,11 +102,6 @@ dialog select{display:block;width:100%;margin-top:8px}
 <div class="actions"><button id="update">업데이트 확인</button><button id="swRefresh">새로고침</button></div>
 <p class="hint">폰의 설정 &gt; 소프트웨어와 같습니다: 업데이트 확인 → 받기 → 설치 (재부팅하며 설치). 인게이지 해제 상태에서만 됩니다 (폰과 같이 달리는 중에도 됩니다: 설치하면 바로 재부팅합니다).</p>
 <p id="swStatus" role="status"></p></div>
-<div class="card"><h3>지도 키</h3><p>Mapbox 키: <span id="mapKeyState"></span></p>
-<div class="actions"><input id="mapKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Mapbox 키"
-placeholder="여기를 길게 눌러 붙여넣기 (pk. 로 시작)"><button id="mapKeySave">저장</button></div>
-<p class="hint">폰의 설정 &gt; 소프트웨어 &gt; 지도 키와 같습니다 (K-model Nav의 지도). 폰 화면의 키보드에는 붙여넣기가 없어 여기서 붙여넣습니다. 저장한 키는 다시 보여 주지 않습니다.</p>
-<p id="mapKeyStatus" role="status"></p></div>
 <div class="card"><h3>장치</h3><div class="actions">
 <button data-system="restart">주행 프로세스 다시 시작</button><button data-system="reboot">폰 재부팅</button>
 <button data-system="rebuild" class="danger">전체 재빌드</button></div>
@@ -392,7 +387,6 @@ async function loadSoftware() {
     const s = await read('/api/software.json');
     $('#swInfo').textContent = [s.branch, s.commit, s.version, s.date].filter(Boolean).join(' · ');
     $('#swUpdate').textContent = s.message;
-    $('#mapKeyState').textContent = s.map_key ? '저장됨' : '없음';
     const button = $('#update');
     button.textContent = s.button;
     button.dataset.step = s.step;
@@ -413,14 +407,6 @@ $('#update').addEventListener('click', async event => {
   finally { setTimeout(loadSoftware, 2000); }
 });
 $('#swRefresh').addEventListener('click', loadSoftware);
-$('#mapKeySave').addEventListener('click', async () => {
-  const input = $('#mapKey');
-  try {
-    $('#mapKeyStatus').textContent = (await post('/api/map-key', 'map-key', {key: input.value.trim()})).output;
-    input.value = '';
-    loadSoftware();
-  } catch (e) { $('#mapKeyStatus').textContent = e.message; }
-});
 const systemQuestions = {restart: '주행 프로세스(카메라·모델·제어)를 다시 시작할까요?', reboot: '폰을 재부팅할까요?',
   rebuild: '빌드 파일을 지우고 재부팅합니다. 다음 시작 때 처음부터 빌드합니다 (몇 분). 진행할까요?'};
 for (const button of document.querySelectorAll('[data-system]')) {

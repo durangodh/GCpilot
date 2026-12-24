@@ -136,9 +136,6 @@ class AutoTurn:
     self.nTBTNextRoadWidth = 0
     self.xTurnInfo = self.xTurnInfoNext = -1
     self.xDistToTurn = self.xDistToTurnNext = 0.0
-    # the reference's TBT values from the app, for its navInstructionCarrot (fill_nav_instruction)
-    self.nTBTTurnType = self.nTBTTurnTypeNext = -1
-    self.nTBTDist = self.nTBTDistNext = 0.0
     self.app_key = None
     self.last_t = None
     self.active = False
@@ -182,7 +179,6 @@ class AutoTurn:
     self.active = bool(state.get("guidance_fresh"))
     if not self.active:
       self.xTurnInfo = self.xTurnInfoNext = -1
-      self.nTBTTurnType = self.nTBTTurnTypeNext = -1
       self.app_key = None
     else:
       road_limit = float(state.get("road_limit_kph") or 0.0) if state.get("speed_fresh") else 0.0
@@ -195,8 +191,6 @@ class AutoTurn:
       key = (turn_type, distance, next_type, next_dist)
       if key != self.app_key:  # a new value from the app (they resend an unchanged one)
         self.app_key = key
-        self.nTBTTurnType, self.nTBTDist = turn_type, distance
-        self.nTBTTurnTypeNext, self.nTBTDistNext = next_type, next_dist
         self.nTBTNextRoadWidth = float(state.get("next_road_width") or 0.0)
         _, _, self.xTurnInfo = turn_info(turn_type, bool(state.get("tollgate")))
         _, _, self.xTurnInfoNext = turn_info(next_type, bool(nxt.get("tollgate"))) if nxt else ("", "", -1)
@@ -347,42 +341,6 @@ class AutoTurn:
 
     self.atc_desired = float(min(atc_desired, atc_desired_next))
     return self.atc_desired
-
-  def fill_nav_instruction(self, inst):
-    """the reference's navInstructionCarrot from the app's TBT (its carrot_serv), here as navInstruction: msg builder"""
-    inst.valid = False
-    if self.active:
-      inst.valid = True
-
-      instruction = inst.navInstruction
-      instruction.speedLimit = self.nRoadLimitSpeed / 3.6 if self.nRoadLimitSpeed > 0 else 0
-      instruction.maneuverDistance = float(self.nTBTDist)
-
-      navType, navModifier, xTurnInfo1 = "invalid", "", -1
-      if self.nTBTTurnType in TURN_TYPE_MAPPING:
-        navType, navModifier, xTurnInfo1 = TURN_TYPE_MAPPING[self.nTBTTurnType]
-      navTypeNext, navModifierNext, xTurnInfoNext = "invalid", "", -1
-      if self.nTBTTurnTypeNext in TURN_TYPE_MAPPING:
-        navTypeNext, navModifierNext, xTurnInfoNext = TURN_TYPE_MAPPING[self.nTBTTurnTypeNext]
-
-      instruction.maneuverType = navType
-      instruction.maneuverModifier = navModifier
-
-      maneuvers = []
-      if self.nTBTTurnType >= 0:
-        maneuver = {}
-        maneuver['distance'] = float(self.xDistToTurn)
-        maneuver['type'] = navType
-        maneuver['modifier'] = navModifier
-        maneuvers.append(maneuver)
-        if self.nTBTDistNext >= self.nTBTDist:
-          maneuver = {}
-          maneuver['distance'] = float(self.nTBTDistNext)
-          maneuver['type'] = navTypeNext
-          maneuver['modifier'] = navModifierNext
-          maneuvers.append(maneuver)
-
-      instruction.allManeuvers = maneuvers
 
   def fill(self, msg):
     """msg: carrotMan builder"""

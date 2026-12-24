@@ -64,6 +64,9 @@ def microphone(started: bool, params: Params, CP: car.CarParams) -> bool:
 def always_run(started: bool, params: Params, CP: car.CarParams) -> bool:
   return True
 
+def wired_model(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return (params.get("JetlinkAddress") or "").partition(":")[0].strip().lower() == "auto"
+
 def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started
 
@@ -74,10 +77,6 @@ def not_engaged(started: bool, params: Params, CP: car.CarParams) -> bool:
   # npilot: 운전 중이라도 인게이지가 아니면 켠다(IsEngaged는 hardwared가 selfdriveState로 기록). 인게이지하면 끈다.
   if params.get_bool("DisableUpdates"):
     return False
-  return not started or not params.get_bool("IsEngaged")
-
-def model_prep(started: bool, params: Params, CP: car.CarParams) -> bool:
-  # GC pilot: the phone may have no battery (off with the car), so the driving model is prepared while not engaged
   return not started or not params.get_bool("IsEngaged")
 
 def or_(*fns):
@@ -106,14 +105,15 @@ procs = [
   PythonProcess("timed", "system.timed", always_run, enabled=not PC),
 
   PythonProcess("modeld", "selfdrive.modeld.modeld", only_onroad),
-  # GC pilot: downloads and builds the driving model chosen in Settings > Software (driving_models.py)
-  PythonProcess("model_prep", "selfdrive.modeld.model_prep", model_prep, enabled=not PC or NPILOT),
   PythonProcess("dmonitoringmodeld", "selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),
 
   PythonProcess("sensord", "system.sensord.sensord", only_onroad, enabled=not PC),
   PythonProcess("npilot_sensord", "system.npilot.sensord", only_onroad, enabled=NPILOT),
   # always: the sidebar GPS metric shows the fix before driving (NPilotGnss keeps GPS on while connected)
   PythonProcess("npilot_gpsd", "system.npilot.gpsd", always_run, enabled=NPILOT),
+  PythonProcess("npilot_wired_link", "system.npilot.wired_link", wired_model, enabled=NPILOT),
+  NativeProcess("npilot_iphone_link", "system/npilot", ["./iphone_link"], and_(only_onroad, wired_model), enabled=NPILOT),
+  NativeProcess("npilot_mac_link", "system/npilot", ["./mac_link"], wired_model, enabled=NPILOT),
   # the UI exits to apply a language change and relies on the watchdog to come back (also on nPilotOS)
   NativeProcess("ui", "selfdrive/ui", ["./ui"], always_run, watchdog_max_dt=(5 if not PC or NPILOT else None)),
   PythonProcess("raylib_ui", "selfdrive.ui.ui", always_run, enabled=False, watchdog_max_dt=(5 if not PC else None)),
@@ -159,8 +159,6 @@ procs = [
   # GC pilot: the nav apps' guidance / map pictures (UDP 7705 discovery, WebSocket 7714) and the HUD phone link
   # (UDP 7210 telemetry, TCP 7211 pictures, idle until S20Hud is on)
   PythonProcess("s20navid", "s20.navi.navid", always_run),
-  # GC pilot: the K-model Nav's route map (black unless that model drives)
-  PythonProcess("mapsd", "selfdrive.navigation.mapsd", only_onroad),
   PythonProcess("s20hud", "s20.hud.remote_hud", always_run),
   # the phone ROM's panel stays dim at any Android brightness: set the backlight itself (s20/brightnessd.py)
   PythonProcess("s20brightnessd", "s20.brightnessd", always_run),

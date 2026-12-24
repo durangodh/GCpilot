@@ -95,6 +95,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Offroad_IsTakingSnapshot", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_NeosUpdate", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_NoFirmware", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, JSON}},
+    {"Offroad_NpilotCameraRom", {CLEAR_ON_MANAGER_START, JSON}},
     {"Offroad_NpilotRecordDropped", {PERSISTENT, JSON}},
     {"Offroad_Recalibration", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, JSON}},
     {"Offroad_StorageMissing", {CLEAR_ON_MANAGER_START, JSON}},
@@ -135,7 +136,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Version", {PERSISTENT, STRING}},
 
     // Community
-    {"MapboxToken", {PERSISTENT, STRING}},
     {"SupportedCars", {PERSISTENT, STRING}},
     {"SelectedCar_v2", {PERSISTENT, STRING}},
     {"SccOnBus2", {PERSISTENT, BOOL}},
@@ -153,6 +153,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SendCarParamLogs", {PERSISTENT, STRING}},
     {"NpilotLogging", {PERSISTENT, BOOL}},
     {"NpilotRecordVideo", {PERSISTENT, BOOL}},
+    {"JetlinkAddress", {PERSISTENT, STRING}},
+    {"JetlinkStatus", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, STRING}},
     // GC pilot: HUD phone link (s20/hud/remote_hud.py) and nav app data (s20/navi/navid.py)
     {"S20Hud", {PERSISTENT, BOOL, "0"}},
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
@@ -214,7 +216,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanfdBlinkerKick", {PERSISTENT, BOOL, "0"}},
     {"ManualLaneChangeIndicator", {PERSISTENT, BOOL, "0"}},
     {"ManualTurnIndicator", {PERSISTENT, BOOL, "0"}},
-    {"ModelDesireIndicator", {PERSISTENT, BOOL, "0"}},
     {"ModelPathIndicator", {PERSISTENT, BOOL, "0"}},
     {"AutoTurnControl", {PERSISTENT, INT, "0"}},  // ATC on (1) / off (0); 0-3 until 2026-12-19 (S20AtcOnOff1)
     {"AutoTurnControlMode", {PERSISTENT, INT, "2"}},  // with ATC on: 0 steering, 1 speed, 2 steering and speed
@@ -227,13 +228,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"Timezone", {PERSISTENT, STRING, "Asia/Seoul"}},
     {"BtRemoteMapping", {PERSISTENT, STRING}},
     {"BtRemoteStatus", {PERSISTENT, STRING}},
-    {"DrivingModel", {PERSISTENT, STRING, "default"}},  // Settings > Software, selfdrive/modeld/driving_models.py
-    {"DrivingModelActive", {CLEAR_ON_MANAGER_START, STRING}},  // the model modeld runs
-    {"BigModelEnabled", {PERSISTENT, BOOL, "0"}},  // Settings > Software, selfdrive/modeld/big_model.py
-    {"BigModelState", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION | CLEAR_ON_IGNITION_ON, STRING}},
-    {"DrivingModelPrep", {CLEAR_ON_MANAGER_START, STRING}},  // selfdrive/modeld/model_prep.py
-    {"DrivingModelReady", {CLEAR_ON_MANAGER_START, STRING}},
-    {"DrivingModelRestart", {CLEAR_ON_MANAGER_START, BOOL}},  // manager restarts modeld (not engaged)
     {"GcWebPassword", {PERSISTENT, STRING}},  // GC web's password, made once (s20/web/gcweb.py), shown under Network
     {"GcWebShell", {PERSISTENT, BOOL, "0"}},  // GC web runs typed commands (s20/web/shell.py), switched only under Network
     {"BtRemoteLearn", {CLEAR_ON_MANAGER_START, STRING}},
@@ -315,7 +309,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20ShowLeftHud", {PERSISTENT, INT, "1"}},
     {"S20ShowNaviPanel", {PERSISTENT, INT, "1"}},
     // g_blinker's map above the nav panel (glb_hud.cc drawNaviMap, s20/navi/navid.py): near a turn, or the whole route
-    {"ShowKModelMap", {PERSISTENT, INT, "1"}},  // GC pilot: the K-model Nav's map on the driving screen
     // GC pilot: only the engage and disengage sounds (selfdrive/ui/soundd.py)
     {"SoundEngageOnly", {PERSISTENT, BOOL, "0"}},
     {"ShowGearAnimation", {PERSISTENT, INT, "1"}},

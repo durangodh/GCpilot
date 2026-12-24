@@ -60,7 +60,7 @@ ACTIONS = {  # POST path -> the X-GC-Action it needs
   "/api/settings": "set-setting", "/api/settings/reset": "reset-setting", "/api/settings/restore": "restore-settings",
   "/api/update": "update", "/api/system": "system", "/api/remote": "remote",
   "/api/logs/delete": "delete-route", "/api/logs/delete-all": "delete-all-routes", "/api/files/delete": "delete-file",
-  "/api/voice": "voice", "/api/map-key": "map-key", "/api/shell": "shell",
+  "/api/voice": "voice", "/api/shell": "shell",
 }
 MAX_BODY = {"restore-settings": 32768, "voice": 4096, "shell": 16384}
 SYSTEM_ACTIONS = {"reboot": "재부팅을 요청했습니다.",
@@ -485,22 +485,7 @@ def software(params=None) -> dict:
           "commit": (param_str(params, "GitCommit") or (parts[2] if len(parts) >= 4 else ""))[:7],
           "version": parts[0] if len(parts) >= 4 else " / ".join(parts),
           "date": parts[3] if len(parts) >= 4 else "",
-          "state": state, "message": message, "step": step, "button": label,
-          "map_key": bool(param_str(params, "MapboxToken").strip())}  # only whether one is saved, never the key
-
-
-MAP_KEY = re.compile(r"pk\.[A-Za-z0-9._-]{20,400}")
-
-
-def set_map_key(key, params=None) -> tuple[int, str]:
-  """the Mapbox key of the K-model Nav's map (MapboxToken, as 설정 > 소프트웨어 > 지도 키), pasted in the browser:
-  the phone's own screen can't paste. mapsd reads it again within a second"""
-  params = params or get_params()
-  key = key.strip() if isinstance(key, str) else ""
-  if not MAP_KEY.fullmatch(key):
-    return 400, "Mapbox 키는 pk. 로 시작합니다. 키 전체를 붙여넣으세요."
-  params.put("MapboxToken", key)
-  return 200, "지도 키를 저장했습니다."
+          "state": state, "message": message, "step": step, "button": label}
 
 
 def signal_updater(sig: str) -> None:
@@ -879,8 +864,6 @@ class Handler(BaseHTTPRequestHandler):
       return update(state, srv.params)
     if action == "shell":
       return shell.run(p.get("command"), state, srv.params)
-    if action == "map-key":
-      return set_map_key(p.get("key"), srv.params)
     if action == "system":
       return system_action(p.get("action"), state, srv.params)
     if action == "remote":

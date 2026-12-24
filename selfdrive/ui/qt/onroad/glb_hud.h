@@ -64,7 +64,7 @@ private:
   void drawSpeedLimit(QPainter &p, const QPoint &origin);
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
-  void drawBigModel(QPainter &p, int x, int y);
+  void drawExternalModel(QPainter &p, int x, int y);
   void drawBottomIcons(QPainter &p);
   void textAnimStart(int x, int y, const QString &text, int size, const QColor &color, bool enabled, int from_size = 350);
   void drawTextAnim(QPainter &p);
@@ -83,21 +83,9 @@ private:
   int show_left_hud = 1;
   int show_navi_panel = 1;
   int show_path_status_color = 1;
-  QString driving_model;  // the model modeld runs (DrivingModelActive), shown before the steering tune
-  std::string big_model_state;  // BigModelState
-  float big_model_ms = 0.f;     // the shown time of one frame, smoothed
+  bool external_model = false;        // JetlinkAddress is set
+  std::string external_model_status;  // JetlinkStatus
 
-
-  // GC pilot: the K-model Nav's route map (selfdrive/navigation/mapsd.py over VisionIPC), right, between the brand
-  // badge and the nav panel; only while that model drives
-  void drawModelMap(QPainter &p);
-  bool kmodel_nav = false;
-  int show_kmodel_map = 1;  // ShowKModelMap
-  std::unique_ptr<VisionIpcClient> kmap_client;
-  uint64_t kmap_connect_at = 0;
-  uint64_t kmap_received_at = 0;
-  bool kmap_has_content = false;
-  QImage kmap_image;
 
   // the nav app's guidance (s20navid's /dev/shm/s20navi_guide.json), read twice a second
   uint64_t navi_last_read = 0;

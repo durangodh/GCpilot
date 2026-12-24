@@ -89,7 +89,7 @@ def main():
   planner_np = LongitudinalPlannerNp(CP)
   stopping_lead_filter = StoppingLeadFilter()
 
-  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'carrotMan', 'navInstruction'])
+  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'carrotMan'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
                             'livePose'],
                            poll='modelV2', ignore_avg_freq=['radarState'])
@@ -133,10 +133,6 @@ def main():
       carrot_man.valid = True
       longitudinal_planner.fill_carrot_man(carrot_man.carrotMan)
       pm.send('carrotMan', carrot_man)
-      # the reference's navInstructionCarrot: the nav app's next maneuver (the K-model Nav's input)
-      nav_instruction = messaging.new_message('navInstruction')
-      longitudinal_planner.fill_nav_instruction(nav_instruction)
-      pm.send('navInstruction', nav_instruction)
 
       model_frame += 1
       ldw.update(model_frame, sm['modelV2'], sm['carState'], sm['carControl'])

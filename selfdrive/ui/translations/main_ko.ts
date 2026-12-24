@@ -2,6 +2,116 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ko_KR">
 <context>
+    <name>JetlinkPanel</name>
+    <message>
+        <source>External model server</source>
+        <translation>외부 모델 서버</translation>
+    </message>
+    <message>
+        <source>CHANGE</source>
+        <translation>변경</translation>
+    </message>
+    <message>
+        <source>Runs a larger driving model on an inference device with Jetlink. If it is connected before you engage, it drives. If the connection is lost, the built-in model takes over until you disengage.</source>
+        <translation>Jetlink를 켠 추론기기에서 더 큰 주행 모델을 돌려요. 인게이지 전에 연결되면 외부 모델로 주행하고, 주행 중 끊기면 기본 모델로 바뀌어요. 다시 연결되면 인게이지를 푼 뒤 외부 모델로 돌아가요.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>꺼짐</translation>
+    </message>
+    <message>
+        <source>Automatic (USB or Ethernet)</source>
+        <translation>자동 연결 (USB·이더넷)</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>주소 직접 입력</translation>
+    </message>
+    <message>
+        <source>IP address or address:port</source>
+        <translation>IP 주소 또는 주소:포트</translation>
+    </message>
+    <message>
+        <source>openpilot will disengage</source>
+        <translation>인게이지가 해제돼요</translation>
+    </message>
+    <message>
+        <source>Applying this restarts openpilot. Apply now?</source>
+        <translation>적용하면 openpilot이 다시 시작돼요. 지금 적용할까요?</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>다시 시작</translation>
+    </message>
+</context>
+<context>
+    <name>JetlinkHub</name>
+    <message>
+        <source>Car charger</source>
+        <translation>차량 충전기</translation>
+    </message>
+    <message>
+        <source>USB-C cable</source>
+        <translation>USB-C 케이블</translation>
+    </message>
+    <message>
+        <source>Panda</source>
+        <translation>판다</translation>
+    </message>
+    <message>
+        <source>USB A-A cable</source>
+        <translation>USB A-A 케이블</translation>
+    </message>
+    <message>
+        <source>Cable without 5V power</source>
+        <translation>5V 전원 없는 케이블</translation>
+    </message>
+    <message>
+        <source>Inference device</source>
+        <translation>추론기기</translation>
+    </message>
+    <message>
+        <source>Ethernet cable</source>
+        <translation>이더넷 케이블</translation>
+    </message>
+    <message>
+        <source>USB cable</source>
+        <translation>USB 케이블</translation>
+    </message>
+    <message>
+        <source>connected</source>
+        <translation>연결됨</translation>
+    </message>
+    <message>
+        <source>not connected</source>
+        <translation>연결 안 됨</translation>
+    </message>
+    <message>
+        <source>standby</source>
+        <translation>대기 중</translation>
+    </message>
+    <message>
+        <source>when driving</source>
+        <translation>주행 때 연결</translation>
+    </message>
+    <message>
+        <source>USB hub</source>
+        <translation>USB 허브</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>폰</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s own USB-C cable</source>
+        <translation>허브에 달린 USB-C 선</translation>
+    </message>
+</context>
+<context>
     <name>AbstractAlert</name>
     <message>
         <source>Close</source>
@@ -426,6 +536,22 @@
 </context>
 <context>
     <name>CustomHudRenderer</name>
+    <message>
+        <source>Ext. model</source>
+        <translation>외부 모델</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>대기</translation>
+    </message>
+    <message>
+        <source>Lost</source>
+        <translation>끊김</translation>
+    </message>
+    <message>
+        <source>Error</source>
+        <translation>오류</translation>
+    </message>
     <message>
         <source>Cruise off</source>
         <translation>크루즈 꺼짐</translation>
@@ -1289,6 +1415,22 @@ location set</source>
 <context>
     <name>NpilotStatusWidget</name>
     <message>
+        <source>External model</source>
+        <translation>외부 모델</translation>
+    </message>
+    <message>
+        <source>Standby (%1) · when driving</source>
+        <translation>대기 중 (%1) · 주행 때 연결</translation>
+    </message>
+    <message>
+        <source>%1 · when driving</source>
+        <translation>%1 · 주행 때 연결</translation>
+    </message>
+    <message>
+        <source>Ethernet</source>
+        <translation>이더넷</translation>
+    </message>
+    <message>
         <source>Onroad Test</source>
         <translation>주행 화면 시험</translation>
     </message>
@@ -1355,10 +1497,6 @@ location set</source>
     <message>
         <source>memory %1% used</source>
         <translation>메모리 %1% 사용</translation>
-    </message>
-    <message>
-        <source>Built</source>
-        <translation>빌드됨</translation>
     </message>
     <message>
         <source>Not built</source>
@@ -1522,6 +1660,14 @@ location set</source>
 </context>
 <context>
     <name>OnroadAlerts</name>
+    <message>
+        <source>External Model Disconnected</source>
+        <translation>외부 모델 연결 끊김</translation>
+    </message>
+    <message>
+        <source>Driving with the Built-in Model</source>
+        <translation>기본 모델로 주행합니다</translation>
+    </message>
     <message>
         <source>openpilot Unavailable</source>
         <translation>오픈 파일럿 사용불가</translation>
@@ -2083,257 +2229,10 @@ This may take up to a minute.</source>
     </message>
 </context>
 <context>
-    <name>JetsonWiring</name>
-    <message>
-        <source>The phone&apos;s USB list cannot be read, so the connections are not shown.</source>
-        <translation>폰의 USB 목록을 읽을 수 없어서 연결 상태를 못 보여줘요.</translation>
-    </message>
-    <message>
-        <source>Plug the USB hub into the phone.</source>
-        <translation>폰에 USB 허브를 꽂아 주세요.</translation>
-    </message>
-    <message>
-        <source>Plug the car charger into the hub&apos;s PD port.</source>
-        <translation>차량 충전기를 허브의 PD 포트에 꽂아 주세요.</translation>
-    </message>
-    <message>
-        <source>The panda is not seen. Check its cable and the car&apos;s power.</source>
-        <translation>판다가 안 보여요. 판다 케이블과 차 전원을 확인해 주세요.</translation>
-    </message>
-    <message>
-        <source>The phone does not know this hub&apos;s LAN port. Another hub or LAN adapter is needed.</source>
-        <translation>폰이 이 허브의 랜 포트를 못 알아봐요. 다른 허브나 랜카드가 필요해요.</translation>
-    </message>
-    <message>
-        <source>The LAN port runs on slow USB. Turn the hub&apos;s USB-C plug over.</source>
-        <translation>랜 포트가 느린 USB로 붙었어요. 허브의 C 플러그를 뒤집어 꽂아 주세요.</translation>
-    </message>
-    <message>
-        <source>Driving now with the Jetson.</source>
-        <translation>지금 젯슨으로 주행 중이에요.</translation>
-    </message>
-    <message>
-        <source>The Jetson is connected.</source>
-        <translation>젯슨이 연결됐어요.</translation>
-    </message>
-    <message>
-        <source>Nothing at the other end of the LAN cable. Check the cable and the Jetson&apos;s power.</source>
-        <translation>랜선 끝에 아무것도 없어요. 랜선과 젯슨 전원을 확인해 주세요.</translation>
-    </message>
-    <message>
-        <source>The Jetson stopped several times. It is tried again from the next start.</source>
-        <translation>젯슨이 여러 번 멈췄어요. 다음 시동부터 다시 연결해요.</translation>
-    </message>
-    <message>
-        <source>Connecting to the Jetson. It takes a while after it is switched on.</source>
-        <translation>젯슨에 연결하는 중이에요. 젯슨을 막 켰다면 조금 걸려요.</translation>
-    </message>
-    <message>
-        <source>All cables are in. The Jetson is connected when the car starts.</source>
-        <translation>선은 다 꽂혔어요. 시동을 켜면 젯슨에 연결돼요.</translation>
-    </message>
-    <message>
-        <source>The phone knows the LAN port. The Jetson is checked when the car starts.</source>
-        <translation>폰이 랜 포트를 알아봤어요. 젯슨은 시동을 켜면 확인해요.</translation>
-    </message>
-    <message>
-        <source>USB hub</source>
-        <translation>USB 허브</translation>
-    </message>
-    <message>
-        <source>Connected</source>
-        <translation>연결됨</translation>
-    </message>
-    <message>
-        <source>Not connected</source>
-        <translation>연결 안 됨</translation>
-    </message>
-    <message>
-        <source>Not known</source>
-        <translation>알 수 없음</translation>
-    </message>
-    <message>
-        <source>Phone</source>
-        <translation>폰</translation>
-    </message>
-    <message>
-        <source>the hub&apos;s USB-C cable</source>
-        <translation>허브에 달린 C 케이블</translation>
-    </message>
-    <message>
-        <source>Car charger</source>
-        <translation>차량 충전기</translation>
-    </message>
-    <message>
-        <source>USB-C cable</source>
-        <translation>C 케이블</translation>
-    </message>
-    <message>
-        <source>Panda</source>
-        <translation>판다</translation>
-    </message>
-    <message>
-        <source>A-A cable without 5V</source>
-        <translation>5V 없는 A-A 케이블</translation>
-    </message>
-    <message>
-        <source>No LAN port seen</source>
-        <translation>랜 포트 안 보임</translation>
-    </message>
-    <message>
-        <source>LAN cable is in</source>
-        <translation>랜선 꽂힘</translation>
-    </message>
-    <message>
-        <source>No LAN cable</source>
-        <translation>랜선 연결 안 됨</translation>
-    </message>
-    <message>
-        <source>LAN port is ready</source>
-        <translation>랜 포트 인식됨</translation>
-    </message>
-    <message>
-        <source>LAN cable</source>
-        <translation>랜선</translation>
-    </message>
-</context>
-<context>
     <name>SoftwarePanel</name>
-    <message>
-        <source>Map key</source>
-        <translation>지도 키</translation>
-    </message>
-    <message>
-        <source>ENTER</source>
-        <translation>입력</translation>
-    </message>
-    <message>
-        <source>The Mapbox key the K-model Nav&apos;s map is drawn with. Without it the map stays black.</source>
-        <translation>K-model Nav의 지도를 그릴 때 쓰는 Mapbox 키예요. 없으면 지도가 검정으로 나가요.</translation>
-    </message>
-    <message>
-        <source>Enter the Mapbox key</source>
-        <translation>Mapbox 키 입력</translation>
-    </message>
-    <message>
-        <source>It starts with pk.</source>
-        <translation>pk.로 시작해요</translation>
-    </message>
-    <message>
-        <source>None</source>
-        <translation>없음</translation>
-    </message>
-    <message>
-        <source>Saved</source>
-        <translation>저장됨</translation>
-    </message>
-    <message>
-        <source>Default (Scarab)</source>
-        <translation>기본 (Scarab)</translation>
-    </message>
-    <message>
-        <source>Driving Model</source>
-        <translation>주행 모델</translation>
-    </message>
-    <message>
-        <source>Big model (Jetson)</source>
-        <translation>빅모델 (젯슨)</translation>
-    </message>
-    <message>
-        <source>Drives with comma&apos;s big model on a Jetson connected with a LAN cable. The phone&apos;s own model drives first; once the Jetson is ready, it takes over when you disengage. When the Jetson stops, the phone&apos;s model drives. A change applies from the next start.</source>
-        <translation>랜선으로 연결한 젯슨에서 콤마 빅모델을 돌려 주행해요. 출발은 폰 모델로 하고, 젯슨이 준비된 뒤 인게이지를 해제하면 젯슨으로 바뀌어요. 젯슨이 멈추면 폰 모델로 주행해요. 이 설정을 바꾸면 다음 시동부터 적용돼요.</translation>
-    </message>
-    <message>
-        <source>The phone&apos;s model drives now. Connecting to the Jetson; if this stays, check its power and the LAN cable.</source>
-        <translation>지금은 폰 모델이에요. 젯슨에 연결하는 중이에요. 계속 이대로면 젯슨 전원과 랜선을 확인해 주세요.</translation>
-    </message>
-    <message>
-        <source>The Jetson is ready. It takes over when you disengage.</source>
-        <translation>젯슨이 준비됐어요. 인게이지를 해제하면 젯슨으로 바뀌어요.</translation>
-    </message>
-    <message>
-        <source>Changing to the Jetson. You can engage in a few seconds.</source>
-        <translation>젯슨으로 바꾸는 중이에요. 몇 초 뒤에 인게이지할 수 있어요.</translation>
-    </message>
-    <message>
-        <source>Driving now with the Jetson.</source>
-        <translation>지금 젯슨으로 주행 중이에요.</translation>
-    </message>
-    <message>
-        <source>The Jetson stopped several times, so the phone&apos;s model drives until the next start. Check its power and the LAN cable.</source>
-        <translation>젯슨이 여러 번 멈춰서 다음 시동까지 폰 모델로 주행해요. 젯슨 전원과 랜선을 확인해 주세요.</translation>
-    </message>
-    <message>
-        <source>Disengage to change the driving model</source>
-        <translation>인게이지를 풀어야 주행 모델을 바꿀 수 있어요</translation>
-    </message>
-    <message>
-        <source>Select a driving model</source>
-        <translation>주행 모델 선택</translation>
-    </message>
-    <message>
-        <source>Paused</source>
-        <translation>멈춤</translation>
-    </message>
-    <message>
-        <source>Driving assistance stops for a few seconds while the model changes. Change it now?</source>
-        <translation>모델을 바꾸는 몇 초 동안 주행 보조가 멈춰요. 지금 바꿀까요?</translation>
-    </message>
-    <message>
-        <source>Change</source>
-        <translation>바꾸기</translation>
-    </message>
-    <message>
-        <source>The model that drives. The k-model is a model comma is still testing.</source>
-        <translation>운전에 쓰는 모델이에요. k-model은 comma가 아직 시험 중인 모델이에요.</translation>
-    </message>
-    <message>
-        <source>Driving now with: %1</source>
-        <translation>지금 주행 중인 모델: %1</translation>
-    </message>
-    <message>
-        <source>Downloading %1%</source>
-        <translation>받는 중 %1%</translation>
-    </message>
-    <message>
-        <source>Downloading the model (70 MB).</source>
-        <translation>모델을 받는 중이에요 (70MB).</translation>
-    </message>
-    <message>
-        <source>Preparing</source>
-        <translation>준비 중</translation>
-    </message>
-    <message>
-        <source>Preparing it for this phone (a few minutes). It changes over by itself once ready.</source>
-        <translation>이 폰에 맞게 준비하는 중이에요 (몇 분). 다 되면 저절로 바뀌어요.</translation>
-    </message>
-    <message>
-        <source>Not enough storage (about 200 MB needed).</source>
-        <translation>저장 공간이 부족해요 (약 200MB 필요).</translation>
-    </message>
-    <message>
-        <source>Could not download it. Check the internet connection; it goes on in 30 seconds.</source>
-        <translation>받지 못했어요. 인터넷 연결을 확인해 주세요. 30초 뒤 이어서 받아요.</translation>
-    </message>
-    <message>
-        <source>Could not prepare it for this phone; it tries again in 5 minutes.</source>
-        <translation>이 폰에 맞게 준비하지 못했어요. 5분 뒤 다시 해요.</translation>
-    </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
-    </message>
-    <message>
-        <source>Not ready</source>
-        <translation>준비 안 됨</translation>
-    </message>
-    <message>
-        <source>Paused while engaged; it starts again once disengaged.</source>
-        <translation>인게이지 중에는 멈춰요. 풀면 다시 해요.</translation>
-    </message>
-    <message>
-        <source>Starts downloading in a moment (while not engaged).</source>
-        <translation>곧 받기 시작해요 (인게이지 안 했을 때).</translation>
     </message>
     <message>
         <source>Updates are only available while openpilot is not engaged.</source>
@@ -3623,14 +3522,6 @@ This may take up to a minute.</source>
         <translation>켜짐: 내비 앱에 경로가 있을 때 오른쪽 아래에 회전 안내·도착 예정·남은 거리 패널을 표시합니다.</translation>
     </message>
     <message>
-        <source>Mapbox map</source>
-        <translation>Mapbox 지도</translation>
-    </message>
-    <message>
-        <source>On: the map the K-model Nav sees (drawn from Mapbox; shown in colors: roads gray, route blue, the car yellow) between the top right badge and the navi panel, while that model drives and a map key is saved.</source>
-        <translation>켜짐: K-model Nav가 보는 지도(Mapbox로 그림, 도로 회색·경로 파랑·내 차 노랑으로 표시)를 오른쪽 위 마크와 내비 패널 사이에 보여 줍니다. 그 모델로 주행하고 지도 키가 저장돼 있을 때만 나옵니다.</translation>
-    </message>
-    <message>
         <source>Gear popup animation</source>
         <translation>변속 팝업 애니메이션</translation>
     </message>
@@ -3716,14 +3607,6 @@ This may take up to a minute.</source>
     <message>
         <source>A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later.</source>
         <translation>깜빡이 요청이 오면 반대쪽 요청, 운전자 레버, 차로 변경 끝(위 설정이 켜져 있을 때), 3분 중 먼저 오는 때까지 계속 깜빡여요. 끄면 원터치 5번이에요. ESP32 펌웨어 2026-11-16 이후가 필요해요.</translation>
-    </message>
-    <message>
-        <source>Model blinker (test)</source>
-        <translation>모델 자동깜빡이(시험)</translation>
-    </message>
-    <message>
-        <source>Only while the K-model Nav drives: while openpilot steers, turns on the blinker on its own when the driver has not: when the model is already turning (from 10 km/h, held until the wheel comes back), and when the model predicts a lane change toward a free side (from 30 km/h, held while it lasts). The lamp only; it never starts a lane change. Wrong lamps are possible. Needs the ESP32 blinker and Hold the blinker. Default Off</source>
-        <translation>K-model Nav로 주행할 때만 동작해요. 자동 조향 중 운전자가 깜빡이를 안 켰을 때 깜빡이만 켜요. 모델이 이미 회전 중이면 켜요(10km/h 이상, 핸들이 돌아올 때까지). 모델이 비어 있는 쪽으로 차선변경을 예측하면 켜요(30km/h 이상, 예측이 이어지는 동안). 깜빡이만 켜고 차선변경은 하지 않아요. 잘못 켜질 수 있어요. ESP32 깜빡이와 '깜빡이 계속 켜기'가 켜져 있어야 해요. 기본 끔</translation>
     </message>
     <message>
         <source>ESP32 link</source>

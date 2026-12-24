@@ -95,13 +95,6 @@ private:
   LabelControl *versionLbl;
   ButtonControl *updateBtn;
   ButtonControl *targetBranchBtn;
-  ButtonControl *modelBtn;  // GC pilot: the driving model (selfdrive/modeld/driving_models.py)
-  void selectModel();
-  ButtonControl *mapboxBtn;  // GC pilot: the Mapbox key of the K-model Nav's route map (MapboxToken)
-  void updateModelLabel(bool blocked);
-  ParamControl *bigModelToggle;  // GC pilot: comma's big model on a Jetson (selfdrive/modeld/big_model.py)
-  void updateBigModelLabel();
-  QWidget *jetsonWiring;  // how it is connected, while the switch is on (jetson_wiring.h)
 
   Params params;
   ParamWatcher *fs_watch;
@@ -167,6 +160,26 @@ private:
 };
 
 class QTimer;
+class JetlinkHub;
+
+class JetlinkPanel : public ListWidget {
+  Q_OBJECT
+public:
+  explicit JetlinkPanel(QWidget *parent = nullptr);
+
+protected:
+  void showEvent(QShowEvent *event) override;
+  void hideEvent(QHideEvent *event) override;
+
+private:
+  void refresh();
+  void selectServer();
+
+  Params params;
+  ButtonControl *server;
+  JetlinkHub *hub;
+  QTimer *timer;
+};
 
 // nPilotOS: Android owns Wi-Fi. Shows its state (from `cmd wifi status` in the
 // Android root) and opens Android's Wi-Fi settings. Refreshed when shown and on

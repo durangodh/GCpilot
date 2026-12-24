@@ -174,19 +174,6 @@ class TestSoftwareSystemRemote(unittest.TestCase):
     p.d["UpdaterState"] = "downloading..."
     self.assertEqual(gcweb.software(p)["step"], "")
 
-  def test_map_key(self):
-    p = FakeParams()
-    self.assertIs(gcweb.software(p)["map_key"], False)
-    key = "pk." + "a1B2c3D4" * 10 + ".xY_z-9"
-    for bad in (None, "", "sk." + "a" * 40, "pk.short", "pk." + "a" * 30 + " b", key + "a" * 400):
-      self.assertEqual(gcweb.set_map_key(bad, p)[0], 400)
-    self.assertNotIn("MapboxToken", p.d)
-    self.assertEqual(gcweb.set_map_key("  " + key + "\n", p)[0], 200)
-    self.assertEqual(p.d["MapboxToken"], key)
-    sw = gcweb.software(p)
-    self.assertIs(sw["map_key"], True)
-    self.assertNotIn(key, json.dumps(sw))  # the key itself never goes back to the page
-
   def test_system(self):
     p = FakeParams()
     self.assertEqual(gcweb.system_action("reboot", FakeState(engaged=True), p)[0], 409)

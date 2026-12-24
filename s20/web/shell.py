@@ -25,7 +25,7 @@ DFU = ("0483", "df11")
 CHECKS = [("panda", "판다 확인"), ("car", "고른 차종"), ("version", "지금 버전"), ("disk", "저장 공간")]
 ESCAPES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])|[\x00-\x08\x0b-\x1f\x7f]")
 SECRETS = re.compile(r"(?<=://)[^\s/@]+(?=@)|\b(?:gh[a-z]_|github_pat_)\w{16,}|\b[ps]k\.[A-Za-z0-9_-]{16,}[A-Za-z0-9._-]*")
-SECRET_KEYS = ("GcWebPassword", "MapboxToken", "AccessToken", "AssistNowToken", "SecOCKey")
+SECRET_KEYS = ("GcWebPassword", "AccessToken", "AssistNowToken", "SecOCKey")
 RUNNING = threading.Lock()
 
 

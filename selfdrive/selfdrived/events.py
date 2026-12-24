@@ -242,6 +242,10 @@ def s20_noo_lane_change_alert(CP, CS, sm, metric, soft_disable_time, personality
                Priority.LOW, VisualAlert.none, AudibleAlert.none, .1)
 
 
+def engage_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  return EngagementAlert(AudibleAlert.engageExternalModel if sm['modelV2'].big else AudibleAlert.engage)
+
+
 def startup_master_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
   branch = get_short_branch()  # Ensure get_short_branch is cached to avoid lags on startup
   if "REPLAY" in os.environ:
@@ -673,11 +677,11 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   # ********** events that affect controls state transitions **********
 
   EventName.pcmEnable: {
-    ET.ENABLE: EngagementAlert(AudibleAlert.engage),
+    ET.ENABLE: engage_alert,
   },
 
   EventName.buttonEnable: {
-    ET.ENABLE: EngagementAlert(AudibleAlert.engage),
+    ET.ENABLE: engage_alert,
   },
 
   EventName.pcmDisable: {
@@ -851,15 +855,6 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOWER, VisualAlert.none, AudibleAlert.none, .2),
   },
 
-  # comma's big model (on the Jetson, selfdrive/modeld/big_model.py); Loading: it takes over
-  EventName.bigModelLoading: {
-    ET.NO_ENTRY: NoEntryAlert("Switching to the Jetson Model"),
-  },
-  EventName.bigModelFailed: {
-    ET.SOFT_DISABLE: soft_disable_alert("Big Model Failed"),
-    ET.PERMANENT: NormalPermanentAlert("Big Model Failed", "The phone's model drives, the Jetson is connected again", duration=20.),
-  },
-
   # Different openpilot services communicate between each other at a certain
   # interval. If communication does not follow the regular schedule this alert
   # is thrown. This can mean a service crashed, did not broadcast a message for
@@ -932,6 +927,14 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
 
   EventName.updateInProgress: {
     ET.NO_ENTRY: NoEntryAlert("Software Update in Progress"),
+  },
+
+  EventName.externalModelLost: {
+    ET.WARNING: Alert(
+      "External Model Disconnected",
+      "Driving with the Built-in Model",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 4.),
   },
 
   EventName.accFaulted: {

@@ -20,11 +20,10 @@ from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_observer import BoundaryObserver
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, get_accel_from_plan_rom, should_stop, smooth_value, \
   get_curvature_from_plan
-from openpilot.selfdrive.modeld import big_model, driving_models
 from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
+from openpilot.selfdrive.modeld.remote_model import RemoteModel
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
-from openpilot.selfdrive.navigation.map_client import MapInput
 
 from openpilot.selfdrive.controls.ntune import ntune_common_get, ntune_scc_get
 PROCESS_NAME = "selfdrive.modeld.modeld"
@@ -93,26 +92,12 @@ def main(demo=False):
 
   config_realtime_process(7, 54)
   params = Params()
-  # GC pilot: the model chosen in Settings > Software (driving_models.py); the default when it is not built for this runtime
-  selected = driving_models.selected(params)
-  try:
-    model = DrivingModel(selected)
-  except Exception:
-    if selected == driving_models.DEFAULT:
-      raise
-    cloudlog.exception(f"driving model {selected} could not be loaded, using the default")
-    model = DrivingModel()
+  model = DrivingModel()
   model.warmup()
-  # the big model on the Jetson takes over while not engaged (big_model.py)
-  params.remove("BigModelState")
-  jetson = None
-  if params.get_bool("BigModelEnabled"):
-    try:
-      jetson = big_model.JetsonSwitch(params, model)
-    except Exception:
-      cloudlog.exception("big model: not used")
-  params.put("DrivingModelActive", model.key)
-  cloudlog.warning(f"driving model: {model.key}")
+  if remote_address := params.get("JetlinkAddress"):
+    model.remote = RemoteModel(remote_address, model.input_shapes, model.output_slices, lambda status: params.put("JetlinkStatus", status))
+  # nothing can be in control in the onroad test: controlsd does not run
+  onroad_test = params.get_bool("NpilotOnroadTest")
 
   # visionipc clients
   while True:
@@ -140,10 +125,9 @@ def main(demo=False):
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry", "s20Noo"])
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "wideRoadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
-                  "controlsState", "liveDelay", "carrotMan", "radarState", "livePose", "navInstruction", "selfdriveState", "onroadEvents"])
+                  "controlsState", "liveDelay", "carrotMan", "radarState", "livePose"])
 
   publish_state = PublishState()
-  map_input = MapInput()  # the K-model Nav route map (selfdrive/navigation/mapsd.py)
 
   # setup filter to track dropped frames
   frame_dropped_filter = FirstOrderFilter(0., 10., 1. / ModelConstants.MODEL_FREQ)
@@ -239,16 +223,6 @@ def main(demo=False):
       meta_extra = meta_main
 
     sm.update(0)
-    if jetson is not None:
-      engaged = not sm.alive['selfdriveState'] or sm['selfdriveState'].enabled
-      entry_blocked = any(e.name == log.OnroadEvent.EventName.bigModelLoading for e in sm['onroadEvents']) and \
-                      sm.logMonoTime['selfdriveState'] > sm.logMonoTime['onroadEvents']
-      driver = jetson.update(engaged, entry_blocked)
-      if driver is not model:
-        cloudlog.warning(f"driving model: {driver.key}")
-        model = driver
-        params.put_nonblocking("DrivingModelActive", model.key)
-        run_count = 0
     desire = DH.model_desire
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["roadCameraState"].frameId
@@ -321,26 +295,15 @@ def main(demo=False):
     lat_action_t = lat_delay + frame_delay + action_delay
     long_action_t = long_delay + frame_delay + action_delay
 
-    # the reference's K-model Nav inputs (its map_client): the nav app's next maneuver while it is fresh,
-    # and the route map (selfdrive/navigation/mapsd.py); both or neither, as upstream
-    k_navigation, nav_map = map_input.nav_inputs(model, sm)
+    CC = sm['carControl']
+    in_control = not onroad_test and (not sm.seen['carControl'] or CC.enabled or CC.latActive or CC.longActive)
 
     mt1 = time.perf_counter()
-    try:
-      model_output = model.run([buf_main.data, buf_extra.data], np.stack([model_transform_main, model_transform_extra]),
-                               vec_desire, traffic_convention, np.array([lat_action_t, long_action_t], dtype=np.float32), vision_buffers=True,
-                               night=(sm["roadCameraState"].measuredGreyFraction,
-                                      (sm["wideRoadCameraState"] if use_extra_client else sm["roadCameraState"]).measuredGreyFraction),
-                               navigation=k_navigation, nav_map=nav_map, prepare_only=prepare_only)
-    except Exception:
-      if jetson is None or not jetson.driving:
-        raise
-      # comma: fall back to the small model
-      cloudlog.exception("big model failed, fall back to small")
-      model = jetson.failed()
-      params.put_nonblocking("DrivingModelActive", model.key)
-      run_count = 0
-      model_output = None
+    model_output = model.run([buf_main.data, buf_extra.data], np.stack([model_transform_main, model_transform_extra]),
+                             vec_desire, traffic_convention, np.array([lat_action_t, long_action_t], dtype=np.float32), vision_buffers=True,
+                             night=(sm["roadCameraState"].measuredGreyFraction,
+                                    (sm["wideRoadCameraState"] if use_extra_client else sm["roadCameraState"]).measuredGreyFraction),
+                             in_control=in_control, prepare_only=prepare_only)
     mt2 = time.perf_counter()
     model_execution_time = mt2 - mt1
 
@@ -380,6 +343,7 @@ def main(demo=False):
                 atc_valid=indicator_valid and all(sm.valid[k] and sm.alive[k] and
                   0 <= indicator_now-sm.recv_time[k] < .35 for k in ('carrotMan', 'radarState')),
                 turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose)
+      modelv2_send.modelV2.big = model.remote_active
       meta = modelv2_send.modelV2.meta
       meta.laneChangeState = DH.lane_change_state
       meta.laneChangeDirection = DH.lane_change_direction

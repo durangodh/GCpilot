@@ -20,7 +20,6 @@ from openpilot.common.params import Params
 from s20.glb.bcan_blinker_core import (COMMAND_PORT, COMMAND_REPEATS, LINK_NONE, LINK_OK, RESULT_TEXT, NooHoldPlanner, NooTurnLamp,
                                                      STATUS_FILE, STATUS_PORT, BlinkCancelPlanner, BlinkRequestSource, LaneCrossDetector, hold_press_action, stopped_blink_action, HOLD_KEEPALIVE_S, HOLD_MAX_S, LaneTapPlanner, command_packet, lane_direction,
                                                      link_state, parse_status, write_status, WindowRequestSource)
-from s20.glb.model_lamp import ModelObservation, allowed as model_lamp_allowed
 
 LaneChangeState = log.LaneChangeState
 
@@ -72,16 +71,13 @@ def open_status_socket():
 
 def main():
   params = Params()
-  sm = messaging.SubMaster(['modelV2', 's20Noo', 'carState', 'selfdriveState', 'carControl'])
+  sm = messaging.SubMaster(['modelV2', 's20Noo', 'carState', 'selfdriveState'])
   rx = open_status_socket()
   tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   planner = LaneTapPlanner()
   noo_hold = NooHoldPlanner()
   turn_lamp = NooTurnLamp()
   canceller = BlinkCancelPlanner()
-  model_lamp = ModelObservation()   # the reference's model desire lamp (ModelDesireIndicator)
-  model_lamp_enabled = False
-  prev_model_reason = 'idle'
   crosser = LaneCrossDetector()
   cancel_enabled = False
   cancel_seq = None
@@ -117,8 +113,6 @@ def main():
       enabled = params.get_bool("DhBcanBlinker")
       cancel_enabled = params.get_bool("DhBcanBlinkerCancel")
       hold_enabled = params.get_bool("DhBcanBlinkerHold")
-      # only while the K-model Nav drives (as desire_helper)
-      model_lamp_enabled = params.get_bool("ModelDesireIndicator") and params.get("DrivingModelActive") == "kmodel_nav"
       next_param_check = now + PARAM_CHECK_S
       if enabled != prev_enabled:
         dlog.write(f"DhBcanBlinker {'on' if enabled else 'off'}")
@@ -226,30 +220,9 @@ def main():
                 str(car.gearShifter) == "drive")
     if noo_keep and not car.brakePressed:
       noo_direction = plan.nooTurnDirection or plan.nooLaneChangeDirection
-    # The reference's model desire lamp, after the ATC's own requests: a model turn starts the turn lamp below, a
-    # predicted lane change holds its side while the model observation lasts
-    model_side, model_source = 0, ''
-    model_fresh = (model_lamp_enabled and enabled and sm.alive['modelV2'] and sm.valid['modelV2'] and
-                   sm.alive['carState'] and sm.alive['carControl'])
-    if model_fresh:
-      meta = sm['modelV2'].meta
-      source = str(meta.observedIndicatorSource)
-      model_side, model_source = model_lamp.update(now, meta,
-        allowed=model_lamp_allowed(car, sm['carControl'], sm['modelV2'], source, now, model_lamp.owned is not None),
-        busy=bool(plan.nooTurnDirection or plan.nooLaneChangeDirection) or request is not None or
-             (hold_side is not None and noo_hold.side is None))
-    elif model_lamp.owned is not None:
-      model_lamp.owned = None
-      model_lamp.reason = 'idle'
-    if model_lamp.reason != prev_model_reason:
-      dlog.write(f"model lamp {model_lamp.reason} (v {car.vEgo:.1f} m/s, wheel {car.steeringAngleDeg:.0f} deg)")
-      prev_model_reason = model_lamp.reason
-    model_turn = model_side if model_source == 'model_turn' else 0
-    if noo_keep and not car.brakePressed and not noo_direction and model_source == 'model_desire':
-      noo_direction = model_side
     # A started turn lamp stays through the turn (also through a stop at the junction).
     prev_turn_reason = turn_lamp.reason
-    turn_side = turn_lamp.update(now, (plan.nooTurnDirection or model_turn) if noo_keep else 0, noo_keep,
+    turn_side = turn_lamp.update(now, plan.nooTurnDirection if noo_keep else 0, noo_keep,
                                  noo_keep and not car.brakePressed, car.vEgo, car.steeringAngleDeg,
                                  car.steeringPressed, car.steeringTorque)
     if turn_side:

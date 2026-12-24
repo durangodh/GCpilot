@@ -1,4 +1,4 @@
-"""The turn desire told to the model again while it waits (upstream K-model branch, 19431d7).
+"""The turn desire told to the model again while it waits (upstream 19431d7).
 
 The model takes a desire as a pulse at its start and forgets it in a few seconds: a turn signal put on well before the
 light turns green was gone by the time of the turn. While the turn desire lasts and the model does not expect a turn,

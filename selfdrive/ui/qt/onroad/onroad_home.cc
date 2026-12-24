@@ -164,7 +164,8 @@ void OnroadWindow::updateState(const UIState &s) {
   left_bsd = left;
   right_bsd = right;
 
-  QColor bgColor = glb_onroad ? glbBorderColor(s) : bg_colors[s.status];
+  const bool big_model = s.sm->alive("modelV2") && (*s.sm)["modelV2"].getModelV2().getBig();
+  QColor bgColor = glb_onroad ? glbBorderColor(s) : s.status == STATUS_ENGAGED && big_model ? bg_color_big_model : bg_colors[s.status];
   if (bg != bgColor || bsd_changed) {
     // repaint border
     bg = bgColor;
@@ -187,13 +188,15 @@ void OnroadWindow::offroadTransition(bool offroad) {
   test_cam->raise();
 }
 
-// g_blinker's border: grey disengaged, sky blue engaged / overriding, orange for a prompt, red for a critical alert
+// g_blinker's border: grey disengaged, sky blue engaged / overriding, orange for a prompt, red for a critical alert;
+// purple engaged on the external model, as the phone ROM
 QColor OnroadWindow::glbBorderColor(const UIState &s) const {
   QColor c = GlbHudRenderer::statusColor(s);
   const auto ss = (*s.sm)["selfdriveState"].getSelfdriveState();
   const bool alert = s.scene.started && s.sm->rcv_frame("selfdriveState") >= s.scene.started_frame &&
                      (ss.getAlertStatus() == cereal::SelfdriveState::AlertStatus::USER_PROMPT ||
                       ss.getAlertStatus() == cereal::SelfdriveState::AlertStatus::CRITICAL);
+  if (!alert && s.status == STATUS_ENGAGED && s.sm->alive("modelV2") && (*s.sm)["modelV2"].getModelV2().getBig()) return bg_color_big_model;
   c.setAlpha(alert ? 0xf1 : s.status == STATUS_DISENGAGED ? 0xe6 : 0x66);
   return c;
 }

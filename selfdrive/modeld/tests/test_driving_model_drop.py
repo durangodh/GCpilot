@@ -22,7 +22,6 @@ def fake_model():
   model.npy = {'tfm': np.zeros((2, 3, 3), np.float32), 'desire': np.zeros(ModelConstants.DESIRE_LEN, np.float32),
                'traffic_convention': np.zeros(2, np.float32), 'action_t': np.zeros(2, np.float32)}
   model.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, np.float32)
-  model.k_navigation = model.nav_map = False
   model.input_device = Copy()
   model.input_host = None
   model.calls = []

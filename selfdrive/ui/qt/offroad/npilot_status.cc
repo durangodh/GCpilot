@@ -15,6 +15,13 @@
 #include <QJsonObject>
 
 #include "selfdrive/ui/qt/ntune/ntunewidget.h"
+#include "selfdrive/ui/qt/offroad/jetlink_hub.h"
+
+// the ROM's camera service: one for both cameras on a ROM with the 4/0 dual camera (system/npilot/camera40.py)
+static QString cameraService() {
+  static const bool dual = QFileInfo::exists("/run/npilot-camera-40");
+  return dual ? "npilot-camera-40" : "npilot-camera";
+}
 
 bool isNpilotOS() {
   static const bool npilot = QFileInfo::exists("/etc/npilot-rootfs-version");
@@ -77,9 +84,8 @@ NpilotStatusWidget::NpilotStatusWidget(QWidget *parent) : QFrame(parent) {
     int row = grid->rowCount();
     // 점·이름은 값의 첫 줄에 맞춘다
     grid->addWidget(r.dot, row, 0, Qt::AlignTop);
-    QLabel *label = new QLabel(name);
-    label->setStyleSheet("font-size: 44px; color: #9aa4b0;");
-    grid->addWidget(label, row, 1, Qt::AlignTop);
+    r.name->setText(name);
+    grid->addWidget(r.name, row, 1, Qt::AlignTop);
     QVBoxLayout *v = new QVBoxLayout();
     v->setSpacing(4);
     v->addWidget(r.value);
@@ -91,6 +97,7 @@ NpilotStatusWidget::NpilotStatusWidget(QWidget *parent) : QFrame(parent) {
   imu = add(tr("IMU"));
   panda = add(tr("Panda"));
   model = add(tr("Driving model"));
+  external_model = add(tr("External model"));
   device = add(tr("Device"));
   power = add(tr("Power"));
   network = add(tr("Wi-Fi"));
@@ -118,11 +125,14 @@ NpilotStatusWidget::NpilotStatusWidget(QWidget *parent) : QFrame(parent) {
   });
 
   QObject::connect(uiState(), &UIState::uiUpdate, this, &NpilotStatusWidget::updateState);
-  for (Row *r : {&camera, &imu, &panda, &model, &device, &power, &network}) setRow(*r, Unknown, tr("Checking..."));
+  for (Row *r : {&camera, &imu, &panda, &model, &external_model, &device, &power, &network}) setRow(*r, Unknown, tr("Checking..."));
+  for (QLabel *l : {model.name, model.dot, model.value}) l->hide();
 }
 
 NpilotStatusWidget::Row NpilotStatusWidget::addRow() {
   Row r;
+  r.name = new QLabel();
+  r.name->setStyleSheet("font-size: 44px; color: #9aa4b0;");
   r.dot = new QLabel();
   r.dot->setFixedSize(22, 39);
   r.value = new QLabel();
@@ -136,7 +146,7 @@ NpilotStatusWidget::Row NpilotStatusWidget::addRow() {
 }
 
 void NpilotStatusWidget::setRow(Row &row, Level level, const QString &value, const QString &hint) {
-  static const char *colors[] = {"#6f7883", "#4fbf6c", "#ff9f43", "#e5484d"};
+  static const char *colors[] = {"#6f7883", "#4fbf6c", "#ff9f43", "#e5484d", "#f4c21b"};
   if (row.level != level) {
     row.level = level;
     // 20px 점을 38px 글자 첫 줄 가운데에(위 여백 13px은 배경을 칠하지 않는다)
@@ -154,7 +164,7 @@ void NpilotStatusWidget::refresh() {
     return;
   }
   android_proc->start("sudo", {"-n", "chroot", "/proc/1/root", "/system/bin/sh", "-c",
-                               "getprop init.svc.npilot-camera; getprop init.svc.npilot-sensors; cmd wifi status"});
+                               "getprop init.svc." + cameraService() + "; getprop init.svc.npilot-sensors; cmd wifi status"});
 }
 
 void NpilotStatusWidget::updateState(const UIState &s) {
@@ -167,6 +177,7 @@ void NpilotStatusWidget::updateState(const UIState &s) {
 
   const SubMaster &sm = *(s.sm);
   if (sm.updated("deviceState")) {
+    readExternalModel();
     auto ds = sm["deviceState"].getDeviceState();
     QStringList temps;
     if (temp_c >= 0) temps << tr("chip %1°C").arg(temp_c);
@@ -183,11 +194,9 @@ void NpilotStatusWidget::readLocal() {
 
   // the build output of selfdrive/modeld (the UI runs from selfdrive/ui)
   bool built = !QDir("../modeld/models").entryList({"*tinygrad.pkl"}, QDir::Files).isEmpty();
-  if (built) {
-    setRow(model, Ok, tr("Built"));
-  } else {
-    setRow(model, Error, tr("Not built"), tr("Build openpilot (scons) in /data/openpilot."));
-  }
+  setRow(model, Error, tr("Not built"), built ? "" : tr("Build openpilot (scons) in /data/openpilot."));
+  for (QLabel *l : {model.name, model.dot, model.value}) l->setVisible(!built);
+  readExternalModel();
 
   const QString ps = "/sys/class/power_supply/";
   // present 0: no battery (car power only), so no battery temperature, level or current
@@ -211,6 +220,24 @@ void NpilotStatusWidget::readLocal() {
   }
 }
 
+void NpilotStatusWidget::readExternalModel() {
+  const QString address = QString::fromStdString(Params().get("JetlinkAddress"));
+  if (address.isEmpty()) {
+    setRow(external_model, Unknown, tr("Off"));
+    return;
+  }
+  if (address.section(':', 0, 0).trimmed().toLower() != "auto") {
+    setRow(external_model, Unknown, tr("%1 · when driving").arg(address));
+    return;
+  }
+  const JetlinkCable cable = jetlinkCable();
+  if (cable == JetlinkCable::None) {
+    setRow(external_model, Warning, tr("Not connected"));
+  } else {
+    setRow(external_model, Standby, tr("Standby (%1) · when driving").arg(cable == JetlinkCable::Usb ? "USB" : tr("Ethernet")));
+  }
+}
+
 void NpilotStatusWidget::showAndroidStatus(const QString &out, bool ok) {
   QStringList lines = out.split('\n');
   if (!ok || lines.size() < 3) {
@@ -224,7 +251,7 @@ void NpilotStatusWidget::showAndroidStatus(const QString &out, bool ok) {
       setRow(row, Error, tr("Not running"), tr("The ROM service %1 is not running.").arg(name));
     }
   };
-  service(camera, lines[0].trimmed(), "npilot-camera");
+  service(camera, lines[0].trimmed(), cameraService());
   service(imu, lines[1].trimmed(), "npilot-sensors");
 
   QString wifi = lines.mid(2).join('\n');
