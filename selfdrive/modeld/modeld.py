@@ -25,7 +25,6 @@ from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.navigation.map_client import MapInput
-from openpilot.selfdrive.navigation.odin import encode_nav_instruction
 
 from openpilot.selfdrive.controls.ntune import ntune_common_get, ntune_scc_get
 PROCESS_NAME = "selfdrive.modeld.modeld"
@@ -322,15 +321,9 @@ def main(demo=False):
     lat_action_t = lat_delay + frame_delay + action_delay
     long_action_t = long_delay + frame_delay + action_delay
 
-    # the reference's K-model Nav inputs (its map_client): the nav app's next maneuver while it is under 2 s old,
-    # and the route map (selfdrive/navigation/mapsd.py)
-    k_navigation = None
-    nav_fresh = sm.valid['navInstruction'] and 0 <= time.monotonic() - sm.recv_time['navInstruction'] < 2
-    if model.k_navigation and nav_fresh:
-      ni = sm['navInstruction']
-      k_navigation = encode_nav_instruction(ni.maneuverType, ni.maneuverModifier, float(ni.maneuverDistance),
-                                            distance_mode='log1p', include_destination=True)
-    nav_map = map_input.update(model, nav_fresh)
+    # the reference's K-model Nav inputs (its map_client): the nav app's next maneuver while it is fresh,
+    # and the route map (selfdrive/navigation/mapsd.py); both or neither, as upstream
+    k_navigation, nav_map = map_input.nav_inputs(model, sm)
 
     mt1 = time.perf_counter()
     try:

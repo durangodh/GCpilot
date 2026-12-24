@@ -59,6 +59,35 @@ def test_the_map_goes_in_while_fresh_for_a_route(monkeypatch):
   assert client.update(model, False) is None  # no fresh guidance
   assert client.update(NS(nav_map=False), True) is None  # a model without the map input
   client.client = FakeClient(image, int(9.0e9), 3)
-  assert client.update(model, True) is None  # 1 s old
+  assert client.update(model, True) is not None  # 1 s old: the phone may draw that slowly
+  client.client = FakeClient(image, int(8.4e9), 3)
+  assert client.update(model, True) is None  # 1.6 s old
   client.client = FakeClient(image, int(9.9e9), 0)
   assert client.update(model, True) is None  # no route
+
+
+class FakeSM(dict):
+  def __init__(self, age=.1, valid=True):
+    super().__init__(navInstruction=NS(maneuverType='turn', maneuverModifier='right', maneuverDistance=100.))
+    self.valid, self.recv_time = {'navInstruction': valid}, {'navInstruction': 10. - age}
+
+
+def test_the_maneuver_and_the_map_go_in_together_or_not_at_all(monkeypatch):
+  # upstream K-model 847ab1d: the model never sees half of its nav inputs
+  monkeypatch.setattr(map_client.time, 'monotonic', lambda: 10.)
+  image = np.full((256, 256), 7, np.uint8)
+  model = NS(k_navigation=True, nav_map=True)
+
+  def inputs(sm, eof=9.8, model=model):
+    client = MapInput()
+    client.client = FakeClient(image, int(eof * 1e9), 3)
+    return client.nav_inputs(model, sm)
+
+  vector, nav_map = inputs(FakeSM())
+  assert vector[0, 10] == 1 and (nav_map == 7).all()
+  assert inputs(FakeSM(), eof=8.4) == (None, None)  # the map stopped, the guidance goes on
+  assert inputs(FakeSM(age=1.6)) == (None, None)  # the guidance stopped, the map goes on
+  assert inputs(FakeSM(valid=False)) == (None, None)
+  vector, nav_map = inputs(FakeSM(), model=NS(k_navigation=True, nav_map=False))
+  assert vector[0, 10] == 1 and nav_map is None  # a model that has no map input
+  assert inputs(FakeSM(), model=NS(k_navigation=False, nav_map=False)) == (None, None)  # every other model
