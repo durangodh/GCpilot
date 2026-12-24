@@ -24,6 +24,9 @@ ultra-wide frame is reused until the next one arrives. Without a ROM wide bridge
 exists and modeld uses the road frame for its wide input. If the wide bridge
 stops after the streams were created, the main frame fills the wide stream
 until it is back.
+
+A ROM with the 4/0 dual camera service (camera40.py) sends both cameras in one
+session instead: camerad40.py is the client for it.
 """
 import collections
 import contextlib
@@ -40,13 +43,10 @@ from msgq.visionipc import VisionIpcServer, VisionStreamType
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import NPILOT_CAMERA_PATH, NPILOT_ROAD_FOCAL_SCALE
+from openpilot.system.npilot.camera40 import FRAME, HEADER, MAGIC, MAX_BUFFERS, VERSION, rom_supports_camera40
 
 SOCKET = b'\0npilot-camera'
 WIDE_SOCKET = b'\0npilot-camera-wide'
-MAGIC, VERSION = 0x6e70636d, 4
-HEADER = struct.Struct('<IIIIIIIIIfI')      # magic version width height stride uv_offset size num_buffers max_held focal fps
-FRAME = struct.Struct('<IIQQqii')          # buffer frame_id timestamp_sof timestamp_eof exposure_ns sensitivity night (0-1000)
-MAX_BUFFERS = 64               # the most buffer fds a bridge sends
 BRIDGE_KEEP = 32               # published buffers kept from the camera; a bridge lends max_held at most
 FILL_BUFFERS = 4               # extra wide stream buffers for the main frame when the ultra-wide is missing
 DMA_BUF_IOCTL_SYNC = 0x40086200  # _IOW('b', 0, struct dma_buf_sync)
@@ -203,6 +203,10 @@ def usable_wide(wide: Bridge | None, road: Bridge) -> Bridge | None:
 
 
 def main() -> None:
+  if rom_supports_camera40():
+    from openpilot.system.npilot import camerad40
+    camerad40.main()
+    return
   set_core_affinity([6])  # like the comma camerad: core 6, no RT priority (controls run RT on 4-5)
   pm = messaging.PubMaster(['roadCameraState', 'wideRoadCameraState'])
   vipc = None
