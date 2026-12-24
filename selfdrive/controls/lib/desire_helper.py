@@ -13,6 +13,7 @@ from openpilot.selfdrive.controls.lib.desire_lib.boundary_lane import MANUAL_IND
 from openpilot.selfdrive.controls.lib.desire_lib.indicator_observer import ModelIndicator
 from openpilot.selfdrive.controls.lib.desire_lib.assistant_lane import AssistantLane
 from openpilot.selfdrive.controls.lib.desire_lib.tesla_turn import TeslaTurnJourney
+from openpilot.selfdrive.controls.lib.desire_lib.turn_repulse import TurnRepulse
 
 from openpilot.selfdrive.controls.lib.desire_lib.constants import (
   LaneChangeState, LaneChangeDirection, TurnDirection,
@@ -75,6 +76,8 @@ class DesireHelper:
     self.maneuver_type = "none"  # "none" / "turn" / "lane_change"
 
     self.desire = log.Desire.none
+    self.model_desire = log.Desire.none  # the desire as the model gets it (turn_repulse.py)
+    self.turn_repulse = TurnRepulse()
     self.turn_direction = TurnDirection.none
     self.enable_turn_desires = True
     self.turn_desire_state = False
@@ -1056,6 +1059,8 @@ class DesireHelper:
       elif self.lane_change_state == LaneChangeState.laneChangeStarting and atc_lane_change_only:
         self.auto_turn_signal = self.lane_change_direction
         self.auto_turn_signal_lane_change = True
+    desire_state = modeldata.meta.desireState
+    self.model_desire = self.turn_repulse.update(self.desire, desire_state[1] + desire_state[2], carstate.steeringAngleDeg)
     return self.desire
 
   def _update_auto_signal(self, carstate, carrot_man, lateral_active, atc_enabled, atc_st, driver_st, previous,

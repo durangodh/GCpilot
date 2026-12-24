@@ -249,7 +249,7 @@ def main(demo=False):
         model = driver
         params.put_nonblocking("DrivingModelActive", model.key)
         run_count = 0
-    desire = DH.desire
+    desire = DH.model_desire
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["roadCameraState"].frameId
     v_ego = max(sm["carState"].vEgo, 0.)
