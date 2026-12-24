@@ -18,6 +18,8 @@ Adaptations:
   Stopping keeps the model's stop.
 - Behind a lead that start accel is nTune's level's (LeadStartLevel, lead_start.py; longcontrol waits by it too), and
   nothing asks for more until the wheels turn (LEAD_OFF_V_EGO); held to 5 km/h the car fell behind the lead.
+- The model's braking for a stop is let up while it is more than the stop takes: behind a standing car to nTune's stop
+  distance, else to the model's stop point (model_stop.py).
 - The last stop begins at the reference's stopping speed (STOP_V_EGO) while the model's plan ends in a stop: the model
   lets the brake go below ~2 km/h, the car crept on and then stopped hard at the phone ROM's 0.3 m/s.
 - The cruise accel is from the predicted speed, not smoothed over 1 s (upstream c06483b, #39589): the car follows late,
@@ -32,12 +34,13 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.carrot.cruise_gap import GAP_DEFAULT, read_gap
-from openpilot.selfdrive.controls.ntune import ntune_scc_get
+from openpilot.selfdrive.controls.ntune import ntune_scc_get, ntune_stop_distance
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import MAX_ACCEL_OFFSET, CurveSpeed
 from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartCap, read_lead_start
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.model_stop import ModelStop
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import LongitudinalMpc, LongitudinalPlanSource, \
   get_T_FOLLOW_by_gap
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import T_IDXS as T_IDXS_MPC
@@ -134,6 +137,7 @@ class LongitudinalPlannerNp:
     self.a_start = 0.0
     self.lead_start_part = 1.0  # nTune's part of the start accel behind a lead
     self.lead_start_cap = LeadStartCap()
+    self.model_stop = ModelStop(dt)
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -180,6 +184,7 @@ class LongitudinalPlannerNp:
       self.cruise_speed.reset(v_ego)
       self.accel_boost.reset()
       self.curve_speed.reset()
+      self.model_stop.reset()
 
     self.update_early_start(sm, lead_follow, green, reset_state)
 
@@ -222,7 +227,9 @@ class LongitudinalPlannerNp:
     output_should_stop_mpc = should_stop(v_ego, output_a_target_mpc)
     curve_offset = self.curve_speed.update(sm['modelV2'], sm['liveParameters'].roll)
     a_model = sm['modelV2'].action.desiredAcceleration
-    output_a_target_e2e = a_model + curve_offset
+    output_a_target_e2e = self.model_stop.update(v_ego, a_model, sm['modelV2'],
+                                                 (sm['radarState'].leadOne, sm['radarState'].leadTwo),
+                                                 ntune_stop_distance()) + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
     v_predicted, a_hill = self.cruise_speed.update(v_ego)

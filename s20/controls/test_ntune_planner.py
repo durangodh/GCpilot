@@ -1,6 +1,6 @@
 # GC pilot: NTUNE accel / brake (scc_v3.json) drives the planner live: start early (the planner's action time),
-# brake strength (comfortBrake) and stop distance (the reference's 0.2 s since 2026-12-19, 2.4 and 5.5 m since
-# 2026-12-18); earlier defaults move over once
+# brake strength (comfortBrake) and stop distance (the reference's 0.2 s since 2026-12-19, 2.4 since
+# 2026-12-18; 5.0 m since 2026-12-24); earlier defaults move over once
 import json
 import tempfile
 import unittest
@@ -31,25 +31,25 @@ class TestNtunePlanner(unittest.TestCase):
   def test_fresh_defaults(self):
     self.assertAlmostEqual(ntune.ntune_long_delay(), 0.2)
     self.assertAlmostEqual(ntune.ntune_comfort_brake(), 2.4)
-    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.5)
-    self.assertEqual(self.read()["plannerDefaults"], 5)
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
+    self.assertEqual(self.read()["plannerDefaults"], 6)
 
   def test_rom_values_kept(self):
     self.write({"longActuatorDelay": 0.5, "comfortBrake": 2.8, "stopDistance": 5.0})
     self.assertAlmostEqual(ntune.ntune_long_delay(), 0.2)  # the phone ROM's default: moves to the reference's
     self.assertAlmostEqual(ntune.ntune_comfort_brake(), 2.8)  # changed by the user: kept
-    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.5)  # the phone ROM's default: moves to the reference's
-    self.assertEqual(self.read()["plannerDefaults"], 5)
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
+    self.assertEqual(self.read()["plannerDefaults"], 6)
 
   def test_v3_rom_defaults_move_to_the_reference_once(self):
     self.write({"plannerDefaults": 3, "longActuatorDelay": 0.5, "comfortBrake": 2.6, "stopDistance": 5.0})
     self.assertAlmostEqual(ntune.ntune_comfort_brake(), 2.4)
-    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.5)
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
     conf = self.read()
-    conf["stopDistance"] = 5.0  # chosen again afterwards: stays
+    conf["stopDistance"] = 5.5  # chosen again afterwards: stays
     self.write(conf)
     ntune.ntunes[ntune.GroupType.SCC].handle()
-    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.5)
 
   def test_v3_custom_values_kept(self):
     self.write({"plannerDefaults": 3, "longActuatorDelay": 0.5, "comfortBrake": 2.7, "stopDistance": 6.0})
@@ -66,6 +66,13 @@ class TestNtunePlanner(unittest.TestCase):
     ntune.ntunes[ntune.GroupType.SCC].handle()
     self.assertAlmostEqual(ntune.ntune_long_delay(), 0.5)
 
+  def test_v5_stop_distance_moves_once_and_a_chosen_one_stays(self):
+    self.write({"plannerDefaults": 5, "longActuatorDelay": 0.2, "comfortBrake": 2.4, "stopDistance": 5.5})
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
+    self.write({"plannerDefaults": 5, "longActuatorDelay": 0.2, "comfortBrake": 2.4, "stopDistance": 4.5})
+    ntune.ntunes[ntune.GroupType.SCC].handle()
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 4.5)
+
   def test_v2_action_time_ends_at_the_reference(self):
     self.write({"plannerDefaults": 2, "longActuatorDelay": 0.2, "comfortBrake": 2.6, "stopDistance": 5.0})
     self.assertAlmostEqual(ntune.ntune_long_delay(), 0.2)
@@ -74,13 +81,13 @@ class TestNtunePlanner(unittest.TestCase):
     self.write({"plannerDefaults": 1, "longActuatorDelay": 0.5, "comfortBrake": 2.4, "stopDistance": 5.5})
     self.assertAlmostEqual(ntune.ntune_long_delay(), 0.2)  # the phone ROM's 0.5: moves to the reference's
     self.assertAlmostEqual(ntune.ntune_comfort_brake(), 2.4)
-    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.5)
-    self.assertEqual(self.read()["plannerDefaults"], 5)
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
+    self.assertEqual(self.read()["plannerDefaults"], 6)
     conf = self.read()
-    conf["stopDistance"] = 5.0  # chosen again afterwards: stays
+    conf["stopDistance"] = 5.5  # chosen again afterwards: stays
     self.write(conf)
     ntune.ntunes[ntune.GroupType.SCC].handle()
-    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.0)
+    self.assertAlmostEqual(ntune.ntune_stop_distance(), 5.5)
 
   def test_v1_custom_values_kept(self):
     self.write({"plannerDefaults": 1, "longActuatorDelay": 0.3, "comfortBrake": 2.7, "stopDistance": 6.0})

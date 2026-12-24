@@ -63,7 +63,7 @@ nTuneMainWidget::nTuneMainWidget(QWidget *parent)
             .named(tr("Brake strength"), tr("Brakes later and harder."),
                    tr("Brakes earlier and softer, keeping more distance.")),
         TuneItemInfo(NTUNE_FILES["scc"], "stopDistance", tr("The distance to keep behind the lead when stopping."),
-                     5.5f, 4.0f, 7.0f, 0.1f, 1, "m")
+                     5.0f, 4.0f, 7.0f, 0.1f, 1, "m")
             .named(tr("Stop distance"), tr("Stops further back."),
                    tr("Stops closer. It may not stop at exactly this distance.")),
         // on request: the start behind a lead in five levels (selfdrive/controls/lib/lead_start.py), read every second
