@@ -24,13 +24,14 @@ ntunes = {}
 # GC pilot (on request 2026-12-18): comfort brake 2.4 and stop distance 5.5 m as the reference (StopDistanceCarrot 550)
 # GC pilot (2026-12-19): action time 0.2 s as the reference (LongActuatorDelay 20); 0.5 s crashed in the lead
 # decel-to-stop maneuvers (2 and 3 m/s^2) of the longitudinal simulator
-SCC_DEFAULTS = {"longActuatorDelay": 0.2, "comfortBrake": 2.4, "stopDistance": 5.5}
+# GC pilot (on request 2026-12-24): stop distance 5.0 m, now that the stop behind a car goes by it (model_stop.py)
+SCC_DEFAULTS = {"longActuatorDelay": 0.2, "comfortBrake": 2.4, "stopDistance": 5.0}
 SCC_COMFORT_BRAKE_MIN = 2.3
 # (version, key, old default, new default): a value still at the old default moves over once
 SCC_OLD_DEFAULTS = ((2, "comfortBrake", 2.4, 2.6), (2, "stopDistance", 5.5, 5.0),
                     (3, "longActuatorDelay", 0.2, 0.5), (4, "comfortBrake", 2.6, 2.4), (4, "stopDistance", 5.0, 5.5),
-                    (5, "longActuatorDelay", 0.5, 0.2))
-SCC_DEFAULTS_VERSION = 5
+                    (5, "longActuatorDelay", 0.5, 0.2), (6, "stopDistance", 5.5, 5.0))
+SCC_DEFAULTS_VERSION = 6
 
 
 def file_watch_handler(signum, frame):
@@ -189,9 +190,9 @@ class nTune():
     updated = False
 
     # GC pilot: the planner (selfdrive/carrot/carrot_functions.py, longitudinal_planner.py) reads these live.
-    # Defaults: the reference's action time 0.2 s, brake strength 2.4 and stop distance 5.5 m. A value still at an
+    # Defaults: the reference's action time 0.2 s, brake strength 2.4; stop distance 5.0 m. A value still at an
     # earlier GC default moves over once (v2: 2.4 -> 2.6 and 5.5 -> 5.0 m; v3: 0.2 -> 0.5 s; v4: back to 2.4 and
-    # 5.5 m; v5: 0.5 -> 0.2 s).
+    # 5.5 m; v5: 0.5 -> 0.2 s; v6: 5.5 -> 5.0 m).
     version = self.config.get("plannerDefaults", 0)
     if version < SCC_DEFAULTS_VERSION:
       for ver, key, old, new in SCC_OLD_DEFAULTS:
