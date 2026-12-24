@@ -63,7 +63,8 @@ def test_selected_falls_back_to_the_default(fake_model):
 
 def test_the_catalog_has_the_k_model():
   assert dm.keys() == [dm.DEFAULT, 'kmodel_nav']
-  assert dm.url('kmodel_nav').endswith('/be8b8be38e7369698c3fa38cbffdad702dd88df3df14752066c04d68a364cf81')
+  assert dm.url('kmodel_nav').endswith('/e753a074afe37bb97a06795ce8842b50ae17765e4035874566305b9a6f12cc07')
+  assert dm.MODELS['kmodel_nav']['nav_heading_half_window'] == 20.0
 
 
 def test_u3b_chosen_before_becomes_the_k_model_that_replaced_it(fake_model, tmp_path):

@@ -16,6 +16,7 @@ from examples.openpilot.helpers import load_pickle
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld import driving_models
+from openpilot.selfdrive.navigation.route import HEADING_HALF_WINDOW
 from openpilot.selfdrive.modeld.runners.artifacts import artifact_lock, runtime_hash, validate_artifacts
 from openpilot.system.hardware import NPILOT
 
@@ -57,6 +58,10 @@ class DrivingModel:
       meta = artifact['metadata']['metadata']
       if (meta.get('nav_distance_mode'), meta.get('nav_include_destination')) != ('log1p', '1'):
         raise ValueError('unexpected K-model navigation encoding')
+      # the map is drawn with the catalog's heading window (mapsd): it has to be the model's own
+      if float(meta.get('nav_heading_half_window', HEADING_HALF_WINDOW)) != \
+         driving_models.MODELS[key].get('nav_heading_half_window', HEADING_HALF_WINDOW):
+        raise ValueError('unexpected K-model map heading window')
     self.nav_map = 'nav_map' in self.input_shapes
     self.output_slices = pickle.loads(base64.b64decode(artifact['metadata']['metadata']['output_slices']))
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)

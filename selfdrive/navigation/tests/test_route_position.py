@@ -38,3 +38,11 @@ def test_extrapolation_rejection_also_retains_previous_progress():
   progress = tracker.progress
   assert tracker.update_pose(127., 37.002, 100.) is None
   assert tracker.progress == progress
+
+
+def test_the_heading_window_is_the_models():
+  # north 200 m, then east: 30 m before the corner a +-20 m chord still points north, the +-50 m one already turns
+  m = 1 / 111320
+  route = np.array([[0, 0], [0, 200 * m], [200 * m, 200 * m]])
+  assert RouteTracker(route, 20.).pose(170.)[2] == pytest.approx(0., abs=.1)
+  assert RouteTracker(route).pose(170.)[2] > 10.

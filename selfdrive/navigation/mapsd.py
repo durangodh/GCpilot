@@ -13,8 +13,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from openpilot.selfdrive.modeld import driving_models
 from openpilot.selfdrive.navigation.renderer import SIZE, MapRenderer, Position
-from openpilot.selfdrive.navigation.route import RouteTracker
+from openpilot.selfdrive.navigation.route import HEADING_HALF_WINDOW, RouteTracker
 
 NAV_MODEL = 'kmodel_nav'
 MAP_RETRY_MIN_SECONDS = 2.
@@ -117,6 +118,7 @@ def main():
   server.create_buffers_with_sizes(VisionStreamType.VISION_STREAM_MAP, 4, SIZE, SIZE, SIZE * SIZE, SIZE, SIZE * SIZE)
   server.start_listener()
   params = Params()
+  heading = driving_models.MODELS[NAV_MODEL].get('nav_heading_half_window', HEADING_HALF_WINDOW)
   ids = RouteIds()
   demand_checked, demand = 0., False
   mapbox_token = ''
@@ -140,7 +142,7 @@ def main():
       new_id = ids.update(points)
       if new_id != route_id:
         route_id, route = new_id, points
-        tracker = RouteTracker(route) if route_id and 2 <= len(route) <= 4096 and np.isfinite(route).all() else None
+        tracker = RouteTracker(route, heading) if route_id and 2 <= len(route) <= 4096 and np.isfinite(route).all() else None
         next_render = 0.
       gps = vehicle_position(state, getattr(nav, 'cached_root', None), time.time(), now)
       fresh_tbt = sm.valid['navInstruction'] and 0 <= now - sm.recv_time['navInstruction'] < 2.

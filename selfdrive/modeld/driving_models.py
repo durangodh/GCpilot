@@ -21,14 +21,16 @@ BUILD_FILE = 'build.json'
 LFS_URL = 'https://huggingface.co/buckets/commaai/openpilot-lfs/resolve/sha256/{}'
 
 MODELS = {
-  # K-model Nav: comma's k-model branch, "experiment: k-model intact_10c_s5q_winner" (d26e714, 2026-12-20; the
-  # navigation wiring is 5ee4d51's), with the route's next maneuver (navigation, selfdrive/navigation/odin.py) and the
-  # route map (nav_map, selfdrive/navigation/mapsd.py) as inputs. It replaced intact_10c_s4f_diff_boost (12d1f814...,
-  # comma's b2105cc "DO NOT TRY") under the same key: a phone with the old file downloads and builds this one
+  # K-model Nav: comma's k-model branch, "experiment: k-model stage9_step5_steer_only_ribbon" (456c968, 2026-12-23), with
+  # the route's next maneuver (navigation, selfdrive/navigation/odin.py) and the route map (nav_map,
+  # selfdrive/navigation/mapsd.py) as inputs. The route acts on its steering output much more than in the model it
+  # replaced, intact_10c_s5q_winner (be8b8be3...), under the same key: a phone with the old file downloads and builds
+  # this one. nav_heading_half_window: the model's own (its metadata), m, for the map's heading
   'kmodel_nav': {
     'name': 'K-model Nav',
-    'sha256': 'be8b8be38e7369698c3fa38cbffdad702dd88df3df14752066c04d68a364cf81',
-    'size': 65467684,
+    'sha256': 'e753a074afe37bb97a06795ce8842b50ae17765e4035874566305b9a6f12cc07',
+    'size': 68650041,
+    'nav_heading_half_window': 20.0,
   },
 }
 # models that were offered before: chosen, they become the model that replaced them (the default when none did);
