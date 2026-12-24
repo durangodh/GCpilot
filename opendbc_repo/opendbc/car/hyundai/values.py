@@ -57,7 +57,8 @@ class CarControllerParams:
     # Genesis DH: 409 like g_blinker (the panda's HYUNDAI_STEERING_LIMITS already allow 409)
     elif CP.carFingerprint == CAR.HYUNDAI_GENESIS:
       self.STEER_MAX = 409
-      self.STEER_DELTA_UP = 3
+      # GC pilot: the panda's limit too; at 3 the torque that turns the wheel back after a turn came late
+      self.STEER_DELTA_UP = 4
       self.STEER_DELTA_DOWN = 7  # GC pilot: g_blinker's SteerDeltaDown, the panda's limit (HYUNDAI_LIMITS(409, 4, 7))
 
     # Default for most HKG
