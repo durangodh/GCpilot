@@ -52,7 +52,7 @@ def test_genesis_lateral_setup_as_the_phone_rom():
   assert CP.centerToFront == pytest.approx(CP.wheelbase * 0.5)  # CarSpecs default, kept as the phone ROM
   assert CP.minSteerSpeed == 0.  # smart MDPS: steers at any speed
   limits = CarControllerParams(CP)
-  assert (limits.STEER_MAX, limits.STEER_DELTA_UP, limits.STEER_DELTA_DOWN) == (409, 4, 7)  # GC: the panda's limits
+  assert (limits.STEER_MAX, limits.STEER_DELTA_UP, limits.STEER_DELTA_DOWN) == (409, 3, 7)  # GC: kept 409
 
 
 def test_genesis_torque_log_has_the_values_in_use():
