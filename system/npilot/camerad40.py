@@ -87,7 +87,7 @@ def main() -> None:
     trace: collections.deque = collections.deque(maxlen=12)
     last_pub, last_clock_log = 0, 0
     try:
-      write_focal_length(road.focal_length * NPILOT_ROAD_FOCAL_SCALE)
+      write_focal_length(road.focal_length, NPILOT_ROAD_FOCAL_SCALE)  # sensor mode 4, on any phone
       vipc = create_server(road, wide)
       cloudlog.warning(f'npilot camerad: {road.width}x{road.height} @ {road.fps} Hz, stride {road.stride}, ' +
                        f'focal {road.focal_length:.1f} (used {road.focal_length * NPILOT_ROAD_FOCAL_SCALE:.1f}), ' +

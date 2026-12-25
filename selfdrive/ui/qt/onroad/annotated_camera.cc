@@ -11,17 +11,34 @@
 #include "selfdrive/ui/qt/offroad/npilot_status.h"
 
 #include <QFile>
+#include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 
+// an S20 FE, by the camera sensors the kernel lists (common/transformations/camera.py is_npilot_fe)
+static bool isNpilotFe() {
+  static const bool fe = []() {
+    const QDir dir("/sys/class/camera/rear");
+    for (const QString &name : dir.entryList({"*camtype"}, QDir::Files | QDir::System)) {
+      QFile f(dir.filePath(name));
+      if (f.open(QIODevice::ReadOnly) && f.readAll().contains("3L6")) return true;
+    }
+    return false;
+  }();
+  return fe;
+}
+
 // nPilotOS (Galaxy S20): the main camera's focal length in pixels at 1920 width, written by
-// system/npilot/camerad.py (the bridge's value x4/3); the same file and fallback as
+// system/npilot/camerad.py (the bridge's value x4/3, x1 on the FE); the same file and fallback as
 // common/transformations/camera.py.
 float npilotFocalLength() {
   static const float focal = []() {
+    const float scale = isNpilotFe() ? 1.0f : 4.0f / 3;  // camera.py npilot_road_focal_scale
     QFile f("/data/npilot_camera.json");
-    double v = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object().value("road_focal_length").toDouble() : 0.0;
-    return v > 0 ? (float)v : 3000.0f * 1920 / 4032 * 4 / 3;  // camera.py NPILOT_ROAD_FOCAL_SCALE
+    const QJsonObject data = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+    const float v = data.value("road_focal_length").toDouble();
+    if (v <= 0) return 3000.0f * 1920 / 4032 * scale;
+    return data.contains("road_focal_scale") ? v : v * scale / (4.0f / 3);  // written before the FE had its own scale
   }();
   return focal;
 }
@@ -34,17 +51,24 @@ float npilotFocalLength() {
 // camera for the model.
 // a comma 3's road camera on its screen: focal length 2648 px at zoom 1.1 (FCAM_INTRINSIC_MATRIX, the zoom below)
 static const float COMMA_ROAD_SCREEN_F = 2648.0f * 1.1f;
-static const float NPILOT_WIDE_F = 769.3f, NPILOT_WIDE_CX = 961.3f, NPILOT_WIDE_CY = 722.3f;
-static const Eigen::Matrix3f NPILOT_WIDE_FROM_MAIN = (
-    Eigen::AngleAxisf(0.23f * M_PI / 180.0f, Eigen::Vector3f::UnitZ()) *     // roll (view frame z forward)
-    Eigen::AngleAxisf(-0.21f * M_PI / 180.0f, Eigen::Vector3f::UnitX()) *    // pitch (x right)
-    Eigen::AngleAxisf(0.01f * M_PI / 180.0f, Eigen::Vector3f::UnitY())       // yaw (y down)
-  ).toRotationMatrix();
+struct NpilotWide {
+  float f, cx, cy, roll, pitch, yaw;  // px at 1920x1440; degrees from the main camera
+};
+static const NpilotWide NPILOT_S20_WIDE = {769.3f, 961.3f, 722.3f, 0.23f, -0.21f, 0.01f};
+// the S20 FE's (S5K3L6) against its main camera of 1428.6 px, measured 2026-12-25 on SM-G781N: camera.py _NPILOT_FE_WIDE
+static const NpilotWide NPILOT_FE_WIDE = {754.4f, 956.7f, 736.0f, 0.24f, 0.0f, 0.0f};
+static const NpilotWide &npilotWide() { return isNpilotFe() ? NPILOT_FE_WIDE : NPILOT_S20_WIDE; }
 
 // Pixel in the ultra-wide frame (scaled by sx, sy from 1920x1440) of a main camera view direction (z > 0).
 static Eigen::Vector2f npilotWidePixel(const Eigen::Vector3f &main_view, float sx, float sy) {
-  const Eigen::Vector3f d = NPILOT_WIDE_FROM_MAIN * main_view;
-  return {(NPILOT_WIDE_CX + NPILOT_WIDE_F * d.x() / d.z()) * sx, (NPILOT_WIDE_CY + NPILOT_WIDE_F * d.y() / d.z()) * sy};
+  static const NpilotWide &w = npilotWide();
+  static const Eigen::Matrix3f wide_from_main = (
+      Eigen::AngleAxisf(w.roll * M_PI / 180.0f, Eigen::Vector3f::UnitZ()) *   // (view frame z forward)
+      Eigen::AngleAxisf(w.pitch * M_PI / 180.0f, Eigen::Vector3f::UnitX()) *  // (x right)
+      Eigen::AngleAxisf(w.yaw * M_PI / 180.0f, Eigen::Vector3f::UnitY())      // (y down)
+    ).toRotationMatrix();
+  const Eigen::Vector3f d = wide_from_main * main_view;
+  return {(w.cx + w.f * d.x() / d.z()) * sx, (w.cy + w.f * d.y() / d.z()) * sy};
 }
 
 // Window that shows camera view and variety of info drawn on top
@@ -98,8 +122,8 @@ mat4 AnnotatedCameraWidget::calcFrameMatrix() {
     // describe; the zoom below fills the view.
     if (npilot_wide) {
       // Placement only (principal point); points use npilotWidePixel.
-      intrinsic_matrix << NPILOT_WIDE_F * sx, 0.0, NPILOT_WIDE_CX * sx,
-                          0.0, NPILOT_WIDE_F * sx, NPILOT_WIDE_CY * sy,
+      intrinsic_matrix << npilotWide().f * sx, 0.0, npilotWide().cx * sx,
+                          0.0, npilotWide().f * sx, npilotWide().cy * sy,
                           0.0, 0.0, 1.0;
     } else {
       // main camera: common/transformations/camera.py

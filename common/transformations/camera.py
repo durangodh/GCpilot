@@ -1,3 +1,4 @@
+import glob
 import itertools
 import json
 import numpy as np
@@ -115,6 +116,33 @@ _NPILOT_WIDE = _CenteredCameraConfig(1920, 1440, 716.0, 956.0, 749.0)
 # comma 3's own model 1.00-1.02x).
 NPILOT_ROAD_FOCAL_SCALE = 4 / 3
 
+# The S20 FE (SM-G781N: the same main sensor, another ultra-wide, S5K3L6 instead of S5K2LA) gives the main camera's whole
+# field, as android.lens.intrinsicCalibration says: with 4/3 the model's speed was 1.32-1.38x the CAN speed (26
+# segments, 2026-12-25), 0.99-1.03x once divided by 4/3. Its ultra-wide against its main camera (1428.6 px): 754.4 px at
+# (956.7, 736.0), roll 0.24 deg (3 frame pairs, 196 matched points, 1.1 px median, walls about 10 m away). _NPILOT_WIDE
+# moved to these optics: the focal length by 754.4 / 769.3, the principal point by its distance from the S20's own one.
+NPILOT_FE_WIDE_SENSOR = '3L6'
+NPILOT_FE_ROAD_FOCAL_SCALE = 1.
+_NPILOT_FE_WIDE = _CenteredCameraConfig(1920, 1440, 702.2, 951.5, 762.2)
+NPILOT_CAMTYPES = '/sys/class/camera/rear/*camtype'
+
+
+def is_npilot_fe(camtypes: str = NPILOT_CAMTYPES) -> bool:
+  """An S20 FE, by the camera sensors the kernel lists."""
+  for path in glob.glob(camtypes):
+    try:
+      with open(path, errors='replace') as f:
+        if NPILOT_FE_WIDE_SENSOR in f.read():
+          return True
+    except OSError:
+      pass
+  return False
+
+
+def npilot_road_focal_scale() -> float:
+  """The main camera's focal length in the frames over the bridge's value (camerad.py, both camera bridges)."""
+  return NPILOT_FE_ROAD_FOCAL_SCALE if is_npilot_fe() else NPILOT_ROAD_FOCAL_SCALE
+
 # The comma 4's road camera sits at the device centre (the comma 3's sat about 3 cm right of it), so on a centred
 # mount the model sees the road from the car's centre line. The S20 main camera sits next to its ultra-wide, about
 # 3 cm left of the phone's centre. modeld warps both model inputs (main camera and ultra-wide) as seen from that comma 4
@@ -129,17 +157,22 @@ def npilot_road_camera_shift(camera_left_cm: float) -> tuple[float, float, float
   return (0.0, COMMA_ROAD_CAMERA_RIGHT + camera_left_cm / 100.0, 0.0)
 
 
-def _npilot_config() -> DeviceCameraConfig:
+def _npilot_config(path: str | None = None, fe: bool | None = None) -> DeviceCameraConfig:
   # nPilotOS (Galaxy S20): main camera and ultra-wide, NV12 1920x1440 (selfdrive/modeld/runners/artifacts.py
   # NPILOT_CAMERA). Without the ROM wide bridge modeld feeds the road frame to its wide input with fcam.
   # camerad writes the main camera's focal length in pixels at 1920 width (the bridge's value scaled by
-  # NPILOT_ROAD_FOCAL_SCALE); fallback: SM-G986N android.lens.intrinsicCalibration fx 3000 at 4032, scaled.
+  # npilot_road_focal_scale); fallback: SM-G986N android.lens.intrinsicCalibration fx 3000 at 4032, scaled.
+  fe = is_npilot_fe() if fe is None else fe
+  scale = NPILOT_FE_ROAD_FOCAL_SCALE if fe else NPILOT_ROAD_FOCAL_SCALE
   try:
-    with open(NPILOT_CAMERA_PATH) as f:
-      focal_length = float(json.load(f)['road_focal_length'])
+    with open(path or NPILOT_CAMERA_PATH) as f:
+      data = json.load(f)
+    focal_length = float(data['road_focal_length'])
+    if 'road_focal_scale' not in data:  # written before the FE had its own scale
+      focal_length *= scale / NPILOT_ROAD_FOCAL_SCALE
   except (OSError, ValueError, KeyError, TypeError):
-    focal_length = 3000.0 * 1920 / 4032 * NPILOT_ROAD_FOCAL_SCALE
-  return DeviceCameraConfig(CameraConfig(1920, 1440, focal_length), _NoneCameraConfig(), _NPILOT_WIDE)
+    focal_length = 3000.0 * 1920 / 4032 * scale
+  return DeviceCameraConfig(CameraConfig(1920, 1440, focal_length), _NoneCameraConfig(), _NPILOT_FE_WIDE if fe else _NPILOT_WIDE)
 
 
 NPILOT_CAMERA_PATH = '/data/npilot_camera.json'

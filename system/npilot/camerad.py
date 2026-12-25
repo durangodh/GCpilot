@@ -42,7 +42,7 @@ import cereal.messaging as messaging
 from msgq.visionipc import VisionIpcServer, VisionStreamType
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.swaglog import cloudlog
-from openpilot.common.transformations.camera import NPILOT_CAMERA_PATH, NPILOT_ROAD_FOCAL_SCALE
+from openpilot.common.transformations.camera import NPILOT_CAMERA_PATH, npilot_road_focal_scale
 from openpilot.system.npilot.camera40 import FRAME, HEADER, MAGIC, MAX_BUFFERS, VERSION, rom_supports_camera40
 
 SOCKET = b'\0npilot-camera'
@@ -138,18 +138,20 @@ def connect(path: bytes, wait: bool) -> Bridge | None:
       time.sleep(0.5)
 
 
-def write_focal_length(focal_length: float) -> None:
+def write_focal_length(focal_length: float, scale: float) -> None:
+  focal_length *= scale
   # common/transformations/camera.py and the UI read this at start; keep it current. The wide
   # camera is not written: its intrinsics there are matched to the comma wide camera, not its Camera2 values.
   try:
     with open(NPILOT_CAMERA_PATH) as f:
-      if abs(float(json.load(f)['road_focal_length']) - focal_length) < 0.01:
+      data = json.load(f)
+      if abs(float(data['road_focal_length']) - focal_length) < 0.01 and data['road_focal_scale'] == scale:
         return
   except (OSError, ValueError, KeyError, TypeError):
     pass
   tmp = NPILOT_CAMERA_PATH + '.tmp'
   with open(tmp, 'w') as f:
-    json.dump({'road_focal_length': focal_length}, f)
+    json.dump({'road_focal_length': focal_length, 'road_focal_scale': scale}, f)
   os.replace(tmp, NPILOT_CAMERA_PATH)
 
 
@@ -225,7 +227,8 @@ def main() -> None:
     trace: collections.deque = collections.deque(maxlen=12)
     last_pub, last_clock_log = 0, 0
     try:
-      write_focal_length(road.focal_length * NPILOT_ROAD_FOCAL_SCALE)
+      focal_scale = npilot_road_focal_scale()
+      write_focal_length(road.focal_length, focal_scale)
       if has_wide_stream is None:
         has_wide_stream = wide is not None
       wide = usable_wide(wide, road)
@@ -233,7 +236,7 @@ def main() -> None:
       vipc = create_server(road, wide, has_wide_stream)
       fill_base = len(wide.fds) if wide else 0
       cloudlog.warning(f'npilot camerad: {road.width}x{road.height} @ {road.fps} Hz, stride {road.stride}, ' +
-                       f'focal {road.focal_length:.1f} (used {road.focal_length * NPILOT_ROAD_FOCAL_SCALE:.1f}), ' +
+                       f'focal {road.focal_length:.1f} (used {road.focal_length * focal_scale:.1f}), ' +
                        f'{len(road.fds)} buffers, ' + ('with' if wide else 'no') + ' wide camera')
       sel.register(road.sock, selectors.EVENT_READ, 'road')
       if wide:
