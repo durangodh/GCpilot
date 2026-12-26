@@ -367,9 +367,9 @@ QPixmap infoIcon(const QString &name) {
 
 
 GlbHudRenderer::GlbHudRenderer() {
-  // g_blinker's fonts
+  // g_blinker's fonts and the speed's brush writing (its digits only)
   static const bool fonts_loaded = []() {
-    for (const char *f : {"opensans_regular.ttf", "opensans_bold.ttf", "opensans_semibold.ttf"}) {
+    for (const char *f : {"opensans_regular.ttf", "opensans_bold.ttf", "opensans_semibold.ttf", "caveat_brush_digits.ttf"}) {
       QFontDatabase::addApplicationFont(QString("../assets/fonts/") + f);
     }
     return true;
@@ -1013,7 +1013,43 @@ const QColor NEON_CYAN(0, 200, 255);
 const QColor NEON_FRAME(120, 220, 255, 220);
 const QColor TEXT_EDGE(0, 0, 0, 170);  // white text's soft dark edge
 
-// the text in a white-to-tint gradient over a glow in `glow` (three soft strokes of its outline, wider for bigger text)
+// a shape in a white-to-tint gradient over a glow in `glow` (three soft strokes of its outline)
+void neonPath(QPainter &p, const QPainterPath &path, qreal top, qreal bottom, qreal k, const QColor &glow,
+              const QColor &tint = QColor(190, 240, 255)) {
+  p.save();
+  p.setBrush(Qt::NoBrush);
+  const std::pair<qreal, int> layers[] = {{26, 40}, {16, 70}, {8, 120}};
+  for (const auto &[width, alpha] : layers) {
+    QColor gc = glow;
+    gc.setAlpha(alpha);
+    p.setPen(QPen(gc, width * k, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(path);
+  }
+  QLinearGradient lg(0, top, 0, bottom);
+  lg.setColorAt(0, QColor(255, 255, 255));
+  lg.setColorAt(1, tint);
+  p.setPen(Qt::NoPen);
+  p.setBrush(lg);
+  p.drawPath(path);
+  p.restore();
+}
+
+// the number in brush writing (on request), as tall as from `top` to `bottom` whatever its digits and at most `max_w` wide
+void neonBrushNumber(QPainter &p, qreal cx, qreal top, qreal bottom, qreal max_w, const QString &text, const QColor &glow) {
+  QFont f("Caveat Brush");
+  f.setPixelSize(200);
+  QPainterPath path, zero;
+  path.addText(0, 0, f, text);
+  zero.addText(0, 0, f, "0");
+  const QRectF b = path.boundingRect();
+  if (b.isEmpty()) return;
+  const qreal scale = (bottom - top) / zero.boundingRect().height();
+  path = QTransform::fromTranslate(cx, bottom).scale(std::min(scale, max_w / b.width()), (bottom - top) / b.height())
+         .translate(-b.center().x(), -b.bottom()).map(path);
+  neonPath(p, path, top, bottom, 1.2, glow);
+}
+
+// the text in a white-to-tint gradient over a glow in `glow`, wider for bigger text
 void neonText(QPainter &p, int x, int baseline, const QString &text, int size, const char *style, const QColor &glow,
               Qt::Alignment align = Qt::AlignLeft, const QColor &tint = QColor(190, 240, 255)) {
   if (text.isEmpty()) return;
@@ -1024,23 +1060,7 @@ void neonText(QPainter &p, int x, int baseline, const QString &text, int size, c
   else if (align & Qt::AlignHCenter) left = x - w / 2;
   QPainterPath path;
   path.addText(QPointF(left, baseline), f, text);
-  const qreal k = std::max(0.35, size / 150.0);
-  p.save();
-  p.setBrush(Qt::NoBrush);
-  const std::pair<qreal, int> layers[] = {{26, 40}, {16, 70}, {8, 120}};
-  for (const auto &[width, alpha] : layers) {
-    QColor gc = glow;
-    gc.setAlpha(alpha);
-    p.setPen(QPen(gc, width * k, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPath(path);
-  }
-  QLinearGradient lg(0, baseline - size * 0.75, 0, baseline);
-  lg.setColorAt(0, QColor(255, 255, 255));
-  lg.setColorAt(1, tint);
-  p.setPen(Qt::NoPen);
-  p.setBrush(lg);
-  p.drawPath(path);
-  p.restore();
+  neonPath(p, path, baseline - size * 0.75, baseline, std::max(0.35, size / 150.0), glow, tint);
 }
 
 // a frame with a soft glow under a thin bright line
@@ -1337,11 +1357,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     // on request the speed over the middle of a brush stroke: its top in line with the box's top, the stroke's bottom with
     // the box's bottom (three digits as tall, only narrower)
     const int speed_x = x0 + 127;
-    p.save();
-    p.translate(speed_x, 0);
-    p.scale(std::min(1.0, 236.0 / textWidth(speed_str, 184, "SemiBold")), 1.0);
-    neonText(p, 0, area_top + 142, speed_str, 184, "SemiBold", glow, Qt::AlignHCenter);
-    p.restore();
+    neonBrushNumber(p, speed_x, area_top + 7, area_top + 143, 240, speed_str, glow);
     brushLine(p, speed_x - 131, area_top + 188, 262, glow, 34);
 
     // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
