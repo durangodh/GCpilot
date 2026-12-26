@@ -10,7 +10,7 @@ permissions:
 on:
   workflow_dispatch:
   push:
-    branches: [rom_dev]
+    branches: [rom_dev, g_jetson]
     paths:
       - "s20/apps/android_hud/**"
       - "s20/apps/android_common/**"
