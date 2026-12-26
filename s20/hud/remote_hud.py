@@ -441,7 +441,7 @@ CURVE = "커브"  # the HUD app writes the reason as it comes
 
 def slowdown(ctrl, lp, cs, set_kph):
   """the speed applied under the set speed and why, as the S20 screen shows it (the reference HUD): the lowest of the
-  nav limiter's apply_kph / apply_source (planner_hook; NOO turns as "turn"), the model's speed for a curve
+  nav limiter's apply_kph / apply_source (planner_hook; NOO turns as "turn", the route's curve "커브"), the model's speed for a curve
   (longitudinalPlan.curveSpeedKph, "커브") and the stock longitudinal max speed (carState.exState.applyMaxSpeed,
   "커브" when the curve lowered it) -> (km/h, source, curve family) or None"""
   if not 0 < set_kph < 255:  # 255: cruise off (the stock max speed keeps its last value)
@@ -450,7 +450,7 @@ def slowdown(ctrl, lp, cs, set_kph):
   if (isinstance(ctrl, dict) and time.time() - fin(ctrl.get("t")) < 2 and ctrl.get("apply_source") and
       ctrl.get("apply_kph") is not None):
     src = str(ctrl.get("apply_source"))
-    slows.append((fin(ctrl.get("apply_kph")), "turn" if src == "noo" else src[:8]))
+    slows.append((fin(ctrl.get("apply_kph")), {"noo": "turn", "route": CURVE}.get(src, src[:8])))
   if lp is not None and fin(f(lp, "curveSpeedKph")) > 0.5:
     slows.append((fin(f(lp, "curveSpeedKph")), CURVE))
   apply_max = fin(f(cs, "exState", "applyMaxSpeed"))

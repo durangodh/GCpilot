@@ -76,6 +76,9 @@ class TestRemoteHud(unittest.TestCase):
     # NOO turns read "turn"
     pkt = rh.build_packet(SM(SERVICES), None, dict(ctrl, apply_kph=30, apply_source="noo"), None, rh.TripReport(), 1)
     self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (30, "turn"))
+    # the nav route's curve in the curve's slot
+    pkt = rh.build_packet(SM(SERVICES), None, dict(ctrl, apply_kph=45, apply_source="route"), None, rh.TripReport(), 1)
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (45, "커브", True))
 
   def test_slowdown_lowest_wins(self):
     # a camera at 80 and the curve at 50: the car follows the curve, so the HUD shows the curve in its slot
