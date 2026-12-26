@@ -11,6 +11,7 @@ public final class AppPrefs {
     private static final String KMA_API_KEY = "kma_api_key";
     private static final String CLAUDE_API_KEY = "claude_api_key";
     private static final String KAKAO_REST_KEY = "kakao_rest_key";
+    private static final String NAV_PICK = "voice_nav_pick";
     private static final String VOICE_TTS = "voice_tts";
     private static final String CLAUDE_WORKSPACE = "claude_workspace_id";
     private static final String CLAUDE_MODEL = "claude_model";
@@ -89,6 +90,20 @@ public final class AppPrefs {
 
     public static void setKakaoRestKey(Context context, String key) {
         prefs(context).edit().putString(KAKAO_REST_KEY, key == null ? "" : key.trim()).apply();
+    }
+
+    /** 음성 목적지 방식: 0 바로 안내, 1 HUD 목록에서 말로 선택, 2 내비 검색 목록(터치로 선택). */
+    public static final int NAV_PICK_DIRECT = 0;
+    public static final int NAV_PICK_VOICE = 1;
+    public static final int NAV_PICK_TOUCH = 2;
+
+    public static int getNavPickMode(Context context) {
+        int mode = prefs(context).getInt(NAV_PICK, NAV_PICK_DIRECT);
+        return mode >= NAV_PICK_DIRECT && mode <= NAV_PICK_TOUCH ? mode : NAV_PICK_DIRECT;
+    }
+
+    public static void setNavPickMode(Context context, int mode) {
+        prefs(context).edit().putInt(NAV_PICK, mode).apply();
     }
 
     /** 워크스페이스에 묶이지 않은 키일 때만 필요한 anthropic-workspace-id (wrkspc_...). */

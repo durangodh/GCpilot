@@ -62,6 +62,9 @@ public final class VoiceAssistant {
     private static final long EON_TIMEOUT_MS = 1_500L;
     /** Destination found: guidance starts on its own after this, unless the call button is pressed. */
     private static final long NAV_AUTO_MS = 3_000L;
+    /** HUD destination list stays up this long; a spoken number is accepted within NAV_LIST_KEEP_MS. */
+    private static final long NAV_LIST_MS = 20_000L;
+    private static final long NAV_LIST_KEEP_MS = 120_000L;
 
     enum State { IDLE, LISTENING, THINKING, RESULT, CONFIRM, ERROR }
 
@@ -96,6 +99,11 @@ public final class VoiceAssistant {
     private JSONArray history = new JSONArray();
     private long historyAt;
     private JSONObject pending;   // {name,title,value}
+    /** Last spoken destination list (HUD list mode) and when it was made. */
+    private JSONArray navCandidates;
+    private long navCandidatesAt;
+    /** Set by navigate_to during one request: the answer is a destination list. */
+    private volatile boolean navListShown;
     private long pendingAt;
     private TextToSpeech tts;
     private boolean ttsReady;
@@ -782,6 +790,10 @@ public final class VoiceAssistant {
             + "길안내·목적지 요청(예: 오산역 가자, 근처 주유소 안내해줘)은 navigate_to 에 장소 이름만 넣는다"
             + "('가자'·'안내해줘'·'으로' 같은 말은 뺀다). 결과가 auto=true 면 '○○로 안내할게요'처럼 짧게, "
             + "auto=false 면 거리와 함께 '버튼을 누르면 안내해요'라고 답한다. "
+            + "결과가 mode=list 면 후보를 '1 오산역 2km, 2 오산대역 5km'처럼 번호·짧은 이름·거리만 한 줄로 나열하고 "
+            + "'몇 번으로 갈까요?'로 끝낸다(주소는 이름이 같을 때만 동네 이름 정도). "
+            + "운전자가 '1번', '두 번째', '첫 번째 거'처럼 번호로 고르면 navigate_to 에 choice 만 넣는다. "
+            + "결과가 mode=touch 면 '내비 화면에서 골라 주세요'라고만 답한다. "
             + "집·회사처럼 내비에 저장된 곳, 경유지 추가, navigate_to 가 실패한 경우는 open_nav_voice 로 내비 음성창을 열고 "
             + "'내비에 목적지를 말씀하세요'라고만 답한다. "
             + "음악 요청은 music 을 쓴다(재생·일시정지·다음 곡·이전 곡·지금 곡, '○○ 틀어줘'는 action=search). "
@@ -849,12 +861,15 @@ public final class VoiceAssistant {
                         + "열린 뒤 운전자가 내비에 목적지를 다시 말해야 한다.")
                 .put("input_schema", new JSONObject().put("type", "object").put("properties", new JSONObject())));
         t.put(new JSONObject().put("name", "navigate_to")
-                .put("description", "장소 이름을 카카오 장소 검색으로 찾아 선택된 내비(티맵·네이버)에서 바로 길안내를 시작한다. "
-                        + "현재 위치 근처 결과를 우선한다. 가까우면(auto=true) 3초 뒤 자동 시작, 멀면 운전자 버튼 확인.")
+                .put("description", "장소를 찾아 선택된 내비(티맵·네이버)로 안내한다. 운전자 설정에 따라 바로 안내(mode=direct: "
+                        + "가까우면 auto=true 로 3초 뒤 시작, 멀면 버튼 확인), HUD 번호 목록(mode=list: 운전자가 번호를 말하면 "
+                        + "choice 로 다시 부른다), 내비 검색 목록 열기(mode=touch) 중 하나로 동작한다.")
                 .put("input_schema", new JSONObject().put("type", "object")
-                        .put("properties", new JSONObject().put("place", new JSONObject().put("type", "string")
-                                .put("description", "검색할 장소 이름. 예: 오산역, 동탄 이마트, 근처 주유소")))
-                        .put("required", new JSONArray().put("place"))));
+                        .put("properties", new JSONObject()
+                                .put("place", new JSONObject().put("type", "string")
+                                        .put("description", "검색할 장소 이름. 예: 오산역, 동탄 이마트, 근처 주유소"))
+                                .put("choice", new JSONObject().put("type", "integer")
+                                        .put("description", "앞서 보여준 목록에서 운전자가 고른 번호(1부터). 이때 place 는 비워도 된다")))));
         t.put(new JSONObject().put("name", "music")
                 .put("description", "폰의 음악 앱 조작(소리는 차량 스피커). search 는 곡·가수·분위기 검색어로 재생.")
                 .put("input_schema", new JSONObject().put("type", "object")
@@ -881,6 +896,7 @@ public final class VoiceAssistant {
     }
 
     private void converse(String said, int mySession) {
+        navListShown = false;
         try {
             JSONArray messages;
             synchronized (this) {
@@ -932,6 +948,10 @@ public final class VoiceAssistant {
             if (answer.isEmpty()) answer = "답을 만들지 못했어요";
             if (proposal != null && "nav".equals(proposal.optString("kind"))) {
                 startNavCountdown(proposal, answer, mySession);
+            } else if (proposal == null && navListShown) {
+                // 목록은 읽고 고를 시간이 필요하다.
+                show(State.RESULT, "번호로 고르기", answer, NAV_LIST_MS);
+                speak(answer);
             } else if (proposal != null) {
                 synchronized (this) {
                     pending = proposal;
@@ -1015,7 +1035,7 @@ public final class VoiceAssistant {
         } else if ("car_wiper".equals(name)) {
             reply = askEon(new JSONObject().put("op", "washer"));
         } else if ("navigate_to".equals(name)) {
-            reply = navigateTo(input.optString("place"), proposed);
+            reply = navigateTo(input.optString("place"), input.optInt("choice", 0), proposed);
         } else if ("music".equals(name)) {
             reply = MusicControl.run(context, input.optString("action"), input.optString("query"),
                     input.optString("app"));
@@ -1031,9 +1051,32 @@ public final class VoiceAssistant {
     }
 
     /** Looks the place up and proposes guidance; the app starts it (see converse / applyPending). */
-    private JSONObject navigateTo(String place, JSONObject[] proposed) throws JSONException {
+    private JSONObject navigateTo(String place, int choice, JSONObject[] proposed) throws JSONException {
         int navApp = AppPrefs.getNavApp(context);
         String key = AppPrefs.getKakaoRestKey(context);
+        int mode = AppPrefs.getNavPickMode(context);
+        if (choice > 0) {
+            JSONArray list;
+            synchronized (this) {
+                list = SystemClock.elapsedRealtime() - navCandidatesAt <= NAV_LIST_KEEP_MS ? navCandidates : null;
+            }
+            if (list == null || choice > list.length()) {
+                return new JSONObject().put("ok", false).put("error", list == null
+                        ? "고를 목록이 없음(장소를 다시 말해 달라고 안내)" : "목록에 " + choice + "번 없음");
+            }
+            JSONObject c = list.getJSONObject(choice - 1);
+            proposed[0] = new JSONObject().put("kind", "nav").put("auto", true)
+                    .put("title", c.optString("name")).put("name", c.optString("name"))
+                    .put("lat", c.optDouble("lat")).put("lon", c.optDouble("lon"));
+            return new JSONObject().put("ok", true).put("mode", "direct").put("auto", true)
+                    .put("status", "3초 뒤 자동 안내").put("place", c.optString("name"));
+        }
+        if (mode == AppPrefs.NAV_PICK_TOUCH && (navApp == 1 || navApp == 2)) {
+            String error = NavDestination.openSearch(context, navApp, place);
+            return error == null
+                    ? new JSONObject().put("ok", true).put("mode", "touch").put("note", "내비 검색 목록이 열림")
+                    : new JSONObject().put("ok", false).put("error", error).put("note", "open_nav_voice 로 내비 음성창을 열 것");
+        }
         if (navApp != 1 && navApp != 2) {
             return new JSONObject().put("ok", false)
                     .put("error", navApp == 3 ? "카카오내비는 바로 안내 미지원" : "선택된 내비 없음")
@@ -1045,12 +1088,31 @@ public final class VoiceAssistant {
         }
         JSONObject found = NavDestination.search(key, place, NavDestination.position(packetReader.get()));
         if (!found.optBoolean("ok")) return found;
+        JSONArray candidates = found.optJSONArray("candidates");
+        if (mode == AppPrefs.NAV_PICK_VOICE && candidates != null && candidates.length() > 1) {
+            synchronized (this) {
+                navCandidates = candidates;
+                navCandidatesAt = SystemClock.elapsedRealtime();
+            }
+            navListShown = true;
+            JSONArray spoken = new JSONArray();
+            for (int i = 0; i < candidates.length(); i++) {
+                JSONObject c = candidates.getJSONObject(i);
+                Object d = c.opt("distance_m");
+                spoken.put(new JSONObject().put("no", i + 1).put("name", c.optString("name"))
+                        .put("address", c.optString("address"))
+                        .put("distance_km", d instanceof Number
+                                ? Math.round(((Number) d).doubleValue() / 100d) / 10d : JSONObject.NULL));
+            }
+            return new JSONObject().put("ok", true).put("mode", "list").put("candidates", spoken)
+                    .put("note", "운전자가 통화 버튼을 누르고 번호를 말하면 choice 로 안내");
+        }
         boolean auto = !found.optBoolean("far", true);
         proposed[0] = new JSONObject().put("kind", "nav").put("auto", auto)
                 .put("title", found.optString("name")).put("name", found.optString("name"))
                 .put("lat", found.optDouble("lat")).put("lon", found.optDouble("lon"));
         Object dist = found.opt("distance_m");
-        return new JSONObject().put("ok", true)
+        return new JSONObject().put("ok", true).put("mode", "direct")
                 .put("status", auto ? "3초 뒤 자동 안내" : "운전자 버튼 확인 대기")
                 .put("auto", auto)
                 .put("place", found.optString("name"))

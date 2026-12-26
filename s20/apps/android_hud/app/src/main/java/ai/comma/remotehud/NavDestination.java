@@ -96,6 +96,19 @@ final class NavDestination {
                 }
             }
             JSONObject best = docs.getJSONObject(pick);
+            // Candidates for the spoken list, nearest relevant first is Kakao's own order.
+            JSONArray candidates = new JSONArray();
+            for (int i = 0; i < docs.length() && candidates.length() < LIST_MAX; i++) {
+                JSONObject d = docs.getJSONObject(i);
+                double cLat = parse(d.optString("y")), cLon = parse(d.optString("x"));
+                if (Double.isNaN(cLat) || Double.isNaN(cLon)) continue;
+                String addr = d.optString("road_address_name");
+                if (addr.isEmpty()) addr = d.optString("address_name");
+                double cd = distance(d);
+                candidates.put(new JSONObject().put("name", d.optString("place_name"))
+                        .put("address", addr).put("lat", cLat).put("lon", cLon)
+                        .put("distance_m", Double.isInfinite(cd) ? JSONObject.NULL : (long) cd));
+            }
             JSONArray others = new JSONArray();
             for (int i = 0; i < docs.length() && others.length() < 3; i++) {
                 if (i == pick) continue;
@@ -115,11 +128,23 @@ final class NavDestination {
                     .put("lat", lat).put("lon", lon)
                     .put("distance_m", Double.isInfinite(pickDist) ? JSONObject.NULL : (long) pickDist)
                     .put("far", here == null || pickDist > AUTO_MAX_M)
-                    .put("others", others);
+                    .put("others", others)
+                    .put("candidates", candidates);
         } catch (java.io.IOException e) {
             return new JSONObject().put("ok", false).put("error", "장소 검색 연결 실패(LTE 확인)");
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Places read out in the HUD list mode. */
+    static final int LIST_MAX = 3;
+
+    private static double parse(String s) {
+        try {
+            return s == null || s.isEmpty() ? Double.NaN : Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
         }
     }
 
@@ -150,12 +175,36 @@ final class NavDestination {
     }
 
     /**
+     * The navigation app's own search result list for the words (touch mode). Naver's /search is
+     * documented; Tmap has no published search scheme, tmap://search?name= is a best guess.
+     */
+    static String searchUrl(Context context, int navApp, String query) {
+        try {
+            String q = URLEncoder.encode(query == null ? "" : query.trim(), "UTF-8").replace("+", "%20");
+            if (navApp == 1) return "tmap://search?name=" + q;
+            if (navApp == 2) return "nmap://search?query=" + q + "&appname=" + context.getPackageName();
+        } catch (java.io.UnsupportedEncodingException ignored) {
+        }
+        return null;
+    }
+
+    static String openSearch(Context context, int navApp, String query) {
+        String url = searchUrl(context, navApp, query);
+        if (url == null) return "이 내비는 검색 목록 열기를 지원하지 않음";
+        return start(url, navApp);
+    }
+
+    /**
      * Starts guidance in the selected app with root am start (the HUD service is in the
      * background, like HudService.launchNavApp). Returns null on success, else a short reason.
      */
     static String launch(Context context, int navApp, String name, double lat, double lon) {
         String url = url(context, navApp, name, lat, lon);
         if (url == null) return "이 내비는 목적지 바로 안내를 지원하지 않음";
+        return start(url, navApp);
+    }
+
+    private static String start(String url, int navApp) {
         // URL-encoded: only [A-Za-z0-9%._~:/?&=-] remain, so single quotes are safe for the shell.
         String cmd = "am start --display 0 -a android.intent.action.VIEW -d '" + url + "' -p "
                 + VoiceAssistant.navPackage(navApp);

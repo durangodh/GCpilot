@@ -1087,6 +1087,27 @@ public final class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         voiceCard.addView(kakaoInput, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        voiceCard.addView(text("목적지 안내 방식 (\"○○ 안내해줘\")", 14.0f,
+                Color.rgb(148, 162, 175), Typeface.NORMAL), new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        String[] navPickLabels = {
+                "바로 안내 (가장 맞는 곳, 3초 뒤 시작)",
+                "HUD 목록 → 통화 버튼 누르고 번호를 말해 선택",
+                "내비 검색 목록 → 화면 터치로 선택 (카카오 키 불필요)"};
+        android.widget.RadioGroup navPick = new android.widget.RadioGroup(this);
+        navPick.setOrientation(LinearLayout.VERTICAL);
+        int currentPick = AppPrefs.getNavPickMode(this);
+        for (int i = 0; i < navPickLabels.length; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(2000 + i);
+            option.setText(navPickLabels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setTextSize(15.0f);
+            option.setChecked(i == currentPick);
+            navPick.addView(option);
+        }
+        navPick.setOnCheckedChangeListener((group, id) -> AppPrefs.setNavPickMode(this, id - 2000));
+        voiceCard.addView(navPick);
         LinearLayout keyButtons = new LinearLayout(this);
         keyButtons.setOrientation(LinearLayout.HORIZONTAL);
         Button saveKey = button("키 저장", Color.rgb(40, 92, 132));
