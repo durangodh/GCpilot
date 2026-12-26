@@ -25,6 +25,8 @@ Adaptations:
 - The cruise accel is from the predicted speed, not smoothed over 1 s (upstream c06483b, #39589): the car follows late,
   and the speed swung around the set speed. On a hill the prediction stays off for as long as the hill lasts, which
   made the car slower uphill; that lasting part is taken out and half of the hill's accel added (CruiseSpeed).
+- Behind a radar lead that pulls away while the model only holds its speed, a light acceleration (lead_catchup.py).
+- In a tunnel (tunnel.py, from plannerd) the following distance is longer by the driver's choice (TunnelGapPercent).
 """
 import numpy as np
 
@@ -38,6 +40,7 @@ from openpilot.selfdrive.controls.ntune import ntune_scc_get, ntune_stop_distanc
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import MAX_ACCEL_OFFSET, CurveSpeed
+from openpilot.selfdrive.controls.lib.lead_catchup import LeadCatchup
 from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartCap, read_lead_start
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.model_stop import ModelStop
@@ -65,6 +68,8 @@ START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
 LEAD_OFF_V_EGO = 1 / 3.6     # m/s, the wheels turn: the end of the level's start accel behind a lead
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
+T_FOLLOW_RATE = 0.05  # s per s, how the following time goes to a tunnel's and back
+TUNNEL_PERCENT_MAX = 50
 
 
 def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN, a_hill=0.0):
@@ -115,6 +120,15 @@ def read_curve_brake(params):
   return a if 0. <= a <= MAX_ACCEL_OFFSET else MAX_ACCEL_OFFSET
 
 
+def read_tunnel_gap(params):
+  """how much longer the following distance is in a tunnel (TunnelGapPercent, %), as a part; none when missing or out of range"""
+  try:
+    percent = int(float(params.get("TunnelGapPercent", return_default=True)))
+  except (TypeError, ValueError):
+    return 0.
+  return percent * 0.01 if 0 <= percent <= TUNNEL_PERCENT_MAX else 0.
+
+
 class LongitudinalPlannerNp:
   def __init__(self, CP, init_a=0.0, dt=DT_MDL):
     self.CP = CP
@@ -138,6 +152,10 @@ class LongitudinalPlannerNp:
     self.lead_start_part = 1.0  # nTune's part of the start accel behind a lead
     self.lead_start_cap = LeadStartCap()
     self.model_stop = ModelStop(dt)
+    self.lead_catchup = LeadCatchup(dt)
+    self.lead_catchup_on = True
+    self.tunnel_gap = 0.0      # the part a tunnel adds to the following distance
+    self.t_follow_extra = 0.0  # s, what of it is on
 
     self.v_desired_trajectory = np.zeros(CONTROL_N)
     self.a_desired_trajectory = np.zeros(CONTROL_N)
@@ -153,7 +171,7 @@ class LongitudinalPlannerNp:
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False):
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False):
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -185,6 +203,7 @@ class LongitudinalPlannerNp:
       self.accel_boost.reset()
       self.curve_speed.reset()
       self.model_stop.reset()
+      self.lead_catchup.reset()
 
     self.update_early_start(sm, lead_follow, green, reset_state)
 
@@ -195,12 +214,17 @@ class LongitudinalPlannerNp:
     self.gap_read_t -= self.dt
     if self.gap_read_t <= 0.0:
       self.gap_read_t = 1.0
+      self.tunnel_gap = read_tunnel_gap(self.params)
+      self.lead_catchup_on = self.params.get_bool("LeadCatchup")
       self.gap = read_gap(self.params)
       self.t_follow_gap = read_t_follow(self.params, self.gap)
       self.curve_speed.max_offset = read_curve_brake(self.params)
       self.lead_start_part = read_lead_start(self.params)[1]
     personality = sm['selfdriveState'].personality
-    t_follow = self.t_follow_gap
+    # of the whole distance, the stop distance too; slowly, so that it neither brakes nor pulls
+    extra = self.tunnel_gap * (self.t_follow_gap + ntune_scc_get('stopDistance') / max(v_ego, 10.)) if tunnel else 0.0
+    self.t_follow_extra += float(np.clip(extra - self.t_follow_extra, -T_FOLLOW_RATE * self.dt, T_FOLLOW_RATE * self.dt))
+    t_follow = self.t_follow_gap + self.t_follow_extra
 
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     # start from the measured speed so the plan reacts to how the car actually follows it,
@@ -258,6 +282,14 @@ class LongitudinalPlannerNp:
                                                      sm['radarState'].leadOne.status, sm['carState'].standstill,
                                                      v_ego > LEAD_OFF_V_EGO, reset_state, j_start)
 
+    lead = sm['radarState'].leadOne
+    follow_distance = t_follow * v_ego + ntune_scc_get('stopDistance')  # at the lead's speed
+    output_a_target_e2e = self.lead_catchup.update(
+      output_a_target_e2e, a_model, output_should_stop_e2e, sm['modelV2'].velocity.x, v_ego, lead, follow_distance,
+      min(output_a_target_mpc, self.a_cruise),
+      self.lead_catchup_on and not (reset_state or self.early_start or self.start_handover or self.curve_speed.sharp
+                                    or sm['carState'].leftBlinker or sm['carState'].rightBlinker))
+
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
                   (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
@@ -266,7 +298,6 @@ class LongitudinalPlannerNp:
     self.output_should_stop = any(stop for _, _, stop in candidates)
     # crawling up close to a stopped lead -> stop now,
     # the car barely follows small decel requests below ~2 km/h and the plan keeps re-solving from the crawl
-    lead = sm['radarState'].leadOne
     if (lead.status and lead.dRel < CLOSE_STOP_DIST and lead.vLead < CLOSE_STOP_V_LEAD and
         v_ego < CLOSE_STOP_V_EGO and output_a_target_mpc < 0.):
       self.output_should_stop = True

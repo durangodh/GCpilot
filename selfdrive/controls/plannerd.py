@@ -25,6 +25,7 @@ from openpilot.selfdrive.controls.lib.longitudinal_planner_np import Longitudina
 from openpilot.selfdrive.controls.ntune import ntune_scc_get
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
+from openpilot.selfdrive.controls.lib.tunnel import Tunnel
 import cereal.messaging as messaging
 from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner, TrafficState
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
@@ -44,6 +45,15 @@ class RadarStateOverride:
 
   def __getattr__(self, name):
     return getattr(self._sm, name)
+
+
+def get_gps_age(sm):
+  """seconds from the last GPS fix to the model's frame, None before the first one"""
+  if not sm.seen['gpsLocationExternal']:
+    return None
+  if not sm['gpsLocationExternal'].hasFix:
+    return float('inf')
+  return (sm.logMonoTime['modelV2'] - sm.logMonoTime['gpsLocationExternal']) / 1e9
 
 
 PUBLISHED = ('output_a_target', 'output_should_stop', 'v_desired_trajectory', 'a_desired_trajectory',
@@ -88,10 +98,11 @@ def main():
   longitudinal_planner = LongitudinalPlanner(CP)
   planner_np = LongitudinalPlannerNp(CP)
   stopping_lead_filter = StoppingLeadFilter()
+  tunnel = Tunnel(DT_MDL)
 
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'carrotMan'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
-                            'livePose'],
+                            'livePose', 'roadCameraState', 'gpsLocationExternal'],
                            poll='modelV2', ignore_avg_freq=['radarState'])
   carrot = CarrotPlanner()
   model_frame = 0
@@ -126,7 +137,8 @@ def main():
       # lead at the reference's green (its start conditions; not with a blinker on)
       green = (carrot.trafficState == TrafficState.green and not carrot.carrot_stay_stop
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
-      planner_np.update(sm, v_cruise_kph, carrot.lead_in_stop_range, green, longitudinal_planner.atc_slowdown)
+      planner_np.update(sm, v_cruise_kph, carrot.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
+                        tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo))
       planner_execution_time = time.monotonic() - planner_start
       publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time, v_cruise_kph)
       carrot_man = messaging.new_message('carrotMan')

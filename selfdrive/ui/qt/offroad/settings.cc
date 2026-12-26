@@ -783,7 +783,22 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       "../assets/offroad/icon_road.png",
       true,
     },
+    {
+      "LeadCatchup",
+      tr("Keep up with the car ahead"),
+      tr("When the car ahead pulls away and the model only holds the speed (tunnels, dark roads), speeds up lightly by the radar. Not while the model slows down."),
+      "../assets/offroad/icon_road.png",
+      false,
+    },
+    {
+      "CurveCenter",
+      tr("Stay in the middle in curves"),
+      tr("In curves where the lane lines are seen, steers lightly from the inside toward the middle of the lane. Off while you turn the wheel or with the blinker on."),
+      "../assets/offroad/icon_road.png",
+      false,
+    },
   });
+  addItem(new HudStepper("TunnelGapPercent", tr("Longer distance in tunnels"), tr("How much farther from the car ahead in a tunnel, and back after it. The gap button stays as it is. 0: no change. Default 20%"), 5, "%", 0, 50));
   // the driving personality (LongitudinalPersonality): the onroad screen's button; the gap: the wheel's distance button
   // the following times by gap: in nTune, TFollow (on request)
   // the curve slowdown choice: in nTune, Curve (CurveSpeedMode)

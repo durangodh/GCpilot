@@ -11,6 +11,7 @@ from openpilot.common.swaglog import cloudlog
 
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.vehicle_model import VehicleModel
+from openpilot.selfdrive.controls.lib.curve_center import CurveCenter
 from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
@@ -47,6 +48,8 @@ class Controls:
     self.steer_limited_by_safety = False
     self.curvature = 0.0
     self.desired_curvature = 0.0
+    self.curve_center = CurveCenter(DT_CTRL)
+    self.curve_center_on = self.params.get_bool("CurveCenter")
 
     self.pose_calibrator = PoseCalibrator()
     self.calibrated_pose: Pose | None = None
@@ -133,6 +136,15 @@ class Controls:
 
     # Steering PID loop and lateral MPC
     new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+    if self.sm.frame % int(1. / DT_CTRL) == 0:
+      self.curve_center_on = self.params.get_bool("CurveCenter")
+    center_curvature = self.curve_center.update(model_v2, self.sm.updated['modelV2'], CS.vEgo,
+                                                self.curve_center_on and CC.latActive and not CS.steeringPressed
+                                                and not (CS.leftBlinker or CS.rightBlinker)
+                                                and model_v2.meta.laneChangeState == LaneChangeState.off
+                                                and self.sm.alive['modelV2'])
+    if CC.latActive:
+      new_desired_curvature += center_curvature
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
 
     lat_delay = self.sm["liveDelay"].lateralDelay + LAT_SMOOTH_SECONDS

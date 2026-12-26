@@ -343,6 +343,30 @@
         <translation type="vanished">외부내비게이션 경로 사용</translation>
     </message>
     <message>
+        <source>Keep up with the car ahead</source>
+        <translation>앞차 따라붙기</translation>
+    </message>
+    <message>
+        <source>When the car ahead pulls away and the model only holds the speed (tunnels, dark roads), speeds up lightly by the radar. Not while the model slows down.</source>
+        <translation>앞차가 멀어지는데 모델이 속도만 유지할 때(터널, 어두운 길) 레이더를 보고 살짝 가속합니다. 모델이 줄일 때는 하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Longer distance in tunnels</source>
+        <translation>터널에서 앞차 거리 늘리기</translation>
+    </message>
+    <message>
+        <source>How much farther from the car ahead in a tunnel, and back after it. The gap button stays as it is. 0: no change. Default 20%</source>
+        <translation>터널에서 앞차와 얼마나 더 떨어질지 정합니다. 나오면 원래대로 돌아옵니다. 갭 버튼은 바뀌지 않습니다. 0이면 그대로. 기본 20%</translation>
+    </message>
+    <message>
+        <source>Stay in the middle in curves</source>
+        <translation>커브에서 가운데로</translation>
+    </message>
+    <message>
+        <source>In curves where the lane lines are seen, steers lightly from the inside toward the middle of the lane. Off while you turn the wheel or with the blinker on.</source>
+        <translation>차선이 보이는 커브에서 안쪽으로 치우치면 가운데로 살짝 돌립니다. 핸들을 돌리거나 깜빡이를 켜면 하지 않습니다.</translation>
+    </message>
+    <message>
         <source>Record drive logs</source>
         <translation>주행 로그 기록</translation>
     </message>
