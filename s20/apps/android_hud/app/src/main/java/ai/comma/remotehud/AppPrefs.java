@@ -10,6 +10,7 @@ public final class AppPrefs {
     private static final String GUIDE_SHOWN = "guide_shown_v37";
     private static final String KMA_API_KEY = "kma_api_key";
     private static final String CLAUDE_API_KEY = "claude_api_key";
+    private static final String KAKAO_REST_KEY = "kakao_rest_key";
     private static final String VOICE_TTS = "voice_tts";
     private static final String CLAUDE_WORKSPACE = "claude_workspace_id";
     private static final String CLAUDE_MODEL = "claude_model";
@@ -79,6 +80,15 @@ public final class AppPrefs {
 
     public static void setClaudeApiKey(Context context, String key) {
         prefs(context).edit().putString(CLAUDE_API_KEY, key == null ? "" : key.trim()).apply();
+    }
+
+    /** 음성 비서 목적지 바로 안내용 카카오 로컬 REST API 키. 이 폰에만 저장한다. */
+    public static String getKakaoRestKey(Context context) {
+        return prefs(context).getString(KAKAO_REST_KEY, "").trim();
+    }
+
+    public static void setKakaoRestKey(Context context, String key) {
+        prefs(context).edit().putString(KAKAO_REST_KEY, key == null ? "" : key.trim()).apply();
     }
 
     /** 워크스페이스에 묶이지 않은 키일 때만 필요한 anthropic-workspace-id (wrkspc_...). */

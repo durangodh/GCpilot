@@ -11,6 +11,17 @@
         <package android:name="ai.comma.tmaphud" />
         <package android:name="ai.comma.naverhud" />
         <package android:name="ai.comma.kakaohud" />
+        <!-- 음성 비서 음악 도구: 설치된 음악 앱 찾기·검색 재생 -->
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.iloen.melon" />
+        <package android:name="com.ktmusic.geniemusic" />
+        <package android:name="skplanet.musicmate" />
+        <package android:name="com.neowiz.android.bugs" />
+        <package android:name="com.sec.android.app.music" />
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+        </intent>
         <!-- 음성 비서: 음성 인식·TTS 엔진 찾기(Android 11+ 패키지 공개 범위) -->
         <intent>
             <action android:name="android.speech.RecognitionService" />

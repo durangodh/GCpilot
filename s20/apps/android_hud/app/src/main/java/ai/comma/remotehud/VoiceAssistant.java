@@ -60,6 +60,8 @@ public final class VoiceAssistant {
     private static final long ERROR_MS = 5_000L;
     private static final long LISTEN_TIMEOUT_MS = 15_000L;
     private static final long EON_TIMEOUT_MS = 1_500L;
+    /** Destination found: guidance starts on its own after this, unless the call button is pressed. */
+    private static final long NAV_AUTO_MS = 3_000L;
 
     enum State { IDLE, LISTENING, THINKING, RESULT, CONFIRM, ERROR }
 
@@ -698,8 +700,48 @@ public final class VoiceAssistant {
         finish(State.ERROR, systemLabel(action), "시간 초과(S20Fe 상태 확인)");
     }
 
+    /**
+     * Destination card. Near (auto): guidance starts after NAV_AUTO_MS; the remote button starts
+     * it at once and the call button drops it (fresh listening). Far: the usual button confirm.
+     */
+    private void startNavCountdown(JSONObject p, String answer, int mySession) {
+        String place = p.optString("name");
+        synchronized (this) {
+            pending = p;
+            pendingAt = SystemClock.elapsedRealtime();
+        }
+        if (!p.optBoolean("auto")) {
+            finish(State.CONFIRM, "안내할까요?  버튼 = 안내", answer.isEmpty() ? place : answer);
+            return;
+        }
+        // A little longer than the countdown so the card is still up when guidance starts.
+        show(State.CONFIRM, "안내 시작", answer.isEmpty() ? place + "(으)로 안내할게요" : answer, NAV_AUTO_MS + 400L);
+        speak(answer.isEmpty() ? place + "(으)로 안내할게요" : answer);
+        main.postDelayed(() -> {
+            JSONObject go;
+            synchronized (this) {
+                if (pending != p || session != mySession) return;   // 취소·새 요청·버튼으로 이미 시작
+                pending = null;
+                go = p;
+            }
+            final int s = ++session;
+            new Thread(() -> applyPending(go, s), "hud-voice-nav").start();
+        }, NAV_AUTO_MS);
+    }
+
     private void applyPending(JSONObject p, int mySession) {
         try {
+            if ("nav".equals(p.optString("kind"))) {
+                String error = NavDestination.launch(context, AppPrefs.getNavApp(context),
+                        p.optString("name"), p.optDouble("lat"), p.optDouble("lon"));
+                if (mySession != session) return;
+                if (error == null) {
+                    show(State.RESULT, "안내 시작", p.optString("name"), RESULT_MS);   // 이미 말했으니 다시 읽지 않음
+                } else {
+                    finish(State.ERROR, "안내 실패", error);
+                }
+                return;
+            }
             if ("system".equals(p.optString("kind"))) {
                 applySystem(p, mySession);
                 return;
@@ -737,8 +779,13 @@ public final class VoiceAssistant {
             + "설정속도 요청은 cruise_speed 를 쓰고 결과는 '설정속도 80→100'처럼 말한다. "
             + "차간거리 몇 칸·단계 요청은 cruise_gap 을 쓴다(TFollowGap 설정이 아님). "
             + "'한 칸 늘려'는 현재 단계+1, '줄여'는 -1. 결과는 '차간 2→3단'처럼 말한다. "
-            + "길안내·목적지·경유지 요청(예: 집으로 가자)은 open_nav_voice 로 내비 음성창을 열고 "
+            + "길안내·목적지 요청(예: 오산역 가자, 근처 주유소 안내해줘)은 navigate_to 에 장소 이름만 넣는다"
+            + "('가자'·'안내해줘'·'으로' 같은 말은 뺀다). 결과가 auto=true 면 '○○로 안내할게요'처럼 짧게, "
+            + "auto=false 면 거리와 함께 '버튼을 누르면 안내해요'라고 답한다. "
+            + "집·회사처럼 내비에 저장된 곳, 경유지 추가, navigate_to 가 실패한 경우는 open_nav_voice 로 내비 음성창을 열고 "
             + "'내비에 목적지를 말씀하세요'라고만 답한다. "
+            + "음악 요청은 music 을 쓴다(재생·일시정지·다음 곡·이전 곡·지금 곡, '○○ 틀어줘'는 action=search). "
+            + "분위기만 말하면('신나는 노래') 어울리는 검색어를 네가 정해 search 한다. 결과는 '○○ 틀게요'처럼 짧게. "
             + "차 상태·경고등·타이어·배터리 질문은 vehicle_status 를 쓰고, 이상 있는 것만 짧게 말한다(없으면 '이상 없어요'). "
             + "깃풀·재부팅 요청은 system_command 로 확인 카드만 띄우고 '버튼을 누르면 실행해요'라고 답한다. "
             + "날씨·뉴스 같은 일반 질문은 web_search 를 쓴다. 차량 조작(조향·가감속 직접 명령)은 하지 않는다.";
@@ -801,10 +848,36 @@ public final class VoiceAssistant {
                 .put("description", "선택된 내비(티맵·네이버·카카오)의 자체 음성 검색창을 연다. 길안내·목적지·경유지 요청일 때 쓴다. "
                         + "열린 뒤 운전자가 내비에 목적지를 다시 말해야 한다.")
                 .put("input_schema", new JSONObject().put("type", "object").put("properties", new JSONObject())));
+        t.put(new JSONObject().put("name", "navigate_to")
+                .put("description", "장소 이름을 카카오 장소 검색으로 찾아 선택된 내비(티맵·네이버)에서 바로 길안내를 시작한다. "
+                        + "현재 위치 근처 결과를 우선한다. 가까우면(auto=true) 3초 뒤 자동 시작, 멀면 운전자 버튼 확인.")
+                .put("input_schema", new JSONObject().put("type", "object")
+                        .put("properties", new JSONObject().put("place", new JSONObject().put("type", "string")
+                                .put("description", "검색할 장소 이름. 예: 오산역, 동탄 이마트, 근처 주유소")))
+                        .put("required", new JSONArray().put("place"))));
+        t.put(new JSONObject().put("name", "music")
+                .put("description", "폰의 음악 앱 조작(소리는 차량 스피커). search 는 곡·가수·분위기 검색어로 재생.")
+                .put("input_schema", new JSONObject().put("type", "object")
+                        .put("properties", new JSONObject()
+                                .put("action", new JSONObject().put("type", "string").put("enum", new JSONArray()
+                                        .put("play").put("pause").put("next").put("previous")
+                                        .put("search").put("now_playing")))
+                                .put("query", new JSONObject().put("type", "string")
+                                        .put("description", "search 일 때 검색어"))
+                                .put("app", new JSONObject().put("type", "string")
+                                        .put("description", "운전자가 앱을 말했을 때만")
+                                        .put("enum", musicAppNames())))
+                        .put("required", new JSONArray().put("action"))));
         t.put(new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 2)
                 .put("user_location", new JSONObject().put("type", "approximate")
                         .put("country", "KR").put("timezone", "Asia/Seoul")));
         return t;
+    }
+
+    private static JSONArray musicAppNames() {
+        JSONArray names = new JSONArray();
+        for (String[] a : MusicControl.APPS) names.put(a[0]);
+        return names;
     }
 
     private void converse(String said, int mySession) {
@@ -857,7 +930,9 @@ public final class VoiceAssistant {
             }
             if (mySession != session) return;
             if (answer.isEmpty()) answer = "답을 만들지 못했어요";
-            if (proposal != null) {
+            if (proposal != null && "nav".equals(proposal.optString("kind"))) {
+                startNavCountdown(proposal, answer, mySession);
+            } else if (proposal != null) {
                 synchronized (this) {
                     pending = proposal;
                     pendingAt = SystemClock.elapsedRealtime();
@@ -887,6 +962,8 @@ public final class VoiceAssistant {
         if ("vehicle_status".equals(name)) return "차량 상태 확인 중";
         if ("cruise_speed".equals(name)) return "설정속도 맞추는 중";
         if ("car_wiper".equals(name)) return "와이퍼 닦는 중";
+        if ("navigate_to".equals(name)) return "장소 찾는 중";
+        if ("music".equals(name)) return "음악 조작 중";
         return name;
     }
 
@@ -937,6 +1014,11 @@ public final class VoiceAssistant {
             reply = cruiseGap(input.optInt("target", 0));
         } else if ("car_wiper".equals(name)) {
             reply = askEon(new JSONObject().put("op", "washer"));
+        } else if ("navigate_to".equals(name)) {
+            reply = navigateTo(input.optString("place"), proposed);
+        } else if ("music".equals(name)) {
+            reply = MusicControl.run(context, input.optString("action"), input.optString("query"),
+                    input.optString("app"));
         } else if ("open_nav_voice".equals(name)) {
             String error = openNavVoice();
             reply = error == null
@@ -946,6 +1028,36 @@ public final class VoiceAssistant {
             reply = new JSONObject().put("ok", false).put("error", "알 수 없는 도구");
         }
         return reply.toString();
+    }
+
+    /** Looks the place up and proposes guidance; the app starts it (see converse / applyPending). */
+    private JSONObject navigateTo(String place, JSONObject[] proposed) throws JSONException {
+        int navApp = AppPrefs.getNavApp(context);
+        String key = AppPrefs.getKakaoRestKey(context);
+        if (navApp != 1 && navApp != 2) {
+            return new JSONObject().put("ok", false)
+                    .put("error", navApp == 3 ? "카카오내비는 바로 안내 미지원" : "선택된 내비 없음")
+                    .put("note", "open_nav_voice 로 내비 음성창을 열 것");
+        }
+        if (key.isEmpty()) {
+            return new JSONObject().put("ok", false).put("error", "카카오 REST 키 없음(HUD 앱 AI 설정)")
+                    .put("note", "open_nav_voice 로 내비 음성창을 열 것");
+        }
+        JSONObject found = NavDestination.search(key, place, NavDestination.position(packetReader.get()));
+        if (!found.optBoolean("ok")) return found;
+        boolean auto = !found.optBoolean("far", true);
+        proposed[0] = new JSONObject().put("kind", "nav").put("auto", auto)
+                .put("title", found.optString("name")).put("name", found.optString("name"))
+                .put("lat", found.optDouble("lat")).put("lon", found.optDouble("lon"));
+        Object dist = found.opt("distance_m");
+        return new JSONObject().put("ok", true)
+                .put("status", auto ? "3초 뒤 자동 안내" : "운전자 버튼 확인 대기")
+                .put("auto", auto)
+                .put("place", found.optString("name"))
+                .put("address", found.optString("address"))
+                .put("distance_km", dist instanceof Number
+                        ? Math.round(((Number) dist).doubleValue() / 100d) / 10d : JSONObject.NULL)
+                .put("others", found.optJSONArray("others"));
     }
 
     private static final int SPEED_MIN = 30;

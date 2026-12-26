@@ -1052,8 +1052,10 @@ public final class MainActivity extends Activity {
         voiceCard.addView(voiceStatus, statusParams);
         Runnable refresh = () -> {
             boolean hasKey = !AppPrefs.getClaudeApiKey(this).isEmpty();
+            boolean hasKakao = !AppPrefs.getKakaoRestKey(this).isEmpty();
             boolean mic = checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
             voiceStatus.setText("Claude API 키(선택): " + (hasKey ? "저장됨" : "없음") + "   마이크: " + (mic ? "허용" : "미허용")
+                    + "\n카카오 REST 키(목적지 바로 안내): " + (hasKakao ? "저장됨" : "없음 → 내비 음성창으로 대신")
                     + "\nS20Fe 리모컨 버튼 설정에서 '음성 비서 (AI)'를 버튼에 배정하세요."
                     + "\n직접 명령 예: 최저 크루즈 속도 얼마야? / 조향비 설정 찾아줘"
                     + "\n설정값 변경은 음성 버튼을 다시 눌러 확인하세요. 주행 중에는 크루즈·종방향 설정만 변경됩니다.");
@@ -1076,10 +1078,30 @@ public final class MainActivity extends Activity {
         workspaceInput.setText(AppPrefs.getClaudeWorkspaceId(this));
         voiceCard.addView(workspaceInput, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        EditText kakaoInput = new EditText(this);
+        kakaoInput.setHint("카카오 REST API 키 (목적지 바로 안내, 비우면 그대로)");
+        kakaoInput.setSingleLine(true);
+        kakaoInput.setTextColor(Color.WHITE);
+        kakaoInput.setHintTextColor(Color.rgb(120, 130, 140));
+        kakaoInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        voiceCard.addView(kakaoInput, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout keyButtons = new LinearLayout(this);
         keyButtons.setOrientation(LinearLayout.HORIZONTAL);
         Button saveKey = button("키 저장", Color.rgb(40, 92, 132));
         saveKey.setOnClickListener(v -> {
+            String kakao = kakaoInput.getText().toString().trim();
+            if (!kakao.isEmpty()) {
+                if (!kakao.matches("[0-9a-fA-F]{32}")) {
+                    new AlertDialog.Builder(this).setTitle("카카오 REST API 키")
+                            .setMessage("카카오 개발자 > 내 애플리케이션 > 앱 키의 'REST API 키'(32자리)를 넣어 주세요.")
+                            .setPositiveButton("확인", null).show();
+                    return;
+                }
+                AppPrefs.setKakaoRestKey(this, kakao);
+                kakaoInput.setText("");
+            }
             String key = keyInput.getText().toString().trim();
             String workspace = workspaceInput.getText().toString().trim();
             if (!workspace.isEmpty() && !workspace.startsWith("wrkspc_")) {
@@ -1089,8 +1111,8 @@ public final class MainActivity extends Activity {
                 return;
             }
             AppPrefs.setClaudeWorkspaceId(this, workspace);
-            if (key.isEmpty() && !AppPrefs.getClaudeApiKey(this).isEmpty()) {
-                refresh.run();   // 워크스페이스 ID 만 바꾼 경우
+            if (key.isEmpty() && (!AppPrefs.getClaudeApiKey(this).isEmpty() || !kakao.isEmpty())) {
+                refresh.run();   // 워크스페이스 ID 나 카카오 키만 바꾼 경우
                 return;
             }
             if (!key.startsWith("sk-ant-")) {
@@ -1106,6 +1128,7 @@ public final class MainActivity extends Activity {
         Button clearKey = button("키 삭제", Color.rgb(168, 54, 64));
         clearKey.setOnClickListener(v -> {
             AppPrefs.setClaudeApiKey(this, "");
+            AppPrefs.setKakaoRestKey(this, "");
             refresh.run();
         });
         Button micButton = button("마이크 허용", Color.rgb(40, 92, 132));

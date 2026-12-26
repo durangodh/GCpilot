@@ -16,6 +16,8 @@ public final class HudMusicService extends NotificationListenerService {
     static volatile String nowPlaying = "";
     static volatile boolean sessionPlaying;
     static volatile String sessionPackage = "";
+    /** Active media sessions (snapshot) for the voice assistant's music tool. */
+    static volatile List<MediaController> activeControllers = new ArrayList<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<MediaController> controllers = new ArrayList<>();
     private MediaSessionManager manager;
@@ -61,6 +63,7 @@ public final class HudMusicService extends NotificationListenerService {
                 controller.registerCallback(callback, handler);
             }
         }
+        activeControllers = new ArrayList<>(controllers);
         updateSong();
     }
 
@@ -111,6 +114,7 @@ public final class HudMusicService extends NotificationListenerService {
         if (manager != null) manager.removeOnActiveSessionsChangedListener(sessions);
         for (MediaController controller : controllers) controller.unregisterCallback(callback);
         controllers.clear();
+        activeControllers = new ArrayList<>();
         handler.removeCallbacksAndMessages(null);
         nowPlaying = "";
         sessionPlaying = false;
