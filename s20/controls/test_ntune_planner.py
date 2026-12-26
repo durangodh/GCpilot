@@ -111,9 +111,9 @@ class TestNtunePlanner(unittest.TestCase):
     self.assertAlmostEqual(ntune.ntune_stop_distance(), 7.0)
 
   def test_planner_reads_them(self):
-    from openpilot.selfdrive.carrot import carrot_functions as cf
+    from openpilot.selfdrive.gc import gc_functions as cf
     self.write({"plannerDefaults": 1, "longActuatorDelay": 0.2, "comfortBrake": 2.7, "stopDistance": 6.0})
-    planner = cf.CarrotPlanner()
+    planner = cf.GcPlanner()
     planner._params_update()
     self.assertAlmostEqual(planner.comfortBrake, 2.7)
     self.assertAlmostEqual(planner.stop_distance, 6.0)

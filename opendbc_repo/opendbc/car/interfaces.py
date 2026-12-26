@@ -112,7 +112,7 @@ class RadarInterfaceBase(ABC):
     else:
       self.init_samples.append(rcv_time)
 
-  def update_carrot(self, v_ego, a_ego, rcv_time, can_packets: list[tuple[int, list[CanData]]]) -> structs.RadarDataT | None:
+  def update_gc(self, v_ego, a_ego, rcv_time, can_packets: list[tuple[int, list[CanData]]]) -> structs.RadarDataT | None:
     self.v_ego_hist.append(v_ego)
     self.v_ego = self.v_ego_hist[0]
     self.a_ego_hist.append(a_ego)

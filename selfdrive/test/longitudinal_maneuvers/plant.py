@@ -9,7 +9,7 @@ from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.controls.radard import _LEAD_ACCEL_TAU
-from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner
+from openpilot.selfdrive.gc.gc_functions import GcPlanner
 
 
 class _SM(dict):
@@ -74,7 +74,7 @@ class Plant:
     from opendbc.car.honda.interface import CarInterface
 
     self.planner = LongitudinalPlanner(CarInterface.get_non_essential_params(CAR.HONDA_CIVIC), init_v=self.speed)
-    self.carrot = CarrotPlanner()
+    self.gc = GcPlanner()
 
   @property
   def current_time(self):
@@ -167,7 +167,7 @@ class Plant:
               'modelV2': model.modelV2,
               'liveParameters': live_parameters.liveParameters,
               'livePose': messaging.new_message('livePose').livePose}, self.rk.frame)
-    self.planner.update(sm, self.carrot)
+    self.planner.update(sm, self.gc)
     a_target = self.planner.output_a_target
     self.acceleration += (a_target - self.acceleration) * self.ts / (self.actuator_tau + self.ts)
     if self.planner.output_should_stop:

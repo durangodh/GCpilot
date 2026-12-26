@@ -2,7 +2,7 @@
 The reference's auto turn control (ATC: its server: _update_tbt, update_auto_turn, calculate_current_speed) on the
 phone ROM, fed by the nav app's guide (Naver / TMAP through s20navid, read with NavigationRouteData).
 
-Each planner cycle AutoTurn.update gives the reference's carrotMan turn fields:
+Each planner cycle AutoTurn.update gives the reference's gcMan turn fields:
   xTurnInfo   1 left turn, 2 right turn, 3 fork left, 4 fork right, 5 rotary, 6 tollgate, 7 U-turn, 8 destination
   xDistToTurn m to the maneuver point, carried on by ego's speed between the app's updates (the reference counts it
               down by the distance travelled and takes the app's value whenever one comes)
@@ -148,9 +148,9 @@ class AutoTurn:
     self.atc_paused = False
     self.atc_activate_count = 0
     self.atc_approach = None
-    self.carrotCmdIndex = 0
-    self.carrotCmd = ""
-    self.carrotArg = ""
+    self.gcCmdIndex = 0
+    self.gcCmd = ""
+    self.gcArg = ""
 
   def _read_params(self, now):
     if now < self.next_params:
@@ -283,13 +283,13 @@ class AutoTurn:
 
     if map_change > 0 and check_steer:
       if self.atc_activate_count == 2:
-        self.carrotCmdIndex += 100
-        self.carrotCmd = "DISPLAY"
-        self.carrotArg = "MAP"
+        self.gcCmdIndex += 100
+        self.gcCmd = "DISPLAY"
+        self.gcArg = "MAP"
       elif self.atc_activate_count == -50:
-        self.carrotCmdIndex += 100
-        self.carrotCmd = "DISPLAY"
-        self.carrotArg = "ROAD"
+        self.gcCmdIndex += 100
+        self.gcCmd = "DISPLAY"
+        self.gcArg = "ROAD"
 
     if check_steer:
       if 0 <= x_dist_to_turn < atc_start_dist and atc_type in ["fork left", "fork right"]:
@@ -343,15 +343,15 @@ class AutoTurn:
     return self.atc_desired
 
   def fill(self, msg):
-    """msg: carrotMan builder"""
-    msg.activeCarrot = 2 if self.active else 0
+    """msg: gcMan builder"""
+    msg.activeGc = 2 if self.active else 0
     msg.nRoadLimitSpeed = int(self.nRoadLimitSpeed)
     msg.xTurnInfo = int(self.xTurnInfo)
     msg.xDistToTurn = int(self.xDistToTurn)
     msg.atcType = self.atcType
     msg.desiredSpeed = int(self.atc_desired)
     msg.desiredSource = "atc" if self.atc_desired < 250 else ""
-    msg.carrotCmdIndex = int(self.carrotCmdIndex)
-    msg.carrotCmd = self.carrotCmd
-    msg.carrotArg = self.carrotArg
+    msg.gcCmdIndex = int(self.gcCmdIndex)
+    msg.gcCmd = self.gcCmd
+    msg.gcArg = self.gcArg
     msg.externalRouteActive = self.active

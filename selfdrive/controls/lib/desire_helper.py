@@ -6,8 +6,8 @@ from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.ref_params import RefParams as Params
 from openpilot.common.tbt_signal import lane_request, bluetooth_lane_direction
-from openpilot.selfdrive.carrot.bluetooth.model import CommandReader, RUNTIME, read_json
-from openpilot.selfdrive.carrot.bluetooth.physical import HOLD_PATH
+from openpilot.selfdrive.gc.bluetooth.model import CommandReader, RUNTIME, read_json
+from openpilot.selfdrive.gc.bluetooth.physical import HOLD_PATH
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_indicator import BoundaryIndicator
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_lane import MANUAL_INDICATOR_MIN_SPEED
 from openpilot.selfdrive.controls.lib.desire_lib.indicator_observer import ModelIndicator
@@ -91,9 +91,9 @@ class DesireHelper:
     # blinker/ATC state (원본 변수들 유지)
     self.blinker_ignore = False
     self.driver_blinker_state = BLINKER_NONE
-    self.carrot_blinker_state = BLINKER_NONE
-    self.carrot_lane_change_count = 0
-    self.carrot_cmd_index_last = 0
+    self.gc_blinker_state = BLINKER_NONE
+    self.gc_lane_change_count = 0
+    self.gc_cmd_index_last = 0
     self.atc_type = ""
     self.atc_active = 0  # 0: 없음, 1: ATC 동작, 2: 충돌
     self.atc_lane_change = False
@@ -349,25 +349,25 @@ class DesireHelper:
       blocked = any(start <= 0.0 <= end for start, end in zones)
     return blocked and self._into_exit_lane(cs, side)
 
-  def _update_atc_blinker(self, carrotMan, driver_blinker_state, remote=None):
-    atc_type = carrotMan.atcType
+  def _update_atc_blinker(self, gcMan, driver_blinker_state, remote=None):
+    atc_type = gcMan.atcType
     atc_blinker_state = BLINKER_NONE
     self.atc_from_route = False  # the nav route's turn / fork (not the remote, voice or a command)
 
     # 유지 카운트는 DesireHelper에서 관리
     if self.tesla_auto_signals and self._auto_app_direction:
       atc_blinker_state = self._auto_app_direction
-    elif self.carrot_lane_change_count > 0:
-      atc_blinker_state = self.carrot_blinker_state
+    elif self.gc_lane_change_count > 0:
+      atc_blinker_state = self.gc_blinker_state
     elif not self.tesla_auto_signals and remote in ('laneLeft', 'laneRight'):
-      self.carrot_lane_change_count = int(0.2 / DT_MDL)
-      self.carrot_blinker_state = BLINKER_LEFT if remote == 'laneLeft' else BLINKER_RIGHT
-      atc_blinker_state = self.carrot_blinker_state
-    elif not self.tesla_auto_signals and carrotMan.carrotCmdIndex != self.carrot_cmd_index_last and carrotMan.carrotCmd == "LANECHANGE":
-      self.carrot_cmd_index_last = carrotMan.carrotCmdIndex
-      self.carrot_lane_change_count = int(0.2 / DT_MDL)
-      self.carrot_blinker_state = BLINKER_LEFT if carrotMan.carrotArg == "LEFT" else BLINKER_RIGHT
-      atc_blinker_state = self.carrot_blinker_state
+      self.gc_lane_change_count = int(0.2 / DT_MDL)
+      self.gc_blinker_state = BLINKER_LEFT if remote == 'laneLeft' else BLINKER_RIGHT
+      atc_blinker_state = self.gc_blinker_state
+    elif not self.tesla_auto_signals and gcMan.gcCmdIndex != self.gc_cmd_index_last and gcMan.gcCmd == "LANECHANGE":
+      self.gc_cmd_index_last = gcMan.gcCmdIndex
+      self.gc_lane_change_count = int(0.2 / DT_MDL)
+      self.gc_blinker_state = BLINKER_LEFT if gcMan.gcArg == "LEFT" else BLINKER_RIGHT
+      atc_blinker_state = self.gc_blinker_state
     elif atc_type in ("turn left", "turn right"):
       if self.atc_active != 2:
         atc_blinker_state = BLINKER_LEFT if atc_type == "turn left" else BLINKER_RIGHT
@@ -387,7 +387,7 @@ class DesireHelper:
     if driver_blinker_state != BLINKER_NONE and atc_blinker_state != BLINKER_NONE and driver_blinker_state != atc_blinker_state:
       atc_blinker_state = BLINKER_NONE
       self.atc_active = 2
-      if self.carrot_lane_change_count == 0 and not self._auto_app_direction:
+      if self.gc_lane_change_count == 0 and not self._auto_app_direction:
         self.atc_lamp_conflict = driver_blinker_state
 
     atc_desire_enabled = atc_blinker_state in (BLINKER_LEFT, BLINKER_RIGHT)
@@ -411,14 +411,14 @@ class DesireHelper:
 
     return atc_blinker_state, atc_desire_enabled
 
-  def _update_auto_app_request(self, carstate, lateral_active, carrot_man, remote, driver_st, stalk_press):
-    new_command = carrot_man.carrotCmdIndex != self.carrot_cmd_index_last and carrot_man.carrotCmd == "LANECHANGE"
+  def _update_auto_app_request(self, carstate, lateral_active, gc_man, remote, driver_st, stalk_press):
+    new_command = gc_man.gcCmdIndex != self.gc_cmd_index_last and gc_man.gcCmd == "LANECHANGE"
     if new_command:
       # Consume even rejected commands: recovery must never execute an old App action.
-      self.carrot_cmd_index_last = carrot_man.carrotCmdIndex
+      self.gc_cmd_index_last = gc_man.gcCmdIndex
     requested = (BLINKER_LEFT if remote == "laneLeft" else BLINKER_RIGHT if remote == "laneRight" else
-                 BLINKER_LEFT if new_command and carrot_man.carrotArg == "LEFT" else
-                 BLINKER_RIGHT if new_command and carrot_man.carrotArg == "RIGHT" else BLINKER_NONE)
+                 BLINKER_LEFT if new_command and gc_man.gcArg == "LEFT" else
+                 BLINKER_RIGHT if new_command and gc_man.gcArg == "RIGHT" else BLINKER_NONE)
     waiting = self.lane_change_state in (LaneChangeState.off, LaneChangeState.preLaneChange)
     now = time.clock_gettime(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC))
     permitted = (lateral_active and carstate.canValid and not carstate.trailerConnected and
@@ -502,7 +502,7 @@ class DesireHelper:
   # ─────────────────────────────────────────────
   # main update
   # ─────────────────────────────────────────────
-  def update(self, carstate, modeldata, lateral_active, lane_change_prob, carrotMan, radarState, *,
+  def update(self, carstate, modeldata, lateral_active, lane_change_prob, gcMan, radarState, *,
              indicator_valid=False, indicator_curvature=None, assistant_valid=False, turn_hold_allowed=False, turn_pose=None,
              indicator_yaw_rate=None, atc_valid=False):
     self.frame += 1
@@ -534,7 +534,7 @@ class DesireHelper:
       self.boundary_indicator.update(time.monotonic(), carstate, modeldata, enabled=False, valid=assistant_valid, busy=False)
 
     # counts
-    self.carrot_lane_change_count = max(0, self.carrot_lane_change_count - 1)
+    self.gc_lane_change_count = max(0, self.gc_lane_change_count - 1)
     self.lane_change_delay = max(0.0, self.lane_change_delay - DT_MDL)
 
     v_ego = carstate.vEgo
@@ -601,8 +601,8 @@ class DesireHelper:
         'indicator_driver_busy': signal_driver_busy,
         'driver_override': bool(stalk_press or opposite_torque or (owned_signal and signal_driver_busy)),
         'other_request': bool(remote or self.desire_disable_count or self.turn_desire_state or self.turn_direction != TurnDirection.none or
-                              carrotMan.atcType not in ('', 'none', 'none prepare', 'straight', 'straight prepare') or
-                              (carrotMan.carrotCmd == 'LANECHANGE' and carrotMan.carrotCmdIndex != self.carrot_cmd_index_last)),
+                              gcMan.atcType not in ('', 'none', 'none prepare', 'straight', 'straight prepare') or
+                              (gcMan.gcCmd == 'LANECHANGE' and gcMan.gcCmdIndex != self.gc_cmd_index_last)),
       }
       for side_name, side_value in (('left', self.left), ('right', self.right)):
         assistant_state[side_name] = {'available': side_value.lane_change_available and side_value.lane_change_available_geom,
@@ -610,7 +610,7 @@ class DesireHelper:
                                                       side_value.side_object_detected)}
       assistant_direction, cancel_voice = self.assistant_lane.before(assistant_state)
       if cancel_voice:
-        self.carrot_lane_change_count = 0
+        self.gc_lane_change_count = 0
         self._auto_app_direction = BLINKER_NONE
         if self.lane_change_state == LaneChangeState.preLaneChange:
           self.lane_change_state = LaneChangeState.off
@@ -621,9 +621,9 @@ class DesireHelper:
       # A failed intent/status channel cannot take down the model loop.
       assistant_direction = None
     if self.tesla_auto_signals:
-      self._update_auto_app_request(carstate, lateral_active, carrotMan, remote, driver_st, stalk_press)
-    earlier_exit = self._earlier_exit(carstate, carrotMan)
-    atc_st, atc_enabled = self._update_atc_blinker(carrotMan, driver_st, remote)
+      self._update_auto_app_request(carstate, lateral_active, gcMan, remote, driver_st, stalk_press)
+    earlier_exit = self._earlier_exit(carstate, gcMan)
+    atc_st, atc_enabled = self._update_atc_blinker(gcMan, driver_st, remote)
     # An unconfirmed lamp opposite to ATC cancels ATC but still needs driver torque to change lanes.
     confirmed_driver = bool(lever or physical_stalk_press or
                             (getattr(carstate, "turnSignalDriverValid", False) and
@@ -695,8 +695,8 @@ class DesireHelper:
     # auto lane change trigger (기존 로직 유지하되 side 기반)
     auto_lane_change_trigger = False
     if desire_enabled and side is not None and not trailer_maneuver_blocked:
-      # carrot_lane_change_count>0이면 강제 허용
-      if self.carrot_lane_change_count > 0 or (self.tesla_auto_signals and self._auto_app_direction):
+      # gc_lane_change_count>0이면 강제 허용
+      if self.gc_lane_change_count > 0 or (self.tesla_auto_signals and self._auto_app_direction):
         auto_lane_change_trigger = side.lane_change_available
       else:
         # 기존 조건: edge_available + (trigger or appeared) + not side_object_detected
@@ -759,7 +759,7 @@ class DesireHelper:
           turn_desire_state=self.turn_desire_state,
           atc_type=self.atc_type,
           old_type=self.maneuver_type,
-          atc_dist=float(getattr(carrotMan, "xDistToTurn", 999.0)),
+          atc_dist=float(getattr(gcMan, "xDistToTurn", 999.0)),
         )
       else:
         new_type = "none"
@@ -770,7 +770,7 @@ class DesireHelper:
           self.assistant_lane.publish('rejected', 'not_a_lane_change')
         except OSError:
           pass
-        self.carrot_lane_change_count = 0
+        self.gc_lane_change_count = 0
         self._auto_app_direction = BLINKER_NONE
         desire_enabled = False
         new_type = 'none'
@@ -850,7 +850,7 @@ class DesireHelper:
             # A fresh opening can also admit a repeat after a confirmed crossing. Keep
             # dashed confirmation separate and never count a remote command as an opening.
             atc_repeat_ready = atc_dashed_ready or (
-              atc_geometry_release and atc_inputs_clear and self.carrot_lane_change_count == 0 and
+              atc_geometry_release and atc_inputs_clear and self.gc_lane_change_count == 0 and
               side.lane_line_info_mod not in (0, 5)
             )
 
@@ -919,7 +919,7 @@ class DesireHelper:
                 # Once armed, losing admission cancels the attempt rather than rearming a delayed maneuver.
                 can_start = False
                 self.assistant_lane.publish('rejected', 'lane_conditions_changed')
-                self.carrot_lane_change_count = 0
+                self.gc_lane_change_count = 0
                 self.lane_change_state = LaneChangeState.off
                 self.lane_change_direction = LaneChangeDirection.none
               if can_start:
@@ -1008,7 +1008,7 @@ class DesireHelper:
       self.desire = DESIRES[self.lane_change_direction][self.lane_change_state]
     self.lever_turn = lever_decided_turn and self.turn_direction != TurnDirection.none
     if self.tesla_auto_signals:
-      self._update_auto_signal(carstate, carrotMan, lateral_active, atc_enabled, atc_st, driver_st, prev_lane_change_state,
+      self._update_auto_signal(carstate, gcMan, lateral_active, atc_enabled, atc_st, driver_st, prev_lane_change_state,
                                turn_hold_allowed, turn_pose)
     if self.tesla_auto_signals and (self.lane_change_state == LaneChangeState.off or self._auto_lane_completed):
       self._auto_app_direction = BLINKER_NONE
@@ -1042,7 +1042,7 @@ class DesireHelper:
       self.atc_lane_change = False
     elif prev_lane_change_state not in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing):
       self.atc_lane_change = bool(
-        not assistant_direction and not self._auto_app_direction and self.carrot_lane_change_count == 0 and
+        not assistant_direction and not self._auto_app_direction and self.gc_lane_change_count == 0 and
         ((atc_enabled and not driver_enabled and atc_lane_change_only) or
          (self.tbt_lane_input and driver_enabled and not physical_stalk_press))
       )
@@ -1060,7 +1060,7 @@ class DesireHelper:
     self.model_desire = self.turn_repulse.update(self.desire, desire_state[1] + desire_state[2], carstate.steeringAngleDeg)
     return self.desire
 
-  def _update_auto_signal(self, carstate, carrot_man, lateral_active, atc_enabled, atc_st, driver_st, previous,
+  def _update_auto_signal(self, carstate, gc_man, lateral_active, atc_enabled, atc_st, driver_st, previous,
                           turn_hold_allowed, turn_pose):
     direction = LaneChangeDirection.none
     if self.atc_type != self._auto_atc_type:
@@ -1070,7 +1070,7 @@ class DesireHelper:
       self._auto_lane_completed = True
     if self.lane_change_state == LaneChangeState.laneChangeStarting and previous != self.lane_change_state:
       self._auto_lane_completed = False
-    if ((self.carrot_lane_change_count > 0 or self._auto_app_direction) and previous == LaneChangeState.off and
+    if ((self.gc_lane_change_count > 0 or self._auto_app_direction) and previous == LaneChangeState.off and
         self.lane_change_state == LaneChangeState.preLaneChange):
       self._auto_lane_completed = False
     common = (self.tesla_auto_signals and not getattr(carstate, "cruiseCancelState", False) and carstate.canValid and not carstate.trailerConnected and
@@ -1083,7 +1083,7 @@ class DesireHelper:
                     getattr(carstate, "autoTurnSignalReadyRequestId", 0) == self.auto_signal_request_id)
     turn_desire = (1 if self.desire == log.Desire.turnLeft else 2 if self.desire == log.Desire.turnRight else 0) if atc_enabled else 0
     direction = self.auto_turn_journey.update(time.monotonic(), carstate, turn_pose, self.atc_type,
-      getattr(carrot_man, "xDistToTurn", None), turn_desire, common and (lateral_active or stopped_hold), lateral_active)
+      getattr(gc_man, "xDistToTurn", None), turn_desire, common and (lateral_active or stopped_hold), lateral_active)
     permitted = common and lateral_active
     if not permitted or self.lane_change_state == LaneChangeState.off or self._auto_lane_completed:
       if not permitted and self._auto_lane_direction != LaneChangeDirection.none:
@@ -1097,9 +1097,9 @@ class DesireHelper:
       if self._auto_lane_direction != LaneChangeDirection.none:
         direction = self._auto_lane_direction
       elif (not self._auto_lane_completed and self.atc_active != 2 and not self.blinker_ignore and
-            self.atc_type in ("atc left", "atc right") and getattr(carrot_man, "xTurnInfo", 0) in (1, 2) and
-            0 < getattr(carrot_man, "xDistToTurn", 0) <= min(250, max(40, carstate.vEgo * 8 + 20))):
-        direction = LaneChangeDirection.left if carrot_man.xTurnInfo == 1 else LaneChangeDirection.right
+            self.atc_type in ("atc left", "atc right") and getattr(gc_man, "xTurnInfo", 0) in (1, 2) and
+            0 < getattr(gc_man, "xDistToTurn", 0) <= min(250, max(40, carstate.vEgo * 8 + 20))):
+        direction = LaneChangeDirection.left if gc_man.xTurnInfo == 1 else LaneChangeDirection.right
     if direction != LaneChangeDirection.none and direction != self.auto_signal_direction:
       self._auto_signal_counter += 1
     self.auto_signal_direction = direction

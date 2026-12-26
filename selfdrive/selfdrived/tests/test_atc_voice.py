@@ -11,16 +11,16 @@ LCS = log.LaneChangeState
 class FakeSM(dict):
   def __init__(self):
     super().__init__()
-    self.alive = {'modelV2': True, 'carrotMan': True}
-    self.valid = {'modelV2': True, 'carrotMan': True}
+    self.alive = {'modelV2': True, 'gcMan': True}
+    self.valid = {'modelV2': True, 'gcMan': True}
     self.updated = {'modelV2': True}
 
   def set(self, state=LCS.off, direction=log.LaneChangeDirection.none, atc=False, atc_type=""):
     mv2 = log.Event.new_message().init('modelV2')
     mv2.meta.laneChangeState, mv2.meta.laneChangeDirection, mv2.meta.atcLaneChange = state, direction, atc
-    cm = log.Event.new_message().init('carrotMan')
+    cm = log.Event.new_message().init('gcMan')
     cm.atcType = atc_type
-    self['modelV2'], self['carrotMan'] = mv2.as_reader(), cm.as_reader()
+    self['modelV2'], self['gcMan'] = mv2.as_reader(), cm.as_reader()
 
 
 class FakeEvents:

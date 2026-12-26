@@ -17,16 +17,16 @@ class BlinkerOutput:
 class BlinkerManager:
   def __init__(self):
     self.driver_blinker_state = BLINKER_NONE
-    self.carrot_blinker_state = BLINKER_NONE
-    self.carrot_lane_change_count = 0
-    self.carrot_cmd_index_last = 0
+    self.gc_blinker_state = BLINKER_NONE
+    self.gc_lane_change_count = 0
+    self.gc_cmd_index_last = 0
 
     self.atc_type = ""
     self.atc_active = 0  # 0: 없음, 1: ATC 동작, 2: 충돌
     self.blinker_ignore = False
 
   def tick(self):
-    self.carrot_lane_change_count = max(0, self.carrot_lane_change_count - 1)
+    self.gc_lane_change_count = max(0, self.gc_lane_change_count - 1)
 
   def update_driver(self, carstate, laneChangeNeedTorque: int):
     st = carstate.leftBlinker * 1 + carstate.rightBlinker * 2
@@ -38,18 +38,18 @@ class BlinkerManager:
       enabled = False
     return st, changed, enabled
 
-  def update_atc(self, carrotMan, driver_blinker_state: int):
-    atc_type = carrotMan.atcType
+  def update_atc(self, gcMan, driver_blinker_state: int):
+    atc_type = gcMan.atcType
     atc_blinker_state = BLINKER_NONE
 
-    if self.carrot_lane_change_count > 0:
-      atc_blinker_state = self.carrot_blinker_state
+    if self.gc_lane_change_count > 0:
+      atc_blinker_state = self.gc_blinker_state
 
-    elif carrotMan.carrotCmdIndex != self.carrot_cmd_index_last and carrotMan.carrotCmd == "LANECHANGE":
-      self.carrot_cmd_index_last = carrotMan.carrotCmdIndex
-      self.carrot_lane_change_count = int(0.2 / carrotMan.DT_MDL) if hasattr(carrotMan, "DT_MDL") else 0
-      self.carrot_blinker_state = BLINKER_LEFT if carrotMan.carrotArg == "LEFT" else BLINKER_RIGHT
-      atc_blinker_state = self.carrot_blinker_state
+    elif gcMan.gcCmdIndex != self.gc_cmd_index_last and gcMan.gcCmd == "LANECHANGE":
+      self.gc_cmd_index_last = gcMan.gcCmdIndex
+      self.gc_lane_change_count = int(0.2 / gcMan.DT_MDL) if hasattr(gcMan, "DT_MDL") else 0
+      self.gc_blinker_state = BLINKER_LEFT if gcMan.gcArg == "LEFT" else BLINKER_RIGHT
+      atc_blinker_state = self.gc_blinker_state
 
     elif atc_type in ("turn left", "turn right"):
       if self.atc_active != 2:
@@ -86,11 +86,11 @@ class BlinkerManager:
 
     return atc_blinker_state, atc_desire_enabled, atc_type
 
-  def run(self, carstate, carrotMan, laneChangeNeedTorque: int):
+  def run(self, carstate, gcMan, laneChangeNeedTorque: int):
     self.tick()
 
     driver_st, driver_changed, driver_enabled = self.update_driver(carstate, laneChangeNeedTorque)
-    atc_st, atc_enabled, _ = self.update_atc(carrotMan, driver_st)
+    atc_st, atc_enabled, _ = self.update_atc(gcMan, driver_st)
 
     desire_enabled = driver_enabled or atc_enabled
     blinker_state = driver_st if driver_enabled else atc_st

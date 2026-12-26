@@ -1,5 +1,5 @@
 """Phone ROM wiring of the reference's lane change helper, with the real modules (no stubs): the HUD / Bluetooth
-remote's lane press (s20/glb/hud_remote.py journal) as its remote command, the auto turn control (carrotMan) and
+remote's lane press (s20/glb/hud_remote.py journal) as its remote command, the auto turn control (gcMan) and
 s20Noo for the ESP32 blinker (s20/glb/modeld_hook.py), and bcan_blinker's view of the ROM's messages."""
 import json, os, tempfile, time, unittest
 
@@ -40,8 +40,8 @@ def carstate(kph=80.0):
   return cs
 
 
-def carrot_man(atc_type="", dist=0, info=-1):
-  cm = log.Event.new_message().init("carrotMan")
+def gc_man(atc_type="", dist=0, info=-1):
+  cm = log.Event.new_message().init("gcMan")
   cm.atcType, cm.xDistToTurn, cm.xTurnInfo = atc_type, dist, info
   return cm
 
@@ -65,7 +65,7 @@ class TestS20Wiring(unittest.TestCase):
   def run_frames(self, dh, n, cs=None, cm=None, md=None):
     states = []
     for _ in range(n):
-      dh.update(cs or carstate(), md or model(), True, 0.0, cm or carrot_man(), RADAR, indicator_valid=True,
+      dh.update(cs or carstate(), md or model(), True, 0.0, cm or gc_man(), RADAR, indicator_valid=True,
                 assistant_valid=True, atc_valid=True)
       states.append(dh.lane_change_state)
     return states
@@ -95,7 +95,7 @@ class TestS20Wiring(unittest.TestCase):
 
   def test_atc_turn_lamp(self):
     dh = self.helper()
-    cm = carrot_man("turn left", 40, 1)
+    cm = gc_man("turn left", 40, 1)
     self.run_frames(dh, 3, cs=carstate(20), cm=cm)
     self.assertEqual(dh.desire, D.turnLeft)
     msg = log.Event.new_message().init("s20Noo")
@@ -106,7 +106,7 @@ class TestS20Wiring(unittest.TestCase):
 
   def test_atc_fork_lane_change_lamp(self):
     dh = self.helper()
-    cm = carrot_man("fork right", 150, 4)
+    cm = gc_man("fork right", 150, 4)
     states = self.run_frames(dh, 3, cm=cm)
     self.assertEqual(states[-1], LCS.preLaneChange)
     self.assertEqual(dh.lane_change_direction, log.LaneChangeDirection.right)
@@ -120,7 +120,7 @@ class TestS20Wiring(unittest.TestCase):
 
   def test_atc_lane_change_speed_is_its_own(self):
     # LaneChangeSpeedMin (the driver's) and AtcLaneChangeSpeedMin (the auto turn control's), km/h params
-    cm = carrot_man("fork right", 150, 4)
+    cm = gc_man("fork right", 150, 4)
     dh = self.helper()
     self.assertEqual(self.run_frames(dh, 3, cs=carstate(25), cm=cm)[-1], LCS.off)  # 30 km/h by default
     dh = self.helper()
@@ -150,7 +150,7 @@ class TestS20Wiring(unittest.TestCase):
   def test_atc_left_waits_for_the_driver(self):
     # the reference's left ATC lane change is manual only; with no lamp in pre there is no echo to start it
     dh = self.helper()
-    states = self.run_frames(dh, 200, cm=carrot_man("atc left", 150, 3))
+    states = self.run_frames(dh, 200, cm=gc_man("atc left", 150, 3))
     self.assertEqual(states[-1], LCS.preLaneChange)
     self.assertEqual(atc_lamp(dh), (0, 0))
 
@@ -158,7 +158,7 @@ class TestS20Wiring(unittest.TestCase):
     dh = self.helper()
     cs = carstate()
     cs.leftBlinker = True
-    self.run_frames(dh, 3, cs=cs, cm=carrot_man("fork right", 150, 4))
+    self.run_frames(dh, 3, cs=cs, cm=gc_man("fork right", 150, 4))
     self.assertEqual(dh.atc_active, 2)
     msg = log.Event.new_message().init("s20Noo")
     fill_blinker_bridge(msg, dh)

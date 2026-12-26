@@ -125,7 +125,7 @@ def main(demo=False):
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry", "s20Noo"])
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "wideRoadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
-                  "controlsState", "liveDelay", "carrotMan", "radarState", "livePose"])
+                  "controlsState", "liveDelay", "gcMan", "radarState", "livePose"])
 
   publish_state = PublishState()
 
@@ -335,13 +335,13 @@ def main(demo=False):
                             0 <= time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)) -
                             sm.logMonoTime['livePose'] < 200_000_000 and
                             pose.posenetOK and pose.angularVelocityDevice.valid else None)
-      DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['carrotMan'], sm['radarState'],
+      DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['gcMan'], sm['radarState'],
                 indicator_valid=indicator_valid, indicator_curvature=sm['carControl'].actuators.curvature,
                 indicator_yaw_rate=indicator_yaw_rate,
                 assistant_valid=indicator_valid and sm.valid['radarState'] and sm.alive['radarState'] and
                 0 <= indicator_now-sm.recv_time['radarState'] < .35,
                 atc_valid=indicator_valid and all(sm.valid[k] and sm.alive[k] and
-                  0 <= indicator_now-sm.recv_time[k] < .35 for k in ('carrotMan', 'radarState')),
+                  0 <= indicator_now-sm.recv_time[k] < .35 for k in ('gcMan', 'radarState')),
                 turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose)
       modelv2_send.modelV2.big = model.remote_active
       meta = modelv2_send.modelV2.meta

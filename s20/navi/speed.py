@@ -9,7 +9,7 @@ Input: the guide file s20navid writes (/dev/shm/s20navi_guide.json), "speed" str
    "block_type":2,"block_speed_kph":80,"block_distance_m":3100}, "sdi_secondary":{...},
    "section":{"active":true,"speed_limit_kph":80,"remaining_distance_m":3100,"average_speed_kph":76,"suspended":false}}
 SDI types (TMAP codes): 0 signal+speed, 1 speed, 2 section start, 3 section end, 7 mobile camera, 22 speed bump.
-As the reference (carrot-wip 562c031a6, AutoNaviSpeedCtrlMode 2, its default): mobile cameras are not slowed for, and
+As the reference (562c031a6, AutoNaviSpeedCtrlMode 2, its default): mobile cameras are not slowed for, and
 speed bumps not on a motorway (the nav app's current lane road category 0 or 1, as s20/controls/signal_display.py).
 """
 import json, math, os, time

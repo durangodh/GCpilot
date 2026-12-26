@@ -6,12 +6,12 @@ from cereal import log
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import desired_follow_distance
 from openpilot.selfdrive.controls.ntune import ntune_comfort_brake, ntune_stop_distance
-from openpilot.selfdrive.carrot.t_follow import get_speed_t_follow_factor
+from openpilot.selfdrive.gc.t_follow import get_speed_t_follow_factor
 from openpilot.common.params import Params
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 
 
-# the planner's following time (selfdrive/carrot/carrot_functions.py CarrotPlanner.get_T_FOLLOW) at a steady speed:
+# the planner's following time (selfdrive/gc/gc_functions.py GcPlanner.get_T_FOLLOW) at a steady speed:
 # the gap setting of the personality (TFollowGap1-3, the reference's 1.1 / 1.2 / 1.4 s), scaled by SpeedTFFactor,
 # not comma's fixed 1.25 / 1.45 / 1.75 s; the MPC's distance with the nTune brake strength and stop distance
 GAP_KEYS = {log.LongitudinalPersonality.aggressive: "TFollowGap1", log.LongitudinalPersonality.standard: "TFollowGap2",

@@ -11,8 +11,8 @@ $Cxx.namespace("cereal");
 # DON'T change the identifier (e.g. @0x81c2f05a394cf4af)
 
 # navigation turn-by-turn state for the auto turn control and the lane change helper (the reference)
-struct CarrotMan @0x81c2f05a394cf4af {
-	activeCarrot @0 : Int32;
+struct GcMan @0x81c2f05a394cf4af {
+	activeGc @0 : Int32;
 	nRoadLimitSpeed @1 : Int32;
 	remote @2 : Text;
 	xSpdType @3 : Int32;
@@ -28,9 +28,9 @@ struct CarrotMan @0x81c2f05a394cf4af {
 	szTBTMainText @13 : Text;
 	desiredSpeed @14 : Int32;
 	desiredSource @15 : Text;
-	carrotCmdIndex @16 : Int32;
-	carrotCmd @17 : Text;
-	carrotArg @18 : Text;
+	gcCmdIndex @16 : Int32;
+	gcCmd @17 : Text;
+	gcArg @18 : Text;
 	xPosLat @19 : Float32;
 	xPosLon @20 : Float32;
 	xPosAngle @21 : Float32;

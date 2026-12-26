@@ -11,12 +11,12 @@ from openpilot.common.swaglog import cloudlog
 # WARNING: imports outside of constants will not trigger a rebuild
 from openpilot.selfdrive.modeld.constants import index_function
 from openpilot.selfdrive.controls.radar_constants import LEAD_ACCEL_TAU
-from openpilot.selfdrive.carrot.traffic_stop import get_traffic_stop_distance_adjust, get_traffic_stop_obstacle_distance
+from openpilot.selfdrive.gc.traffic_stop import get_traffic_stop_distance_adjust, get_traffic_stop_obstacle_distance
 from openpilot.selfdrive.controls.lib.longitudinal_preview import LEAD_ACCEL_MIN_TRACK_FRAMES, LeadAccelResponseState, get_lead_accel_mpc_request
 from openpilot.selfdrive.controls.lib.longitudinal_cutout import cutout_obstacle_relief
 from openpilot.selfdrive.controls.lib.longitudinal_gap_recovery import LeadGapState, displayed_follow_distance
 from openpilot.selfdrive.controls.lib.longitudinal_braking_gap import LeadComfortState, braking_gap_reference, comfort_path_has_reserve
-from openpilot.selfdrive.carrot.radar_motion.lane_change_gap import LaneChangeGapPlan
+from openpilot.selfdrive.gc.radar_motion.lane_change_gap import LaneChangeGapPlan
 
 if __name__ == '__main__':  # generating code
   from openpilot.third_party.acados.acados_template import AcadosModel, AcadosOcp, AcadosOcpSolver
@@ -408,7 +408,7 @@ class LongitudinalMpc:
     self.cruise_min_a = min_a
     self.max_a = max_a
 
-  def update(self, carrot, reset_state, radarstate, v_cruise, x, v, a, j,
+  def update(self, gc, reset_state, radarstate, v_cruise, x, v, a, j,
              personality=log.LongitudinalPersonality.standard,
              prev_accel_constraint=True,
              jerk_factor=1.0,
@@ -426,15 +426,15 @@ class LongitudinalMpc:
     v_ego = self.x0[1]
     a_ego = self.x0[2]
     self.status = radarstate.leadOne.status or radarstate.leadTwo.status
-    t_follow = carrot.get_T_FOLLOW(personality, v_ego, a_ego)
-    jerk_factor = carrot.jerk_factor
+    t_follow = gc.get_T_FOLLOW(personality, v_ego, a_ego)
+    jerk_factor = gc.jerk_factor
 
     lead_xv_0, lead_v_0 = self.process_lead(radarstate.leadOne)
     lead_xv_1, lead_v_1 = self.process_lead(radarstate.leadTwo)
 
     mode = self.mode
-    comfort_brake = carrot.comfort_brake
-    stop_distance = carrot.stop_distance
+    comfort_brake = gc.comfort_brake
+    stop_distance = gc.stop_distance
     self.base_desired_distances = np.array([
       desired_follow_distance(v_ego, lead_v_0, comfort_brake, stop_distance, t_follow),
       desired_follow_distance(v_ego, lead_v_1, comfort_brake, stop_distance, t_follow),
@@ -443,8 +443,8 @@ class LongitudinalMpc:
     if mode == 'blended':
       stop_x = 1000.0
     else:
-      v_cruise, stop_x = carrot.v_cruise, carrot.stop_dist
-      mode = 'acc' if tesla_stop_active else carrot.mode
+      v_cruise, stop_x = gc.v_cruise, gc.stop_dist
+      mode = 'acc' if tesla_stop_active else gc.mode
 
     # To estimate a safe distance from a moving lead, we calculate how much stopping
     # distance that lead needs as a minimum. We can add that to the current distance
@@ -470,19 +470,19 @@ class LongitudinalMpc:
       cruise_obstacle = np.cumsum(T_DIFFS * v_cruise_clipped) + get_safe_obstacle_distance(v_cruise_clipped, t_follow, comfort_brake, stop_distance)
 
       adjust_dist = get_traffic_stop_distance_adjust(
-        carrot.trafficStopDistanceAdjust,
+        gc.trafficStopDistanceAdjust,
         v_ego,
-        getattr(carrot, "trafficStopModelLeadOffset", 0.0),
+        getattr(gc, "trafficStopModelLeadOffset", 0.0),
       )
       traffic_stop_obstacle = get_traffic_stop_obstacle_distance(stop_x, cruise_obstacle[0], adjust_dist)
       x2 = traffic_stop_obstacle * np.ones(N+1)
 
-      lane_change = getattr(carrot, 'lane_change_gap', LaneChangeGapPlan())
+      lane_change = getattr(gc, 'lane_change_gap', LaneChangeGapPlan())
       lead_0_follow_obstacle = lead_0_obstacle
       if cutout_relief_enabled and not reset_state:
         if lane_change.active:
           lead_0_follow_obstacle = lead_0_obstacle + lane_change.credit(
-            radarstate.leadOne, T_IDXS, v_ego, self.max_a, t_follow, stop_distance, carrot.dynamicTFollowLC,
+            radarstate.leadOne, T_IDXS, v_ego, self.max_a, t_follow, stop_distance, gc.dynamicTFollowLC,
           )
         else:
           lead_0_follow_obstacle = lead_0_obstacle + cutout_obstacle_relief(
@@ -494,7 +494,7 @@ class LongitudinalMpc:
       self.source = SOURCES[np.argmin(x_obstacles[0])]
 
       if v_cruise == 0 and self.source == 'cruise':
-        self.params[:,0] = - carrot.autoNaviSpeedDecelRate
+        self.params[:,0] = - gc.autoNaviSpeedDecelRate
       #elif self.source in ['cruise', 'e2e']:
       #  self.params[:,0] = - COMFORT_BRAKE
 
@@ -541,7 +541,7 @@ class LongitudinalMpc:
       and lead_track_frames[response_lead_index] >= LEAD_ACCEL_MIN_TRACK_FRAMES
     )
     response_request = get_lead_accel_mpc_request(
-      carrot.leadAccelResponse,
+      gc.leadAccelResponse,
       enabled=(
         mode == 'acc'
         and lead_accel_response_enabled
@@ -582,19 +582,19 @@ class LongitudinalMpc:
     for lead_index, (lead, lead_xv) in enumerate(((radarstate.leadOne, lead_xv_0), (radarstate.leadTwo, lead_xv_1))):
       eligible = (
         mode == 'acc' and lead_gap_enabled and not reset_state
-        and not getattr(carrot, 'lane_change_active', False)
+        and not getattr(gc, 'lane_change_active', False)
         and len(lead_track_frames) > lead_index and lead_track_frames[lead_index] >= LEAD_ACCEL_MIN_TRACK_FRAMES
         and lead.status and lead.radar
       )
       state = self.lead_gap_states[lead_index]
       physical_gaps = lead_xv[:,0] - gap_x
       desired_distances = desired_follow_distance(gap_v, lead_xv[:,1], comfort_brake, stop_distance, t_follow)
-      state.update(level=carrot.leadAccelResponse, track_id=lead.radarTrackId, enabled=eligible, dt=self.dt,
+      state.update(level=gc.leadAccelResponse, track_id=lead.radarTrackId, enabled=eligible, dt=self.dt,
                    ego_speed=v_ego, lead_speed=lead.vLead if eligible else 0.0, relative_speed=lead.vRel if eligible else 0.0,
                    distance=lead.dRel if eligible else 0.0, desired_distance=self.base_desired_distances[lead_index],
                    base_tf=t_follow, stop_distance=stop_distance)
       self.lead_gap_margins[:,lead_index] = state.margins(
-        level=carrot.leadAccelResponse, times=T_IDXS, ego_speeds=gap_v, lead_speeds=lead_xv[:,1], base_tf=t_follow,
+        level=gc.leadAccelResponse, times=T_IDXS, ego_speeds=gap_v, lead_speeds=lead_xv[:,1], base_tf=t_follow,
         lead_distances=physical_gaps, desired_distances=desired_distances, stop_distance=stop_distance)
       comfort = self.lead_comfort_states[lead_index]
       comfort.update(enabled=eligible, track_id=lead.radarTrackId, dt=self.dt,

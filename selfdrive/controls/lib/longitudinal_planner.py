@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GC pilot: the reference planner (carrot-wip 562c031a6, 2026-12-18, longitudinal_planner.py), on request as is for
+GC pilot: the reference planner (562c031a6, 2026-12-18, longitudinal_planner.py), on request as is for
 Autospeed on ('blended', the reference's experimental mode) and off ('acc'), with these adaptations for the phone ROM:
   - the reference planner's set speed inputs from the nav app (update_nav): its cap (cameras, bumps, sections, NOO
     turns / route curves), the vision curve speed (curve_speed.py) and its C-ITS signal, as the nav service's
@@ -41,8 +41,8 @@ from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.stopping_params import get_stopping_speed
 from openpilot.common.ref_params import RefParams
-from openpilot.selfdrive.carrot.carrot_functions import XState, TrafficState
-from openpilot.selfdrive.carrot.curve_speed import NO_LIMIT_KPH, VisionCurveSpeed, curve_speed
+from openpilot.selfdrive.gc.gc_functions import XState, TrafficState
+from openpilot.selfdrive.gc.curve_speed import NO_LIMIT_KPH, VisionCurveSpeed, curve_speed
 from openpilot.selfdrive.controls.ntune import ntune_long_delay
 
 
@@ -65,7 +65,7 @@ class NavInput:
   desiredSpeed: float = NO_LIMIT_KPH  # km/h as shown, the nav app's cap and the vision curve speed
   trafficState: int = 0               # 0 none, 1 red, 2 green, 3 the left arrow green
   atcType: str = ""
-  activeCarrot: int = 0
+  activeGc: int = 0
   xDistToTurn: float = 0.0
   xTurnInfo: int = -1
 
@@ -132,7 +132,7 @@ class LongitudinalPlanner:
     self.curve_factor = 1.0
     self.curve_lower_kph = 30.0
     self.param_time = 1.0
-    # the reference carrotMan.vTurnSpeed (carrot_curve_speed): the vision turn speed, signed, always on
+    # the reference gcMan.vTurnSpeed (gc_curve_speed): the vision turn speed, signed, always on
     self.lane_vturn = VisionCurveSpeed()
     self.v_turn_speed = NO_LIMIT_KPH
     self.curve_kph = 0.0  # shown only, from plannerd (curve_display.py); no vision curve speed lowers the set speed
@@ -189,7 +189,7 @@ class LongitudinalPlanner:
       throttle_prob = 1.0
     return x, v, a, j, throttle_prob
 
-  def update(self, sm, carrot):
+  def update(self, sm, gc):
     self.param_time += self.dt
     if self.param_time >= 1.0:
       self.param_time = 0.0
@@ -204,9 +204,9 @@ class LongitudinalPlanner:
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
 
-    self.update_nav(sm, carrot, v_cruise_kph)  # GC pilot: the nav app's input
-    self.v_cruise_kph = carrot.update(sm, v_cruise_kph, self.mpc.mode)
-    self.mpc.mode = carrot.mode
+    self.update_nav(sm, gc, v_cruise_kph)  # GC pilot: the nav app's input
+    self.v_cruise_kph = gc.update(sm, v_cruise_kph, self.mpc.mode)
+    self.mpc.mode = gc.mode
     v_cruise = self.v_cruise_kph * CV.KPH_TO_MS
 
     vCluRatio = sm['carState'].exState.vCluRatio
@@ -222,14 +222,14 @@ class LongitudinalPlanner:
     # Reset current state when not engaged, or user is controlling the speed
     reset_state = long_control_off if self.CP.openpilotLongitudinalControl else not sm['selfdriveState'].enabled
     # PCM cruise speed may be updated a few cycles later, check if initialized
-    reset_state = reset_state or not v_cruise_initialized or carrot.soft_hold_active
+    reset_state = reset_state or not v_cruise_initialized or gc.soft_hold_active
 
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
 
     if self.mpc.mode == 'acc':
       #accel_limits = [A_CRUISE_MIN, get_max_accel(v_ego)]
-      accel_limits = [A_CRUISE_MIN, carrot.get_carrot_accel(v_ego)]
+      accel_limits = [A_CRUISE_MIN, gc.get_gc_accel(v_ego)]
       curvature_future = get_future_curvature(sm['modelV2'], sm['controlsState'].desiredCurvature)
       a_lat_max = 3.0
       accel_limits_turns = limit_accel_in_turns(
@@ -240,7 +240,7 @@ class LongitudinalPlanner:
     else:
       # GC pilot (on request): the top accel by speed (nTune CruiseMax) with Autospeed too; the reference allows the
       # car's ACCEL_MAX here, too strong
-      accel_limits = [ACCEL_MIN, carrot.get_carrot_accel(v_ego)]
+      accel_limits = [ACCEL_MIN, gc.get_gc_accel(v_ego)]
       accel_limits_turns = [ACCEL_MIN, accel_limits[1]]
 
 
@@ -249,7 +249,7 @@ class LongitudinalPlanner:
       # Clip aEgo to cruise limits to prevent large accelerations when becoming active
       self.a_desired = np.clip(sm['carState'].aEgo, accel_limits[0], accel_limits[1])
 
-      self.mpc.prev_a = np.full(N+1, self.a_desired) ## carrot
+      self.mpc.prev_a = np.full(N+1, self.a_desired) ## gc
 
       self.reset_decel_timer = int(RESET_DECEL_RAMP_TIME / self.dt)
       self.reset_decel_start_a = self.a_desired
@@ -297,8 +297,8 @@ class LongitudinalPlanner:
     lead_track_frames = self.update_lead_tracks(sm['radarState'])
     # Response strength is a driver preference at every following-distance level.
     lead_accel_response_enabled = (
-      carrot.leadAccelResponse > 0
-      and not carrot.lane_change_active
+      gc.leadAccelResponse > 0
+      and not gc.lane_change_active
       and not reset_state
       and not sm['carState'].gasPressed
       and not force_slow_decel
@@ -308,15 +308,15 @@ class LongitudinalPlanner:
     self.mpc.set_accel_limits(accel_limits_turns[0], accel_limits_turns[1])
     self.mpc.set_cur_state(self.v_desired_filter.x, self.a_desired)
     self.mpc.update(
-      carrot, reset_state, sm['radarState'], v_cruise, x, v, a, j,
+      gc, reset_state, sm['radarState'], v_cruise, x, v, a, j,
       personality=sm['selfdriveState'].personality,
       prev_accel_constraint=prev_accel_constraint,
-      jerk_factor=carrot.jerk_factor,
-      a_change_cost_starting=carrot.aChangeCostStarting,
+      jerk_factor=gc.jerk_factor,
+      a_change_cost_starting=gc.aChangeCostStarting,
       lead_accel_response_enabled=lead_accel_response_enabled,
       lead_gap_enabled=(
         not reset_state and not sm['carState'].gasPressed
-        and not force_slow_decel and not carrot.lane_change_active
+        and not force_slow_decel and not gc.lane_change_active
       ),
       cutout_relief_enabled=(
         not reset_state and not sm['carState'].gasPressed
@@ -373,7 +373,7 @@ class LongitudinalPlanner:
       and not sm['carState'].brakePressed
     )
     preview_request = get_lead_preview_request(
-      carrot.myDrivingMode,
+      gc.myDrivingMode,
       lead_status=(
         preview_enabled
         and lead.status
@@ -409,7 +409,7 @@ class LongitudinalPlanner:
     output_a_target_mpc = apply_preview_target(
       output_a_target_base,
       output_a_target_preview,
-      carrot.myDrivingMode,
+      gc.myDrivingMode,
     ) if preview_enabled else output_a_target_base
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
@@ -431,17 +431,17 @@ class LongitudinalPlanner:
     self.output_a_target_base = output_a_target_base
     # GC pilot (on request): the plan's output, with Autospeed the driving model's accel too, at most the top accel
     # by speed (nTune CruiseMax)
-    self.output_a_target = min(output_a_target, carrot.get_carrot_accel(v_ego))
+    self.output_a_target = min(output_a_target, gc.get_gc_accel(v_ego))
     self.output_v_target_now = output_v_target_now
     self.output_j_target_now = self.j_desired_trajectory[0]
 
-    self.update_signal_alert(sm, carrot)  # GC pilot: the screen's signal alerts
+    self.update_signal_alert(sm, gc)  # GC pilot: the screen's signal alerts
 
   def read_params(self):
     self.curve_factor = (self.params.get_int("AutoCurveSpeedFactor") or 100) * 0.01
     self.curve_lower_kph = float(self.params.get_int("AutoCurveSpeedLowerLimit") or 30)
 
-  def update_nav(self, sm, carrot, v_cruise_kph):
+  def update_nav(self, sm, gc, v_cruise_kph):
     """the nav app's cap, the vision curve speed and the C-ITS signal for the reference planner"""
     cs = sm['carState']
     v_ego = cs.vEgo
@@ -490,14 +490,14 @@ class LongitudinalPlanner:
       atc_type = "turn left"  # GC pilot: ego's way turns left at the signal (the nav app) or the left blinker
 
     if self.s20_navi is None and cap_kph >= NO_LIMIT_KPH:
-      carrot.nav = None
+      gc.nav = None
     else:
-      carrot.nav = NavInput(desiredSpeed=cap_kph, trafficState=nav_traffic_state(self.nav_signal, left),
-                            atcType=atc_type, activeCarrot=active, xDistToTurn=x_dist, xTurnInfo=x_info)
-    carrot.signal_suspended = suspended
+      gc.nav = NavInput(desiredSpeed=cap_kph, trafficState=nav_traffic_state(self.nav_signal, left),
+                            atcType=atc_type, activeGc=active, xDistToTurn=x_dist, xTurnInfo=x_info)
+    gc.signal_suspended = suspended
 
-  def fill_carrot_man(self, msg):
-    """the auto turn control's carrotMan for the lane change helper (modeld), and the vision turn speed"""
+  def fill_gc_man(self, msg):
+    """the auto turn control's gcMan for the lane change helper (modeld), and the vision turn speed"""
     msg.vTurnSpeed = int(self.v_turn_speed)
     if self.atc is not None:
       self.atc.fill(msg)
@@ -505,20 +505,20 @@ class LongitudinalPlanner:
       msg.atcType = "none"
       msg.xTurnInfo = -1
 
-  def update_signal_alert(self, sm, carrot):
+  def update_signal_alert(self, sm, gc):
     """GC pilot: the reference planner's signal notices as the phone ROM's alerts (longitudinalPlan.signalStopGo:
     "신호감지 정지" / "신호감지 출발", selfdrived s20SignalStop / s20SignalGo)"""
-    if 'trafficSignGreen' in carrot.notices:
+    if 'trafficSignGreen' in gc.notices:
       self.go_left = GO_SHOWN_S
     else:
       self.go_left = max(0.0, self.go_left - self.dt)
     self.signal_stop_go = 0
-    if not sm['carControl'].longActive or carrot.trafficLightDetectMode == 0:
+    if not sm['carControl'].longActive or gc.trafficLightDetectMode == 0:
       self.go_left = 0.0
       return
     if self.go_left > 0.0:
       self.signal_stop_go = 2
-    elif (carrot.xState in (XState.e2eStop, XState.e2eStopped) and carrot.trafficState == TrafficState.red
+    elif (gc.xState in (XState.e2eStop, XState.e2eStopped) and gc.trafficState == TrafficState.red
           and not sm['radarState'].leadOne.status):
       self.signal_stop_go = 1
 
@@ -526,7 +526,7 @@ class LongitudinalPlanner:
     self,
     sm,
     pm,
-    carrot,
+    gc,
     *,
     planner_execution_time=0.0,
     live_tracks_mono_time=0,
@@ -563,13 +563,13 @@ class LongitudinalPlanner:
     longitudinalPlan.allowBrake = True
     longitudinalPlan.allowThrottle = bool(self.allow_throttle)
 
-    longitudinalPlan.xState = carrot.xState.value
+    longitudinalPlan.xState = gc.xState.value
     longitudinalPlan.cruiseTarget = self.v_cruise_kph
     longitudinalPlan.cruiseCoastingTarget = self.coasting_target
     longitudinalPlan.cruiseCoastingPercent = self.coasting_percent
     longitudinalPlan.tFollow = float(self.mpc.t_follow)
     longitudinalPlan.desiredDistance = float(self.mpc.desired_distance)
-    longitudinalPlan.myDrivingMode = carrot.myDrivingMode.value
+    longitudinalPlan.myDrivingMode = gc.myDrivingMode.value
 
     # GC pilot: the phone ROM's screen / HUD fields; the gap bars are the distance button's gap (plannerd sets
     # self.gap from the phone ROM's planner)

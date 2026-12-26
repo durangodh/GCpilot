@@ -83,7 +83,7 @@ _services: dict[str, tuple] = {
   "naviObstacles": (False, 0.),
   "lateralPlan": (True, 20., 5),
   "s20Noo": (True, 20., 5),  # GC pilot: g_blinker lane change / NOO state (modeld -> bcan_blinker, plannerd)
-  "carrotMan": (True, 0.),  # navigation turn-by-turn state for the auto turn control (the reference)
+  "gcMan": (True, 0.),  # navigation turn-by-turn state for the auto turn control (the reference)
 
   # debug
   "uiDebug": (True, 0., 1),

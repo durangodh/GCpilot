@@ -124,6 +124,6 @@ def test_fill_route_message():
   atc, route = make()
   route.set(12, 40)
   atc.update(car(), now=0.0)
-  msg = messaging.new_message('carrotMan')
-  atc.fill(msg.carrotMan)
-  assert msg.carrotMan.atcType == "turn left" and msg.carrotMan.xTurnInfo == 1 and msg.carrotMan.xDistToTurn == 40
+  msg = messaging.new_message('gcMan')
+  atc.fill(msg.gcMan)
+  assert msg.gcMan.atcType == "turn left" and msg.gcMan.xTurnInfo == 1 and msg.gcMan.xDistToTurn == 40

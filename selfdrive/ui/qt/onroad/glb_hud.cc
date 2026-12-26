@@ -822,14 +822,14 @@ void GlbHudRenderer::drawNaviPanel(QPainter &p) {
              Qt::AlignLeft | Qt::AlignVCenter,
              QFontMetrics(p.font()).elidedText(title, Qt::ElideRight, compact_box.width() - qRound(28 * ui_scale)));
 
-  // auto turn control badge (right of the title), from carrotMan.atcType (the reference's ATC, s20/navi/atc.py), in
+  // auto turn control badge (right of the title), from gcMan.atcType (the reference's ATC, s20/navi/atc.py), in
   // the HUD app's order (s20/hud/remote_hud.py noo_fields, HudService nooEventText):
   //   the driver's wheel canceled it: grey  ATC ✕;  the turn steered or a lane change running toward the route:
   //   blue / green  ATC ◀ / ATC ▶;  slowing for the turn (speed only, steering and speed; under the set speed):
   //   orange  감속 25km/h, with the side when ATC steers ("좌 감속 25km/h");  else the turn or fork ahead: green
   const SubMaster &sm = *(uiState()->sm);
-  if (atc_enabled && sm.alive("carrotMan")) {
-    const auto cm = sm["carrotMan"].getCarrotMan();
+  if (atc_enabled && sm.alive("gcMan")) {
+    const auto cm = sm["gcMan"].getGcMan();
     const QString atc_type = QString::fromStdString(cm.getAtcType());
     QString atc_str;
     QColor atc_color;
@@ -1388,8 +1388,8 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
       slows.push_back({ctrl.apply_kph, ctrl.apply_source});
     }
     // the auto turn control's speed for the turn (ATC on, speed only or steering and speed), the reference's "atc"
-    if (sm.alive("carrotMan")) {
-      const auto cm = sm["carrotMan"].getCarrotMan();
+    if (sm.alive("gcMan")) {
+      const auto cm = sm["gcMan"].getGcMan();
       if (cm.getDesiredSpeed() > 0 && cm.getDesiredSpeed() < 250) slows.push_back({(float)cm.getDesiredSpeed(), "atc"});
     }
     const float curve_kph = sm["longitudinalPlan"].getLongitudinalPlan().getCurveSpeedKph();

@@ -288,13 +288,13 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AChangeCostStarting", {PERSISTENT, INT, "10"}},
     {"TrafficStopDistanceAdjust", {PERSISTENT, INT, "-150"}},
     {"TrafficLightDetectMode", {PERSISTENT, INT, "2"}},  // no longer read: the signal alerts are always on (stop and go)
-    {"StopDistanceCarrot", {PERSISTENT, INT, "550"}},  // 0.01 m
+    {"StopDistanceGc", {PERSISTENT, INT, "550"}},  // 0.01 m
     {"CruiseEcoControl", {PERSISTENT, INT, "2"}},  // km/h over the set speed, the reference's
     {"VehicleNaviJunctionAssist", {PERSISTENT, BOOL, "0"}},
     {"LongActuatorDelay", {PERSISTENT, INT, "20"}},  // 0.01 s
     {"VEgoStopping", {PERSISTENT, INT, "50"}},  // 0.01 m/s
     {"StoppingAccel", {PERSISTENT, INT, "-50"}},  // 0.01 m/s^2
-    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "100"}},  // % as the reference (the lane vision turn speed, carrotMan.vTurnSpeed); s20/navi/params_extra.py migrate_curve_mode() 155 -> 120, migrate_curve_ref() 120 -> 100
+    {"AutoCurveSpeedFactor", {PERSISTENT, INT, "100"}},  // % as the reference (the lane vision turn speed, gcMan.vTurnSpeed); s20/navi/params_extra.py migrate_curve_mode() 155 -> 120, migrate_curve_ref() 120 -> 100
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"CurveCenter", {PERSISTENT, BOOL, "1"}},  // a light push to the lane's middle in curves (curve_center.py)
     {"Autospeed", {PERSISTENT, BOOL, "1"}},  // the driving model sets the speed too; off: the car ahead and the set speed only

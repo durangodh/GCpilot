@@ -9,7 +9,7 @@ Adaptations for this car and phone ROM:
   down by the nav app's cap and the auto turn control's slowdown; the reference planner still runs for those and the
   nav and signal fields it publishes.
 - Navigation comes from the nav app's guide (s20/navi) instead of the reference navigation services; the auto
-  turn control's carrotMan goes out from here for the lane change helper.
+  turn control's gcMan goes out from here for the lane change helper.
 """
 import time
 
@@ -27,7 +27,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
 from openpilot.selfdrive.controls.lib.tunnel import Tunnel
 import cereal.messaging as messaging
-from openpilot.selfdrive.carrot.carrot_functions import CarrotPlanner, TrafficState
+from openpilot.selfdrive.gc.gc_functions import GcPlanner, TrafficState
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 
 
@@ -60,7 +60,7 @@ PUBLISHED = ('output_a_target', 'output_should_stop', 'v_desired_trajectory', 'a
              'j_desired_trajectory', 'fcw', 'output_v_target_now', 'output_j_target_now', 'v_cruise_kph')
 
 
-def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time, v_cruise_kph):
+def publish_rom_plan(ref, rom, sm, pm, gc, planner_execution_time, v_cruise_kph):
   """the phone ROM's plan, published with the reference planner's message (its set speed, nav and signal fields);
   the reference planner starts its next plan from what was sent"""
   kept = {k: getattr(ref, k) for k in PUBLISHED}
@@ -79,7 +79,7 @@ def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time, v_cruise_
   source = ref.mpc.source
   ref.mpc.source = rom.mpc.source
   try:
-    ref.publish(sm, pm, carrot, planner_execution_time=planner_execution_time)
+    ref.publish(sm, pm, gc, planner_execution_time=planner_execution_time)
   finally:
     ref.mpc.source = source
     for k, v in kept.items():
@@ -101,11 +101,11 @@ def main():
   stopping_lead_filter = StoppingLeadFilter()
   tunnel = Tunnel(DT_MDL)
 
-  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'carrotMan'])
+  pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'gcMan'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
                             'livePose', 'roadCameraState', 'gpsLocationExternal'],
                            poll='modelV2', ignore_avg_freq=['radarState'])
-  carrot = CarrotPlanner()
+  gc = GcPlanner()
   model_frame = 0
 
   while True:
@@ -119,7 +119,7 @@ def main():
           CP.openpilotLongitudinalControl
           and sm['controlsState'].longControlState == car.CarControl.Actuators.LongControlState.stopping
           and not sm['selfdriveState'].experimentalMode
-          and getattr(carrot, 'mode', 'acc') == 'acc'
+          and getattr(gc, 'mode', 'acc') == 'acc'
           and not sm['carState'].gasPressed
         ),
         v_ego=sm['carState'].vEgo,
@@ -131,21 +131,21 @@ def main():
       )
       planner_sm = RadarStateOverride(sm, stopping_radar_state)
 
-      longitudinal_planner.update(planner_sm, carrot)
+      longitudinal_planner.update(planner_sm, gc)
       # the car's set speed with the nav app's cap and the auto turn control's slowdown (no vision curve, no eco)
       v_cruise_kph = min(sm['carState'].vCruise, longitudinal_planner.nav_cap_kph, V_CRUISE_MAX)
       # the start from a standstill, before the model lets go: behind a lead before the model's stop point, or with no
       # lead at the reference's green (its start conditions; not with a blinker on)
-      green = (carrot.trafficState == TrafficState.green and not carrot.carrot_stay_stop
+      green = (gc.trafficState == TrafficState.green and not gc.gc_stay_stop
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
-      planner_np.update(sm, v_cruise_kph, carrot.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
+      planner_np.update(sm, v_cruise_kph, gc.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
                         tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo))
       planner_execution_time = time.monotonic() - planner_start
-      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, carrot, planner_execution_time, v_cruise_kph)
-      carrot_man = messaging.new_message('carrotMan')
-      carrot_man.valid = True
-      longitudinal_planner.fill_carrot_man(carrot_man.carrotMan)
-      pm.send('carrotMan', carrot_man)
+      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, gc, planner_execution_time, v_cruise_kph)
+      gc_man = messaging.new_message('gcMan')
+      gc_man.valid = True
+      longitudinal_planner.fill_gc_man(gc_man.gcMan)
+      pm.send('gcMan', gc_man)
 
       model_frame += 1
       ldw.update(model_frame, sm['modelV2'], sm['carState'], sm['carControl'])

@@ -39,7 +39,7 @@ a.out
 *.vcd
 *.qm
 *_pyx.cpp
-selfdrive/carrot/radar_motion/_motion_native.cpp
+selfdrive/gc/radar_motion/_motion_native.cpp
 config.json
 clcache
 compile_commands.json

@@ -15,7 +15,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_specific import CarSpecificEvents
-from openpilot.selfdrive.carrot.cruise_gap import GAP_PARAM, next_gap, read_gap
+from openpilot.selfdrive.gc.cruise_gap import GAP_PARAM, next_gap, read_gap
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
@@ -99,7 +99,7 @@ class SelfdriveD:
     # TODO: de-couple selfdrived with card/conflate on carState without introducing controls mismatches
     self.car_state_sock = messaging.sub_sock('carState', timeout=20)
 
-    ignore = self.sensor_packets + self.gps_packets + ['alertDebug', 's20Noo', 'carrotMan']
+    ignore = self.sensor_packets + self.gps_packets + ['alertDebug', 's20Noo', 'gcMan']
     if SIMULATION:
       ignore += ['driverCameraState', 'managerState']
     if REPLAY:
@@ -112,7 +112,7 @@ class SelfdriveD:
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'livePose', 'liveDelay',
                                    'managerState', 'liveParameters', 'radarState', 'liveTorqueParameters',
                                    'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark', 'audioFeedback',
-                                   's20Noo', 'carrotMan'] + \
+                                   's20Noo', 'gcMan'] + \
                                    self.camera_packets + self.sensor_packets + self.gps_packets,
                                   ignore_alive=ignore, ignore_avg_freq=ignore,
                                   ignore_valid=ignore, frequency=int(1/DT_CTRL))
@@ -572,16 +572,16 @@ class SelfdriveD:
       if (meta.laneChangeState == LaneChangeState.laneChangeStarting and
           meta.atcLaneChange and
           self.atc_lane_change_state_last in (LaneChangeState.off, LaneChangeState.preLaneChange) and
-          self.sm.alive['carrotMan'] and self.sm.valid['carrotMan']):
+          self.sm.alive['gcMan'] and self.sm.valid['gcMan']):
         # Cereal enum readers compare equal to integer constants but hash by
         # their string name, so integer-key dictionary lookup drops real cues.
         direction = str(meta.laneChangeDirection)
-        atc_type = self.sm['carrotMan'].atcType.removesuffix(' prepare')
+        atc_type = self.sm['gcMan'].atcType.removesuffix(' prepare')
         if direction in ('left', 'right') and atc_type in (f'fork {direction}', f'atc {direction}', f'turn {direction}'):
           self.events.add(EventName.audioLaneChange)
       self.atc_lane_change_state_last = meta.laneChangeState
-    if self.sm.alive['carrotMan']:
-      atc_type = self.sm['carrotMan'].atcType
+    if self.sm.alive['gcMan']:
+      atc_type = self.sm['gcMan'].atcType
       if atc_type != self.atc_type_last:
         if "prepare" not in atc_type and "prepare" in self.atc_type_last: # fork left/right prepare -> fork left/right
           pass

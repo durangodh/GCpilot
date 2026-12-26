@@ -364,7 +364,7 @@ def noo_fields(sm, noo_on=None, set_kph=0.0):
   sends the bridge (0: the app shows it off), atcMode 1 while ATC acts on a turn or lane change now, atcDirection the
   turn being steered (left negative), atcBlend 0, noo the lane change toward the route (dir), the reference's
   atcType (reason) and the driver's blinker against it (cancel); no lane counts. atcSpeed: the speed ATC slows to for
-  the turn (carrotMan desiredSpeed, source "atc"; speed only or steering and speed) while it is under the set speed,
+  the turn (gcMan desiredSpeed, source "atc"; speed only or steering and speed) while it is under the set speed,
   for the status line ("감속 25km/h"); absent otherwise."""
   out = {"atcMode": 0, "nooMode": 0, "atcBlend": 0.0, "atcDirection": 0, "noo": {}}
   if noo_on is None:
@@ -383,8 +383,8 @@ def noo_fields(sm, noo_on=None, set_kph=0.0):
   except Exception:  # noqa: BLE001
     return {"atcMode": 0, "nooMode": 0, "atcBlend": 0.0, "atcDirection": 0, "noo": {}}
   try:
-    if sm.seen["carrotMan"] and sm.alive["carrotMan"]:
-      cm = sm["carrotMan"]
+    if sm.seen["gcMan"] and sm.alive["gcMan"]:
+      cm = sm["gcMan"]
       atc_kph = fin(f(cm, "desiredSpeed"))
       if str(f(cm, "desiredSource", default="")) == "atc" and 0 < atc_kph < 250 and atc_kph < fin(set_kph) - 0.5:
         out["atcSpeed"] = int(round(atc_kph))
@@ -603,13 +603,13 @@ class NavSelectionSync:
 
 class MapFrameServer:
   """TCP 7211: forward the nav app's own compressed pictures without decoding (g_blinker MapFrameServer)"""
-  ASSETS = ((b"MAP1", "carrot_navi_map.jpg", MAP_MAX_BYTES, MAP_IDLE_JPEG),
-            (b"TBT1", "carrot_navi_tbt_current_full.png", OVERLAY_MAX_BYTES, b""),
-            (b"TBT2", "carrot_navi_tbt_next.png", OVERLAY_MAX_BYTES, b""),
-            (b"TBT3", "carrot_navi_tbt_current_compact.png", OVERLAY_MAX_BYTES, b""),
-            (b"XRD1", "carrot_navi_crossroad.png", OVERLAY_MAX_BYTES, b""),
-            (b"LANE", "carrot_navi_lane_bottom.png", OVERLAY_MAX_BYTES, b""),
-            (b"SIG1", "carrot_navi_traffic_signal.png", OVERLAY_MAX_BYTES, b""))
+  ASSETS = ((b"MAP1", "gc_navi_map.jpg", MAP_MAX_BYTES, MAP_IDLE_JPEG),
+            (b"TBT1", "gc_navi_tbt_current_full.png", OVERLAY_MAX_BYTES, b""),
+            (b"TBT2", "gc_navi_tbt_next.png", OVERLAY_MAX_BYTES, b""),
+            (b"TBT3", "gc_navi_tbt_current_compact.png", OVERLAY_MAX_BYTES, b""),
+            (b"XRD1", "gc_navi_crossroad.png", OVERLAY_MAX_BYTES, b""),
+            (b"LANE", "gc_navi_lane_bottom.png", OVERLAY_MAX_BYTES, b""),
+            (b"SIG1", "gc_navi_traffic_signal.png", OVERLAY_MAX_BYTES, b""))
 
   def __init__(self, port=MAP_PORT):
     self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -719,7 +719,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
     sm = SubMaster(["carState", "carControl", "controlsState", "selfdriveState", "deviceState", "modelV2",
                               "radarState", "longitudinalPlan", "extrinsicsCalibration", "lateralTorqueParameters",
                               "vehicleParameters", "carParams", "s20Mad", "peripheralState", "gpsLocationExternal",
-                              "s20Noo", "carrotMan"],
+                              "s20Noo", "gcMan"],
                    ignore_alive=True)
   sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)

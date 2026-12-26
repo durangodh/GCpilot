@@ -7,7 +7,7 @@ from openpilot.common.constants import CV
 from openpilot.common.numpy_fast import clip
 from openpilot.common.params import Params
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
-from openpilot.selfdrive.carrot.cruise_gap import GAP_PARAM, next_gap, read_gap
+from openpilot.selfdrive.gc.cruise_gap import GAP_PARAM, next_gap, read_gap
 
 V_CRUISE_MIN_CRUISE_STATE = 5  # GC pilot: set speed from 5 km/h (SET, -, RES, at a stop too)
 

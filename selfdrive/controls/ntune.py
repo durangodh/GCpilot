@@ -21,7 +21,7 @@ CONF_LAT_TORQUE_FILE = '/data/ntune/'+GroupType.TORQUE+'.json'
 ntunes = {}
 
 # GC pilot: the accel / brake page's defaults, as the phone ROM's
-# GC pilot (on request 2026-12-18): comfort brake 2.4 and stop distance 5.5 m as the reference (StopDistanceCarrot 550)
+# GC pilot (on request 2026-12-18): comfort brake 2.4 and stop distance 5.5 m as the reference (StopDistanceGc 550)
 # GC pilot (2026-12-19): action time 0.2 s as the reference (LongActuatorDelay 20); 0.5 s crashed in the lead
 # decel-to-stop maneuvers (2 and 3 m/s^2) of the longitudinal simulator
 # GC pilot (on request 2026-12-24): stop distance 5.0 m, now that the stop behind a car goes by it (model_stop.py)
@@ -189,7 +189,7 @@ class nTune():
   def checkValidSCC(self):
     updated = False
 
-    # GC pilot: the planner (selfdrive/carrot/carrot_functions.py, longitudinal_planner.py) reads these live.
+    # GC pilot: the planner (selfdrive/gc/gc_functions.py, longitudinal_planner.py) reads these live.
     # Defaults: the reference's action time 0.2 s, brake strength 2.4; stop distance 5.0 m. A value still at an
     # earlier GC default moves over once (v2: 2.4 -> 2.6 and 5.5 -> 5.0 m; v3: 0.2 -> 0.5 s; v4: back to 2.4 and
     # 5.5 m; v5: 0.5 -> 0.2 s; v6: 5.5 -> 5.0 m).

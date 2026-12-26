@@ -38,14 +38,14 @@ PROTOCOL_VERSION = 2
 STATE_WRITE_INTERVAL_S = 0.20
 SOURCES = {1: "tmap", 2: "naver", 3: "kakao"}
 # pictures for the S20 HUD (s20/hud/remote_hud.py forwards these files unchanged), only subscribed with S20Hud on
-MAP_FILE = os.path.join(SHM, "carrot_navi_map.jpg")
+MAP_FILE = os.path.join(SHM, "gc_navi_map.jpg")
 OVERLAY_FILES = {
-  "tbt_current_compact": os.path.join(SHM, "carrot_navi_tbt_current_compact.png"),
-  "tbt_current_full": os.path.join(SHM, "carrot_navi_tbt_current_full.png"),
-  "crossroad_expanded": os.path.join(SHM, "carrot_navi_crossroad.png"),
-  "tbt_next": os.path.join(SHM, "carrot_navi_tbt_next.png"),
-  "lane_bottom": os.path.join(SHM, "carrot_navi_lane_bottom.png"),
-  "traffic_signal": os.path.join(SHM, "carrot_navi_traffic_signal.png"),
+  "tbt_current_compact": os.path.join(SHM, "gc_navi_tbt_current_compact.png"),
+  "tbt_current_full": os.path.join(SHM, "gc_navi_tbt_current_full.png"),
+  "crossroad_expanded": os.path.join(SHM, "gc_navi_crossroad.png"),
+  "tbt_next": os.path.join(SHM, "gc_navi_tbt_next.png"),
+  "lane_bottom": os.path.join(SHM, "gc_navi_lane_bottom.png"),
+  "traffic_signal": os.path.join(SHM, "gc_navi_traffic_signal.png"),
 }
 BINARY_HEADER = struct.Struct(">4sBBBBIIQQIHH")
 MAX_MAP_FRAME_BYTES, MAX_LANE_FRAME_BYTES = 2 * 1024 * 1024, 512 * 1024

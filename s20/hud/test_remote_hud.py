@@ -223,8 +223,8 @@ class TestRemoteHud(unittest.TestCase):
 
   def test_noo_atc_speed(self):
     """the speed ATC slows to for the turn, only while it is under the set speed"""
-    sm = SM(SERVICES + ["s20Noo", "carrotMan"])
-    cm = sm.data["carrotMan"]
+    sm = SM(SERVICES + ["s20Noo", "gcMan"])
+    cm = sm.data["gcMan"]
     cm.desiredSpeed, cm.desiredSource = 25, "atc"
     self.assertEqual(rh.noo_fields(sm, noo_on=True, set_kph=60)["atcSpeed"], 25)
     self.assertNotIn("atcSpeed", rh.noo_fields(sm, noo_on=True, set_kph=25))  # not under the set speed
@@ -232,7 +232,7 @@ class TestRemoteHud(unittest.TestCase):
     cm.desiredSpeed, cm.desiredSource = 250, ""
     self.assertNotIn("atcSpeed", rh.noo_fields(sm, noo_on=True, set_kph=60))  # no turn ahead
     cm.desiredSpeed, cm.desiredSource = 25, "atc"
-    sm.alive["carrotMan"] = False
+    sm.alive["gcMan"] = False
     self.assertNotIn("atcSpeed", rh.noo_fields(sm, noo_on=True, set_kph=60))  # planner not sending
 
   def test_s20_gps_fields(self):

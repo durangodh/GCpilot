@@ -134,7 +134,7 @@ procs = [
   PythonProcess("pigeond", "system.ubloxd.pigeond", ublox, enabled=TICI),
   PythonProcess("plannerd", "selfdrive.controls.plannerd", not_long_maneuver),
   PythonProcess("maneuversd", "tools.longitudinal_maneuvers.maneuversd", long_maneuver),
-  PythonProcess("radard", "selfdrive.carrot.radar.radard_dpath", only_onroad),
+  PythonProcess("radard", "selfdrive.gc.radar.radard_dpath", only_onroad),
   PythonProcess("hardwared", "system.hardware.hardwared", always_run),
   #PythonProcess("tombstoned", "system.tombstoned", always_run, enabled=not PC),
   # npilot: 운전 중이라도 인게이지가 아니면 소프트웨어 화면에서 업데이트를 확인·다운로드·설치할 수 있게 한다(운전 중에는 새 자동 확인을 시작하지 않음, updated.py)

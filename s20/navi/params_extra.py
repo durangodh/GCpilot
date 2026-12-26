@@ -132,7 +132,7 @@ CAMERA_REF_KEY = "S20NaviCamRef1"
 
 
 def migrate_camera_ref(d: str | None = None) -> None:
-  """once (2026-12-19), after migrate_camera_defaults: cameras and bumps as the reference (carrot-wip 562c031a6), at
+  """once (2026-12-19), after migrate_camera_defaults: cameras and bumps as the reference (562c031a6), at
   1.20 m/s^2 and at a camera's limit 6 s before it (100 -> 60 camera: from about 300 m instead of 670 m). Only the
   earlier defaults move (0.40 / 0.80, 5 s / 7 s); a value the driver chose stays."""
   _migrate_defaults(CAMERA_REF_KEY, (("AutoNaviSpeedCtrlEnd", 5, 6), ("AutoNaviSpeedCtrlEnd", 7, 6),
@@ -143,7 +143,7 @@ CURVE_REF_KEY = "S20CurveRef1"
 
 
 def migrate_curve_ref(d: str | None = None) -> None:
-  """once (2026-12-19), after migrate_curve_mode: the vision curve speed's factor as the reference now (carrot-wip
+  """once (2026-12-19), after migrate_curve_mode: the vision curve speed's factor as the reference now (its
   562c031a6, AutoCurveSpeedFactor 100 %), from the earlier default 120 % (about 9 % faster through a curve). A value
   the driver chose stays."""
   _migrate_defaults(CURVE_REF_KEY, (("AutoCurveSpeedFactor", 120, 100),), d)
@@ -153,7 +153,7 @@ ROAD_ADJUST_REF_KEY = "S20RoadAdjustRef1"
 
 
 def migrate_road_adjust_ref(d: str | None = None) -> None:
-  """once (2026-12-20): when the road limit goes down, the set speed is kept, as the reference (carrot-wip 562c031a6,
+  """once (2026-12-20): when the road limit goes down, the set speed is kept, as the reference (562c031a6,
   AutoRoadSpeedAdjust 0), from the earlier default 50 (halfway). A value the driver chose stays."""
   _migrate_defaults(ROAD_ADJUST_REF_KEY, (("AutoRoadSpeedAdjust", 50, 0),), d)
 

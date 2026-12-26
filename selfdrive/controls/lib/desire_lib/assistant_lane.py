@@ -9,10 +9,10 @@ import math
 import re
 import time
 
-from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
+from openpilot.selfdrive.gc.bluetooth.model import atomic_json, read_json
 from openpilot.selfdrive.controls.lib.desire_lib.indicator_feedback import TapEcho
 
-ROOT = Path('/dev/shm/carrot-assistant-lane')
+ROOT = Path('/dev/shm/gc-assistant-lane')
 IDENTITY = re.compile(r'^[A-Za-z0-9_-]{43}$')
 TERMINAL = {'completed', 'rejected', 'expired', 'interrupted', 'unverified', 'cancelled'}
 

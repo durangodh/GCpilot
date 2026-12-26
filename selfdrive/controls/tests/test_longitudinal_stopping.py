@@ -32,10 +32,10 @@ def test_planner_uses_current_mpc_or_model_stop_without_early_override(mode, mpc
                and any(isinstance(x, ast.Assign) and any(ast.unparse(t) == 'self.output_should_stop' for t in x.targets)
                        for x in n.body))
   # GC pilot: the planner ends with the screen's signal alert (update_signal_alert)
-  state = SimpleNamespace(mpc=SimpleNamespace(mode=mode), update_signal_alert=lambda sm, carrot: None)
-  # GC pilot: the output is clipped to the top accel by speed (carrot.get_carrot_accel)
-  carrot = SimpleNamespace(get_carrot_accel=lambda v: 2.0)
-  ns = {'self': state, 'sm': None, 'carrot': carrot, 'v_ego': 5., 'output_should_stop_mpc': mpc_stop, 'output_should_stop_e2e': model_stop,
+  state = SimpleNamespace(mpc=SimpleNamespace(mode=mode), update_signal_alert=lambda sm, gc: None)
+  # GC pilot: the output is clipped to the top accel by speed (gc.get_gc_accel)
+  gc = SimpleNamespace(get_gc_accel=lambda v: 2.0)
+  ns = {'self': state, 'sm': None, 'gc': gc, 'v_ego': 5., 'output_should_stop_mpc': mpc_stop, 'output_should_stop_e2e': model_stop,
         'output_a_target_mpc': -.3, 'output_a_target_e2e': -.5, 'output_a_target_base': -.3,
         'output_v_target_mpc': .6, 'output_v_target_now_e2e': .4}
   state.j_desired_trajectory = [0.]

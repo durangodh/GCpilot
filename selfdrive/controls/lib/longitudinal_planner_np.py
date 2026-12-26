@@ -37,7 +37,7 @@ from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.carrot.cruise_gap import GAP_DEFAULT, read_gap
+from openpilot.selfdrive.gc.cruise_gap import GAP_DEFAULT, read_gap
 from openpilot.selfdrive.controls.ntune import ntune_scc_get, ntune_stop_distance
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
