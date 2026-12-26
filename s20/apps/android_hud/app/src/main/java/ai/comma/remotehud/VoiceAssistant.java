@@ -204,6 +204,11 @@ public final class VoiceAssistant {
 
     private static volatile boolean micOpsGranted;
     private SpeechRecognizer recognizer;   // main thread only
+    /** This app's own recording handed to the recognizer (see VoiceAudioFeed); main thread only. */
+    private VoiceAudioFeed feed;
+    /** Own-recording tries in a row that heard nothing; at OWN_AUDIO_MAX_FAILS it is skipped until restart. */
+    private static int ownAudioFails;
+    private static final int OWN_AUDIO_MAX_FAILS = 2;
     /** Last partial transcript: used when the final result is empty or times out. */
     private volatile String lastPartial = "";
     private AudioFocusRequest listenFocus;  // main thread only
@@ -239,10 +244,19 @@ public final class VoiceAssistant {
                 return;
             }
             recognizer = SpeechRecognizer.createSpeechRecognizer(context);
-            recognizer.setRecognitionListener(new ServiceListener(mySession));
+            Intent intent = recognizerIntent(context);
+            boolean own = false;
+            if (ownAudioFails < OWN_AUDIO_MAX_FAILS && VoiceAudioFeed.supported()) {
+                feed = new VoiceAudioFeed();
+                own = feed.start(intent);
+                if (!own) feed = null;
+            }
+            HudDiagnostics.log("voice-src: " + (own ? "own recording" : "recognizer's own microphone"));
+            recognizer.setRecognitionListener(new ServiceListener(mySession, own));
             holdListenFocus();
             watchRecordings();
-            recognizer.startListening(recognizerIntent(context));
+            recognizer.startListening(intent);
+            if (feed != null) feed.releaseReadEnd();
         } catch (Exception e) {
             Log.w(TAG, "service recognizer failed", e);
             launchActivityFallback();
@@ -377,6 +391,10 @@ public final class VoiceAssistant {
     }
 
     private void destroyRecognizer() {
+        if (feed != null) {
+            feed.stop();
+            feed = null;
+        }
         unwatchRecordings();
         releaseListenFocus();
         if (recognizer != null) {
@@ -409,10 +427,12 @@ public final class VoiceAssistant {
 
     private final class ServiceListener implements RecognitionListener {
         private final int mySession;
+        private final boolean own;
         private boolean ready;
 
-        ServiceListener(int mySession) {
+        ServiceListener(int mySession, boolean own) {
             this.mySession = mySession;
+            this.own = own;
         }
 
         private boolean current() {
@@ -433,6 +453,7 @@ public final class VoiceAssistant {
         @Override
         public void onResults(Bundle results) {
             destroyRecognizer();
+            if (own) ownAudioFails = 0;
             if (current()) onSpeechCandidates(candidates(results));
         }
 
@@ -444,7 +465,16 @@ public final class VoiceAssistant {
                     || error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_CLIENT;
             boolean unheard = error == SpeechRecognizer.ERROR_NO_MATCH
                     || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
-            if (!ready && micBlocked) {
+            if (own && lastPartial.isEmpty() && (micBlocked || unheard || !ready)) {
+                // Own recording gave the recognizer nothing (it may not take a handed-over source,
+                // or the recording was silenced): listen again the usual way right now, and after
+                // OWN_AUDIO_MAX_FAILS such tries stop trying it until the app restarts.
+                ownAudioFails++;
+                HudDiagnostics.log("voice-src: own recording heard nothing (error " + error + ", "
+                        + ownAudioFails + "/" + OWN_AUDIO_MAX_FAILS + "), the recognizer's microphone");
+                show(State.LISTENING, "다시 듣는 중", "한 번 더 말씀하세요", LISTEN_TIMEOUT_MS);
+                main.post(() -> startServiceRecognizer(mySession));
+            } else if (!ready && micBlocked) {
                 Log.w(TAG, "background microphone blocked (" + error + "), using VoiceActivity");
                 launchActivityFallback();
             } else if (unheard && !lastPartial.isEmpty()) {
