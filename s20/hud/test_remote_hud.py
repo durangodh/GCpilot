@@ -70,12 +70,15 @@ class TestRemoteHud(unittest.TestCase):
   def test_slowdown_reason(self):
     ctrl = {"t": time.time(), "apply_kph": 62.4, "apply_source": "cam"}
     pkt = rh.build_packet(SM(SERVICES), None, ctrl, None, rh.TripReport(), 1)
-    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (62, "cam", False))
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (62, "카메라", False))
     for c in (dict(ctrl, apply_kph=90.2), dict(ctrl, apply_source=""), dict(ctrl, t=time.time() - 5)):
       self.assertNotIn("applySpeed", rh.build_packet(SM(SERVICES), None, c, None, rh.TripReport(), 1))
-    # NOO turns read "turn"
+    # NOO turns read "회전"
     pkt = rh.build_packet(SM(SERVICES), None, dict(ctrl, apply_kph=30, apply_source="noo"), None, rh.TripReport(), 1)
-    self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (30, "turn"))
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (30, "회전"))
+    for source, reason in (("bump", "방지턱"), ("section", "구간")):
+      pkt = rh.build_packet(SM(SERVICES), None, dict(ctrl, apply_kph=30, apply_source=source), None, rh.TripReport(), 1)
+      self.assertEqual((pkt["applySource"], pkt["applyCurve"]), (reason, False))
     # the nav route's curve in the curve's slot
     pkt = rh.build_packet(SM(SERVICES), None, dict(ctrl, apply_kph=45, apply_source="route"), None, rh.TripReport(), 1)
     self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (45, "커브", True))
@@ -92,7 +95,7 @@ class TestRemoteHud(unittest.TestCase):
     self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (50, "커브"))
     # a camera under the curve speed wins
     pkt = rh.build_packet(sm, None, dict(ctrl, apply_kph=40.0), None, rh.TripReport(), 1)
-    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (40, "cam", False))
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (40, "카메라", False))
 
   def test_steering_wheel_as_g_blinker(self):
     sm = SM(SERVICES)
