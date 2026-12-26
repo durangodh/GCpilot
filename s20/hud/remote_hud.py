@@ -441,7 +441,7 @@ CURVE_SOURCES = ("vturn", "curve")
 
 def slowdown(ctrl, lp, cs, set_kph):
   """the speed applied under the set speed and why, as the S20 screen shows it (the reference HUD): the lowest of the
-  nav limiter's apply_kph / apply_source (planner_hook; NOO turns as "turn"), the planner's vision curve speed
+  nav limiter's apply_kph / apply_source (planner_hook; NOO turns as "turn"), the model's speed for a curve
   (longitudinalPlan.curveSpeedKph, "vturn") and the stock longitudinal max speed (carState.exState.applyMaxSpeed,
   "curve" when the curve lowered it) -> (km/h, source, curve family) or None"""
   if not 0 < set_kph < 255:  # 255: cruise off (the stock max speed keeps its last value)

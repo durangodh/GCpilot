@@ -39,6 +39,7 @@ from openpilot.selfdrive.carrot.cruise_gap import GAP_DEFAULT, read_gap
 from openpilot.selfdrive.controls.ntune import ntune_scc_get, ntune_stop_distance
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
+from openpilot.selfdrive.controls.lib.curve_display import CurveDisplay
 from openpilot.selfdrive.controls.lib.curve_speed import MAX_ACCEL_OFFSET, CurveSpeed
 from openpilot.selfdrive.controls.lib.lead_catchup import LeadCatchup
 from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartCap, read_lead_start
@@ -153,6 +154,8 @@ class LongitudinalPlannerNp:
     self.lead_start_cap = LeadStartCap()
     self.model_stop = ModelStop(dt)
     self.lead_catchup = LeadCatchup(dt)
+    self.curve_display = CurveDisplay(dt)
+    self.curve_kph = 0.0  # shown over the set speed, the cluster's km/h; 0 none
     self.lead_catchup_on = True
     self.tunnel_gap = 0.0      # the part a tunnel adds to the following distance
     self.t_follow_extra = 0.0  # s, what of it is on
@@ -204,6 +207,7 @@ class LongitudinalPlannerNp:
       self.curve_speed.reset()
       self.model_stop.reset()
       self.lead_catchup.reset()
+      self.curve_display.reset()
 
     self.update_early_start(sm, lead_follow, green, reset_state)
 
@@ -309,3 +313,7 @@ class LongitudinalPlannerNp:
     a_prev = self.output_a_target
     self.output_a_target = float(np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX))
     self.cruise_speed.follow(a_prev, self.output_a_target)
+
+    v_curve = 0.0 if reset_state else self.curve_display.update(sm['modelV2'], sm['liveParameters'].roll, v_ego, self.output_a_target,
+                                                                self.mpc.source == LongitudinalPlanSource.e2e)
+    self.curve_kph = v_curve * CV.MS_TO_KPH / (vCluRatio if vCluRatio > 0.5 else 1.0)

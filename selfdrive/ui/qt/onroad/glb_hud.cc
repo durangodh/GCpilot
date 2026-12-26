@@ -23,6 +23,8 @@
 #include <QJsonObject>
 #include <QNetworkInterface>
 #include <QPainterPath>
+#include <QPolygonF>
+#include <QTransform>
 
 #include "common/params.h"
 #include "common/timing.h"
@@ -1077,109 +1079,54 @@ void glowLine(QPainter &p, qreal x, qreal y, qreal w, const QColor &col, qreal h
   p.restore();
 }
 
-// smooth noise 0..1 on a grid (value noise), the same every time
-qreal brushNoise(qreal x, qreal y) {
-  auto cell = [](int i, int j) {
-    uint32_t n = (uint32_t)i * 374761393u + (uint32_t)j * 668265263u + 20261214u;
-    n = (n ^ (n >> 13)) * 1274126177u;
-    return ((n ^ (n >> 16)) & 0xffff) / 65535.0;
-  };
-  const int i = (int)std::floor(x), j = (int)std::floor(y);
-  qreal u = x - i, v = y - j;
-  u = u * u * (3 - 2 * u);
-  v = v * v * (3 - 2 * v);
-  return (cell(i, j) * (1 - u) + cell(i + 1, j) * u) * (1 - v) + (cell(i, j + 1) * (1 - u) + cell(i + 1, j + 1) * u) * v;
-}
-
-qreal smoothStep(qreal a, qreal b, qreal x) {
-  const qreal u = std::clamp((x - a) / (b - a), 0.0, 1.0);
-  return u * u * (3 - 2 * u);
-}
-
-// a slightly bowed stroke of a flat brush from left to right: a round start, parallel bristle marks lighter and darker, a
-// slit opening past the middle and the bristles ending in tufts of different lengths
+// a straight stroke of a wide brush from left to right (on request): a blotted, ragged start, a full body and the bristles
+// running dry into long thin points, with a few loose flecks. Drawn on 1850 x 236, scaled to w x h
 QImage brushImage(qreal w, qreal h, const QColor &col) {
+  static const QPolygonF body({
+    {110, 14}, {113, 2}, {131, 9}, {160, 8}, {161, 2}, {225, 4}, {368, 17}, {362, 27}, {525, 33}, {705, 30}, {865, 33},
+    {962, 34}, {868, 37}, {884, 40}, {1245, 43}, {1220, 48}, {1236, 53}, {1458, 54}, {1397, 58}, {1420, 67}, {1650, 66},
+    {1670, 73}, {1755, 79}, {1848, 86}, {1760, 92}, {1646, 96}, {1670, 104}, {1791, 105}, {1726, 111}, {1704, 119},
+    {1827, 121}, {1726, 126}, {1434, 132}, {1440, 136}, {1622, 138}, {1450, 144}, {1486, 149}, {1625, 150}, {1786, 153},
+    {1774, 159}, {1704, 155}, {1502, 157}, {1710, 161}, {1526, 165}, {1332, 173}, {1427, 170}, {1404, 178}, {1330, 182},
+    {1750, 188}, {1308, 192}, {1326, 199}, {1480, 200}, {1404, 205}, {1254, 208}, {1332, 211}, {1274, 214}, {985, 207},
+    {873, 207}, {986, 212}, {884, 215}, {524, 227}, {254, 236}, {60, 227}, {79, 205}});
+  // the blots at the start, round
+  static const QPolygonF start({{79, 205}, {44, 195}, {16, 181}, {24, 168}, {50, 160}, {70, 161}, {68, 151}, {24, 152}, {0, 136}, {10, 119}, {44, 110}});
+  static const QPolygonF ragged({{44, 110}, {34, 100}, {46, 93}, {22, 68}, {44, 60}, {23, 45}, {43, 34}, {50, 21}, {80, 18}, {86, 23}, {110, 14}});
+  static const std::vector<QPolygonF> slits = {
+    QPolygonF({{923, 168}, {1170, 168}, {1254, 163}, {1502, 157}, {1526, 165}, {1332, 173}, {1300, 176}, {1105, 174}, {925, 172}}),
+    QPolygonF({{1264, 147}, {1294, 143}, {1392, 143}, {1412, 147}, {1326, 149}}),
+    QPolygonF(QRectF(1105, 47, 28, 4)), QPolygonF(QRectF(1177, 142, 21, 4)), QPolygonF(QRectF(1366, 135, 24, 3)),
+    QPolygonF(QRectF(1196, 178, 72, 4)), QPolygonF(QRectF(1125, 205, 14, 3)), QPolygonF(QRectF(1371, 65, 21, 2))};
+  static const std::vector<QPolygonF> flecks = {
+    QPolygonF({{6, 15}, {30, 10}, {53, 17}, {30, 19}}), QPolygonF({{1280, 37}, {1296, 40}, {1290, 43}}),
+    QPolygonF({{1540, 205}, {1592, 196}, {1596, 203}, {1616, 210}, {1566, 207}})};
+
+  QPainterPath path;
+  path.addPolygon(body);
+  for (int i = 1; i + 1 < start.size(); i++) path.quadTo(start[i], (start[i] + start[i + 1]) / 2);
+  for (const QPointF &pt : ragged) path.lineTo(pt);
+  path.closeSubpath();
+  QPainterPath holes;
+  for (const QPolygonF &slit : slits) holes.addPolygon(slit), holes.closeSubpath();
+  path = path.subtracted(holes);
+  for (const QPolygonF &fleck : flecks) path.addPolygon(fleck), path.closeSubpath();
+
   const qreal pad = h * 0.6;
-  QImage img(QSize(int(w + 2 * pad), int(h * 1.2 + 2 * pad)), QImage::Format_ARGB32_Premultiplied);
+  QImage img(QSize(int(w + 2 * pad), int(h + 2 * pad)), QImage::Format_ARGB32_Premultiplied);
   img.fill(Qt::transparent);
-  const qreal mid = img.height() / 2.0, len = w / h;
-
-  // where the bristles end, from the top edge (-1) to the bottom edge (1)
-  static const qreal ends[][2] = {{-1.0, 0.76}, {-0.88, 0.86}, {-0.74, 0.90}, {-0.62, 0.97}, {-0.48, 0.99}, {-0.38, 0.92}, {-0.26, 0.96},
-                                  {-0.14, 0.97}, {0.02, 0.95}, {0.12, 0.94}, {0.22, 0.90}, {0.32, 0.80}, {0.42, 0.80}, {0.52, 0.93},
-                                  {0.64, 0.98}, {0.76, 1.0}, {0.88, 0.97}, {0.95, 0.90}, {1.0, 0.84}};
-  auto endAt = [&](qreal v) {
-    const int n = std::size(ends);
-    if (v <= ends[0][0]) return ends[0][1];
-    for (int i = 1; i < n; i++) {
-      if (v <= ends[i][0]) return ends[i - 1][1] + (ends[i][1] - ends[i - 1][1]) * (v - ends[i - 1][0]) / (ends[i][0] - ends[i - 1][0]);
-    }
-    return ends[n - 1][1];
-  };
-
-  QImage paint(img.size(), QImage::Format_ARGB32_Premultiplied);
-  paint.fill(Qt::transparent);
-  for (int x = int(pad) - 1; x < paint.width(); x++) {
-    const qreal px = x + 0.5 - pad, t = px / w, g = t * len;
-    if (t > 1.0) break;
-    // a slight bow: down past the start, up again to the right
-    const qreal center = mid + h * (0.24 * std::sin(M_PI * std::pow(std::max(t, 0.0), 0.85)) - 0.12 * t + 0.03 * (brushNoise(g * 0.5, 3.5) - 0.5));
-    const qreal half = h * (0.50 - 0.05 * smoothStep(0.3, 1.0, t));
-    const qreal rough_top = 0.05 * brushNoise(g * 0.8, 50.5) + 0.05 * brushNoise(g * 4, 70.5);
-    const qreal rough_low = 0.05 * brushNoise(g * 0.8, 40.5) + 0.04 * brushNoise(g * 4, 60.5);
-    // the slit opens past the middle
-    const qreal slit_v = 0.34 + 0.05 * (brushNoise(g * 0.9, 21.5) - 0.5);
-    const qreal slit_w = 0.17 * smoothStep(0.44, 0.74, t) * (0.6 + 0.8 * brushNoise(g * 0.7, 25.5)) - 0.03;
-    // and the brush gets drier
-    const qreal dry = 0.54 * std::pow(smoothStep(0.34, 1.0, t), 0.8);
-    for (int y = 0; y < paint.height(); y++) {
-      qreal sum = 0.0, tone = 0.0;
-      for (qreal dy : {0.125, 0.375, 0.625, 0.875}) {  // fine across the bristles
-        const qreal v = (y + dy - center) / half;
-        if (std::abs(v) > 1.05) continue;
-        // a round start, fuller at the top
-        const qreal u = v > 0 ? v * 0.97 : v * 0.88;
-        const qreal start = h * (0.55 * (1.0 - std::sqrt(std::max(0.0, 1.0 - u * u))) + 0.09 * brushNoise(v * 5 + 20, 1.5));
-        const qreal begin = smoothStep(start - 0.7, start + 0.9, px);
-        if (begin <= 0.0) continue;
-        const qreal edge = 1.0 - smoothStep(0.95 - (v > 0 ? rough_low : rough_top), 1.02 - (v > 0 ? rough_low : rough_top), std::abs(v));
-        const qreal tip = endAt(v) + 0.13 * (brushNoise(v * 12.0 + 40, 5.5) - 0.6) + 0.03 * (brushNoise(g * 7, v * 12 + 5) - 0.5);
-        const qreal end = 1.0 - smoothStep(tip - 0.010, tip + 0.004, t);
-        const qreal slit = smoothStep(slit_w - 0.03, slit_w + 0.03, std::abs(v - slit_v) + 0.07 * (brushNoise(g * 1.8, v * 9 + 15) - 0.5));
-        // small bare spots between the bristles, long and thin
-        const qreal grain = 0.45 * brushNoise(g * 0.8 + 7, v * 7.0 + 30) + 0.38 * brushNoise(g * 1.4 + 90, v * 15.0 + 80) + 0.17 * brushNoise(g * 3.5 + 50, v * 19.0 + 10);
-        const qreal wet = smoothStep(dry - 0.04, dry + 0.03, grain);
-        const qreal a = begin * edge * end * slit * wet;
-        sum += a;
-        // the bristle marks, the same along the whole stroke
-        tone += a * (0.45 * brushNoise(v * 11.0 + 60, 9.5 + g * 0.12) + 0.55 * brushNoise(v * 19.0 + 10, 33.5 + g * 0.22));
-      }
-      if (sum <= 0.0) continue;
-      const qreal k = std::clamp((tone / sum - 0.5) * 2.2, -1.0, 1.0);  // -1 dark .. 1 light
-      const QColor c = k > 0 ? QColor(int(col.red() + (255 - col.red()) * 0.28 * k), int(col.green() + (255 - col.green()) * 0.28 * k),
-                                      int(col.blue() + (255 - col.blue()) * 0.28 * k))
-                             : QColor(int(col.red() * (1 + 0.42 * k)), int(col.green() * (1 + 0.42 * k)), int(col.blue() * (1 + 0.42 * k)));
-      reinterpret_cast<QRgb *>(paint.scanLine(y))[x] = qPremultiply(qRgba(c.red(), c.green(), c.blue(), qRound(sum / 4.0 * col.alpha())));
-    }
-  }
   QPainter p(&img);
   p.setRenderHint(QPainter::Antialiasing);
-  // the neon glow: the paint itself, faint and spread around
-  QImage tint = paint;
-  {
-    QPainter t(&tint);
-    t.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    QColor g = col; g.setAlpha(255);
-    t.fillRect(tint.rect(), g);
+  path = QTransform::fromTranslate(pad, pad).scale(w / 1850.0, h / 236.0).map(path);
+  // the neon glow, faint
+  p.setBrush(Qt::NoBrush);
+  for (const qreal width : {14.0, 8.0}) {
+    QColor glow = col;
+    glow.setAlpha(22);
+    p.setPen(QPen(glow, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(path);
   }
-  p.setOpacity(0.022);
-  for (int r : {3, 6, 9})
-    for (int a = 0; a < 12; a++) {
-      const qreal ang = a * M_PI / 6.0;
-      p.drawImage(QPointF(r * std::cos(ang), r * std::sin(ang) * 0.8), tint);
-    }
-  p.setOpacity(1.0);
-  p.drawImage(0, 0, paint);
+  p.fillPath(path, col);
   return img;
 }
 
@@ -1379,65 +1326,74 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
   }
 
   // on request in neon: the speed glowing in the colour of what the car does (green speeding up, red slowing down,
-  // cyan steady) with a line under it; on the right the set speed in a white box and over it
-  // the speed applied now and why (the curve's: "커브 65"); no ACC / E2E / OFF (on request)
+  // cyan steady) with a line under it; on the right a white box in two: the speed applied now and why
+  // ("커브 65", "OP" with no slowdown) over the set speed ("SET" with none); no ACC / E2E / OFF (on request)
   {
     const int area_top = top_y + 168;
     const float v_ego_disp = std::max(0.0f, (float)car_state.getVEgoCluster()) * ms_to_disp;
     const QString speed_str = QString::number((int)(v_ego_disp + 0.5f));
     const float a_ego = car_state.getAEgo();
     const QColor glow = a_ego > 0.25f ? QColor(60, 220, 120) : a_ego < -0.35f ? QColor(255, 70, 70) : NEON_CYAN;
-    neonText(p, x0 + 6, area_top + 160, speed_str, speed_str.size() >= 3 ? 120 : 150, "SemiBold", glow);
-    // on request a brush stroke from left to right, a little lower so it stands off the speed, on under the set speed
-    brushLine(p, x0, area_top + 200, x1 - x0, glow, 40);
+    // on request the speed over the middle of a brush stroke: its top in line with the box's top, the stroke's bottom with
+    // the box's bottom (three digits as tall, only narrower)
+    const int speed_x = x0 + 127;
+    p.save();
+    p.translate(speed_x, 0);
+    p.scale(std::min(1.0, 236.0 / textWidth(speed_str, 184, "SemiBold")), 1.0);
+    neonText(p, 0, area_top + 142, speed_str, 184, "SemiBold", glow, Qt::AlignHCenter);
+    p.restore();
+    brushLine(p, speed_x - 131, area_top + 188, 262, glow, 34);
 
     // set speed (g_blinker: sccSmoother.cruiseMaxSpeed while openpilot is engaged; here carState.exState.cruiseMaxSpeed,
     // vCruiseCluster when the car port leaves it 0, and selfdriveState.enabled)
     float cruise_max = ex_state.getCruiseMaxSpeed();
     if (cruise_max <= 0.f) cruise_max = car_state.getVCruiseCluster();
     const bool is_cruise_set = s->engaged() && cruise_max >= 10.0f && cruise_max < 255.0f;
-    const QString cruise_str = is_cruise_set ? QString::number((int)(cruise_max * kph_to_disp + 0.5f)) : QString("--");
-    const QRectF capsule(x1 - 150, area_top + 64, 150, 104);
+    const QRectF box(x1 - 150, area_top + 8, 150, 198);
+    const int box_x = (int)box.center().x(), box_mid = (int)box.center().y();
     p.setPen(QPen(whiteA(217), 3));  // the set speed, gap and gear boxes in white (on request)
     p.setBrush(whiteA(25));
-    p.drawRoundedRect(capsule, 26, 26);
-    textAt(p, (int)capsule.center().x(), (int)capsule.top() + 30, "SET", 22, "Bold", QColor(120, 255, 120), Qt::AlignHCenter);
-    textAt(p, (int)capsule.center().x(), (int)capsule.bottom() - 14, cruise_str, 62, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+    p.drawRoundedRect(box, 26, 26);
+    p.drawLine(QPointF(box.left(), box_mid), QPointF(box.right(), box_mid));
+    if (is_cruise_set) {
+      textAt(p, box_x, box_mid + 71, QString::number((int)(cruise_max * kph_to_disp + 0.5f)), 62, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+    } else {
+      textAt(p, box_x, box_mid + 66, "SET", 46, "Bold", CT_WHITE, Qt::AlignHCenter, true);
+    }
 
     // the speed applied now and why, as the reference HUD: the lowest of the nav limiter's apply_kph / apply_source
-    // (cameras, bumps, sections, route curve), the auto turn control's speed, the planner's vision curve speed (it is only set when it is
-    // the lowest) and, on stock longitudinal, carState.exState.applyMaxSpeed. A small label over the number; the
-    // curve family (vision "vturn", stock "curve") in its own slot left of it so the number does not hop between the
-    // two places when the deciding source changes
-    struct Slow { float kph; QString label; bool curve; };
+    // (cameras, bumps, sections, route curve), the auto turn control's speed, the speed the model slows to for a curve
+    // (longitudinalPlan.curveSpeedKph) and, on stock longitudinal, carState.exState.applyMaxSpeed.
+    // The reason in a small label over the number, in the box over the set speed
+    struct Slow { float kph; QString source; };
     std::vector<Slow> slows;
     const NaviCtrl ctrl = readNaviCtrl();
     if (ctrl.fresh && ctrl.apply_kph > 0 && !ctrl.apply_source.isEmpty()) {
-      slows.push_back({ctrl.apply_kph, ctrl.apply_source.left(8), false});
+      slows.push_back({ctrl.apply_kph, ctrl.apply_source});
     }
     // the auto turn control's speed for the turn (ATC on, speed only or steering and speed), the reference's "atc"
     if (sm.alive("carrotMan")) {
       const auto cm = sm["carrotMan"].getCarrotMan();
-      if (cm.getDesiredSpeed() > 0 && cm.getDesiredSpeed() < 250) slows.push_back({(float)cm.getDesiredSpeed(), "atc", false});
+      if (cm.getDesiredSpeed() > 0 && cm.getDesiredSpeed() < 250) slows.push_back({(float)cm.getDesiredSpeed(), "atc"});
     }
     const float curve_kph = sm["longitudinalPlan"].getLongitudinalPlan().getCurveSpeedKph();
-    if (curve_kph > 0.5f) slows.push_back({curve_kph, "vturn", true});
+    if (curve_kph > 0.5f) slows.push_back({curve_kph, "curve"});
     const float apply_max = ex_state.getApplyMaxSpeed();
-    if (apply_max > 0.5f) slows.push_back({apply_max, ex_state.getCurveLimited() ? "curve" : "apply",
-                                           ex_state.getCurveLimited()});
+    if (apply_max > 0.5f) slows.push_back({apply_max, ex_state.getCurveLimited() ? "curve" : "apply"});
     const Slow *slow = nullptr;
     for (const Slow &c : slows) {
       if (is_cruise_set && c.kph < cruise_max - 0.5f && (slow == nullptr || c.kph < slow->kph)) slow = &c;
     }
     if (slow != nullptr) {
-      // the reference colours: the nav app's sources orange, the curve family a deeper orange
-      const QColor color = slow->curve ? QColor(255, 165, 0) : QColor(244, 172, 54);
-      const int cx = slow->curve ? (int)capsule.left() - 46 : (int)capsule.center().x();
-      const QString value = QString::number((int)(slow->kph * kph_to_disp + 0.5f));
-      textAt(p, cx, area_top + (slow->curve ? 14 : 20), slow->label, slow->curve ? 22 : 24, "Bold", color,
-             Qt::AlignHCenter, true);
-      textAt(p, cx, area_top + (slow->curve ? 46 : 58), value, slow->curve ? 36 : 46, "Bold", color,
-             Qt::AlignHCenter, true);
+      static const QMap<QString, QString> REASONS = {
+        {"curve", "커브"}, {"route", "커브"}, {"cam", "카메라"}, {"section", "구간단속"}, {"bump", "방지턱"},
+        {"noo", "회전"}, {"atc", "회전"},
+      };
+      const QColor color(255, 165, 0);
+      textAt(p, box_x, box_mid - 64, REASONS.value(slow->source, slow->source.left(8)), 26, "Bold", color, Qt::AlignHCenter, true);
+      textAt(p, box_x, box_mid - 14, QString::number((int)(slow->kph * kph_to_disp + 0.5f)), 54, "Bold", color, Qt::AlignHCenter, true);
+    } else {
+      textAt(p, box_x, box_mid - 33, "OP", 46, "Bold", CT_WHITE, Qt::AlignHCenter, true);
     }
   }
 

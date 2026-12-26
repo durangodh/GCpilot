@@ -135,7 +135,7 @@ class LongitudinalPlanner:
     # the reference carrotMan.vTurnSpeed (carrot_curve_speed): the vision turn speed, signed, always on
     self.lane_vturn = VisionCurveSpeed()
     self.v_turn_speed = NO_LIMIT_KPH
-    self.curve_kph = 0.0  # no vision curve speed lowers the set speed (the phone ROM's curve slowdown)
+    self.curve_kph = 0.0  # shown only, from plannerd (curve_display.py); no vision curve speed lowers the set speed
     self.signal_stop_go = 0
     self.go_left = 0.0
     self.nav_signal = 0

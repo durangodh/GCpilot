@@ -74,6 +74,7 @@ def publish_rom_plan(ref, rom, sm, pm, carrot, planner_execution_time, v_cruise_
   ref.output_v_target_now = float(np.interp(action_t, CONTROL_N_T_IDX, rom.v_desired_trajectory))
   ref.output_j_target_now = float(rom.j_desired_trajectory[0])
   ref.gap = rom.gap
+  ref.curve_kph = rom.curve_kph
   ref.v_cruise_kph = v_cruise_kph  # the set speed the plan drives to
   source = ref.mpc.source
   ref.mpc.source = rom.mpc.source
