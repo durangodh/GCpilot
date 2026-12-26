@@ -247,15 +247,21 @@ public final class VoiceAssistant {
                 show(State.ERROR, "음성 인식 서비스 없음", "Google 앱을 확인하세요", ERROR_MS);
                 return;
             }
-            recognizer = SpeechRecognizer.createSpeechRecognizer(context);
             Intent intent = recognizerIntent(context);
             boolean own = false;
-            if (ownAudioFails < OWN_AUDIO_MAX_FAILS && VoiceAudioFeed.supported()) {
+            // Car test 2026-12-27: Google's cloud recognizer drops the handed-over recording
+            // (error 11, server disconnected). The on-device recognizer is the one made to take it,
+            // so the own recording only goes to that one.
+            boolean onDevice = Build.VERSION.SDK_INT >= 33 && onDeviceAvailable();
+            if (ownAudioFails < OWN_AUDIO_MAX_FAILS && onDevice && VoiceAudioFeed.supported()) {
                 feed = new VoiceAudioFeed();
                 own = feed.start(intent);
                 if (!own) feed = null;
             }
-            HudDiagnostics.log("voice-src: " + (own ? "own recording" : "recognizer's own microphone"));
+            recognizer = own ? SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                    : SpeechRecognizer.createSpeechRecognizer(context);
+            HudDiagnostics.log("voice-src: " + (own ? "own recording, on-device recognizer"
+                    : "recognizer's own microphone" + (onDevice ? "" : " (no on-device recognizer)")));
             recognizer.setRecognitionListener(new ServiceListener(mySession, own));
             holdListenFocus();
             watchRecordings();
@@ -431,6 +437,30 @@ public final class VoiceAssistant {
         }
     };
 
+    private boolean onDeviceAvailable() {
+        try {
+            return SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean modelRequested;
+
+    /** Asks the on-device recognizer to fetch its Korean model (Android 13+), once per app run. */
+    private void requestKoreanModel() {
+        if (modelRequested || Build.VERSION.SDK_INT < 33) return;
+        modelRequested = true;
+        try {
+            SpeechRecognizer r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
+            r.triggerModelDownload(recognizerIntent(context));
+            HudDiagnostics.log("voice-src: on-device Korean model download requested");
+            main.postDelayed(r::destroy, 5_000L);
+        } catch (Exception e) {
+            HudDiagnostics.log("voice-src: model download request failed " + e);
+        }
+    }
+
     /** 10 steps over -60..0 dBFS. */
     private static String levelBar(int db) {
         int n = Math.max(0, Math.min(10, (db + 60) / 6));
@@ -517,16 +547,21 @@ public final class VoiceAssistant {
                     || error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_CLIENT;
             boolean unheard = error == SpeechRecognizer.ERROR_NO_MATCH
                     || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
-            if (own && lastPartial.isEmpty() && (micBlocked || unheard || !ready)) {
-                // Own recording gave the recognizer nothing (it may not take a handed-over source,
-                // or the recording was silenced): listen again the usual way right now, and after
-                // OWN_AUDIO_MAX_FAILS such tries stop trying it until the app restarts.
-                ownAudioFails++;
+            if (own && lastPartial.isEmpty()) {
+                // Own recording gave the recognizer nothing: listen again the usual way right now.
+                // A recognizer that cannot take it (11 disconnected, 5 client, 12/13 no Korean model)
+                // is not tried again until the app restarts; silence counts toward OWN_AUDIO_MAX_FAILS.
+                boolean unsupported = error == 11 || error == SpeechRecognizer.ERROR_CLIENT
+                        || error == 12 || error == 13;
+                if ((error == 12 || error == 13) && Build.VERSION.SDK_INT >= 33) requestKoreanModel();
+                ownAudioFails = unsupported ? OWN_AUDIO_MAX_FAILS : ownAudioFails + 1;
                 HudDiagnostics.log("voice-src: own recording heard nothing (error " + error + ", "
                         + ownAudioFails + "/" + OWN_AUDIO_MAX_FAILS + "), the recognizer's microphone");
-                show(State.LISTENING, "다시 듣는 중", lastOwnPeakDb < SILENT_PEAK_DB
-                        ? "앞 녹음은 소리 없음(최대 " + lastOwnPeakDb + "dB) · 한 번 더 말씀하세요"
-                        : "앞 녹음 소리 " + lastOwnPeakDb + "dB, 인식 안 됨 · 한 번 더 말씀하세요", LISTEN_TIMEOUT_MS);
+                show(State.LISTENING, "다시 듣는 중", (error == 12 || error == 13
+                        ? "한국어 음성 모델 없음(받는 중)"
+                        : lastOwnPeakDb < SILENT_PEAK_DB ? "앞 녹음은 소리 없음(최대 " + lastOwnPeakDb + "dB)"
+                        : "앞 녹음 소리 " + lastOwnPeakDb + "dB, 인식 안 됨(오류 " + error + ")")
+                        + " · 한 번 더 말씀하세요", LISTEN_TIMEOUT_MS);
                 main.post(() -> startServiceRecognizer(mySession));
             } else if (!ready && micBlocked) {
                 Log.w(TAG, "background microphone blocked (" + error + "), using VoiceActivity");
