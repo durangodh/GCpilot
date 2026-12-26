@@ -788,7 +788,8 @@ public final class VoiceAssistant {
             + "차간거리 몇 칸·단계 요청은 cruise_gap 을 쓴다(TFollowGap 설정이 아님). "
             + "'한 칸 늘려'는 현재 단계+1, '줄여'는 -1. 결과는 '차간 2→3단'처럼 말한다. "
             + "길안내·목적지 요청(예: 오산역 가자, 근처 주유소 안내해줘)은 navigate_to 에 장소 이름만 넣는다"
-            + "('가자'·'안내해줘'·'으로' 같은 말은 뺀다). 결과가 auto=true 면 '○○로 안내할게요'처럼 짧게, "
+            + "('가자'·'안내해줘'·'으로' 같은 말은 뺀다. '근처'·'가까운'은 빼지 말고 앞에 둔다: '근처 주유소', '가까운 이마트' → 가까운 순으로 찾는다). "
+            + "결과가 nearest=true 면 가장 가까운 곳이니 거리도 말한다. 결과가 auto=true 면 '○○로 안내할게요'처럼 짧게, "
             + "auto=false 면 거리와 함께 '버튼을 누르면 안내해요'라고 답한다. "
             + "결과가 mode=list 면 후보를 '1 오산역 2km, 2 오산대역 5km'처럼 번호·짧은 이름·거리만 한 줄로 나열하고 "
             + "'몇 번으로 갈까요?'로 끝낸다(주소는 이름이 같을 때만 동네 이름 정도). "
@@ -867,7 +868,7 @@ public final class VoiceAssistant {
                 .put("input_schema", new JSONObject().put("type", "object")
                         .put("properties", new JSONObject()
                                 .put("place", new JSONObject().put("type", "string")
-                                        .put("description", "검색할 장소 이름. 예: 오산역, 동탄 이마트, 근처 주유소"))
+                                        .put("description", "검색할 장소 이름. 예: 오산역, 동탄 이마트, 근처 주유소, 가까운 이마트"))
                                 .put("choice", new JSONObject().put("type", "integer")
                                         .put("description", "앞서 보여준 목록에서 운전자가 고른 번호(1부터). 이때 place 는 비워도 된다")))));
         t.put(new JSONObject().put("name", "music")
@@ -1086,7 +1087,9 @@ public final class VoiceAssistant {
             return new JSONObject().put("ok", false).put("error", "카카오 REST 키 없음(HUD 앱 AI 설정)")
                     .put("note", "open_nav_voice 로 내비 음성창을 열 것");
         }
-        JSONObject found = NavDestination.search(key, place, NavDestination.position(packetReader.get()));
+        JSONObject packet = packetReader.get();
+        JSONObject found = NavDestination.search(key, place, NearbyQuery.of(place).nearest
+                ? NavDestination.exactPosition(packet) : NavDestination.position(packet));
         if (!found.optBoolean("ok")) return found;
         JSONArray candidates = found.optJSONArray("candidates");
         if (mode == AppPrefs.NAV_PICK_VOICE && candidates != null && candidates.length() > 1) {
@@ -1105,6 +1108,7 @@ public final class VoiceAssistant {
                                 ? Math.round(((Number) d).doubleValue() / 100d) / 10d : JSONObject.NULL));
             }
             return new JSONObject().put("ok", true).put("mode", "list").put("candidates", spoken)
+                    .put("nearest", found.optBoolean("nearest"))
                     .put("note", "운전자가 통화 버튼을 누르고 번호를 말하면 choice 로 안내");
         }
         boolean auto = !found.optBoolean("far", true);
@@ -1119,6 +1123,7 @@ public final class VoiceAssistant {
                 .put("address", found.optString("address"))
                 .put("distance_km", dist instanceof Number
                         ? Math.round(((Number) dist).doubleValue() / 100d) / 10d : JSONObject.NULL)
+                .put("nearest", found.optBoolean("nearest"))
                 .put("others", found.optJSONArray("others"));
     }
 

@@ -29,6 +29,8 @@ final class NavDestination {
     /** A result farther than this is not started on its own: the driver confirms with the button. */
     static final double AUTO_MAX_M = 80_000d;
     private static final int RESULTS = 5;
+    /** The nearest one is looked for this far around the car (Kakao's largest radius), among this many. */
+    private static final int NEAR_RADIUS_M = 20_000, NEAR_RESULTS = 15;
 
     private NavDestination() {
     }
@@ -49,8 +51,18 @@ final class NavDestination {
         return new double[] {lat, lon};
     }
 
+    /** The S20's own GPS fix for the nearest one: wxPos is rounded to about 1 km. Else position(). */
+    static double[] exactPosition(JSONObject packet) {
+        JSONObject gps = packet == null ? null : packet.optJSONObject("s20Gps");
+        if (gps != null && gps.optBoolean("ok")) {
+            double lat = gps.optDouble("lat", Double.NaN), lon = gps.optDouble("lon", Double.NaN);
+            if (Math.abs(lat) <= 90d && Math.abs(lon) <= 180d && (lat != 0d || lon != 0d)) return new double[] {lat, lon};
+        }
+        return position(packet);
+    }
+
     /**
-     * Kakao keyword search. Returns {ok, name, address, lat, lon, distance_m, far, others[]}
+     * Kakao keyword search; "근처 ○○" and a plain kind of place (NearbyQuery) nearest first in a straight line. Returns {ok, name, address, lat, lon, distance_m, far, others[]}
      * or {ok:false, error}.
      */
     static JSONObject search(String restKey, String query, double[] here) throws JSONException {
@@ -59,11 +71,20 @@ final class NavDestination {
         }
         String q = query == null ? "" : query.trim();
         if (q.isEmpty()) return new JSONObject().put("ok", false).put("error", "장소 이름 없음");
+        NearbyQuery near = NearbyQuery.of(q);
+        if (near.nearest && here == null) {
+            return new JSONObject().put("ok", false).put("error", "현재 위치를 몰라 가까운 곳을 못 찾음(GPS 확인)")
+                    .put("note", "open_nav_voice 로 내비 음성창을 열 것");
+        }
         HttpURLConnection conn = null;
         try {
             StringBuilder url = new StringBuilder(SEARCH_URL)
-                    .append("?size=").append(RESULTS)
-                    .append("&query=").append(URLEncoder.encode(q, "UTF-8"));
+                    .append("?size=").append(near.nearest ? NEAR_RESULTS : RESULTS)
+                    .append("&query=").append(URLEncoder.encode(near.words, "UTF-8"));
+            if (near.nearest) {
+                url.append("&sort=distance&radius=").append(NEAR_RADIUS_M);
+                if (!near.category.isEmpty()) url.append("&category_group_code=").append(near.category);
+            }
             if (here != null) {
                 url.append(String.format(Locale.US, "&y=%.6f&x=%.6f", here[0], here[1]));
             }
@@ -80,8 +101,10 @@ final class NavDestination {
             if (code >= 400) return new JSONObject().put("ok", false).put("error", "장소 검색 오류 " + code);
             JSONArray docs = new JSONObject(raw).optJSONArray("documents");
             if (docs == null || docs.length() == 0) {
-                return new JSONObject().put("ok", false).put("error", "'" + q + "' 검색 결과 없음");
+                return new JSONObject().put("ok", false).put("error", near.nearest
+                        ? "20km 안에 '" + near.words + "' 없음" : "'" + q + "' 검색 결과 없음");
             }
+            if (near.nearest) docs = nearestFirst(docs, near);
             // Kakao ranks by relevance. Keep that order, but when the best match is far away and
             // another match is near, take the near one (same chain or station name elsewhere).
             int pick = 0;
@@ -128,6 +151,7 @@ final class NavDestination {
                     .put("lat", lat).put("lon", lon)
                     .put("distance_m", Double.isInfinite(pickDist) ? JSONObject.NULL : (long) pickDist)
                     .put("far", here == null || pickDist > AUTO_MAX_M)
+                    .put("nearest", near.nearest)
                     .put("others", others)
                     .put("candidates", candidates);
         } catch (java.io.IOException e) {
@@ -135,6 +159,17 @@ final class NavDestination {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** The places themselves before their car parks and only related ones, each nearest first. */
+    private static JSONArray nearestFirst(JSONArray docs, NearbyQuery near) throws JSONException {
+        java.util.List<JSONObject> list = new java.util.ArrayList<>();
+        for (int i = 0; i < docs.length(); i++) list.add(docs.getJSONObject(i));
+        java.util.Collections.sort(list, (a, b) -> {
+            int byRank = Integer.compare(near.rank(a.optString("place_name")), near.rank(b.optString("place_name")));
+            return byRank != 0 ? byRank : Double.compare(distance(a), distance(b));
+        });
+        return new JSONArray(list);
     }
 
     /** Places read out in the HUD list mode. */
