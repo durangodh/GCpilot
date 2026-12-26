@@ -78,15 +78,15 @@ class TestRemoteHud(unittest.TestCase):
     self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (30, "turn"))
 
   def test_slowdown_lowest_wins(self):
-    # a camera at 80 and the vision curve at 50: the car follows the curve, so the HUD shows the curve in its slot
+    # a camera at 80 and the curve at 50: the car follows the curve, so the HUD shows the curve in its slot
     sm = SM(SERVICES)
     sm.data["longitudinalPlan"].curveSpeedKph = 50.0
     ctrl = {"t": time.time(), "apply_kph": 80.0, "apply_source": "cam"}
     pkt = rh.build_packet(sm, None, ctrl, None, rh.TripReport(), 1)
-    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (50, "vturn", True))
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (50, "커브", True))
     # the curve alone
     pkt = rh.build_packet(sm, None, None, None, rh.TripReport(), 1)
-    self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (50, "vturn"))
+    self.assertEqual((pkt["applySpeed"], pkt["applySource"]), (50, "커브"))
     # a camera under the curve speed wins
     pkt = rh.build_packet(sm, None, dict(ctrl, apply_kph=40.0), None, rh.TripReport(), 1)
     self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (40, "cam", False))

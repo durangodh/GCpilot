@@ -436,14 +436,14 @@ def gps_fields(sm, wall_ms=None, mono_ns=None):
     return None
 
 
-CURVE_SOURCES = ("vturn", "curve")
+CURVE = "커브"  # the HUD app writes the reason as it comes
 
 
 def slowdown(ctrl, lp, cs, set_kph):
   """the speed applied under the set speed and why, as the S20 screen shows it (the reference HUD): the lowest of the
   nav limiter's apply_kph / apply_source (planner_hook; NOO turns as "turn"), the model's speed for a curve
-  (longitudinalPlan.curveSpeedKph, "vturn") and the stock longitudinal max speed (carState.exState.applyMaxSpeed,
-  "curve" when the curve lowered it) -> (km/h, source, curve family) or None"""
+  (longitudinalPlan.curveSpeedKph, "커브") and the stock longitudinal max speed (carState.exState.applyMaxSpeed,
+  "커브" when the curve lowered it) -> (km/h, source, curve family) or None"""
   if not 0 < set_kph < 255:  # 255: cruise off (the stock max speed keeps its last value)
     return None
   slows = []
@@ -452,15 +452,15 @@ def slowdown(ctrl, lp, cs, set_kph):
     src = str(ctrl.get("apply_source"))
     slows.append((fin(ctrl.get("apply_kph")), "turn" if src == "noo" else src[:8]))
   if lp is not None and fin(f(lp, "curveSpeedKph")) > 0.5:
-    slows.append((fin(f(lp, "curveSpeedKph")), "vturn"))
+    slows.append((fin(f(lp, "curveSpeedKph")), CURVE))
   apply_max = fin(f(cs, "exState", "applyMaxSpeed"))
   if apply_max > 0.5:
-    slows.append((apply_max, "curve" if f(cs, "exState", "curveLimited", default=False) else "apply"))
+    slows.append((apply_max, CURVE if f(cs, "exState", "curveLimited", default=False) else "apply"))
   slows = [s for s in slows if 0 < s[0] < set_kph - 0.5]
   if not slows:
     return None
   kph, src = min(slows, key=lambda s: s[0])
-  return int(round(kph)), src, src in CURVE_SOURCES
+  return int(round(kph)), src, src == CURVE
 
 
 def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
