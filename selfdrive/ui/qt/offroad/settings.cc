@@ -784,6 +784,14 @@ CommunityPanel::CommunityPanel(SettingsWindow *parent) : ListWidget(parent) {
       true,
     },
     {
+      "Autospeed",
+      tr("Autospeed"),
+      tr("Follows the driving model: stops at red lights, slows for the road and curves ahead. "
+         "Off keeps only lead following and the set speed: brake for red lights yourself. Curves lower the set speed then."),
+      "../assets/offroad/icon_road.png",
+      false,
+    },
+    {
       "LeadCatchup",
       tr("Keep up with the car ahead"),
       tr("When the car ahead pulls away and the model only holds the speed (tunnels, dark roads), speeds up lightly by the radar. Not while the model slows down."),

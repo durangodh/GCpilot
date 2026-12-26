@@ -343,6 +343,10 @@
         <translation type="vanished">외부내비게이션 경로 사용</translation>
     </message>
     <message>
+        <source>Follows the driving model: stops at red lights, slows for the road and curves ahead. Off keeps only lead following and the set speed: brake for red lights yourself. Curves lower the set speed then.</source>
+        <translation>주행 모델을 따라 빨간불에서 서고, 앞 도로와 커브에 맞춰 감속해요. 끄면 앞차 따라가기와 설정 속도만 남아요: 빨간불에서는 직접 브레이크를 밟으세요. 커브에서는 설정 속도를 낮춰요.</translation>
+    </message>
+    <message>
         <source>Keep up with the car ahead</source>
         <translation>앞차 따라붙기</translation>
     </message>

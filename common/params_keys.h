@@ -297,6 +297,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoCurveSpeedFactor", {PERSISTENT, INT, "100"}},  // % as the reference (the lane vision turn speed, carrotMan.vTurnSpeed); s20/navi/params_extra.py migrate_curve_mode() 155 -> 120, migrate_curve_ref() 120 -> 100
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"CurveCenter", {PERSISTENT, BOOL, "1"}},  // a light push to the lane's middle in curves (curve_center.py)
+    {"Autospeed", {PERSISTENT, BOOL, "1"}},  // the driving model sets the speed too; off: the car ahead and the set speed only
     {"LeadCatchup", {PERSISTENT, BOOL, "1"}},  // follow a radar lead that pulls away while the model holds its speed
     {"TunnelGapPercent", {PERSISTENT, INT, "20"}},  // % more following distance in a tunnel, 0 none
     {"CurveExtraBrake", {PERSISTENT, INT, "50"}},  // 0.01 m/s^2 more braking for a sharp curve (nTune, Curve), the phone ROM's 0.5

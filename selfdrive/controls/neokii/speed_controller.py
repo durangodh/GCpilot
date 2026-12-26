@@ -123,7 +123,7 @@ class SpeedController:
     return count
 
   def read_param(self):
-    # openpilot longitudinal slows for curves in the planner (its vision curve speed); stock longitudinal here
+    # openpilot longitudinal slows for curves by the driving model (Autospeed); stock longitudinal and Autospeed off here
     self.update_curve_flags()
     self.sync_set_speed_while_gas_pressed = self.params.get_bool('SyncSetSpeedWhileGas')
 
@@ -256,7 +256,7 @@ class SpeedController:
 
         a_y_max = 2.975 - v_ego * 0.0375  # ~1.85 @ 75mph, ~2.6 @ 25mph
         v_curvature = np.sqrt(a_y_max / np.clip(np.abs(curv), 1e-4, None))
-        model_speed = np.mean(v_curvature) * 0.8
+        model_speed = np.mean(v_curvature) * 0.83
 
         if model_speed < v_ego:
           self.curve_speed_ms = float(max(model_speed, MIN_CURVE_SPEED))
@@ -326,7 +326,7 @@ class SpeedController:
     op_long = self.CP.openpilotLongitudinalControl
     # curve slowdown "map" (CurveSpeedMode 2): the nav route's curves replace this camera one while a route gives them
     map_curve = op_long and curve_mode == 2 and map_curve_ok()
-    self.slow_on_curves = not op_long and not map_curve
+    self.slow_on_curves = (not op_long or not self.params.get("Autospeed", return_default=True)) and not map_curve
 
   def update_v_cruise(self, CS, sm, enabled):
 

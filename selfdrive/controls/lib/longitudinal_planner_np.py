@@ -27,6 +27,8 @@ Adaptations:
   made the car slower uphill; that lasting part is taken out and half of the hill's accel added (CruiseSpeed).
 - Behind a radar lead that pulls away while the model only holds its speed, a light acceleration (lead_catchup.py).
 - In a tunnel (tunnel.py, from plannerd) the following distance is longer by the driver's choice (TunnelGapPercent).
+- With the Autospeed option off the model is no candidate, and nothing here goes by it: the plan is the lead MPC and the set
+  speed only (speed_controller.py then lowers the set speed for curves).
 """
 import numpy as np
 
@@ -154,6 +156,7 @@ class LongitudinalPlannerNp:
     self.lead_start_cap = LeadStartCap()
     self.model_stop = ModelStop(dt)
     self.lead_catchup = LeadCatchup(dt)
+    self.autospeed = True
     self.curve_display = CurveDisplay(dt)
     self.curve_kph = 0.0  # shown over the set speed, the cluster's km/h; 0 none
     self.lead_catchup_on = True
@@ -169,7 +172,7 @@ class LongitudinalPlannerNp:
     stops or is past the stop point (a red light ahead), the green is gone, or the driver takes over"""
     lead = sm['radarState'].leadOne
     go = (lead_follow and lead.vLeadK > LEAD_START_V) if lead.status else green
-    allowed = go and not reset_state
+    allowed = go and not reset_state and self.autospeed
     waiting = sm['modelV2'].action.shouldStop
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
@@ -209,8 +212,6 @@ class LongitudinalPlannerNp:
       self.lead_catchup.reset()
       self.curve_display.reset()
 
-    self.update_early_start(sm, lead_follow, green, reset_state)
-
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
 
@@ -219,11 +220,13 @@ class LongitudinalPlannerNp:
     if self.gap_read_t <= 0.0:
       self.gap_read_t = 1.0
       self.tunnel_gap = read_tunnel_gap(self.params)
+      self.autospeed = self.params.get("Autospeed", return_default=True)
       self.lead_catchup_on = self.params.get_bool("LeadCatchup")
       self.gap = read_gap(self.params)
       self.t_follow_gap = read_t_follow(self.params, self.gap)
       self.curve_speed.max_offset = read_curve_brake(self.params)
       self.lead_start_part = read_lead_start(self.params)[1]
+    self.update_early_start(sm, lead_follow, green, reset_state)
     personality = sm['selfdriveState'].personality
     # of the whole distance, the stop distance too; slowly, so that it neither brakes nor pulls
     extra = self.tunnel_gap * (self.t_follow_gap + ntune_scc_get('stopDistance') / max(v_ego, 10.)) if tunnel else 0.0
@@ -295,8 +298,9 @@ class LongitudinalPlannerNp:
                                     or sm['carState'].leftBlinker or sm['carState'].rightBlinker))
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
-                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
-                  (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
+                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
+    if self.autospeed:
+      candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(stop for _, _, stop in candidates)
@@ -306,7 +310,7 @@ class LongitudinalPlannerNp:
         v_ego < CLOSE_STOP_V_EGO and output_a_target_mpc < 0.):
       self.output_should_stop = True
     # the last of a stop: the brake holds from here on instead of letting go and creeping
-    if v_ego < STOP_V_EGO and output_a_target < 0. and not (self.early_start or self.start_handover):
+    if self.autospeed and v_ego < STOP_V_EGO and output_a_target < 0. and not (self.early_start or self.start_handover):
       vel, acc = sm['modelV2'].velocity.x, sm['modelV2'].acceleration.x
       if len(vel) and get_accel_from_plan(vel, acc, ModelConstants.T_IDXS, action_t=action_t, vEgoStopping=STOP_V_EGO)[1]:
         self.output_should_stop = True
@@ -314,6 +318,8 @@ class LongitudinalPlannerNp:
     self.output_a_target = float(np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX))
     self.cruise_speed.follow(a_prev, self.output_a_target)
 
-    v_curve = 0.0 if reset_state else self.curve_display.update(sm['modelV2'], sm['liveParameters'].roll, v_ego, self.output_a_target,
+    if not self.autospeed:
+      self.curve_display.reset()
+    v_curve = 0.0 if reset_state or not self.autospeed else self.curve_display.update(sm['modelV2'], sm['liveParameters'].roll, v_ego, self.output_a_target,
                                                                 self.mpc.source == LongitudinalPlanSource.e2e)
     self.curve_kph = v_curve * CV.MS_TO_KPH / (vCluRatio if vCluRatio > 0.5 else 1.0)
