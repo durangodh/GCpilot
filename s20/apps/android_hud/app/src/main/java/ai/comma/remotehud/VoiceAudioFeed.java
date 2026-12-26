@@ -33,6 +33,9 @@ final class VoiceAudioFeed {
     private ParcelFileDescriptor writeEnd;
     private Thread pump;
     private volatile boolean running;
+    /** Loudness of the last 20 ms and the loudest so far, dBFS (-90 = silence). */
+    volatile int levelDb = -90;
+    volatile int peakDb = -90;
 
     static boolean supported() {
         return Build.VERSION.SDK_INT >= 33;
@@ -89,11 +92,25 @@ final class VoiceAudioFeed {
             while (running) {
                 int n = rec.read(chunk, 0, chunk.length);
                 if (n < 0) break;
-                if (n > 0) sink.write(chunk, 0, n);
+                if (n > 0) {
+                    measure(chunk, n);
+                    sink.write(chunk, 0, n);
+                }
             }
         } catch (IOException e) {
             // The recognizer closed its end: it has what it needs.
         }
+    }
+
+    private void measure(byte[] pcm, int n) {
+        int max = 0;
+        for (int i = 0; i + 1 < n; i += 2) {
+            int v = Math.abs((short) ((pcm[i] & 0xff) | (pcm[i + 1] << 8)));
+            if (v > max) max = v;
+        }
+        int db = max <= 1 ? -90 : (int) Math.round(20.0 * Math.log10(max / 32768.0));
+        levelDb = db;
+        if (db > peakDb) peakDb = db;
     }
 
     void stop() {

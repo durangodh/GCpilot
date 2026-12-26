@@ -209,6 +209,10 @@ public final class VoiceAssistant {
     /** Own-recording tries in a row that heard nothing; at OWN_AUDIO_MAX_FAILS it is skipped until restart. */
     private static int ownAudioFails;
     private static final int OWN_AUDIO_MAX_FAILS = 2;
+    /** Below this the own recording heard practically nothing (dBFS peak). */
+    private static final int SILENT_PEAK_DB = -55;
+    /** Loudest sound of the last own recording, for the retry card. */
+    private int lastOwnPeakDb = -90;
     /** Last partial transcript: used when the final result is empty or times out. */
     private volatile String lastPartial = "";
     private AudioFocusRequest listenFocus;  // main thread only
@@ -256,7 +260,10 @@ public final class VoiceAssistant {
             holdListenFocus();
             watchRecordings();
             recognizer.startListening(intent);
-            if (feed != null) feed.releaseReadEnd();
+            if (feed != null) {
+                feed.releaseReadEnd();
+                main.postDelayed(levelMeter, 150L);
+            }
         } catch (Exception e) {
             Log.w(TAG, "service recognizer failed", e);
             launchActivityFallback();
@@ -413,8 +420,30 @@ public final class VoiceAssistant {
         recordingWatch = null;
     }
 
+    /** Own recording: a loudness bar on the listening card until words come (2026-12-27 car test). */
+    private final Runnable levelMeter = new Runnable() {
+        @Override
+        public void run() {
+            VoiceAudioFeed f = feed;
+            if (f == null || state != State.LISTENING) return;
+            if (lastPartial.isEmpty()) body = "말씀하세요  " + levelBar(f.levelDb);
+            main.postDelayed(this, 150L);
+        }
+    };
+
+    /** 10 steps over -60..0 dBFS. */
+    private static String levelBar(int db) {
+        int n = Math.max(0, Math.min(10, (db + 60) / 6));
+        StringBuilder bar = new StringBuilder();
+        for (int i = 0; i < 10; i++) bar.append(i < n ? '■' : '□');
+        return bar.toString();
+    }
+
     private void destroyRecognizer() {
+        main.removeCallbacks(levelMeter);
         if (feed != null) {
+            lastOwnPeakDb = feed.peakDb;
+            HudDiagnostics.log("voice-level: own recording peak " + lastOwnPeakDb + " dBFS");
             feed.stop();
             feed = null;
         }
@@ -495,7 +524,9 @@ public final class VoiceAssistant {
                 ownAudioFails++;
                 HudDiagnostics.log("voice-src: own recording heard nothing (error " + error + ", "
                         + ownAudioFails + "/" + OWN_AUDIO_MAX_FAILS + "), the recognizer's microphone");
-                show(State.LISTENING, "다시 듣는 중", "한 번 더 말씀하세요", LISTEN_TIMEOUT_MS);
+                show(State.LISTENING, "다시 듣는 중", lastOwnPeakDb < SILENT_PEAK_DB
+                        ? "앞 녹음은 소리 없음(최대 " + lastOwnPeakDb + "dB) · 한 번 더 말씀하세요"
+                        : "앞 녹음 소리 " + lastOwnPeakDb + "dB, 인식 안 됨 · 한 번 더 말씀하세요", LISTEN_TIMEOUT_MS);
                 main.post(() -> startServiceRecognizer(mySession));
             } else if (!ready && micBlocked) {
                 Log.w(TAG, "background microphone blocked (" + error + "), using VoiceActivity");
