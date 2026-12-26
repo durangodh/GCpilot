@@ -339,11 +339,25 @@ public final class VoiceAssistant {
      */
     private AudioManager.AudioRecordingCallback recordingWatch;   // main thread only
     private String lastRecordingNote = "";
+    /** Which microphone the listening card names (2026-12-27: no typing in the car to find out). */
+    private volatile String micLabel = "";
+
+    /** Card name for an input device type: 25 nMirror's car mix, 15 the phone, 11/22 USB, 7 Bluetooth. */
+    private static String micName(int type) {
+        switch (type) {
+            case 25: return "차량 마이크";
+            case 15: return "폰 마이크";
+            case 11: case 22: return "USB 마이크";
+            case 7: return "블루투스 마이크";
+            default: return "";
+        }
+    }
 
     private void watchRecordings() {
         final AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio == null || recordingWatch != null) return;
         lastRecordingNote = "";
+        micLabel = "";
         recordingWatch = new AudioManager.AudioRecordingCallback() {
             @Override
             public void onRecordingConfigChanged(List<android.media.AudioRecordingConfiguration> configs) {
@@ -360,11 +374,16 @@ public final class VoiceAssistant {
 
     private void noteRecordings(List<android.media.AudioRecordingConfiguration> configs) {
         StringBuilder out = new StringBuilder();
+        String label = "";
         for (android.media.AudioRecordingConfiguration c : configs) {
             android.media.AudioDeviceInfo device = null;
             try {
                 device = c.getAudioDevice();
             } catch (Exception ignored) {
+            }
+            String name = device == null ? "" : micName(device.getType());
+            if (!name.isEmpty() && label.isEmpty()) {
+                label = name + (Build.VERSION.SDK_INT >= 29 && c.isClientSilenced() ? "(막힘)" : "");
             }
             out.append(" [src=").append(c.getClientAudioSource())
                     .append(" dev=").append(device == null ? "?" : String.valueOf(device.getType()))
@@ -372,6 +391,10 @@ public final class VoiceAssistant {
                     .append(" rate=").append(c.getClientFormat().getSampleRate())
                     .append(Build.VERSION.SDK_INT >= 29 && c.isClientSilenced() ? " silenced" : "")
                     .append(']');
+        }
+        if (!label.isEmpty()) {
+            micLabel = label;
+            if (state == State.LISTENING && "듣는 중".equals(title)) title = "듣는 중 · " + label;
         }
         String note = out.length() == 0 ? " none" : out.toString();
         if (note.equals(lastRecordingNote)) return;
@@ -497,7 +520,7 @@ public final class VoiceAssistant {
     /** 인식기가 소리를 받기 시작함: 이때부터 말하면 된다. */
     void onReady() {
         if (state == State.LISTENING) {
-            title = "듣는 중";
+            title = micLabel.isEmpty() ? "듣는 중" : "듣는 중 · " + micLabel;
             body = "말씀하세요";
         }
     }
