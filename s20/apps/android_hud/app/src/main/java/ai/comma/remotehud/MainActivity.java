@@ -169,9 +169,12 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private Runnable voiceRefresh;
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (voiceRefresh != null) voiceRefresh.run();
         if (moduleInstallerShown) {
             // 모듈 설치 화면에서 돌아왔다: 남은 모듈을 이어서 받는다.
             moduleInstallerShown = false;
@@ -1062,6 +1065,7 @@ public final class MainActivity extends Activity {
                     + "\n직접 명령 예: 최저 크루즈 속도 얼마야? / 조향비 설정 찾아줘"
                     + "\n설정값 변경은 음성 버튼을 다시 눌러 확인하세요. 주행 중에는 크루즈·종방향 설정만 변경됩니다.");
         };
+        voiceRefresh = refresh;
         refresh.run();
         EditText keyInput = new EditText(this);
         keyInput.setHint("sk-ant-... 붙여넣기");
