@@ -26,6 +26,7 @@ import java.util.Locale;
  */
 final class NavDestination {
     private static final String SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword.json";
+    private static final String ADDRESS_URL = "https://dapi.kakao.com/v2/local/search/address.json";
     /** A result farther than this is not started on its own: the driver confirms with the button. */
     static final double AUTO_MAX_M = 80_000d;
     private static final int RESULTS = 5;
@@ -159,6 +160,34 @@ final class NavDestination {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** A saved address ("집", "회사"): Kakao's address search, else the same words as a place name. */
+    static JSONObject searchAddress(String restKey, String address, double[] here) throws JSONException {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(ADDRESS_URL + "?size=1&query="
+                    + URLEncoder.encode(address, "UTF-8")).openConnection();
+            conn.setConnectTimeout(6_000);
+            conn.setReadTimeout(8_000);
+            conn.setRequestProperty("Authorization", "KakaoAK " + restKey);
+            if (conn.getResponseCode() == 200) {
+                JSONArray docs = new JSONObject(readAll(conn.getInputStream())).optJSONArray("documents");
+                JSONObject d = docs == null ? null : docs.optJSONObject(0);
+                double lat = d == null ? Double.NaN : parse(d.optString("y"));
+                double lon = d == null ? Double.NaN : parse(d.optString("x"));
+                if (!Double.isNaN(lat) && !Double.isNaN(lon)) {
+                    return new JSONObject().put("ok", true).put("address", d.optString("address_name", address))
+                            .put("lat", lat).put("lon", lon).put("distance_m", here == null ? JSONObject.NULL
+                                    : (long) (VoiceContext.km(here, new double[] {lat, lon}) * 1000d));
+                }
+            }
+        } catch (java.io.IOException e) {
+            return new JSONObject().put("ok", false).put("error", "장소 검색 연결 실패(LTE 확인)");
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return search(restKey, address, here);
     }
 
     /** The places themselves before their car parks and only related ones, each nearest first. */

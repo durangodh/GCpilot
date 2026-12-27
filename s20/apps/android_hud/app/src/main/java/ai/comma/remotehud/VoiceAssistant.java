@@ -323,7 +323,8 @@ public final class VoiceAssistant {
         String app = input.optString("app");
         int navApp = navPackage(1).equals(app) ? 1 : navPackage(2).equals(app) ? 2 : 0;
         int choice = input.optInt("choice", 0);
-        if (navApp == 0 || (choice == 0 && AppPrefs.getNavPickMode(context) == AppPrefs.NAV_PICK_TOUCH)) {
+        if (navApp == 0 || (choice == 0 && AppPrefs.getNavPickMode(context) == AppPrefs.NAV_PICK_TOUCH
+                && SavedPlace.of(input.optString("place")) == SavedPlace.NONE)) {
             return new JSONObject().put("ok", false).put("mode", "screen");
         }
         JSONObject[] proposed = new JSONObject[1];
@@ -1008,7 +1009,7 @@ public final class VoiceAssistant {
             + "'몇 번으로 갈까요?'로 끝낸다(주소는 이름이 같을 때만 동네 이름 정도). "
             + "운전자가 '1번', '두 번째', '첫 번째 거'처럼 번호로 고르면 navigate_to 에 choice 만 넣는다. "
             + "결과가 mode=touch 면 '내비 화면에서 골라 주세요'라고만 답한다. "
-            + "집·회사처럼 내비에 저장된 곳, 경유지 추가, navigate_to 가 실패한 경우는 open_nav_voice 로 내비 음성창을 열고 "
+            + "집·회사도 navigate_to 에 '집', '회사'로 넣는다(주소가 없다고 하면 그대로 알린다). 경유지 추가, navigate_to 가 실패한 경우는 open_nav_voice 로 내비 음성창을 열고 "
             + "'내비에 목적지를 말씀하세요'라고만 답한다. "
             + "음악 요청은 music 을 쓴다(재생·일시정지·다음 곡·이전 곡·지금 곡, '○○ 틀어줘'는 action=search). "
             + "분위기만 말하면('신나는 노래') 어울리는 검색어를 네가 정해 search 한다. 결과는 '○○ 틀게요'처럼 짧게. "
@@ -1286,6 +1287,8 @@ public final class VoiceAssistant {
             return new JSONObject().put("ok", true).put("mode", "direct").put("auto", true)
                     .put("status", "3초 뒤 자동 안내").put("place", c.optString("name"));
         }
+        int saved = SavedPlace.of(place);
+        if (saved != SavedPlace.NONE) return navigateSaved(navApp, saved, key, proposed);
         if (mode == AppPrefs.NAV_PICK_TOUCH && (navApp == 1 || navApp == 2)) {
             String error = NavDestination.openSearch(context, navApp, place);
             return error == null
@@ -1339,6 +1342,25 @@ public final class VoiceAssistant {
                         ? Math.round(((Number) dist).doubleValue() / 100d) / 10d : JSONObject.NULL)
                 .put("nearest", found.optBoolean("nearest"))
                 .put("others", found.optJSONArray("others"));
+    }
+
+    /** "집"·"회사": guidance to the address in the settings, never a list. "saved" keeps nMirror from searching the word. */
+    private JSONObject navigateSaved(int navApp, int kind, String key, JSONObject[] proposed) throws JSONException {
+        String label = SavedPlace.label(kind);
+        String address = AppPrefs.getSavedPlace(context, kind);
+        JSONObject failed = new JSONObject().put("ok", false).put("mode", "saved");
+        if (navApp != 1 && navApp != 2) return failed.put("error", "네이버·티맵에서만 바로 안내됨");
+        if (address.isEmpty()) return failed.put("error", "HUD 앱 AI 설정에 " + label + " 주소가 없음");
+        if (key.isEmpty()) return failed.put("error", "카카오 REST 키 없음(HUD 앱 AI 설정)");
+        JSONObject found = NavDestination.searchAddress(key, address, NavDestination.position(packetReader.get()));
+        if (!found.optBoolean("ok")) return failed.put("error", label + ": " + found.optString("error"));
+        proposed[0] = new JSONObject().put("kind", "nav").put("auto", true).put("title", label).put("name", label)
+                .put("lat", found.optDouble("lat")).put("lon", found.optDouble("lon"));
+        Object d = found.opt("distance_m");
+        return new JSONObject().put("ok", true).put("mode", "direct").put("auto", true)
+                .put("status", "3초 뒤 자동 안내").put("place", label).put("address", found.optString("address"))
+                .put("distance_km", d instanceof Number
+                        ? Math.round(((Number) d).doubleValue() / 100d) / 10d : JSONObject.NULL);
     }
 
     private static final int SPEED_MIN = 30;

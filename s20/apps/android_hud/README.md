@@ -87,6 +87,8 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   use (Naver, Tmap): guidance after a 3 s countdown (Kakao place search, no screens in between; the call button or
   nMirror's button cancels), or a list the driver answers by number. A far place is asked by voice first. The third
   mode, Kakao navi, a missing Kakao key or no result: the assistant searches and taps in the app's own screen.
+- "집", "회사" (`SavedPlace`): the addresses in this app's AI settings (Kakao address search, then place search), with
+  guidance after the 3 s countdown in every mode; the bare word is never searched for. No address: the driver is told.
 - Display: nMirror's broadcasts to SystemUI's voice overlay go to the HUD instead of the car screen. `VoiceOverlay`
   draws its waves and text in a small box over the road ahead of the car (x 575-1236, bottom 440), at nMirror's
   "화면 글자 크기" and the same share of the screen height; the car, the lane guidance and the speed signs stay free. When the external

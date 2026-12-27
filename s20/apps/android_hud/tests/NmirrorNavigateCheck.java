@@ -49,6 +49,9 @@ public final class NmirrorNavigateCheck {
         has(run(naver, "", "-", screen + place), "nmap://search?query=" + q, "SCREEN");
         out = run(naver, "", "-", screen + "navigate 2");   // a list number is never searched for
         if (out.contains("nmap://") || !out.contains("\"ok\":false")) throw new AssertionError(out);
+        String saved = "content() { echo 'Row: 0 line={\"ok\":false,\"mode\":\"saved\"}'; }\n";
+        out = run(naver, "", "-", saved + "navigate 집");   // no address: told, never searched for
+        if (out.contains("nmap://") || !out.contains("saved")) throw new AssertionError(out);
         String content = "content() { echo \"Row: 0 line=[$*]\"; }\n";
         has(run("", "", "-", content + "car_speed +10; pilot_set A 1 said; car_status"),
                 "[query --uri content://ai.comma.remotehud.assistant/speed --where +10]",

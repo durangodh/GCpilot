@@ -12,6 +12,7 @@ public final class AppPrefs {
     private static final String CLAUDE_API_KEY = "claude_api_key";
     private static final String OPENAI_KEY = "openai_api_key";
     private static final String KAKAO_REST_KEY = "kakao_rest_key";
+    private static final String SAVED_PLACE = "saved_place_";
     private static final String NAV_PICK = "voice_nav_pick";
     private static final String VOICE_TTS = "voice_tts";
     private static final String CLAUDE_WORKSPACE = "claude_workspace_id";
@@ -100,6 +101,15 @@ public final class AppPrefs {
 
     public static void setKakaoRestKey(Context context, String key) {
         prefs(context).edit().putString(KAKAO_REST_KEY, key == null ? "" : key.trim()).apply();
+    }
+
+    /** "집"·"회사"(SavedPlace)의 주소나 장소 이름. 이 폰에만 저장한다. */
+    public static String getSavedPlace(Context context, int kind) {
+        return prefs(context).getString(SAVED_PLACE + kind, "").trim();
+    }
+
+    public static void setSavedPlace(Context context, int kind, String address) {
+        prefs(context).edit().putString(SAVED_PLACE + kind, address == null ? "" : address.trim()).apply();
     }
 
     /** 음성 목적지 방식: 0 바로 안내, 1 HUD 목록에서 말로 선택, 2 내비 검색 화면(엔미러 AI 가 또는 터치로 선택). */

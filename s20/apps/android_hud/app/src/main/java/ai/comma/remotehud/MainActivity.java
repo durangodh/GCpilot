@@ -1098,6 +1098,17 @@ public final class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         voiceCard.addView(openAiInput, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        EditText[] savedInputs = new EditText[2];
+        for (int i = 0; i < 2; i++) {
+            EditText input = savedInputs[i] = new EditText(this);
+            input.setHint(SavedPlace.label(i + 1) + " 주소 (\"" + SavedPlace.label(i + 1) + " 가자\", 도로명 주소나 아파트 이름)");
+            input.setSingleLine(true);
+            input.setTextColor(Color.WHITE);
+            input.setHintTextColor(Color.rgb(120, 130, 140));
+            input.setText(AppPrefs.getSavedPlace(this, i + 1));
+            voiceCard.addView(input, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         voiceCard.addView(text("목적지 안내 방식 (\"○○ 안내해줘\")", 14.0f,
                 Color.rgb(148, 162, 175), Typeface.NORMAL), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1121,8 +1132,9 @@ public final class MainActivity extends Activity {
         voiceCard.addView(navPick);
         LinearLayout keyButtons = new LinearLayout(this);
         keyButtons.setOrientation(LinearLayout.HORIZONTAL);
-        Button saveKey = button("키 저장", Color.rgb(40, 92, 132));
+        Button saveKey = button("저장", Color.rgb(40, 92, 132));
         saveKey.setOnClickListener(v -> {
+            for (int i = 0; i < 2; i++) AppPrefs.setSavedPlace(this, i + 1, savedInputs[i].getText().toString());
             String kakao = kakaoInput.getText().toString().trim();
             if (!kakao.isEmpty()) {
                 if (!kakao.matches("[0-9a-fA-F]{32}")) {
@@ -1155,7 +1167,8 @@ public final class MainActivity extends Activity {
             }
             AppPrefs.setClaudeWorkspaceId(this, workspace);
             if (key.isEmpty() && (!AppPrefs.getClaudeApiKey(this).isEmpty() || !kakao.isEmpty()
-                    || !openAi.isEmpty())) {
+                    || !openAi.isEmpty() || !AppPrefs.getSavedPlace(this, SavedPlace.HOME).isEmpty()
+                    || !AppPrefs.getSavedPlace(this, SavedPlace.WORK).isEmpty())) {
                 refresh.run();   // 워크스페이스 ID 나 카카오 키만 바꾼 경우
                 return;
             }

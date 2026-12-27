@@ -24,7 +24,7 @@ final class NmirrorNavigate {
             + "case \"$r\" in *Error*|*'unable to resolve'*) return 1;; esac; return 0; }\n"
             + "navigate() { if [ \"$1\" = -a ]; then a=$(pick \"$2\") || return 1; a=${a%%/*}; shift 2; else a=$(nav_app); fi; "
             // the HUD app first: guidance at once or a numbered list, as set there; else the app's own search screen
-            + "r=$(hud navigate \"$a $*\"); case \"$r\" in *'\"ok\":true'*) echo \"$r\"; return 0;; esac; "
+            + "r=$(hud navigate \"$a $*\"); case \"$r\" in *'\"ok\":true'*|*'\"mode\":\"saved\"'*) echo \"$r\"; return 0;; esac; "
             + "case \"$*\" in *[!0-9]*) ;; *) echo \"$r\"; return 1;; esac; "
             + "q=$(enc \"$*\"); echo \"navigation app: $a\"; case \"$a\" in "
             + "com.nhn.android.nmap) nav_view \"$a\" \"nmap://search?query=$q&appname=com.legendn.nmirror\" "
@@ -56,7 +56,9 @@ final class NmirrorNavigate {
             + "open nothing. auto true: guidance starts by itself, so answer only ○○로 안내할게요 with the place it "
             + "reports. mode list: read the candidates as 1 name distance, 2 name distance and ask 몇 번으로 갈까요; on "
             + "the reply run `navigate NUMBER`. auto false: the place is far, so say its name and distance and ask "
-            + "안내할까요; on a yes run `navigate 1`. Pass 근처 or 가까운 on with the place (근처 주유소). "
+            + "안내할까요; on a yes run `navigate 1`. Home and work: always run `navigate 집` or `navigate 회사` "
+            + "(집으로 가자, 회사 가자) without asking where that is; when it says the address is missing, say that it "
+            + "can be set in the HUD app. Always answer in words, also when a command failed. Pass 근처 or 가까운 on with the place (근처 주유소). "
             + "For weather, news, prices, sports results, opening hours, who holds a post and anything else that may have "
             + "changed, always run `web_ask QUESTION` (one full Korean question with the date or place it needs) instead "
             + "of curl or your own memory, and answer from what it prints.";
