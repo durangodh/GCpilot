@@ -1,4 +1,5 @@
-# GC pilot: g_blinker selfdrive/eon_cluster/bcan_blinker.py; only imports, file paths and the phone ROM's messages changed.
+# GC pilot: g_blinker selfdrive/eon_cluster/bcan_blinker.py; only imports, file paths, the phone ROM's messages changed and
+# the steering wheel call button's voice assistant left out (no voice assistant on the HUD link yet).
 #!/usr/bin/env python3
 """EON side of the Genesis DH B-CAN turn-signal tap (see bcan_blinker_core.py).
 
@@ -141,26 +142,12 @@ def main():
           dlog.write(f"hold {hold_side} ended by ESP32: {parsed['res']}")
           hold_side = None
         hold_seq = None
-      # Call button press (firmware 2026-11-22b): open the HUD AI voice assistant, like the remote's
-      # voice button (g_blinker, on the phone ROM's HUD link since 2026-12-27: remote_hud already sends
-      # voiceReq / voiceCall). The first count after (re)connecting is only remembered.
+      # Call button press (firmware 2026-11-22b): g_blinker opens the HUD's voice assistant. Not on the
+      # phone ROM's HUD link yet: only logged. The first count after (re)connecting is only remembered.
       cl = parsed.get("cl")
       if cl is not None:
-        # Only a count that went up is a press: after a firmware update or a power cycle the ESP32
-        # counts from 0 again and that drop must not open the assistant.
         if call_long_seen is not None and cl > call_long_seen and enabled:
-          from s20.glb.hud_remote import VOICE_FILE, _wake_remote_hud, atomic_json, read_json
-          previous = read_json(VOICE_FILE)
-          vseq = previous.get("seq", 0) if isinstance(previous, dict) else 0
-          vseq = (vseq + 1) % 1000000 if isinstance(vseq, int) else 1
-          try:
-            # call: the HUD beeps and always opens a fresh listening screen; mode stays "ai" so an
-            # older HUD app still opens the assistant.
-            atomic_json(VOICE_FILE, {"seq": vseq, "ts": time.monotonic(), "mode": "ai", "call": True})
-            _wake_remote_hud()
-            dlog.write(f"call button: AI voice ({cl})")
-          except OSError as e:
-            dlog.write(f"call button voice failed: {e}")
+          dlog.write(f"call button ({cl})")
         call_long_seen = cl
       if window_seq is not None and parsed["seq"] == window_seq and parsed["res"]:
         dlog.write(f"ESP32 answer window seq {window_seq}: {parsed['res']}")
