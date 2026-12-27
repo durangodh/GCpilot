@@ -1,0 +1,75 @@
+package ai.comma.remotehud;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.Binder;
+import android.os.Bundle;
+import android.os.Process;
+
+/**
+ * nMirror's AI assistant on this HUD (NmirrorAssistantHook):
+ *  - query .../speed --where 100: a command from its shell (Android's shell uid only), run by VoiceAssistant with the
+ *    same checks and button confirmation as this app's own assistant;
+ *  - call "card": what it hears and answers, from nMirror's process only, for the HUD card.
+ */
+public final class HudAssistantProvider extends ContentProvider {
+    static final String AUTHORITY = "ai.comma.remotehud.assistant";
+    static final String CARD = "card";
+    private static final Object COMMAND_LOCK = new Object();
+
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        int uid = Binder.getCallingUid();
+        if (uid != Process.SHELL_UID && uid != Process.myUid()) throw new SecurityException("Not available to uid " + uid);
+        VoiceAssistant assistant = VoiceAssistant.get();
+        String line;
+        if (assistant == null) {
+            line = "{\"ok\":false,\"error\":\"HUD 서비스가 꺼져 있음\"}";
+        } else {
+            synchronized (COMMAND_LOCK) {
+                line = assistant.runCommand(HudCommand.parse(uri.getLastPathSegment(), selection));
+            }
+        }
+        MatrixCursor cursor = new MatrixCursor(new String[]{"line"}, 1);
+        cursor.addRow(new Object[]{line});
+        return cursor;
+    }
+
+    @Override
+    public Bundle call(String method, String arg, Bundle extras) {
+        if (!NmirrorGpsHook.PACKAGE.equals(getCallingPackage())) throw new SecurityException("nMirror only");
+        VoiceAssistant assistant = VoiceAssistant.get();
+        if (CARD.equals(method) && extras != null && assistant != null) {
+            assistant.onNmirrorCard(extras.getInt("state"), extras.getString("text", ""));
+        }
+        return null;
+    }
+
+    @Override
+    public String getType(Uri uri) {
+        return null;
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException();
+    }
+}

@@ -2,7 +2,8 @@ package ai.comma.remotehud;
 
 /**
  * The shell text added after nMirror's own AI assistant functions (NmirrorAssistantHook): a later definition of a
- * function wins, so `navigate PLACE` without an app goes to the navigation app in use instead of Android's default.
+ * function wins, so `navigate PLACE` without an app goes to the navigation app in use instead of Android's default;
+ * car_* and pilot_* are this app's commands.
  * Without Android classes, so tests/NmirrorNavigateCheck.java runs it in a real sh.
  */
 final class NmirrorNavigate {
@@ -27,7 +28,27 @@ final class NmirrorNavigate {
             + "|| nav_view \"$a\" \"geo:0,0?q=$q\";; "
             + "com.skt.tmap.ku) nav_view \"$a\" \"geo:0,0?q=$q\" || nav_view \"$a\" \"tmap://search?name=$q\";; "
             + "*) nav_view \"$a\" \"geo:0,0?q=$q\";; esac "
-            + "|| echo \"$a did not take the search: open $a, tap its search box, fill the place, enter\"; screen; }\n";
+            + "|| echo \"$a did not take the search: open $a, tap its search box, fill the place, enter\"; screen; }\n"
+            // this app's commands (HudAssistantProvider, HudCommand)
+            + "hud() { content query --uri content://ai.comma.remotehud.assistant/$1 ${2:+--where \"$2\"} 2>&1 "
+            + "| sed 's/^Row: [0-9]* line=//'; }\n"
+            + "car_speed() { hud speed \"$*\"; }\ncar_gap() { hud gap \"$*\"; }\ncar_wiper() { hud wiper; }\n"
+            + "car_status() { hud status; }\npilot_find() { hud find \"$*\"; }\npilot_set() { hud set \"$*\"; }\n"
+            + "pilot_system() { hud system \"$*\"; }\n";
+
+    /** After nMirror's system prompt (its default or the driver's own). */
+    static final String PROMPT = " This car has its own commands; use them, never an app, for the car and its driving "
+            + "assistance (openpilot), and never steer, brake or accelerate in any other way. Each prints JSON: say only "
+            + "what it reports, and say so when ok is false. "
+            + "`car_speed 100`, `car_speed +10`, `car_speed -10` change the cruise set speed (설정속도, 크루즈; without a "
+            + "number use 10). `car_gap` reads the following distance step (차간거리) and `car_gap 1..4`, `car_gap +1`, "
+            + "`car_gap -1` change it. `car_wiper` wipes once (no washer fluid). `car_status` has warning lights, tyre "
+            + "pressure, battery, fuel, range, temperatures, open doors and windows: mention only what is wrong unless "
+            + "asked. `pilot_find KEYWORDS` finds openpilot settings with their values and ranges (give Korean and English "
+            + "keywords, such as 차간 follow gap). `pilot_set NAME VALUE said` sets one when the driver said the number or "
+            + "the change; without `said` the value is your own proposal. `pilot_system pull`, `reboot` or `pull_reboot` "
+            + "updates or restarts openpilot. A proposal and pilot_system wait for the driver: when the result says "
+            + "운전자 확인 대기, nothing is done yet; answer 리모컨 버튼을 누르면 적용돼요 and end with [done].";
 
     /** nMirror's functions with ours after them; null when this is not that text or it is done already. */
     static String patched(String functions) {

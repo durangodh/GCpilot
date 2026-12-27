@@ -158,7 +158,16 @@ public final class VoiceAssistant {
      * Steering wheel call button (2026-11-23 request): one beep, then always a fresh listening
      * screen. Whatever was running (listening, thinking, a proposal) is dropped, never toggled off.
      */
-    synchronized void onCallButton() {
+    void onCallButton() {
+        synchronized (this) {
+            pending = null;
+            if (state == State.CONFIRM) state = State.IDLE;
+        }
+        NmirrorAssistantLink.press(context, this::listenFresh);
+    }
+
+    /** The call button on this app's own assistant (nMirror's is off or not there). */
+    private synchronized void listenFresh() {
         try {
             // Media stream: it reaches the car speakers like the assistant's voice (the notification
             // stream was silent in the car, 2026-11-23).
@@ -188,18 +197,98 @@ public final class VoiceAssistant {
             new Thread(() -> applyPending(p, mySession), "hud-voice-apply").start();
             return;
         }
-        if (state == State.LISTENING || state == State.THINKING) {
+        if (!nmirrorCard && (state == State.LISTENING || state == State.THINKING)) {
             session++;
             cancelRecognition();
             show(State.ERROR, "취소됨", "", 1_500L);
             return;
         }
         pending = null;
+        NmirrorAssistantLink.press(context, this::listen);
+    }
+
+    private synchronized void listen() {
+        pending = null;
         session++;
         // 마이크가 실제로 열리기 전(투명 창 실행·인식기 준비)에는 "준비 중"으로 둔다.
         lastPartial = "";
         show(State.LISTENING, "준비 중", "잠시만요", LISTEN_TIMEOUT_MS);
         new Thread(this::launchListener, "hud-voice-launch").start();
+    }
+
+    // ── 엔미러 AI 비서 ───────────────────────────────────────────────────
+
+    /** The card up now is nMirror's (what it hears, does, answers). */
+    private volatile boolean nmirrorCard;
+
+    /** A command of nMirror's assistant: the same tools, checks and button confirmation as this app's own. */
+    String runCommand(HudCommand command) {
+        try {
+            if (command.error != null) {
+                return new JSONObject().put("ok", false).put("error", command.error).toString();
+            }
+            JSONObject input = new JSONObject();
+            for (Map.Entry<String, Object> e : command.input.entrySet()) {
+                Object value = e.getValue();
+                input.put(e.getKey(), value instanceof String[] ? new JSONArray(value) : value);
+            }
+            if ("cruise_gap".equals(command.tool) && input.has("delta")) {
+                int current = gapReader.getAsInt();   // unknown: target 0 answers with the reason
+                input.put("target", current < 1 || current > 4 ? 0
+                        : Math.max(1, Math.min(4, current + input.optInt("delta"))));
+            }
+            JSONObject[] proposed = new JSONObject[1];
+            String result = runTool(new JSONObject().put("name", command.tool).put("input", input), proposed);
+            JSONObject p = proposed[0];
+            if (p != null) {
+                boolean system = "system".equals(p.optString("kind"));
+                synchronized (this) {
+                    session++;
+                    pending = p;
+                    pendingAt = SystemClock.elapsedRealtime();
+                    show(State.CONFIRM, system ? "실행할까요?  버튼 = 실행" : "적용할까요?  버튼 = 적용",
+                            p.optString("title") + (system ? "" : "  → " + p.optInt("value")), CONFIRM_MS);
+                }
+            }
+            return result;
+        } catch (JSONException e) {
+            return "{\"ok\":false,\"error\":\"명령 처리 실패\"}";
+        }
+    }
+
+    /** nMirror's assistant: 1 listening, 2 working, 3 answering, 0 gone; text as it shows it. */
+    synchronized void onNmirrorCard(int phase, String text) {
+        long now = SystemClock.elapsedRealtime();
+        if (state == State.CONFIRM && pending != null && now <= shownUntil) {
+            // A proposal stays up; the 12 s count from the answer that tells the driver about it.
+            if (phase == 3 && !text.isEmpty()) {
+                pendingAt = now;
+                show(State.CONFIRM, title, text, CONFIRM_MS);
+            }
+            return;
+        }
+        if (phase == 0) {
+            if (!nmirrorCard) return;
+            if (state == State.RESULT) {
+                shownUntil = Math.min(shownUntil, now + 3_000L);
+            } else {
+                state = State.IDLE;
+            }
+            nmirrorCard = false;
+            return;
+        }
+        if (phase == 1 && !nmirrorCard && (state == State.LISTENING || state == State.THINKING)) {
+            session++;   // this app's own request gives way
+            cancelRecognition();
+        }
+        if (phase == 1) {
+            show(State.LISTENING, "듣는 중", text.isEmpty() ? "말씀하세요" : text, 60_000L);
+        } else if (phase == 2) {
+            show(State.THINKING, "확인 중", text, 120_000L);
+        } else {
+            show(State.RESULT, "AI", text, 40_000L);
+        }
+        nmirrorCard = true;
     }
 
     private static volatile boolean micOpsGranted;
@@ -1274,6 +1363,7 @@ public final class VoiceAssistant {
     // ── 상태·음성 출력 ─────────────────────────────────────────────────
 
     private void show(State s, String t, String b, long durationMs) {
+        nmirrorCard = false;
         state = s;
         title = t == null ? "" : t;
         body = b == null ? "" : b;
@@ -1354,7 +1444,8 @@ public final class VoiceAssistant {
         State s = state;
         if (s == State.IDLE) return false;
         if (SystemClock.elapsedRealtime() <= shownUntil) return true;
-        if (s == State.LISTENING) cancelRecognition();
+        if (s == State.LISTENING && !nmirrorCard) cancelRecognition();
+        nmirrorCard = false;
         if (s == State.CONFIRM) {
             synchronized (this) {
                 pending = null;

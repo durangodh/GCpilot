@@ -1,42 +1,230 @@
 package ai.comma.remotehud;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.media.AudioFocusRequest;
+import android.net.LocalSocket;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+import dalvik.system.DexFile;
 import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 
 /**
- * LSPosed hook in nMirror: its AI assistant's destination search goes to the navigation app in use.
+ * LSPosed hook in nMirror: its AI assistant with this HUD.
+ *  - functions: nMirror puts a text of shell functions before every command its assistant runs, held in a static
+ *    String of AssistantProvider; NmirrorNavigate's are added after them (navigation app in use, car commands);
+ *  - prompt: what those commands are, after nMirror's own system prompt;
+ *  - button: this app's call button starts it (NmirrorAssistantLink);
+ *  - card: what it hears and answers goes to the HUD (its broadcasts to SystemUI's voice overlay).
  *
- * nMirror puts a text of shell functions before every command its assistant runs, held in a static String of
- * AssistantProvider (the class name is kept, the field name is not: found by its content). `navigate PLACE` there
- * opens geo: without an app. The added functions are in NmirrorNavigate. When nMirror changes that text's shape,
- * nothing is changed and the log says so.
+ * Most names in nMirror change with each build, so classes are found by what they hold. A part that is not found is
+ * left out and logged; the others still work, and without the button part this app's own assistant answers.
  */
 public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
     private static final String TAG = "NmirrorAssistant";
     private static final String PROVIDER = NmirrorGpsHook.PACKAGE + ".voice.AssistantProvider";
+    private static final String SHOW = "com.android.systemui.action.SHOW_CAR_VOICE_OVERLAY";
+    private static final String HIDE = "com.android.systemui.action.HIDE_CAR_VOICE_OVERLAY";
+    private static final String HUD = "ai.comma.remotehud";
+
+    private static final ExecutorService cards = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "HudVoiceCard");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static boolean loaded;
+    private static volatile Object session;
+    private static boolean receiving;
+
+    private interface Part {
+        void install() throws Throwable;
+    }
 
     @Override
     public void handleLoadPackage(LoadPackageParam lpparam) {
-        if (!NmirrorGpsHook.PACKAGE.equals(lpparam.packageName)) return;
+        if (!NmirrorGpsHook.PACKAGE.equals(lpparam.packageName) || loaded) return;
+        if (lpparam.processName != null && !NmirrorGpsHook.PACKAGE.equals(lpparam.processName)) return;
+        loaded = true;
+        part("functions", () -> addFunctions(lpparam.classLoader));
+        part("card", NmirrorAssistantHook::hookCard);
+        part("session", () -> hookSession(lpparam));
+    }
+
+    private static void part(String name, Part part) {
         try {
-            for (Field field : Class.forName(PROVIDER, true, lpparam.classLoader).getDeclaredFields()) {
-                if (field.getType() != String.class || !Modifier.isStatic(field.getModifiers())) continue;
-                field.setAccessible(true);
-                String patched = NmirrorNavigate.patched((String) field.get(null));
-                if (patched == null) continue;
-                field.set(null, patched);
-                Log.i(TAG, "navigate follows the navigation app in use: "
-                        + patched.equals(field.get(null)));
-                return;
-            }
-            Log.w(TAG, "assistant functions not found in this nMirror");
+            part.install();
+            Log.i(TAG, name + " ready");
         } catch (Throwable t) {
-            Log.w(TAG, "assistant hook", t);
+            Log.w(TAG, name + " not available in this nMirror", t);
         }
+    }
+
+    private static void addFunctions(ClassLoader loader) throws Exception {
+        for (Field field : Class.forName(PROVIDER, true, loader).getDeclaredFields()) {
+            if (field.getType() != String.class || !Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            String patched = NmirrorNavigate.patched((String) field.get(null));
+            if (patched == null) continue;
+            field.set(null, patched);
+            if (!patched.equals(field.get(null))) throw new IllegalStateException("field did not change");
+            return;
+        }
+        throw new NoSuchFieldException("assistant functions");
+    }
+
+    private static void hookCard() {
+        XposedHelpers.findAndHookMethod("android.app.ContextImpl", null, "sendBroadcast", Intent.class,
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        Intent intent = (Intent) param.args[0];
+                        String action = intent == null ? null : intent.getAction();
+                        if (SHOW.equals(action)) {
+                            card((Context) param.thisObject,
+                                    intent.getIntExtra("com.android.systemui.extra.VOICE_STATE", 0),
+                                    intent.getStringExtra("com.android.systemui.extra.VOICE_TEXT"));
+                        } else if (HIDE.equals(action)) {
+                            card((Context) param.thisObject, 0, "");
+                        }
+                    }
+                });
+    }
+
+    private static void card(Context context, int state, String text) {
+        Bundle extras = new Bundle();
+        extras.putInt("state", state);
+        extras.putString("text", text == null ? "" : text);
+        cards.execute(() -> {
+            try {
+                context.getContentResolver().call(Uri.parse("content://" + HudAssistantProvider.AUTHORITY),
+                        HudAssistantProvider.CARD, null, extras);
+            } catch (Throwable t) {
+                Log.w(TAG, "card", t);
+            }
+        });
+    }
+
+    /** The assistant's session: the class with both a LocalSocket (its shell) and an audio focus request. */
+    private static void hookSession(LoadPackageParam lpparam) throws Exception {
+        List<Class<?>> classes = new ArrayList<>();
+        DexFile dex = new DexFile(lpparam.appInfo.sourceDir);
+        try {
+            for (String name : Collections.list(dex.entries())) {
+                if (name.indexOf('.') >= 0) continue;   // R8 keeps the renamed ones in the default package
+                try {
+                    classes.add(Class.forName(name, false, lpparam.classLoader));
+                } catch (Throwable ignored) {
+                    // not loadable on this Android
+                }
+            }
+        } finally {
+            dex.close();
+        }
+        Class<?> type = null;
+        for (Class<?> c : classes) {
+            if (!holds(c)) continue;
+            if (type != null) throw new IllegalStateException("two session classes");
+            type = c;
+        }
+        if (type == null) throw new ClassNotFoundException("assistant session");
+        Method prompt = only(type, String.class, boolean.class, boolean.class);
+        Method press = only(type, boolean.class);
+        XposedBridge.hookMethod(prompt, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                // the first argument: it has the shell
+                if (Boolean.TRUE.equals(param.args[0]) && param.getResult() instanceof String) {
+                    param.setResult(param.getResult() + NmirrorNavigate.PROMPT);
+                }
+            }
+        });
+        boolean found = false;
+        for (Class<?> c : classes) {
+            Constructor<?>[] constructors;
+            try {
+                constructors = c.getDeclaredConstructors();
+            } catch (Throwable ignored) {
+                continue;
+            }
+            for (Constructor<?> constructor : constructors) {
+                Class<?>[] p = constructor.getParameterTypes();
+                if (p.length != 2 || p[0] != Context.class || p[1] != type) continue;
+                found = true;
+                XposedBridge.hookMethod(constructor, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        session = param.args[1];
+                        receive((Context) param.args[0], press);
+                    }
+                });
+            }
+        }
+        if (!found) throw new NoSuchMethodException("session owner");
+    }
+
+    private static boolean holds(Class<?> c) {
+        boolean socket = false, focus = false;
+        try {
+            for (Field field : c.getDeclaredFields()) {
+                socket |= field.getType() == LocalSocket.class;
+                focus |= field.getType() == AudioFocusRequest.class;
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return socket && focus;
+    }
+
+    private static Method only(Class<?> c, Class<?> result, Class<?>... parameters) throws NoSuchMethodException {
+        Method found = null;
+        for (Method method : c.getDeclaredMethods()) {
+            if (Modifier.isStatic(method.getModifiers()) || method.getReturnType() != result
+                    || !java.util.Arrays.equals(method.getParameterTypes(), parameters)) continue;
+            if (found != null) throw new NoSuchMethodException("two methods like " + method);
+            found = method;
+        }
+        if (found == null) throw new NoSuchMethodException(result + java.util.Arrays.toString(parameters));
+        found.setAccessible(true);
+        return found;
+    }
+
+    private static synchronized void receive(Context context, Method press) {
+        if (receiving || Build.VERSION.SDK_INT < 34) return;
+        receiving = true;
+        context.registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent intent) {
+                try {
+                    if (!HUD.equals(getSentFromPackage())) return;
+                    Object current = session;
+                    // false: the assistant is off in nMirror's settings
+                    if (current != null && Boolean.TRUE.equals(press.invoke(current))) {
+                        setResultCode(NmirrorAssistantLink.TAKEN);
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "button", t);
+                }
+            }
+        }, new IntentFilter(NmirrorAssistantLink.ACTION), Context.RECEIVER_EXPORTED);
+        Log.i(TAG, "button ready");
     }
 }

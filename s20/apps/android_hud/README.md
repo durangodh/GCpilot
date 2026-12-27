@@ -63,6 +63,21 @@ guess); when an app refuses, the assistant is told to type into its search box. 
 `NmirrorAssistant`. Restart nMirror after an update. `tests/NmirrorNavigateCheck.java` runs the functions in sh; the
 apps' own answers can only be seen on the phone.
 
+### nMirror's assistant on the HUD
+
+The same hook joins nMirror's assistant to this app; this app's own assistant stays as the fallback.
+
+- Button: the call button (and the remote's AI button, when no proposal waits) starts nMirror's assistant
+  (`NmirrorAssistantLink`, an ordered broadcast; the hook takes it only from this app). When the hook is not loaded,
+  nMirror is not running or its assistant is off, this app's own assistant listens as before.
+- Commands: `car_speed`, `car_gap`, `car_wiper`, `car_status`, `pilot_find`, `pilot_set`, `pilot_system` in its shell
+  go to `HudAssistantProvider` (shell uid only) -> `HudCommand` -> `VoiceAssistant.runCommand`, the same tools and
+  limits as before. A value the driver did not say, git pull and reboot wait 12 s for the remote button; the call
+  button drops them. The commands are described after nMirror's system prompt, a custom one too.
+- Card: what it hears and answers, taken from its broadcasts to SystemUI's voice overlay. nMirror speaks the answer.
+- nMirror's classes are found by what they hold (0.2.5). `logcat -s NmirrorAssistant` shows `functions ready`,
+  `card ready`, `session ready`, `button ready`; a part that no longer fits is logged and left out.
+
 ## Live GPS source badge (2026-09-22)
 
 The map's top-right corner and the phone settings status card show the source

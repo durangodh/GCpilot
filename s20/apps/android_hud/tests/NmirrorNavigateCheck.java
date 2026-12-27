@@ -41,6 +41,11 @@ public final class NmirrorNavigateCheck {
         has(run(tmap, "", "geo:", place), "tmap://search?name=" + q);
         has(run(naver, "", "nmap:", place), "geo:0,0?q=" + q + " -p com.nhn.android.nmap");
         has(run(kakao, "", "geo:", place), "did not take the search", "SCREEN");
+        String content = "content() { echo \"Row: 0 line=[$*]\"; }\n";
+        has(run("", "", "-", content + "car_speed +10; pilot_set A 1 said; car_status"),
+                "[query --uri content://ai.comma.remotehud.assistant/speed --where +10]",
+                "[query --uri content://ai.comma.remotehud.assistant/set --where A 1 said]",
+                "[query --uri content://ai.comma.remotehud.assistant/status]");
         if (NmirrorNavigate.patched("ask() { :; }") != null || NmirrorNavigate.patched(null) != null
                 || NmirrorNavigate.patched(NmirrorNavigate.patched(BASE)) != null) throw new AssertionError("patched");
         System.out.println("NmirrorNavigateCheck ok");
