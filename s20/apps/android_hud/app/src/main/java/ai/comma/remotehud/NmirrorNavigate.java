@@ -23,6 +23,9 @@ final class NmirrorNavigate {
             + "nav_view() { r=$(am start -W -a android.intent.action.VIEW -d \"$2\" -p \"$1\" 2>&1); "
             + "case \"$r\" in *Error*|*'unable to resolve'*) return 1;; esac; return 0; }\n"
             + "navigate() { if [ \"$1\" = -a ]; then a=$(pick \"$2\") || return 1; a=${a%%/*}; shift 2; else a=$(nav_app); fi; "
+            // the HUD app first: guidance at once or a numbered list, as set there; else the app's own search screen
+            + "r=$(hud navigate \"$a $*\"); case \"$r\" in *'\"ok\":true'*) echo \"$r\"; return 0;; esac; "
+            + "case \"$*\" in *[!0-9]*) ;; *) echo \"$r\"; return 1;; esac; "
             + "q=$(enc \"$*\"); echo \"navigation app: $a\"; case \"$a\" in "
             + "com.nhn.android.nmap) nav_view \"$a\" \"nmap://search?query=$q&appname=com.legendn.nmirror\" "
             + "|| nav_view \"$a\" \"geo:0,0?q=$q\";; "
@@ -48,7 +51,12 @@ final class NmirrorNavigate {
             + "keywords, such as 차간 follow gap). `pilot_set NAME VALUE said` sets one when the driver said the number or "
             + "the change; without `said` the value is your own proposal. `pilot_system pull`, `reboot` or `pull_reboot` "
             + "updates or restarts openpilot. A proposal and pilot_system wait for the driver: when the result says "
-            + "운전자 확인 대기, nothing is done yet; answer 리모컨 버튼을 누르면 적용돼요 and end with [done].";
+            + "운전자 확인 대기, nothing is done yet; answer 리모컨 버튼을 누르면 적용돼요 and end with [done]. "
+            + "`navigate PLACE` prints JSON or a screen. A screen: go on there until guidance has started. JSON: tap and "
+            + "open nothing. auto true: guidance starts by itself, so answer only ○○로 안내할게요 with the place it "
+            + "reports. mode list: read the candidates as 1 name distance, 2 name distance and ask 몇 번으로 갈까요; on "
+            + "the reply run `navigate NUMBER`. auto false: the place is far, so say its name and distance and ask "
+            + "안내할까요; on a yes run `navigate 1`. Pass 근처 or 가까운 on with the place (근처 주유소).";
 
     /** nMirror's functions with ours after them; null when this is not that text or it is done already. */
     static String patched(String functions) {

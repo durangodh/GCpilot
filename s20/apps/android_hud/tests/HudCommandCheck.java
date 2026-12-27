@@ -40,6 +40,9 @@ public final class HudCommandCheck {
         bad("set", "TFollowGap1", "TFollowGap1 1.5", "TFollowGap1 1 yes", "../x 1", "a 1 said said");
         is("system", "pull_reboot", "system_command", "action", "pull_reboot");
         bad("system", "", "shutdown", "pull reboot");
+        is("navigate", "com.nhn.android.nmap 근처  주유소", "navigate_to", "app", "com.nhn.android.nmap", "place", "근처  주유소");
+        is("navigate", "com.skt.tmap.ku 2", "navigate_to", "app", "com.skt.tmap.ku", "choice", 2);
+        bad("navigate", "", "com.skt.tmap.ku", "a;b 오산역");
         bad("steer", "10");
         System.out.println("HudCommandCheck ok");
     }

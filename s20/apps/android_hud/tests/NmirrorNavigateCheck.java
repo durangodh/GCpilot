@@ -41,6 +41,14 @@ public final class NmirrorNavigateCheck {
         has(run(tmap, "", "geo:", place), "tmap://search?name=" + q);
         has(run(naver, "", "nmap:", place), "geo:0,0?q=" + q + " -p com.nhn.android.nmap");
         has(run(kakao, "", "geo:", place), "did not take the search", "SCREEN");
+        String direct = "content() { echo 'Row: 0 line={\"ok\":true,\"mode\":\"direct\"}'; }\n";
+        String out = run(naver, "", "-", direct + place);
+        has(out, "{\"ok\":true,\"mode\":\"direct\"}");
+        if (out.contains("SCREEN") || out.contains("nmap://")) throw new AssertionError(out);   // no screens
+        String screen = "content() { echo 'Row: 0 line={\"ok\":false,\"mode\":\"screen\"}'; }\n";
+        has(run(naver, "", "-", screen + place), "nmap://search?query=" + q, "SCREEN");
+        out = run(naver, "", "-", screen + "navigate 2");   // a list number is never searched for
+        if (out.contains("nmap://") || !out.contains("\"ok\":false")) throw new AssertionError(out);
         String content = "content() { echo \"Row: 0 line=[$*]\"; }\n";
         has(run("", "", "-", content + "car_speed +10; pilot_set A 1 said; car_status"),
                 "[query --uri content://ai.comma.remotehud.assistant/speed --where +10]",

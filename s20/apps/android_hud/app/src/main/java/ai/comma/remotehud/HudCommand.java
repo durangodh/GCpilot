@@ -68,6 +68,13 @@ final class HudCommand {
                     return bad("pilot_system pull|reboot|pull_reboot");
                 }
                 return new HudCommand("system_command", null).with("action", words[0]);
+            case "navigate": {   // from navigate() in NmirrorNavigate: the app in use, then the place or a list number
+                if (words.length < 2 || !words[0].matches("[\\w.]+")) return bad("navigate PLACE | navigate NUMBER");
+                String place = text.substring(words[0].length()).trim();
+                HudCommand command = new HudCommand("navigate_to", null).with("app", words[0]);
+                return place.matches("\\d{1,2}") ? command.with("choice", Integer.parseInt(place))
+                        : command.with("place", place);
+            }
             default:
                 return new HudCommand("", "unknown command");
         }

@@ -233,6 +233,7 @@ public final class VoiceAssistant {
                 input.put("target", current < 1 || current > 4 ? 0
                         : Math.max(1, Math.min(4, current + input.optInt("delta"))));
             }
+            if ("navigate_to".equals(command.tool)) return nmirrorNavigate(input).toString();
             JSONObject[] proposed = new JSONObject[1];
             String result = runTool(new JSONObject().put("name", command.tool).put("input", input), proposed);
             JSONObject p = proposed[0];
@@ -250,6 +251,44 @@ public final class VoiceAssistant {
         } catch (JSONException e) {
             return "{\"ok\":false,\"error\":\"명령 처리 실패\"}";
         }
+    }
+
+    /** nMirror has answered since the destination was proposed; before that, its going away is the driver's cancel. */
+    private boolean navAnswered;
+
+    /**
+     * nMirror's `navigate`, by "목적지 안내 방식": guidance after the 3 s countdown, or a numbered list the driver
+     * answers by voice. ok false: nMirror's assistant searches in the navigation app's own screen (that mode, Kakao
+     * navi, no key, nothing found).
+     */
+    private JSONObject nmirrorNavigate(JSONObject input) throws JSONException {
+        String app = input.optString("app");
+        int navApp = navPackage(1).equals(app) ? 1 : navPackage(2).equals(app) ? 2 : 0;
+        int choice = input.optInt("choice", 0);
+        if (navApp == 0 || (choice == 0 && AppPrefs.getNavPickMode(context) == AppPrefs.NAV_PICK_TOUCH)) {
+            return new JSONObject().put("ok", false).put("mode", "screen");
+        }
+        JSONObject[] proposed = new JSONObject[1];
+        JSONObject reply = navigateTo(navApp, input.optString("place"), choice, proposed);
+        reply.remove("note");   // written for this app's own assistant
+        JSONObject p = proposed[0];
+        if (p == null) return reply;
+        if (!p.optBoolean("auto")) {   // far: asked by voice, then `navigate 1`
+            synchronized (this) {
+                navCandidates = new JSONArray().put(new JSONObject().put("name", p.optString("name"))
+                        .put("lat", p.optDouble("lat")).put("lon", p.optDouble("lon")));
+                navCandidatesAt = SystemClock.elapsedRealtime();
+            }
+            return reply.put("status", "운전자에게 물어볼 것");
+        }
+        p.put("app", navApp);
+        final int mySession;
+        synchronized (this) {
+            mySession = ++session;
+            navAnswered = false;
+        }
+        startNavCountdown(p, p.optString("name"), mySession, false);
+        return reply;
     }
 
     private final VoiceOverlay overlay = new VoiceOverlay();
@@ -274,6 +313,15 @@ public final class VoiceAssistant {
     synchronized void onNmirrorCard(int phase, String text) {
         long now = SystemClock.elapsedRealtime();
         if (state == State.CONFIRM && pending != null && now <= shownUntil) {
+            if ("nav".equals(pending.optString("kind"))) {   // the countdown runs on
+                if (phase == 3) {
+                    navAnswered = true;
+                } else if (phase == 0 && !navAnswered) {
+                    pending = null;
+                    show(State.ERROR, "안내 취소됨", "", 1_500L);
+                }
+                return;
+            }
             // A proposal stays up; the 12 s count from the answer that tells the driver about it.
             if (phase == 3 && !text.isEmpty()) {
                 pendingAt = now;
@@ -816,6 +864,10 @@ public final class VoiceAssistant {
      * it at once and the call button drops it (fresh listening). Far: the usual button confirm.
      */
     private void startNavCountdown(JSONObject p, String answer, int mySession) {
+        startNavCountdown(p, answer, mySession, true);
+    }
+
+    private void startNavCountdown(JSONObject p, String answer, int mySession, boolean aloud) {
         String place = p.optString("name");
         synchronized (this) {
             pending = p;
@@ -827,7 +879,7 @@ public final class VoiceAssistant {
         }
         // A little longer than the countdown so the card is still up when guidance starts.
         show(State.CONFIRM, "안내 시작", answer.isEmpty() ? place + "(으)로 안내할게요" : answer, NAV_AUTO_MS + 400L);
-        speak(answer.isEmpty() ? place + "(으)로 안내할게요" : answer);
+        if (aloud) speak(answer.isEmpty() ? place + "(으)로 안내할게요" : answer);
         main.postDelayed(() -> {
             JSONObject go;
             synchronized (this) {
@@ -843,7 +895,7 @@ public final class VoiceAssistant {
     private void applyPending(JSONObject p, int mySession) {
         try {
             if ("nav".equals(p.optString("kind"))) {
-                String error = NavDestination.launch(context, AppPrefs.getNavApp(context),
+                String error = NavDestination.launch(context, p.optInt("app", AppPrefs.getNavApp(context)),
                         p.optString("name"), p.optDouble("lat"), p.optDouble("lon"));
                 if (mySession != session) return;
                 if (error == null) {
@@ -1156,7 +1208,10 @@ public final class VoiceAssistant {
 
     /** Looks the place up and proposes guidance; the app starts it (see converse / applyPending). */
     private JSONObject navigateTo(String place, int choice, JSONObject[] proposed) throws JSONException {
-        int navApp = AppPrefs.getNavApp(context);
+        return navigateTo(AppPrefs.getNavApp(context), place, choice, proposed);
+    }
+
+    private JSONObject navigateTo(int navApp, String place, int choice, JSONObject[] proposed) throws JSONException {
         String key = AppPrefs.getKakaoRestKey(context);
         int mode = AppPrefs.getNavPickMode(context);
         if (choice > 0) {

@@ -1091,9 +1091,9 @@ public final class MainActivity extends Activity {
                 Color.rgb(148, 162, 175), Typeface.NORMAL), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         String[] navPickLabels = {
-                "바로 안내 (가장 맞는 곳, 3초 뒤 시작)",
-                "HUD 목록 → 통화 버튼 누르고 번호를 말해 선택",
-                "내비 검색 목록 → 화면 터치로 선택 (카카오 키 불필요)"};
+                "바로 안내 (중간 화면 없이 3초 뒤 시작)",
+                "목록을 듣고 번호를 말해 선택",
+                "내비 검색 화면에서 AI가 선택 (카카오 키 불필요)"};
         android.widget.RadioGroup navPick = new android.widget.RadioGroup(this);
         navPick.setOrientation(LinearLayout.VERTICAL);
         int currentPick = AppPrefs.getNavPickMode(this);

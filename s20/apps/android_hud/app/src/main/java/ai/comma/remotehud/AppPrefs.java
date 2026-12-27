@@ -92,7 +92,7 @@ public final class AppPrefs {
         prefs(context).edit().putString(KAKAO_REST_KEY, key == null ? "" : key.trim()).apply();
     }
 
-    /** 음성 목적지 방식: 0 바로 안내, 1 HUD 목록에서 말로 선택, 2 내비 검색 목록(터치로 선택). */
+    /** 음성 목적지 방식: 0 바로 안내, 1 HUD 목록에서 말로 선택, 2 내비 검색 화면(엔미러 AI 가 또는 터치로 선택). */
     public static final int NAV_PICK_DIRECT = 0;
     public static final int NAV_PICK_VOICE = 1;
     public static final int NAV_PICK_TOUCH = 2;

@@ -74,6 +74,10 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   go to `HudAssistantProvider` (shell uid only) -> `HudCommand` -> `VoiceAssistant.runCommand`, the same tools and
   limits as before. A value the driver did not say, git pull and reboot wait 12 s for the remote button; the call
   button drops them. The commands are described after nMirror's system prompt, a custom one too.
+- Destination: nMirror's `navigate` asks this app first and follows "목적지 안내 방식" in the settings, for the app in
+  use (Naver, Tmap): guidance after a 3 s countdown (Kakao place search, no screens in between; the call button or
+  nMirror's button cancels), or a list the driver answers by number. A far place is asked by voice first. The third
+  mode, Kakao navi, a missing Kakao key or no result: the assistant searches and taps in the app's own screen.
 - Display: nMirror's broadcasts to SystemUI's voice overlay go to the HUD instead of the car screen. `VoiceOverlay`
   draws the same thing at the same place, the bottom centre (x 400-1246, between the gauges and the right column):
   waves and up to two lines, at nMirror's "화면 글자 크기" and the same share of the screen height. When the external
