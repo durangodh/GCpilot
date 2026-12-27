@@ -1509,6 +1509,11 @@ public final class VoiceAssistant {
                 .put("system", system)
                 .put("tools", tools)
                 .put("messages", messages);
+        boolean thought = ClaudeThinking.has(messages.toString());   // the time in the system prompt has moved on since
+        if (thought) {
+            body.put("thinking", new JSONObject().put("type", "adaptive")
+                    .put("block_binding", new JSONObject().put("prefix_mismatch_behavior", "drop_block")));
+        }
         HttpURLConnection conn = (HttpURLConnection) new URL(API_URL).openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -1517,6 +1522,7 @@ public final class VoiceAssistant {
             conn.setDoOutput(true);
             conn.setRequestProperty("content-type", "application/json");
             conn.setRequestProperty("anthropic-version", "2023-06-01");
+            if (thought) conn.setRequestProperty("anthropic-beta", ClaudeThinking.BETA);
             conn.setRequestProperty("x-api-key", AppPrefs.getClaudeApiKey(context));
             String workspace = AppPrefs.getClaudeWorkspaceId(context);
             if (!workspace.isEmpty()) conn.setRequestProperty("anthropic-workspace-id", workspace);

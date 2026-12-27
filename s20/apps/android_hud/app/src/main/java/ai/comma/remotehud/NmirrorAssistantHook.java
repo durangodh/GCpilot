@@ -23,6 +23,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -285,6 +287,7 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
         } finally {
             dex.close();
         }
+        part("request", () -> hookRequest(classes));
         Class<?> type = null;
         for (Class<?> c : classes) {
             if (!holds(c)) continue;
@@ -326,6 +329,74 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
             }
         }
         if (!found) throw new NoSuchMethodException("session owner");
+    }
+
+    /** The Claude request being sent on this thread (nMirror's JSON object). */
+    private static final ThreadLocal<Object> sending = new ThreadLocal<>();
+
+    /**
+     * nMirror sends Claude's thinking blocks back but changes what is before them: it blanks older screens in the
+     * history, and the time in the system prompt moves on. Current Claude models refuse that with HTTP 400 "Invalid
+     * signature in thinking block"; this asks them to drop such blocks instead. The body is written after the
+     * connection is opened, so the header and the setting are put in together there or not at all.
+     */
+    private static void hookRequest(List<Class<?>> classes) throws Exception {
+        List<Method> sends = new ArrayList<>();
+        for (Class<?> c : classes) {
+            try {
+                boolean client = false;
+                for (Field field : c.getDeclaredFields()) client |= field.getType() == HttpURLConnection.class;
+                if (!client) continue;
+                for (Method m : c.getDeclaredMethods()) {
+                    Class<?>[] p = m.getParameterTypes();
+                    if (!Modifier.isStatic(m.getModifiers()) && p.length == 3 && p[0] == String.class
+                            && p[1] == String.class && p[2] == m.getReturnType() && !p[2].isPrimitive()
+                            && p[2].getSuperclass() != Object.class && p[2] != String.class) sends.add(m);
+                }
+            } catch (Throwable ignored) {
+                // not loadable on this Android
+            }
+        }
+        if (sends.isEmpty()) throw new NoSuchMethodException("assistant request");
+        Class<?> json = sends.get(0).getReturnType();
+        Method text = only(json, void.class, String.class, String.class);
+        Method object = only(json, void.class, String.class, json.getSuperclass());
+        Constructor<?> create = json.getDeclaredConstructor();
+        create.setAccessible(true);
+        for (Method send : sends) {
+            if (send.getReturnType() != json) continue;
+            XposedBridge.hookMethod(send, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    boolean claude = "/messages".equals(param.args[1]) && param.args[2] != null
+                            && ClaudeThinking.has(param.args[2].toString());
+                    sending.set(claude ? param.args[2] : null);
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    sending.remove();
+                }
+            });
+        }
+        XposedHelpers.findAndHookMethod(URL.class, "openConnection", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                Object request = sending.get();
+                if (request == null || !(param.getResult() instanceof HttpURLConnection)) return;
+                sending.remove();
+                try {
+                    Object binding = create.newInstance(), thinking = create.newInstance();
+                    text.invoke(binding, "prefix_mismatch_behavior", "drop_block");
+                    text.invoke(thinking, "type", "adaptive");
+                    object.invoke(thinking, "block_binding", binding);
+                    ((HttpURLConnection) param.getResult()).setRequestProperty("anthropic-beta", ClaudeThinking.BETA);
+                    object.invoke(request, "thinking", thinking);
+                } catch (Throwable t) {
+                    Log.w(TAG, "request", t);
+                }
+            }
+        });
     }
 
     /** Kept for two minutes, so one request's steps have the same prompt. On nMirror's assistant thread. */
