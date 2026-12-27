@@ -234,6 +234,10 @@ public final class VoiceAssistant {
                         : Math.max(1, Math.min(4, current + input.optInt("delta"))));
             }
             if ("web_ask".equals(command.tool)) return webAsk(input.optString("question")).toString();
+            if ("nav_app".equals(command.tool)) {
+                int selected = AppPrefs.getNavApp(context);
+                return new JSONObject().put("ok", true).put("app", selected == 0 ? "" : navPackage(selected)).toString();
+            }
             if ("navigate_to".equals(command.tool)) return nmirrorNavigate(input).toString();
             JSONObject[] proposed = new JSONObject[1];
             String result = runTool(new JSONObject().put("name", command.tool).put("input", input), proposed);

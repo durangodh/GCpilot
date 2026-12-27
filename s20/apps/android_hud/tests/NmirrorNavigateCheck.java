@@ -36,6 +36,10 @@ public final class NmirrorNavigateCheck {
         has(run(kakao, naver, "-", place), "geo:0,0?q=" + q + " -p com.locnall.KimGiSa");
         has(run("topResumedActivity=other/.A", "x com.skt.tmap.ku/.M\ny com.nhn.android.nmap/.M", "-", place),
                 "-p com.skt.tmap.ku");                                       // under another app: the last one used
+        has(run("Display #7 (activities):\n  " + tmap + "\nDisplay #0 (activities):\n  " + naver + "\nDisplay #9 (x):\n  "
+                + tmap, tmap, "-", place), "-p com.nhn.android.nmap");       // Tmap behind on another display
+        has(run("", naver, "-", "content() { echo 'Row: 0 line={\"app\":\"com.skt.tmap.ku\"}'; }\n" + place),
+                "-p com.skt.tmap.ku");                                       // selected in the HUD app
         has(run("", "", "-", place), "-p com.nhn.android.nmap");             // none: Naver
         has(run(naver, "", "-", "navigate -a 티맵 오산역"), "-p com.skt.tmap.ku"); // the driver's word wins
         has(run(tmap, "", "geo:", place), "tmap://search?name=" + q);

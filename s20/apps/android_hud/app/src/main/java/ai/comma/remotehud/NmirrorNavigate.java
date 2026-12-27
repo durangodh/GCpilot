@@ -14,9 +14,12 @@ final class NmirrorNavigate {
     static final String MARKER = "navigate() {";
 
     static final String FUNCTIONS = "\n"
-            // on the screen, else the last one used, else Naver
+            // on the car's screen (display 0; another one can run behind), else the one selected in the HUD app, else
+            // the last one used, else Naver
             + "nav_app() { p='com\\.nhn\\.android\\.nmap|com\\.skt\\.tmap\\.ku|com\\.locnall\\.KimGiSa'; "
-            + "a=$(dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity' | grep -oE \"$p\" | head -n 1); "
+            + "a=$(dumpsys activity activities 2>/dev/null | awk '/^ *Display #[0-9]/ { d = $2; sub(/#/, \"\", d) } "
+            + "/ResumedActivity/ && d + 0 == 0' | grep -oE \"$p\" | head -n 1); "
+            + "[ -n \"$a\" ] || a=$(hud app | grep -oE \"$p\" | head -n 1); "
             + "[ -n \"$a\" ] || a=$(dumpsys activity recents 2>/dev/null | grep -oE \"$p\" | head -n 1); "
             + "echo \"${a:-com.nhn.android.nmap}\"; }\n"
             // 0 when the app took the address
@@ -56,7 +59,9 @@ final class NmirrorNavigate {
             + "open nothing. auto true: guidance starts by itself, so answer only ○○로 안내할게요 with the place it "
             + "reports. mode list: read the candidates as 1 name distance, 2 name distance and ask 몇 번으로 갈까요; on "
             + "the reply run `navigate NUMBER`. auto false: the place is far, so say its name and distance and ask "
-            + "안내할까요; on a yes run `navigate 1`. Home and work: always run `navigate 집` or `navigate 회사` "
+            + "안내할까요; on a yes run `navigate 1`. It uses the "
+            + "navigation app on the screen now: pass -a APP only when the driver names an app in this very request, never "
+            + "because an earlier one used it, and never open a navigation app yourself. Home and work: always run `navigate 집` or `navigate 회사` "
             + "(집으로 가자, 회사 가자) without asking where that is; when it says the address is missing, say that it "
             + "can be set in the HUD app. Always answer in words, also when a command failed. Pass 근처 or 가까운 on with the place (근처 주유소). "
             + "For weather, news, prices, sports results, opening hours, who holds a post and anything else that may have "
