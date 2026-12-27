@@ -1,5 +1,7 @@
 package ai.comma.remotehud;
 
+import android.app.AndroidAppHelper;
+import android.app.Application;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -9,6 +11,7 @@ import android.net.LocalSocket;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Log;
 
@@ -55,6 +58,8 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
         return thread;
     });
     private static final ThreadLocal<Boolean> passing = new ThreadLocal<>();
+    private static String nowText = "";
+    private static long nowTextAt;
     private static boolean onCarScreen;   // cards thread
     private static boolean loaded;
     private static volatile Object session;
@@ -194,7 +199,7 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
             protected void afterHookedMethod(MethodHookParam param) {
                 // the first argument: it has the shell
                 if (Boolean.TRUE.equals(param.args[0]) && param.getResult() instanceof String) {
-                    param.setResult(param.getResult() + NmirrorNavigate.PROMPT);
+                    param.setResult(param.getResult() + NmirrorNavigate.PROMPT + nowAndHere());
                 }
             }
         });
@@ -220,6 +225,25 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
             }
         }
         if (!found) throw new NoSuchMethodException("session owner");
+    }
+
+    /** Kept for two minutes, so one request's steps have the same prompt. On nMirror's assistant thread. */
+    private static synchronized String nowAndHere() {
+        long now = SystemClock.elapsedRealtime();
+        if (nowText.isEmpty() || now - nowTextAt > 120_000L) {
+            String text = null;
+            Application app = AndroidAppHelper.currentApplication();
+            try {
+                Bundle reply = app.getContentResolver().call(Uri.parse("content://" + HudAssistantProvider.AUTHORITY),
+                        HudAssistantProvider.CONTEXT, null, null);
+                text = reply == null ? null : reply.getString("text");
+            } catch (Throwable t) {
+                Log.w(TAG, "time and place", t);
+            }
+            nowText = text == null ? VoiceContext.text(System.currentTimeMillis(), "", null) : text;
+            nowTextAt = now;
+        }
+        return nowText;
     }
 
     private static boolean holds(Class<?> c) {

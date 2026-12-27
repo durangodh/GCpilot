@@ -20,6 +20,8 @@ public final class HudAssistantProvider extends ContentProvider {
     static final String AUTHORITY = "ai.comma.remotehud.assistant";
     static final String CARD = "card";
     static final String LEVEL = "level";
+    /** The time and place, for nMirror's system prompt. */
+    static final String CONTEXT = "context";
     private static final Object COMMAND_LOCK = new Object();
 
     @Override
@@ -49,6 +51,11 @@ public final class HudAssistantProvider extends ContentProvider {
     public Bundle call(String method, String arg, Bundle extras) {
         if (!NmirrorGpsHook.PACKAGE.equals(getCallingPackage())) throw new SecurityException("nMirror only");
         VoiceAssistant assistant = VoiceAssistant.get();
+        if (CONTEXT.equals(method) && assistant != null) {
+            Bundle now = new Bundle();
+            now.putString("text", assistant.nowAndHere());
+            return now;
+        }
         if (extras == null || assistant == null || !HudService.panelShowing()) return null;
         if (CARD.equals(method)) {
             assistant.onNmirrorStyle(extras.getInt("sp"), extras.getFloat("dp"));

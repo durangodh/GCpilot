@@ -80,9 +80,10 @@ jobs:
           java -cp "$RUNNER_TEMP/hud-selection-check" ai.comma.remotehud.NavSelectionProtocolCheck
           javac -encoding UTF-8 -d "$RUNNER_TEMP/hud-nearby-check" app/src/main/java/ai/comma/remotehud/NearbyQuery.java tests/NearbyQueryCheck.java
           java -cp "$RUNNER_TEMP/hud-nearby-check" ai.comma.remotehud.NearbyQueryCheck
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/hud-nmirror-check" app/src/main/java/ai/comma/remotehud/NmirrorNavigate.java app/src/main/java/ai/comma/remotehud/HudCommand.java tests/NmirrorNavigateCheck.java tests/HudCommandCheck.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/hud-nmirror-check" app/src/main/java/ai/comma/remotehud/NmirrorNavigate.java app/src/main/java/ai/comma/remotehud/HudCommand.java app/src/main/java/ai/comma/remotehud/VoiceContext.java tests/NmirrorNavigateCheck.java tests/HudCommandCheck.java tests/VoiceContextCheck.java
           java -cp "$RUNNER_TEMP/hud-nmirror-check" ai.comma.remotehud.NmirrorNavigateCheck
           java -cp "$RUNNER_TEMP/hud-nmirror-check" ai.comma.remotehud.HudCommandCheck
+          java -cp "$RUNNER_TEMP/hud-nmirror-check" ai.comma.remotehud.VoiceContextCheck
       - name: Check map theme transitions
         working-directory: s20/apps/android_hud
         run: |

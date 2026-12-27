@@ -74,6 +74,9 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   go to `HudAssistantProvider` (shell uid only) -> `HudCommand` -> `VoiceAssistant.runCommand`, the same tools and
   limits as before. A value the driver did not say, git pull and reboot wait 12 s for the remote button; the call
   button drops them. The commands are described after nMirror's system prompt, a custom one too.
+- Time and place: neither assistant was told them, so "today" and "here" were answered from the model's memory. Both
+  system prompts now end with the date, the time and the car's district (`VoiceContext`), and with the rule to look
+  changing facts up and to say when nothing was found.
 - Destination: nMirror's `navigate` asks this app first and follows "목적지 안내 방식" in the settings, for the app in
   use (Naver, Tmap): guidance after a 3 s countdown (Kakao place search, no screens in between; the call button or
   nMirror's button cancels), or a list the driver answers by number. A far place is asked by voice first. The third

@@ -927,7 +927,7 @@ public final class VoiceAssistant {
     // ── Claude ────────────────────────────────────────────────────────
 
     private static final String SYSTEM = "너는 제네시스 DH 차량의 오픈파일럿(S20Fe) 외부 HUD 음성 비서다. "
-            + "운전 중이므로 최종 답은 한국어 평문 2문장, 70자 안쪽으로 짧게. 마크다운·목록·이모지·출처 표기 금지. "
+            + "운전 중이므로 최종 답은 한국어 평문 2문장, 70자 안쪽으로 짧게(검색·지식 질문은 3문장, 130자까지). 마크다운·목록·이모지·출처 표기 금지. "
             + "오픈파일럿 설정 질문이면 search_settings 로 찾는다. 설정 제목은 영어, 설명은 한국어이므로 "
             + "한국어 키워드와 영어 키워드(예: 차간→follow, gap / 가속→accel / 정지→stop)를 함께 넣는다. "
             + "값을 알려줄 때는 현재값과 범위를 말한다. "
@@ -1039,7 +1039,7 @@ public final class VoiceAssistant {
                                         .put("description", "운전자가 앱을 말했을 때만")
                                         .put("enum", musicAppNames())))
                         .put("required", new JSONArray().put("action"))));
-        t.put(new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 2)
+        t.put(new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 3)
                 .put("user_location", new JSONObject().put("type", "approximate")
                         .put("country", "KR").put("timezone", "Asia/Seoul")));
         return t;
@@ -1375,11 +1375,56 @@ public final class VoiceAssistant {
         }
     }
 
+    private String placeName = "";
+    private double[] placeAt;
+
+    /** The time and place for the system prompt (this app's assistant and nMirror's). Not on the main thread. */
+    String nowAndHere() {
+        double[] here = NavDestination.position(packetReader.get());
+        return VoiceContext.text(System.currentTimeMillis(), here == null ? "" : place(here), here);
+    }
+
+    /** City and district from Android's geocoder; empty when it is slow or not there (then the coordinates are used). */
+    private String place(double[] here) {
+        synchronized (this) {
+            if (placeAt != null && VoiceContext.km(placeAt, here) < 2d) return placeName;
+        }
+        Thread lookup = new Thread(() -> {
+            try {
+                List<android.location.Address> found = new android.location.Geocoder(context, Locale.KOREA)
+                        .getFromLocation(here[0], here[1], 1);
+                if (found == null || found.isEmpty()) return;
+                android.location.Address a = found.get(0);
+                StringBuilder name = new StringBuilder();
+                for (String part : new String[]{a.getAdminArea(), a.getLocality(), a.getSubLocality(), a.getThoroughfare()}) {
+                    if (part != null && name.indexOf(part) < 0) name.append(name.length() == 0 ? "" : " ").append(part);
+                }
+                if (name.length() == 0) return;
+                synchronized (this) {
+                    placeName = name.toString();
+                    placeAt = here;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "place name", e);
+            }
+        }, "hud-voice-place");
+        lookup.setDaemon(true);
+        lookup.start();
+        try {
+            lookup.join(1_200L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        synchronized (this) {
+            return placeAt != null && VoiceContext.km(placeAt, here) < 2d ? placeName : "";
+        }
+    }
+
     private JSONObject callClaude(JSONArray messages) throws Exception {
         JSONObject body = new JSONObject()
                 .put("model", AppPrefs.getClaudeModel(context))
-                .put("max_tokens", 600)
-                .put("system", SYSTEM)
+                .put("max_tokens", 1000)
+                .put("system", SYSTEM + nowAndHere())
                 .put("tools", tools())
                 .put("messages", messages);
         HttpURLConnection conn = (HttpURLConnection) new URL(API_URL).openConnection();
