@@ -54,6 +54,15 @@ gets the S20's windshield GPS instead of the car's (about 10 m late, the phone i
   the switch in this app. `tests/S20GpsFixCheck.java` checks the parsing, freshness, prediction and order rules; the
   real ROM's acceptance can only be seen on the phone (badge `GPS S20`).
 
+## nMirror AI assistant: the navigation app in use (2026-12-27)
+
+`NmirrorAssistantHook` (same LSPosed module, scope nMirror) adds shell functions after the ones nMirror gives its AI
+assistant, so `navigate PLACE` searches in the navigation app on the screen, else the last one used, else Naver; an
+app the driver names still wins. Naver takes `nmap://search`, Tmap and Kakao `geo:` (Tmap then `tmap://search`, a
+guess); when an app refuses, the assistant is told to type into its search box. Read from nMirror 0.2.5; log tag
+`NmirrorAssistant`. Restart nMirror after an update. `tests/NmirrorNavigateCheck.java` runs the functions in sh; the
+apps' own answers can only be seen on the phone.
+
 ## Live GPS source badge (2026-09-22)
 
 The map's top-right corner and the phone settings status card show the source
