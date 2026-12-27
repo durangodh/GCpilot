@@ -37,7 +37,7 @@ final class NmirrorNavigate {
             + "| sed 's/^Row: [0-9]* line=//'; }\n"
             + "car_speed() { hud speed \"$*\"; }\ncar_gap() { hud gap \"$*\"; }\ncar_wiper() { hud wiper; }\n"
             + "car_status() { hud status; }\npilot_find() { hud find \"$*\"; }\npilot_set() { hud set \"$*\"; }\n"
-            + "pilot_system() { hud system \"$*\"; }\n";
+            + "pilot_system() { hud system \"$*\"; }\nweb_ask() { hud ask \"$*\"; }\n";
 
     /** After nMirror's system prompt (its default or the driver's own). */
     static final String PROMPT = " This car has its own commands; use them, never an app, for the car and its driving "
@@ -56,7 +56,10 @@ final class NmirrorNavigate {
             + "open nothing. auto true: guidance starts by itself, so answer only ○○로 안내할게요 with the place it "
             + "reports. mode list: read the candidates as 1 name distance, 2 name distance and ask 몇 번으로 갈까요; on "
             + "the reply run `navigate NUMBER`. auto false: the place is far, so say its name and distance and ask "
-            + "안내할까요; on a yes run `navigate 1`. Pass 근처 or 가까운 on with the place (근처 주유소).";
+            + "안내할까요; on a yes run `navigate 1`. Pass 근처 or 가까운 on with the place (근처 주유소). "
+            + "For weather, news, prices, sports results, opening hours, who holds a post and anything else that may have "
+            + "changed, always run `web_ask QUESTION` (one full Korean question with the date or place it needs) instead "
+            + "of curl or your own memory, and answer from what it prints.";
 
     /** nMirror's functions with ours after them; null when this is not that text or it is done already. */
     static String patched(String functions) {

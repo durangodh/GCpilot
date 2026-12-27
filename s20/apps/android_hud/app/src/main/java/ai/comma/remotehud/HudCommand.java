@@ -75,6 +75,9 @@ final class HudCommand {
                 return place.matches("\\d{1,2}") ? command.with("choice", Integer.parseInt(place))
                         : command.with("place", place);
             }
+            case "ask":
+                if (text.isEmpty()) return bad("web_ask QUESTION");
+                return new HudCommand("web_ask", null).with("question", text);
             default:
                 return new HudCommand("", "unknown command");
         }

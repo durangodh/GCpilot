@@ -1056,6 +1056,8 @@ public final class MainActivity extends Activity {
             boolean mic = checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
             voiceStatus.setText("Claude API 키(선택): " + (hasKey ? "저장됨" : "없음") + "   마이크: " + (mic ? "허용" : "미허용")
                     + "\n카카오 REST 키(목적지 바로 안내): " + (hasKakao ? "저장됨" : "없음 → 내비 음성창으로 대신")
+                    + "\nOpenAI 키(엔미러 AI 음성인식): " + (AppPrefs.getOpenAiKey(this).isEmpty() ? "없음 → 내장 모델로 대신" : "저장됨")
+                    + (CloudSpeech.status.isEmpty() ? "" : "   최근: " + CloudSpeech.status)
                     + "\nS20Fe 리모컨 버튼 설정에서 '음성 비서 (AI)'를 버튼에 배정하세요."
                     + "\n직접 명령 예: 최저 크루즈 속도 얼마야? / 조향비 설정 찾아줘"
                     + "\n설정값 변경은 음성 버튼을 다시 눌러 확인하세요. 주행 중에는 크루즈·종방향 설정만 변경됩니다.");
@@ -1086,6 +1088,15 @@ public final class MainActivity extends Activity {
         kakaoInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         voiceCard.addView(kakaoInput, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        EditText openAiInput = new EditText(this);
+        openAiInput.setHint("OpenAI API 키 sk-... (엔미러 AI 음성인식, 비우면 그대로)");
+        openAiInput.setSingleLine(true);
+        openAiInput.setTextColor(Color.WHITE);
+        openAiInput.setHintTextColor(Color.rgb(120, 130, 140));
+        openAiInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        voiceCard.addView(openAiInput, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         voiceCard.addView(text("목적지 안내 방식 (\"○○ 안내해줘\")", 14.0f,
                 Color.rgb(148, 162, 175), Typeface.NORMAL), new LinearLayout.LayoutParams(
@@ -1123,6 +1134,17 @@ public final class MainActivity extends Activity {
                 AppPrefs.setKakaoRestKey(this, kakao);
                 kakaoInput.setText("");
             }
+            String openAi = openAiInput.getText().toString().trim();
+            if (!openAi.isEmpty()) {
+                if (!openAi.startsWith("sk-") || openAi.startsWith("sk-ant-")) {
+                    new AlertDialog.Builder(this).setTitle("OpenAI API 키")
+                            .setMessage("sk- 로 시작하는 OpenAI 키를 넣어 주세요(sk-ant- 는 Claude 키).")
+                            .setPositiveButton("확인", null).show();
+                    return;
+                }
+                AppPrefs.setOpenAiKey(this, openAi);
+                openAiInput.setText("");
+            }
             String key = keyInput.getText().toString().trim();
             String workspace = workspaceInput.getText().toString().trim();
             if (!workspace.isEmpty() && !workspace.startsWith("wrkspc_")) {
@@ -1132,7 +1154,8 @@ public final class MainActivity extends Activity {
                 return;
             }
             AppPrefs.setClaudeWorkspaceId(this, workspace);
-            if (key.isEmpty() && (!AppPrefs.getClaudeApiKey(this).isEmpty() || !kakao.isEmpty())) {
+            if (key.isEmpty() && (!AppPrefs.getClaudeApiKey(this).isEmpty() || !kakao.isEmpty()
+                    || !openAi.isEmpty())) {
                 refresh.run();   // 워크스페이스 ID 나 카카오 키만 바꾼 경우
                 return;
             }
@@ -1150,6 +1173,7 @@ public final class MainActivity extends Activity {
         clearKey.setOnClickListener(v -> {
             AppPrefs.setClaudeApiKey(this, "");
             AppPrefs.setKakaoRestKey(this, "");
+            AppPrefs.setOpenAiKey(this, "");
             refresh.run();
         });
         Button micButton = button("마이크 허용", Color.rgb(40, 92, 132));

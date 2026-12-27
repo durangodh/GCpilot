@@ -20,6 +20,8 @@ public final class HudAssistantProvider extends ContentProvider {
     static final String AUTHORITY = "ai.comma.remotehud.assistant";
     static final String CARD = "card";
     static final String LEVEL = "level";
+    /** The recording of what the driver said, for a better transcript (CloudSpeech). */
+    static final String SPEECH = "speech";
     /** The time and place, for nMirror's system prompt. */
     static final String CONTEXT = "context";
     private static final Object COMMAND_LOCK = new Object();
@@ -55,6 +57,15 @@ public final class HudAssistantProvider extends ContentProvider {
             Bundle now = new Bundle();
             now.putString("text", assistant.nowAndHere());
             return now;
+        }
+        if (SPEECH.equals(method) && extras != null && assistant != null) {
+            byte[] pcm = extras.getByteArray("pcm");
+            String text = pcm == null ? null : assistant.transcribe(pcm, extras.getString("local", ""),
+                    extras.getString("words", ""));
+            if (text == null) return null;
+            Bundle heard = new Bundle();
+            heard.putString("text", text);
+            return heard;
         }
         if (extras == null || assistant == null || !HudService.panelShowing()) return null;
         if (CARD.equals(method)) {

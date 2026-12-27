@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioFocusRequest;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.net.LocalSocket;
 import android.net.Uri;
 import android.os.Build;
@@ -15,6 +17,8 @@ import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -24,6 +28,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import dalvik.system.DexFile;
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -38,6 +45,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
  *    String of AssistantProvider; NmirrorNavigate's are added after them (navigation app in use, car commands);
  *  - prompt: what those commands are, after nMirror's own system prompt;
  *  - button: this app's call button starts it (NmirrorAssistantLink);
+ *  - speech: the recording goes to the HUD app for a better transcript (CloudSpeech) before the request is sent;
  *  - card: what it hears and answers goes to the HUD instead of the car screen.
  *
  * Most names in nMirror change with each build, so classes are found by what they hold. A part that is not found is
@@ -76,6 +84,7 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
         loaded = true;
         part("functions", () -> addFunctions(lpparam.classLoader));
         part("card", NmirrorAssistantHook::hookCard);
+        part("recording", NmirrorAssistantHook::hookRecording);
         part("session", () -> hookSession(lpparam));
     }
 
@@ -86,6 +95,97 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             Log.w(TAG, name + " not available in this nMirror", t);
         }
+    }
+
+    private static final int MAX_PCM = 16_000 * 2 * 15;   // the last 15 s: one binder call takes less than 1 MB
+    private static final ByteArrayOutputStream recording = new ByteArrayOutputStream();
+    private static WeakReference<AudioRecord> recorder = new WeakReference<>(null);
+
+    /** A copy of what nMirror's own recognizer reads (voice recognition source, 16 kHz mono). */
+    private static void hookRecording() {
+        XposedHelpers.findAndHookMethod(AudioRecord.class, "read", short[].class, int.class, int.class,
+                new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        AudioRecord from = (AudioRecord) param.thisObject;
+                        int count = (Integer) param.getResult();
+                        if (count <= 0 || from.getAudioSource() != MediaRecorder.AudioSource.VOICE_RECOGNITION
+                                || from.getSampleRate() != SpeechUpload.RATE || from.getChannelCount() != 1) return;
+                        short[] samples = (short[]) param.args[0];
+                        int offset = (Integer) param.args[1];
+                        byte[] bytes = new byte[count * 2];
+                        for (int i = 0; i < count; i++) {
+                            bytes[i * 2] = (byte) samples[offset + i];
+                            bytes[i * 2 + 1] = (byte) (samples[offset + i] >> 8);
+                        }
+                        synchronized (recording) {
+                            if (recorder.get() != from) {
+                                recorder = new WeakReference<>(from);
+                                recording.reset();
+                            }
+                            if (recording.size() < MAX_PCM * 4) recording.write(bytes, 0, bytes.length);
+                        }
+                    }
+                });
+    }
+
+    /**
+     * The session gives each request (a Runnable with the session and the driver's words) to its own executor; this
+     * one first asks the HUD app for a better transcript of the same recording and puts it in the request.
+     */
+    private static void hookSpeech(Context context, Object owner) throws Exception {
+        Field executor = null;
+        for (Field field : owner.getClass().getDeclaredFields()) {
+            if (field.getType() == ThreadPoolExecutor.class) executor = field;
+        }
+        if (executor == null) throw new NoSuchFieldException("executor");
+        executor.setAccessible(true);
+        executor.set(owner, new ThreadPoolExecutor(0, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+                r -> new Thread(r, "nMirror-assistant")) {
+            @Override
+            public void execute(Runnable request) {
+                super.execute(() -> {
+                    try {
+                        better(context, owner, request);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "speech", t);
+                    }
+                    request.run();
+                });
+            }
+        });
+    }
+
+    private static void better(Context context, Object owner, Runnable request) throws Exception {
+        byte[] pcm;
+        synchronized (recording) {
+            byte[] all = recording.toByteArray();
+            recording.reset();
+            pcm = all.length <= MAX_PCM ? all : java.util.Arrays.copyOfRange(all, all.length - MAX_PCM, all.length);
+        }
+        if (pcm.length < SpeechUpload.RATE) return;   // under half a second, or Android's recognizer was used
+        Field words = null;
+        boolean ours = false;
+        for (Field field : request.getClass().getDeclaredFields()) {
+            if (field.getType().isPrimitive() || Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            Object value = field.get(request);
+            ours |= value == owner;
+            if (value instanceof String) {
+                if (words != null) return;
+                words = field;
+            }
+        }
+        if (!ours || words == null) return;
+        Bundle extras = new Bundle();
+        extras.putByteArray("pcm", pcm);
+        extras.putString("local", (String) words.get(request));
+        extras.putString("words", context.getSharedPreferences(context.getPackageName() + "_preferences", 0)
+                .getString("assistant_hotwords", ""));
+        Bundle heard = context.getContentResolver().call(Uri.parse("content://" + HudAssistantProvider.AUTHORITY),
+                HudAssistantProvider.SPEECH, null, extras);
+        String text = heard == null ? null : heard.getString("text");
+        if (text != null && !text.isEmpty()) words.set(request, text);
     }
 
     private static void addFunctions(ClassLoader loader) throws Exception {
@@ -219,6 +319,7 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
                         session = param.args[1];
+                        part("speech", () -> hookSpeech((Context) param.args[0], param.args[1]));
                         receive((Context) param.args[0], press);
                     }
                 });

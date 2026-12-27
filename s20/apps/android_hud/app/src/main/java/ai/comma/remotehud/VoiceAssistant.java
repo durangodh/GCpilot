@@ -233,6 +233,7 @@ public final class VoiceAssistant {
                 input.put("target", current < 1 || current > 4 ? 0
                         : Math.max(1, Math.min(4, current + input.optInt("delta"))));
             }
+            if ("web_ask".equals(command.tool)) return webAsk(input.optString("question")).toString();
             if ("navigate_to".equals(command.tool)) return nmirrorNavigate(input).toString();
             JSONObject[] proposed = new JSONObject[1];
             String result = runTool(new JSONObject().put("name", command.tool).put("input", input), proposed);
@@ -251,6 +252,63 @@ public final class VoiceAssistant {
         } catch (JSONException e) {
             return "{\"ok\":false,\"error\":\"명령 처리 실패\"}";
         }
+    }
+
+    /** nMirror's recording through CloudSpeech; the better text also replaces the one on the HUD. */
+    String transcribe(byte[] pcm, String local, String words) {
+        List<String> hints = new ArrayList<>();
+        for (String word : words.split("[\\s,/]+")) hints.add(word);
+        synchronized (this) {
+            for (String part : placeName.split(" ")) hints.add(part);
+        }
+        String text = CloudSpeech.transcribe(context, pcm, local, hints);
+        synchronized (this) {
+            if (text != null && nmirrorCard && state == State.THINKING) body = text;
+        }
+        return text;
+    }
+
+    private static final String WEB_SYSTEM = "너는 운전 중인 사람의 음성 비서를 위해 웹을 찾아보는 도우미다. web_search 로 확인한 "
+            + "내용만 한국어 평문 3문장 안쪽으로 정확한 숫자·날짜와 함께 답한다. 마크다운·목록·출처 표기는 쓰지 않는다.";
+
+    /** nMirror has no web search with Claude: a question looked up with this app's key. Within its 30 s command limit. */
+    private JSONObject webAsk(String question) throws JSONException {
+        if (AppPrefs.getClaudeApiKey(context).isEmpty()) {
+            return new JSONObject().put("ok", false).put("error", "HUD 앱에 Claude 키 없음");
+        }
+        long deadline = SystemClock.elapsedRealtime() + 26_000L;
+        try {
+            JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", question));
+            StringBuilder answer = new StringBuilder();
+            while (true) {
+                int left = (int) (deadline - SystemClock.elapsedRealtime());
+                if (left < 2_000) break;
+                JSONObject response = callClaude(messages, WEB_SYSTEM + nowAndHere(), new JSONArray().put(webSearch(2)), left);
+                JSONArray content = response.optJSONArray("content");
+                if (content == null) break;
+                for (int i = 0; i < content.length(); i++) {
+                    JSONObject block = content.getJSONObject(i);
+                    if ("server_tool_use".equals(block.optString("type"))) answer.setLength(0);   // only what follows the search
+                    if ("text".equals(block.optString("type"))) answer.append(block.optString("text"));
+                }
+                if (!"pause_turn".equals(response.optString("stop_reason"))) break;
+                messages.put(new JSONObject().put("role", "assistant").put("content", content));
+            }
+            String text = answer.toString().trim();
+            return text.isEmpty() ? new JSONObject().put("ok", false).put("error", "찾지 못함")
+                    : new JSONObject().put("ok", true).put("answer", text);
+        } catch (ApiError e) {
+            return new JSONObject().put("ok", false).put("error", e.getMessage());
+        } catch (Exception e) {
+            Log.w(TAG, "web ask", e);
+            return new JSONObject().put("ok", false).put("error", "검색 연결 실패");
+        }
+    }
+
+    private static JSONObject webSearch(int uses) throws JSONException {
+        return new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", uses)
+                .put("user_location", new JSONObject().put("type", "approximate")
+                        .put("country", "KR").put("timezone", "Asia/Seoul"));
     }
 
     /** nMirror has answered since the destination was proposed; before that, its going away is the driver's cancel. */
@@ -1039,9 +1097,7 @@ public final class VoiceAssistant {
                                         .put("description", "운전자가 앱을 말했을 때만")
                                         .put("enum", musicAppNames())))
                         .put("required", new JSONArray().put("action"))));
-        t.put(new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 3)
-                .put("user_location", new JSONObject().put("type", "approximate")
-                        .put("country", "KR").put("timezone", "Asia/Seoul")));
+        t.put(webSearch(3));
         return t;
     }
 
@@ -1421,17 +1477,21 @@ public final class VoiceAssistant {
     }
 
     private JSONObject callClaude(JSONArray messages) throws Exception {
+        return callClaude(messages, SYSTEM + nowAndHere(), tools(), 25_000);
+    }
+
+    private JSONObject callClaude(JSONArray messages, String system, JSONArray tools, int timeoutMs) throws Exception {
         JSONObject body = new JSONObject()
                 .put("model", AppPrefs.getClaudeModel(context))
                 .put("max_tokens", 1000)
-                .put("system", SYSTEM + nowAndHere())
-                .put("tools", tools())
+                .put("system", system)
+                .put("tools", tools)
                 .put("messages", messages);
         HttpURLConnection conn = (HttpURLConnection) new URL(API_URL).openConnection();
         try {
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(8_000);
-            conn.setReadTimeout(25_000);
+            conn.setConnectTimeout(Math.min(8_000, timeoutMs));
+            conn.setReadTimeout(timeoutMs);
             conn.setDoOutput(true);
             conn.setRequestProperty("content-type", "application/json");
             conn.setRequestProperty("anthropic-version", "2023-06-01");

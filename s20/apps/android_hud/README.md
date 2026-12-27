@@ -74,6 +74,12 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   go to `HudAssistantProvider` (shell uid only) -> `HudCommand` -> `VoiceAssistant.runCommand`, the same tools and
   limits as before. A value the driver did not say, git pull and reboot wait 12 s for the remote button; the call
   button drops them. The commands are described after nMirror's system prompt, a custom one too.
+- Speech: nMirror's built-in model decides when the driver has finished; the same recording then goes to OpenAI
+  `gpt-transcribe` with the driver's words, the district and this app's commands as hints (`CloudSpeech`, key in this
+  app's settings). No key, no network or an error: nMirror's own text. Only with nMirror's "내장 모델" recognition. The
+  last 20 recordings with both texts stay in `Android/data/ai.comma.remotehud/files/voice`.
+- Web: `web_ask QUESTION` in nMirror's shell looks a question up with Claude's web search and this app's Claude key
+  (nMirror sends a search tool only to Groq).
 - Time and place: neither assistant was told them, so "today" and "here" were answered from the model's memory. Both
   system prompts now end with the date, the time and the car's district (`VoiceContext`), and with the rule to look
   changing facts up and to say when nothing was found.
