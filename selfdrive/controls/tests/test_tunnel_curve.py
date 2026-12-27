@@ -91,10 +91,11 @@ def catch_up(seconds=5, a_model=0., stop=False, v_plan=(25., 25.), v_ego=25., fo
 
 def test_catches_up_lightly():
   assert 0.2 < catch_up() <= A_MAX
+  assert catch_up(d=51.) > 0.  # from 5 m more than the following distance
   assert catch_up(others=.1) == pytest.approx(.1)  # never more than the lead's and the set speed's
 
 
-@pytest.mark.parametrize("kw", [dict(a_model=-.2), dict(stop=True), dict(v_plan=(25., 20.)), dict(d=52.), dict(radar=False),
+@pytest.mark.parametrize("kw", [dict(a_model=-.2), dict(stop=True), dict(v_plan=(25., 20.)), dict(d=49.), dict(radar=False),
                                 dict(v=20.), dict(v_ego=10.), dict(allowed=False)])
 def test_the_model_or_the_lead_keeps_it_off(kw):
   assert catch_up(**kw) == kw.get('a_model', 0.)

@@ -7,7 +7,7 @@ its stops and its slowing plan are left alone: any of them ends this at once.
 import numpy as np
 
 V_MIN = 40 / 3.6         # m/s, the car and the lead
-GAP_ON, GAP_OFF = 10., 3.  # m more than the following distance
+GAP_ON, GAP_OFF = 5., 2.  # m more than the following distance
 ON_S = 1.0               # s, with the same lead
 D_MAX = 150.             # m
 A_MAX = 0.3              # m/s^2
