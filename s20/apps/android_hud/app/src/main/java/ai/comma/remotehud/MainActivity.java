@@ -1057,7 +1057,7 @@ public final class MainActivity extends Activity {
             voiceStatus.setText("Claude API 키(선택): " + (hasKey ? "저장됨" : "없음") + "   마이크: " + (mic ? "허용" : "미허용")
                     + "\n카카오 REST 키(목적지 바로 안내): " + (hasKakao ? "저장됨" : "없음 → 내비 음성창으로 대신")
                     + "\nOpenAI 키(엔미러 AI 음성인식): " + (AppPrefs.getOpenAiKey(this).isEmpty() ? "없음 → 내장 모델로 대신" : "저장됨")
-                    + (CloudSpeech.status.isEmpty() ? "" : "   최근: " + CloudSpeech.status)
+                    + "\n최근 음성인식: " + (CloudSpeech.status.isEmpty() ? "GPT로 온 녹음 없음" : CloudSpeech.status)
                     + "\nS20Fe 리모컨 버튼 설정에서 '음성 비서 (AI)'를 버튼에 배정하세요."
                     + "\n직접 명령 예: 최저 크루즈 속도 얼마야? / 조향비 설정 찾아줘"
                     + "\n설정값 변경은 음성 버튼을 다시 눌러 확인하세요. 주행 중에는 크루즈·종방향 설정만 변경됩니다.");

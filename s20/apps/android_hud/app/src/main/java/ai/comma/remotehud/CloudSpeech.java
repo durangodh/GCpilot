@@ -74,7 +74,11 @@ final class CloudSpeech {
                 if (conn != null) conn.disconnect();
             }
         }
-        status = note;
+        // both texts and the loudness: one look at the settings screen tells a bad recording from a bad recognizer
+        status = new SimpleDateFormat("HH:mm", Locale.US).format(new Date()) + " " + note
+                + "\n  내장: " + (local.isEmpty() ? "-" : local) + "\n  GPT: " + (text == null ? "-" : text)
+                + "\n  소리 크기: 최대 " + SpeechUpload.peakDb(pcm) + " dB, "
+                + String.format(Locale.US, "%.1f초", pcm.length / 2f / SpeechUpload.RATE);
         keep(context, pcm, local, text, note);
         return text;
     }
