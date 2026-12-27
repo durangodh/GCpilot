@@ -93,6 +93,8 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   draws its waves and text in a small box over the road ahead of the car (x 575-1236, bottom 440), at nMirror's
   "화면 글자 크기" and the same share of the screen height; the car, the lane guidance and the speed signs stay free. When the external
   panel is off, the broadcast is passed on and the car screen shows it as usual. nMirror speaks the answer.
+- Music: `play` without an app uses the player inside the navigation app in use (Naver Map, Tmap); when it has no
+  session or takes no search, the assistant goes on in the app's own screen.
 - Claude's thinking blocks: nMirror blanks older screens in the history it sends back, which current Claude models
   refuse (HTTP 400 "Invalid `signature` in `thinking` block"). The hook adds `drop_block` and its beta header to a
   request that has such blocks (`request ready` in the log).

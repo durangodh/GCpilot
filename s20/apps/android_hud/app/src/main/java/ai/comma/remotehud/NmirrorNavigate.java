@@ -35,6 +35,11 @@ final class NmirrorNavigate {
             + "com.skt.tmap.ku) nav_view \"$a\" \"geo:0,0?q=$q\" || nav_view \"$a\" \"tmap://search?name=$q\";; "
             + "*) nav_view \"$a\" \"geo:0,0?q=$q\";; esac "
             + "|| echo \"$a did not take the search: open $a, tap its search box, fill the place, enter\"; screen; }\n"
+            // music without a named app: the player inside the navigation app in use, else on its screen
+            + "play() { if [ \"$1\" = -a ]; then a=$(pick \"$2\") || return 1; a=${a%%/*}; shift 2; media play \"$a\" \"$*\"; return; fi; "
+            + "a=$(nav_app); case \"$a\" in com.locnall.KimGiSa) media play - \"$*\"; return;; esac; "
+            + "r=$(media play \"$a\" \"$*\"); echo \"$r\"; case \"$r\" in *'['*) ;; playing:*|loading:*) return 0;; esac; "
+            + "echo \"use the music player inside $a: tap its music (뮤직, 음악) button${*:+, search there for $*} and play\"; open \"$a\"; }\n"
             // this app's commands (HudAssistantProvider, HudCommand)
             + "hud() { content query --uri content://ai.comma.remotehud.assistant/$1 ${2:+--where \"$2\"} 2>&1 "
             + "| sed 's/^Row: [0-9]* line=//'; }\n"
@@ -61,7 +66,10 @@ final class NmirrorNavigate {
             + "the reply run `navigate NUMBER`. auto false: the place is far, so say its name and distance and ask "
             + "안내할까요; on a yes run `navigate 1`. It uses the "
             + "navigation app on the screen now: pass -a APP only when the driver names an app in this very request, never "
-            + "because an earlier one used it, and never open a navigation app yourself. Home and work: always run `navigate 집` or `navigate 회사` "
+            + "because an earlier one used it, and never open a navigation app yourself. Music: `play` "
+            + "or `play SONG_OR_ARTIST` without -a uses the player inside the navigation app in use (Naver Map or Tmap); when "
+            + "it prints a screen, go on there until the music plays. -a APP only for an app the driver names. "
+            + "Home and work: always run `navigate 집` or `navigate 회사` "
             + "(집으로 가자, 회사 가자) without asking where that is; when it says the address is missing, say that it "
             + "can be set in the HUD app. Always answer in words, also when a command failed. Pass 근처 or 가까운 on with the place (근처 주유소). "
             + "For weather, news, prices, sports results, opening hours, who holds a post and anything else that may have "

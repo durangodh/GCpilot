@@ -53,6 +53,15 @@ public final class NmirrorNavigateCheck {
         has(run(naver, "", "-", screen + place), "nmap://search?query=" + q, "SCREEN");
         out = run(naver, "", "-", screen + "navigate 2");   // a list number is never searched for
         if (out.contains("nmap://") || !out.contains("\"ok\":false")) throw new AssertionError(out);
+        String media = "open() { echo \"OPEN $*\"; }\nmedia() { echo \"MEDIA $*\" >&3; echo '%s'; }\n";
+        out = run(naver, "", "-", String.format(media, "playing: 좋은 날 - 아이유 (com.nhn.android.nmap)") + "play 아이유 노래");
+        has(out, "MEDIA play com.nhn.android.nmap 아이유 노래", "playing: 좋은 날");
+        if (out.contains("OPEN")) throw new AssertionError(out);
+        has(run(tmap, "", "-", String.format(media, "[nothing is playing: no app has a media session]") + "play"),
+                "MEDIA play com.skt.tmap.ku", "OPEN com.skt.tmap.ku", "music player inside com.skt.tmap.ku: tap");
+        has(run(naver, "", "-", String.format(media, "paused: x (y)") + "play 아이유"), "search there for 아이유", "OPEN com.nhn");
+        has(run(naver, "", "-", String.format(media, "playing: x (y)") + "play -a 티맵 아이유"), "MEDIA play com.skt.tmap.ku 아이유");
+        has(run(kakao, "", "-", String.format(media, "playing: x (y)") + "play"), "MEDIA play - ");
         String saved = "content() { echo 'Row: 0 line={\"ok\":false,\"mode\":\"saved\"}'; }\n";
         out = run(naver, "", "-", saved + "navigate 집");   // no address: told, never searched for
         if (out.contains("nmap://") || !out.contains("saved")) throw new AssertionError(out);
