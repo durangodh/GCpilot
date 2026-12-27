@@ -106,6 +106,10 @@ class LaneTapPlanner:
     self.last_tap = now
     self.external_side = side
 
+  def note_cancel(self):
+    """Our blinker was ended for this lane change: no further tap until the next one."""
+    self.taps = MAX_TAPS
+
   def update(self, now, changing, direction, left_lamp, right_lamp):
     """changing: openpilot lateral active and laneChangeState starting.
     direction: 'L', 'R' or None. *_lamp: carState blinker (lamp) bits."""
@@ -135,7 +139,7 @@ class LaneTapPlanner:
 # the near line on the change side closes in on ego and, once ego is over it, the model's near line
 # becomes the next lane's, a jump of about a lane width. Without lane lines, CANCEL_FALLBACK_S after
 # laneChangeStarting.
-CANCEL_FALLBACK_S = 2.0
+CANCEL_FALLBACK_S = 3.4   # 2.0 went dark two flashes (0.7 s each) before the car was over (2026-12-27 road logs)
 CROSS_NEAR_M = 1.0       # the change-side line was this close to ego ...
 CROSS_JUMP_M = 1.5       # ... then moved this much further away in one step
 CROSS_MIN_PROB = 0.3

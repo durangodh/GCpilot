@@ -362,6 +362,7 @@ def main():
         cancel_seq = seq  # the screens keep showing the tap; the answer goes to the log only
         own_tap_time = None
         hold_side = None   # the lane change is done: a held blinker ends with it
+        planner.note_cancel()
         dlog.write(f"cancel seq {seq} sent to {esp_ip} (lane change finishing)")
       else:
         dlog.write(f"cancel NOT sent: link {link}")

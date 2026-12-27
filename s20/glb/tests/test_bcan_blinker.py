@@ -127,12 +127,12 @@ def test_cancel_at_line_crossing_fallback_or_finishing():
   assert c.update(1.6, "laneChangeStarting", None, crossed=True)
   assert not c.update(1.7, "laneChangeStarting", None, crossed=True)      # once
   assert not c.update(5.0, "laneChangeFinishing", None)
-  # no lane lines: 2 s into laneChangeStarting
+  # no lane lines: 3.4 s into laneChangeStarting
   c = BlinkCancelPlanner()
   c.update(0.0, "preLaneChange", "R")
   assert not c.update(1.0, "laneChangeStarting", None)
-  assert not c.update(2.9, "laneChangeStarting", None)
-  assert c.update(3.0, "laneChangeStarting", None)
+  assert not c.update(4.3, "laneChangeStarting", None)
+  assert c.update(4.5, "laneChangeStarting", None)
   # a lane change we did not tap for (driver's lever) is never cancelled
   c = BlinkCancelPlanner()
   assert not any(c.update(t, s, None, True) for t, s in ((0, "preLaneChange"), (1, "laneChangeStarting"),
@@ -232,3 +232,15 @@ def test_body_requests(tmp_path):
     json.dump({"cmd": "WW", "ts": 90.0, "id": "c"}, f)
   assert src.poll() is None                         # stale
   assert command_packet(5, "WW") == b"DHBL1 5 WW"
+
+
+def test_no_tap_again_after_the_cancel():
+  """a long lane change: once our blinker was ended it stays off, and the next lane change taps again"""
+  from s20.glb.bcan_blinker_core import LaneTapPlanner
+  p = LaneTapPlanner()
+  p.note_external_tap(0.0, "L")
+  assert p.update(1.0, True, "L", True, False) is None
+  p.note_cancel()
+  assert not any(p.update(t, True, "L", False, False) for t in (4.6, 6.0, 9.5))
+  assert p.update(12.0, False, None, False, False) is None
+  assert p.update(20.0, True, "L", False, False) == "L"

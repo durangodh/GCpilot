@@ -3625,8 +3625,8 @@ This may take up to a minute.</source>
         <translation>차로 변경 끝나면 끄기</translation>
     </message>
     <message>
-        <source>Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later.</source>
-        <translation>차가 차선을 넘으면(차선 인식, 없으면 시작 2초 뒤) ESP32가 반대쪽으로 짧게 쳐서 남은 원터치 점멸을 꺼요. ESP32 펌웨어 2026-11-15 이후가 필요해요.</translation>
+        <source>Once the car is over the line (lane lines, else 3.4 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later.</source>
+        <translation>차가 차선을 넘으면(차선 인식, 없으면 시작 3.4초 뒤) ESP32가 반대쪽으로 짧게 쳐서 남은 원터치 점멸을 꺼요. ESP32 펌웨어 2026-11-15 이후가 필요해요.</translation>
     </message>
     <message>
         <source>Hold the blinker</source>

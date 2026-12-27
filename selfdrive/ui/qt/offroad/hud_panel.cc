@@ -255,7 +255,7 @@ NooPanel::NooPanel(QWidget *parent) : ListWidget(parent) {
   // GC pilot: g_blinker's Genesis DH B-CAN ESP32 blinker (s20/glb/bcan_blinker.py)
   addHeader(tr("ESP32 blinker (B-CAN)"));
   addItem(new ParamControl("DhBcanBlinker", tr("ESP32 blinker"), tr("When openpilot changes lanes on its own (not from the lever), asks the ESP32 on the B-CAN (on the phone's hotspot, 2.4 GHz) for one stock one-touch tap: the exterior lamps flash 5 times. Lane changes started with the lever are left alone."), "", this));
-  addItem(new ParamControl("DhBcanBlinkerCancel", tr("Stop after the lane change"), tr("Once the car is over the line (lane lines, else 2 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later."), "", this));
+  addItem(new ParamControl("DhBcanBlinkerCancel", tr("Stop after the lane change"), tr("Once the car is over the line (lane lines, else 3.4 s after the start), the ESP32 taps the other way briefly to end the remaining one-touch flashes. Needs ESP32 firmware 2026-11-15 or later."), "", this));
   addItem(new ParamControl("DhBcanBlinkerHold", tr("Hold the blinker"), tr("A blink request keeps that side blinking until the other side is asked, the driver uses the lever, the lane change ends (with the setting above) or 3 minutes pass. Off: one-touch, 5 flashes. Needs ESP32 firmware 2026-11-16 or later."), "", this));
   blinkerStatus = new LabelControl(tr("ESP32 link"), "");
   addItem(blinkerStatus);
