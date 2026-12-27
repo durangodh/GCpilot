@@ -204,15 +204,6 @@ public final class VoiceAssistant {
 
     private static volatile boolean micOpsGranted;
     private SpeechRecognizer recognizer;   // main thread only
-    /** This app's own recording handed to the recognizer (see VoiceAudioFeed); main thread only. */
-    private VoiceAudioFeed feed;
-    /** Own-recording tries in a row that heard nothing; at OWN_AUDIO_MAX_FAILS it is skipped until restart. */
-    private static int ownAudioFails;
-    private static final int OWN_AUDIO_MAX_FAILS = 2;
-    /** Below this the own recording heard practically nothing (dBFS peak). */
-    private static final int SILENT_PEAK_DB = -55;
-    /** Loudest sound of the last own recording, for the retry card. */
-    private int lastOwnPeakDb = -90;
     /** Last partial transcript: used when the final result is empty or times out. */
     private volatile String lastPartial = "";
     private AudioFocusRequest listenFocus;  // main thread only
@@ -247,29 +238,11 @@ public final class VoiceAssistant {
                 show(State.ERROR, "음성 인식 서비스 없음", "Google 앱을 확인하세요", ERROR_MS);
                 return;
             }
-            Intent intent = recognizerIntent(context);
-            boolean own = false;
-            // Car test 2026-12-27: Google's cloud recognizer drops the handed-over recording
-            // (error 11, server disconnected). The on-device recognizer is the one made to take it,
-            // so the own recording only goes to that one.
-            boolean onDevice = Build.VERSION.SDK_INT >= 33 && onDeviceAvailable();
-            if (ownAudioFails < OWN_AUDIO_MAX_FAILS && onDevice && VoiceAudioFeed.supported()) {
-                feed = new VoiceAudioFeed();
-                own = feed.start(intent);
-                if (!own) feed = null;
-            }
-            recognizer = own ? SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                    : SpeechRecognizer.createSpeechRecognizer(context);
-            HudDiagnostics.log("voice-src: " + (own ? "own recording, on-device recognizer"
-                    : "recognizer's own microphone" + (onDevice ? "" : " (no on-device recognizer)")));
-            recognizer.setRecognitionListener(new ServiceListener(mySession, own));
+            recognizer = SpeechRecognizer.createSpeechRecognizer(context);
+            recognizer.setRecognitionListener(new ServiceListener(mySession));
             holdListenFocus();
             watchRecordings();
-            recognizer.startListening(intent);
-            if (feed != null) {
-                feed.releaseReadEnd();
-                main.postDelayed(levelMeter, 150L);
-            }
+            recognizer.startListening(recognizerIntent(context));
         } catch (Exception e) {
             Log.w(TAG, "service recognizer failed", e);
             launchActivityFallback();
@@ -352,25 +325,11 @@ public final class VoiceAssistant {
      */
     private AudioManager.AudioRecordingCallback recordingWatch;   // main thread only
     private String lastRecordingNote = "";
-    /** Which microphone the listening card names (2026-12-27: no typing in the car to find out). */
-    private volatile String micLabel = "";
-
-    /** Card name for an input device type: 25 nMirror's car mix, 15 the phone, 11/22 USB, 7 Bluetooth. */
-    private static String micName(int type) {
-        switch (type) {
-            case 25: return "차량 마이크";
-            case 15: return "폰 마이크";
-            case 11: case 22: return "USB 마이크";
-            case 7: return "블루투스 마이크";
-            default: return "";
-        }
-    }
 
     private void watchRecordings() {
         final AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio == null || recordingWatch != null) return;
         lastRecordingNote = "";
-        micLabel = "";
         recordingWatch = new AudioManager.AudioRecordingCallback() {
             @Override
             public void onRecordingConfigChanged(List<android.media.AudioRecordingConfiguration> configs) {
@@ -387,16 +346,11 @@ public final class VoiceAssistant {
 
     private void noteRecordings(List<android.media.AudioRecordingConfiguration> configs) {
         StringBuilder out = new StringBuilder();
-        String label = "";
         for (android.media.AudioRecordingConfiguration c : configs) {
             android.media.AudioDeviceInfo device = null;
             try {
                 device = c.getAudioDevice();
             } catch (Exception ignored) {
-            }
-            String name = device == null ? "" : micName(device.getType());
-            if (!name.isEmpty() && label.isEmpty()) {
-                label = name + (Build.VERSION.SDK_INT >= 29 && c.isClientSilenced() ? "(막힘)" : "");
             }
             out.append(" [src=").append(c.getClientAudioSource())
                     .append(" dev=").append(device == null ? "?" : String.valueOf(device.getType()))
@@ -404,10 +358,6 @@ public final class VoiceAssistant {
                     .append(" rate=").append(c.getClientFormat().getSampleRate())
                     .append(Build.VERSION.SDK_INT >= 29 && c.isClientSilenced() ? " silenced" : "")
                     .append(']');
-        }
-        if (!label.isEmpty()) {
-            micLabel = label;
-            if (state == State.LISTENING && "듣는 중".equals(title)) title = "듣는 중 · " + label;
         }
         String note = out.length() == 0 ? " none" : out.toString();
         if (note.equals(lastRecordingNote)) return;
@@ -426,57 +376,7 @@ public final class VoiceAssistant {
         recordingWatch = null;
     }
 
-    /** Own recording: a loudness bar on the listening card until words come (2026-12-27 car test). */
-    private final Runnable levelMeter = new Runnable() {
-        @Override
-        public void run() {
-            VoiceAudioFeed f = feed;
-            if (f == null || state != State.LISTENING) return;
-            if (lastPartial.isEmpty()) body = "말씀하세요  " + levelBar(f.levelDb);
-            main.postDelayed(this, 150L);
-        }
-    };
-
-    private boolean onDeviceAvailable() {
-        try {
-            return SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private static boolean modelRequested;
-
-    /** Asks the on-device recognizer to fetch its Korean model (Android 13+), once per app run. */
-    private void requestKoreanModel() {
-        if (modelRequested || Build.VERSION.SDK_INT < 33) return;
-        modelRequested = true;
-        try {
-            SpeechRecognizer r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
-            r.triggerModelDownload(recognizerIntent(context));
-            HudDiagnostics.log("voice-src: on-device Korean model download requested");
-            main.postDelayed(r::destroy, 5_000L);
-        } catch (Exception e) {
-            HudDiagnostics.log("voice-src: model download request failed " + e);
-        }
-    }
-
-    /** 10 steps over -60..0 dBFS. */
-    private static String levelBar(int db) {
-        int n = Math.max(0, Math.min(10, (db + 60) / 6));
-        StringBuilder bar = new StringBuilder();
-        for (int i = 0; i < 10; i++) bar.append(i < n ? '■' : '□');
-        return bar.toString();
-    }
-
     private void destroyRecognizer() {
-        main.removeCallbacks(levelMeter);
-        if (feed != null) {
-            lastOwnPeakDb = feed.peakDb;
-            HudDiagnostics.log("voice-level: own recording peak " + lastOwnPeakDb + " dBFS");
-            feed.stop();
-            feed = null;
-        }
         unwatchRecordings();
         releaseListenFocus();
         if (recognizer != null) {
@@ -509,12 +409,10 @@ public final class VoiceAssistant {
 
     private final class ServiceListener implements RecognitionListener {
         private final int mySession;
-        private final boolean own;
         private boolean ready;
 
-        ServiceListener(int mySession, boolean own) {
+        ServiceListener(int mySession) {
             this.mySession = mySession;
-            this.own = own;
         }
 
         private boolean current() {
@@ -535,7 +433,6 @@ public final class VoiceAssistant {
         @Override
         public void onResults(Bundle results) {
             destroyRecognizer();
-            if (own) ownAudioFails = 0;
             if (current()) onSpeechCandidates(candidates(results));
         }
 
@@ -547,23 +444,7 @@ public final class VoiceAssistant {
                     || error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_CLIENT;
             boolean unheard = error == SpeechRecognizer.ERROR_NO_MATCH
                     || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
-            if (own && lastPartial.isEmpty()) {
-                // Own recording gave the recognizer nothing: listen again the usual way right now.
-                // A recognizer that cannot take it (11 disconnected, 5 client, 12/13 no Korean model)
-                // is not tried again until the app restarts; silence counts toward OWN_AUDIO_MAX_FAILS.
-                boolean unsupported = error == 11 || error == SpeechRecognizer.ERROR_CLIENT
-                        || error == 12 || error == 13;
-                if ((error == 12 || error == 13) && Build.VERSION.SDK_INT >= 33) requestKoreanModel();
-                ownAudioFails = unsupported ? OWN_AUDIO_MAX_FAILS : ownAudioFails + 1;
-                HudDiagnostics.log("voice-src: own recording heard nothing (error " + error + ", "
-                        + ownAudioFails + "/" + OWN_AUDIO_MAX_FAILS + "), the recognizer's microphone");
-                show(State.LISTENING, "다시 듣는 중", (error == 12 || error == 13
-                        ? "한국어 음성 모델 없음(받는 중)"
-                        : lastOwnPeakDb < SILENT_PEAK_DB ? "앞 녹음은 소리 없음(최대 " + lastOwnPeakDb + "dB)"
-                        : "앞 녹음 소리 " + lastOwnPeakDb + "dB, 인식 안 됨(오류 " + error + ")")
-                        + " · 한 번 더 말씀하세요", LISTEN_TIMEOUT_MS);
-                main.post(() -> startServiceRecognizer(mySession));
-            } else if (!ready && micBlocked) {
+            if (!ready && micBlocked) {
                 Log.w(TAG, "background microphone blocked (" + error + "), using VoiceActivity");
                 launchActivityFallback();
             } else if (unheard && !lastPartial.isEmpty()) {
@@ -586,7 +467,7 @@ public final class VoiceAssistant {
     /** 인식기가 소리를 받기 시작함: 이때부터 말하면 된다. */
     void onReady() {
         if (state == State.LISTENING) {
-            title = micLabel.isEmpty() ? "듣는 중" : "듣는 중 · " + micLabel;
+            title = "듣는 중";
             body = "말씀하세요";
         }
     }
