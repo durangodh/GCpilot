@@ -1630,10 +1630,10 @@ public final class VoiceAssistant {
     }
 
     /**
-     * Draws the assistant where nMirror shows it on the car screen: the bottom centre (left..right on the HUD).
+     * Draws the assistant's box over the road ahead of the car (VoiceOverlay).
      * nMirror's own states have only its text; this app's (a proposal, an error) have a coloured title over it.
      */
-    void draw(Canvas c, float left, float right, float bottom) {
+    void draw(Canvas c, float centre, float left, float right, float bottom) {
         if (!isActive()) {
             overlay.closed();
             return;
@@ -1653,7 +1653,7 @@ public final class VoiceAssistant {
         if (s == State.CONFIRM) {
             head += "  " + Math.max(0L, (shownUntil - SystemClock.elapsedRealtime() + 999L) / 1000L) + "초";
         }
-        overlay.draw(c, left, right, bottom, captionDp, phase, nmirrorCard ? voiceLevel : 0.5f,
+        overlay.draw(c, centre, left, right, bottom, captionDp, phase, nmirrorCard ? voiceLevel : 0.5f,
                 nmirrorCard && voiceSpeech, head, accent, body, captionSp);
     }
 

@@ -88,8 +88,8 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   nMirror's button cancels), or a list the driver answers by number. A far place is asked by voice first. The third
   mode, Kakao navi, a missing Kakao key or no result: the assistant searches and taps in the app's own screen.
 - Display: nMirror's broadcasts to SystemUI's voice overlay go to the HUD instead of the car screen. `VoiceOverlay`
-  draws the same thing at the same place, the bottom centre (x 400-1246, between the gauges and the right column):
-  waves and up to two lines, at nMirror's "화면 글자 크기" and the same share of the screen height. When the external
+  draws its waves and text in a small box over the road ahead of the car (x 575-1236, bottom 440), at nMirror's
+  "화면 글자 크기" and the same share of the screen height; the car, the lane guidance and the speed signs stay free. When the external
   panel is off, the broadcast is passed on and the car screen shows it as usual. nMirror speaks the answer.
 - nMirror's classes are found by what they hold (0.2.5). `logcat -s NmirrorAssistant` shows `functions ready`,
   `card ready`, `session ready`, `button ready`; a part that no longer fits is logged and left out.

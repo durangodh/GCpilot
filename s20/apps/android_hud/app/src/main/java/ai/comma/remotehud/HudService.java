@@ -3180,9 +3180,9 @@ public final class HudService extends Service {
         applyThemeOverlay(c, p);
         drawGearPopup(c, p, NAVI_MAP_RIGHT / 2f);
         drawOemWarningPopup(c, p, s);
-        // 음성 비서: 엔미러가 차량 화면에 띄우던 자리(맨 아래 가운데). 왼쪽 게이지와 오른쪽 칸은 가리지 않는다.
+        // 음성 비서: 내 차 그림 위쪽 도로에 작은 박스. 내 차·차로 안내·거리와 오른쪽 칸은 가리지 않는다.
         VoiceAssistant assistant = voice;
-        if (assistant != null) assistant.draw(c, NAVI_LANE_LEFT, NAVI_COL_LEFT, HEIGHT);
+        if (assistant != null) assistant.draw(c, NAVI_MAP_RIGHT / 2f, VOICE_LEFT, NAVI_COL_LEFT - 10f, VOICE_BOTTOM);
     }
 
     /**
@@ -4687,6 +4687,8 @@ public final class HudService extends Service {
     private static final float WHEEL_R = 36f;
     // 크루즈 설정속도(SET): "SET" 글자 밑선이 SIGN_BASELINE 에 온다(글자는 기준점 아래 55 x 0.85).
     private static final float SET_X = SIGN_COL_X;
+    /** 음성 비서 박스: LIMIT 글자 오른쪽부터, 아래선은 SET·감속 원 윗선(SET 중심 - 35)보다 위. */
+    private static final float VOICE_LEFT = 575f, VOICE_BOTTOM = 440f;
     private static final float SET_Y = SIGN_BASELINE - 55f * 0.85f;
     /** 도로 제한속도 원: SET 과 같은 크기. "LIMIT" 글자 밑선이 SET 원 윗선보다 SIGN_GAP 위. */
     // 2026-11-07 요청: LIMIT 원 중심을 과속카메라 원 중심(CAM_Y)과 SET 원 중심의 정확히 가운데에.
