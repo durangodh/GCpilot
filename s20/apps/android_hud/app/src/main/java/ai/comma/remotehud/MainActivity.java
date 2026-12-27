@@ -169,12 +169,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private Runnable voiceRefresh;
-
     @Override
     protected void onResume() {
         super.onResume();
-        if (voiceRefresh != null) voiceRefresh.run();
         if (moduleInstallerShown) {
             // 모듈 설치 화면에서 돌아왔다: 남은 모듈을 이어서 받는다.
             moduleInstallerShown = false;
@@ -1059,13 +1056,10 @@ public final class MainActivity extends Activity {
             boolean mic = checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
             voiceStatus.setText("Claude API 키(선택): " + (hasKey ? "저장됨" : "없음") + "   마이크: " + (mic ? "허용" : "미허용")
                     + "\n카카오 REST 키(목적지 바로 안내): " + (hasKakao ? "저장됨" : "없음 → 내비 음성창으로 대신")
-                    + "\nOpenAI 키(엔미러 AI 음성인식): " + (AppPrefs.getOpenAiKey(this).isEmpty() ? "없음 → 내장 모델로 대신" : "저장됨")
-                    + "\n최근 음성인식: " + (CloudSpeech.status.isEmpty() ? "GPT로 온 녹음 없음" : CloudSpeech.status)
                     + "\nS20Fe 리모컨 버튼 설정에서 '음성 비서 (AI)'를 버튼에 배정하세요."
                     + "\n직접 명령 예: 최저 크루즈 속도 얼마야? / 조향비 설정 찾아줘"
                     + "\n설정값 변경은 음성 버튼을 다시 눌러 확인하세요. 주행 중에는 크루즈·종방향 설정만 변경됩니다.");
         };
-        voiceRefresh = refresh;
         refresh.run();
         EditText keyInput = new EditText(this);
         keyInput.setHint("sk-ant-... 붙여넣기");
@@ -1093,33 +1087,13 @@ public final class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         voiceCard.addView(kakaoInput, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        EditText openAiInput = new EditText(this);
-        openAiInput.setHint("OpenAI API 키 sk-... (엔미러 AI 음성인식, 비우면 그대로)");
-        openAiInput.setSingleLine(true);
-        openAiInput.setTextColor(Color.WHITE);
-        openAiInput.setHintTextColor(Color.rgb(120, 130, 140));
-        openAiInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        voiceCard.addView(openAiInput, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        EditText[] savedInputs = new EditText[2];
-        for (int i = 0; i < 2; i++) {
-            EditText input = savedInputs[i] = new EditText(this);
-            input.setHint(SavedPlace.label(i + 1) + " 주소 (\"" + SavedPlace.label(i + 1) + " 가자\", 도로명 주소나 아파트 이름)");
-            input.setSingleLine(true);
-            input.setTextColor(Color.WHITE);
-            input.setHintTextColor(Color.rgb(120, 130, 140));
-            input.setText(AppPrefs.getSavedPlace(this, i + 1));
-            voiceCard.addView(input, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
         voiceCard.addView(text("목적지 안내 방식 (\"○○ 안내해줘\")", 14.0f,
                 Color.rgb(148, 162, 175), Typeface.NORMAL), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         String[] navPickLabels = {
-                "바로 안내 (중간 화면 없이 3초 뒤 시작)",
-                "목록을 듣고 번호를 말해 선택",
-                "내비 검색 화면에서 AI가 선택 (카카오 키 불필요)"};
+                "바로 안내 (가장 맞는 곳, 3초 뒤 시작)",
+                "HUD 목록 → 통화 버튼 누르고 번호를 말해 선택",
+                "내비 검색 목록 → 화면 터치로 선택 (카카오 키 불필요)"};
         android.widget.RadioGroup navPick = new android.widget.RadioGroup(this);
         navPick.setOrientation(LinearLayout.VERTICAL);
         int currentPick = AppPrefs.getNavPickMode(this);
@@ -1136,9 +1110,8 @@ public final class MainActivity extends Activity {
         voiceCard.addView(navPick);
         LinearLayout keyButtons = new LinearLayout(this);
         keyButtons.setOrientation(LinearLayout.HORIZONTAL);
-        Button saveKey = button("저장", Color.rgb(40, 92, 132));
+        Button saveKey = button("키 저장", Color.rgb(40, 92, 132));
         saveKey.setOnClickListener(v -> {
-            for (int i = 0; i < 2; i++) AppPrefs.setSavedPlace(this, i + 1, savedInputs[i].getText().toString());
             String kakao = kakaoInput.getText().toString().trim();
             if (!kakao.isEmpty()) {
                 if (!kakao.matches("[0-9a-fA-F]{32}")) {
@@ -1150,17 +1123,6 @@ public final class MainActivity extends Activity {
                 AppPrefs.setKakaoRestKey(this, kakao);
                 kakaoInput.setText("");
             }
-            String openAi = openAiInput.getText().toString().trim();
-            if (!openAi.isEmpty()) {
-                if (!openAi.startsWith("sk-") || openAi.startsWith("sk-ant-")) {
-                    new AlertDialog.Builder(this).setTitle("OpenAI API 키")
-                            .setMessage("sk- 로 시작하는 OpenAI 키를 넣어 주세요(sk-ant- 는 Claude 키).")
-                            .setPositiveButton("확인", null).show();
-                    return;
-                }
-                AppPrefs.setOpenAiKey(this, openAi);
-                openAiInput.setText("");
-            }
             String key = keyInput.getText().toString().trim();
             String workspace = workspaceInput.getText().toString().trim();
             if (!workspace.isEmpty() && !workspace.startsWith("wrkspc_")) {
@@ -1170,9 +1132,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             AppPrefs.setClaudeWorkspaceId(this, workspace);
-            if (key.isEmpty() && (!AppPrefs.getClaudeApiKey(this).isEmpty() || !kakao.isEmpty()
-                    || !openAi.isEmpty() || !AppPrefs.getSavedPlace(this, SavedPlace.HOME).isEmpty()
-                    || !AppPrefs.getSavedPlace(this, SavedPlace.WORK).isEmpty())) {
+            if (key.isEmpty() && (!AppPrefs.getClaudeApiKey(this).isEmpty() || !kakao.isEmpty())) {
                 refresh.run();   // 워크스페이스 ID 나 카카오 키만 바꾼 경우
                 return;
             }
@@ -1190,7 +1150,6 @@ public final class MainActivity extends Activity {
         clearKey.setOnClickListener(v -> {
             AppPrefs.setClaudeApiKey(this, "");
             AppPrefs.setKakaoRestKey(this, "");
-            AppPrefs.setOpenAiKey(this, "");
             refresh.run();
         });
         Button micButton = button("마이크 허용", Color.rgb(40, 92, 132));

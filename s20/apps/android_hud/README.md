@@ -54,53 +54,6 @@ gets the S20's windshield GPS instead of the car's (about 10 m late, the phone i
   the switch in this app. `tests/S20GpsFixCheck.java` checks the parsing, freshness, prediction and order rules; the
   real ROM's acceptance can only be seen on the phone (badge `GPS S20`).
 
-## nMirror AI assistant: the navigation app in use (2026-12-27)
-
-`NmirrorAssistantHook` (same LSPosed module, scope nMirror) adds shell functions after the ones nMirror gives its AI
-assistant, so `navigate PLACE` searches in the navigation app on the screen, else the last one used, else Naver; an
-app the driver names still wins. Naver takes `nmap://search`, Tmap and Kakao `geo:` (Tmap then `tmap://search`, a
-guess); when an app refuses, the assistant is told to type into its search box. Read from nMirror 0.2.5; log tag
-`NmirrorAssistant`. Restart nMirror after an update. `tests/NmirrorNavigateCheck.java` runs the functions in sh; the
-apps' own answers can only be seen on the phone.
-
-### nMirror's assistant on the HUD
-
-The same hook joins nMirror's assistant to this app; this app's own assistant stays as the fallback.
-
-- Button: the call button (and the remote's AI button, when no proposal waits) starts nMirror's assistant
-  (`NmirrorAssistantLink`, an ordered broadcast; the hook takes it only from this app). When the hook is not loaded,
-  nMirror is not running or its assistant is off, this app's own assistant listens as before.
-- Commands: `car_speed`, `car_gap`, `car_wiper`, `car_status`, `pilot_find`, `pilot_set`, `pilot_system` in its shell
-  go to `HudAssistantProvider` (shell uid only) -> `HudCommand` -> `VoiceAssistant.runCommand`, the same tools and
-  limits as before. A value the driver did not say, git pull and reboot wait 12 s for the remote button; the call
-  button drops them. The commands are described after nMirror's system prompt, a custom one too.
-- Speech: nMirror's built-in model decides when the driver has finished; the same recording then goes to OpenAI
-  `gpt-transcribe` with the driver's words, the district and this app's commands as hints (`CloudSpeech`, key in this
-  app's settings). No key, no network or an error: nMirror's own text. Only with nMirror's "내장 모델" recognition. The
-  last 20 recordings with both texts stay in `Android/data/ai.comma.remotehud/files/voice`.
-- Web: `web_ask QUESTION` in nMirror's shell looks a question up with Claude's web search and this app's Claude key
-  (nMirror sends a search tool only to Groq).
-- Time and place: neither assistant was told them, so "today" and "here" were answered from the model's memory. Both
-  system prompts now end with the date, the time and the car's district (`VoiceContext`), and with the rule to look
-  changing facts up and to say when nothing was found.
-- Destination: nMirror's `navigate` asks this app first and follows "목적지 안내 방식" in the settings, for the app in
-  use (Naver, Tmap): guidance after a 3 s countdown (Kakao place search, no screens in between; the call button or
-  nMirror's button cancels), or a list the driver answers by number. A far place is asked by voice first. The third
-  mode, Kakao navi, a missing Kakao key or no result: the assistant searches and taps in the app's own screen.
-- "집", "회사" (`SavedPlace`): the addresses in this app's AI settings (Kakao address search, then place search), with
-  guidance after the 3 s countdown in every mode; the bare word is never searched for. No address: the driver is told.
-- Display: nMirror's broadcasts to SystemUI's voice overlay go to the HUD instead of the car screen. `VoiceOverlay`
-  draws its waves and text in a small box over the road ahead of the car (x 575-1236, bottom 440), at nMirror's
-  "화면 글자 크기" and the same share of the screen height; the car, the lane guidance and the speed signs stay free. When the external
-  panel is off, the broadcast is passed on and the car screen shows it as usual. nMirror speaks the answer.
-- Music: `play` without an app uses the player inside the navigation app in use (Naver Map, Tmap); when it has no
-  session or takes no search, the assistant goes on in the app's own screen.
-- Claude's thinking blocks: nMirror blanks older screens in the history it sends back, which current Claude models
-  refuse (HTTP 400 "Invalid `signature` in `thinking` block"). The hook adds `drop_block` and its beta header to a
-  request that has such blocks (`request ready` in the log).
-- nMirror's classes are found by what they hold (0.2.5). `logcat -s NmirrorAssistant` shows `functions ready`,
-  `card ready`, `session ready`, `button ready`; a part that no longer fits is logged and left out.
-
 ## Live GPS source badge (2026-09-22)
 
 The map's top-right corner and the phone settings status card show the source

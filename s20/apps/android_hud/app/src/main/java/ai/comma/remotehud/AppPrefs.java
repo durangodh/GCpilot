@@ -10,9 +10,7 @@ public final class AppPrefs {
     private static final String GUIDE_SHOWN = "guide_shown_v37";
     private static final String KMA_API_KEY = "kma_api_key";
     private static final String CLAUDE_API_KEY = "claude_api_key";
-    private static final String OPENAI_KEY = "openai_api_key";
     private static final String KAKAO_REST_KEY = "kakao_rest_key";
-    private static final String SAVED_PLACE = "saved_place_";
     private static final String NAV_PICK = "voice_nav_pick";
     private static final String VOICE_TTS = "voice_tts";
     private static final String CLAUDE_WORKSPACE = "claude_workspace_id";
@@ -85,15 +83,6 @@ public final class AppPrefs {
         prefs(context).edit().putString(CLAUDE_API_KEY, key == null ? "" : key.trim()).apply();
     }
 
-    /** 엔미러 AI 비서의 음성인식(gpt-transcribe)용 OpenAI API 키. 이 폰에만 저장한다. */
-    public static String getOpenAiKey(Context context) {
-        return prefs(context).getString(OPENAI_KEY, "").trim();
-    }
-
-    public static void setOpenAiKey(Context context, String key) {
-        prefs(context).edit().putString(OPENAI_KEY, key == null ? "" : key.trim()).apply();
-    }
-
     /** 음성 비서 목적지 바로 안내용 카카오 로컬 REST API 키. 이 폰에만 저장한다. */
     public static String getKakaoRestKey(Context context) {
         return prefs(context).getString(KAKAO_REST_KEY, "").trim();
@@ -103,16 +92,7 @@ public final class AppPrefs {
         prefs(context).edit().putString(KAKAO_REST_KEY, key == null ? "" : key.trim()).apply();
     }
 
-    /** "집"·"회사"(SavedPlace)의 주소나 장소 이름. 이 폰에만 저장한다. */
-    public static String getSavedPlace(Context context, int kind) {
-        return prefs(context).getString(SAVED_PLACE + kind, "").trim();
-    }
-
-    public static void setSavedPlace(Context context, int kind, String address) {
-        prefs(context).edit().putString(SAVED_PLACE + kind, address == null ? "" : address.trim()).apply();
-    }
-
-    /** 음성 목적지 방식: 0 바로 안내, 1 HUD 목록에서 말로 선택, 2 내비 검색 화면(엔미러 AI 가 또는 터치로 선택). */
+    /** 음성 목적지 방식: 0 바로 안내, 1 HUD 목록에서 말로 선택, 2 내비 검색 목록(터치로 선택). */
     public static final int NAV_PICK_DIRECT = 0;
     public static final int NAV_PICK_VOICE = 1;
     public static final int NAV_PICK_TOUCH = 2;

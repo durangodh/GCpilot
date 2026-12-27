@@ -6,6 +6,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -83,6 +85,8 @@ public final class VoiceAssistant {
     private final EonLink eon;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, JSONObject> eonReplies = new HashMap<>();
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF box = new RectF();
 
     private volatile State state = State.IDLE;
     private volatile String title = "";
@@ -154,16 +158,7 @@ public final class VoiceAssistant {
      * Steering wheel call button (2026-11-23 request): one beep, then always a fresh listening
      * screen. Whatever was running (listening, thinking, a proposal) is dropped, never toggled off.
      */
-    void onCallButton() {
-        synchronized (this) {
-            pending = null;
-            if (state == State.CONFIRM) state = State.IDLE;
-        }
-        NmirrorAssistantLink.press(context, this::listenFresh);
-    }
-
-    /** The call button on this app's own assistant (nMirror's is off or not there). */
-    private synchronized void listenFresh() {
+    synchronized void onCallButton() {
         try {
             // Media stream: it reaches the car speakers like the assistant's voice (the notification
             // stream was silent in the car, 2026-11-23).
@@ -193,227 +188,18 @@ public final class VoiceAssistant {
             new Thread(() -> applyPending(p, mySession), "hud-voice-apply").start();
             return;
         }
-        if (!nmirrorCard && (state == State.LISTENING || state == State.THINKING)) {
+        if (state == State.LISTENING || state == State.THINKING) {
             session++;
             cancelRecognition();
             show(State.ERROR, "취소됨", "", 1_500L);
             return;
         }
         pending = null;
-        NmirrorAssistantLink.press(context, this::listen);
-    }
-
-    private synchronized void listen() {
-        pending = null;
         session++;
         // 마이크가 실제로 열리기 전(투명 창 실행·인식기 준비)에는 "준비 중"으로 둔다.
         lastPartial = "";
         show(State.LISTENING, "준비 중", "잠시만요", LISTEN_TIMEOUT_MS);
         new Thread(this::launchListener, "hud-voice-launch").start();
-    }
-
-    // ── 엔미러 AI 비서 ───────────────────────────────────────────────────
-
-    /** The card up now is nMirror's (what it hears, does, answers). */
-    private volatile boolean nmirrorCard;
-
-    /** A command of nMirror's assistant: the same tools, checks and button confirmation as this app's own. */
-    String runCommand(HudCommand command) {
-        try {
-            if (command.error != null) {
-                return new JSONObject().put("ok", false).put("error", command.error).toString();
-            }
-            JSONObject input = new JSONObject();
-            for (Map.Entry<String, Object> e : command.input.entrySet()) {
-                Object value = e.getValue();
-                input.put(e.getKey(), value instanceof String[] ? new JSONArray(value) : value);
-            }
-            if ("cruise_gap".equals(command.tool) && input.has("delta")) {
-                int current = gapReader.getAsInt();   // unknown: target 0 answers with the reason
-                input.put("target", current < 1 || current > 4 ? 0
-                        : Math.max(1, Math.min(4, current + input.optInt("delta"))));
-            }
-            if ("web_ask".equals(command.tool)) return webAsk(input.optString("question")).toString();
-            if ("nav_app".equals(command.tool)) {
-                int selected = AppPrefs.getNavApp(context);
-                return new JSONObject().put("ok", true).put("app", selected == 0 ? "" : navPackage(selected)).toString();
-            }
-            if ("navigate_to".equals(command.tool)) return nmirrorNavigate(input).toString();
-            JSONObject[] proposed = new JSONObject[1];
-            String result = runTool(new JSONObject().put("name", command.tool).put("input", input), proposed);
-            JSONObject p = proposed[0];
-            if (p != null) {
-                boolean system = "system".equals(p.optString("kind"));
-                synchronized (this) {
-                    session++;
-                    pending = p;
-                    pendingAt = SystemClock.elapsedRealtime();
-                    show(State.CONFIRM, system ? "실행할까요?  버튼 = 실행" : "적용할까요?  버튼 = 적용",
-                            p.optString("title") + (system ? "" : "  → " + p.optInt("value")), CONFIRM_MS);
-                }
-            }
-            return result;
-        } catch (JSONException e) {
-            return "{\"ok\":false,\"error\":\"명령 처리 실패\"}";
-        }
-    }
-
-    /** nMirror's recording through CloudSpeech; the better text also replaces the one on the HUD. */
-    String transcribe(byte[] pcm, String local, String words) {
-        List<String> hints = new ArrayList<>();
-        for (String word : words.split("[\\s,/]+")) hints.add(word);
-        synchronized (this) {
-            for (String part : placeName.split(" ")) hints.add(part);
-        }
-        String text = CloudSpeech.transcribe(context, pcm, local, hints);
-        synchronized (this) {
-            if (text != null && nmirrorCard && state == State.THINKING) body = text;
-        }
-        return text;
-    }
-
-    private static final String WEB_SYSTEM = "너는 운전 중인 사람의 음성 비서를 위해 웹을 찾아보는 도우미다. web_search 로 확인한 "
-            + "내용만 한국어 평문 3문장 안쪽으로 정확한 숫자·날짜와 함께 답한다. 마크다운·목록·출처 표기는 쓰지 않는다.";
-
-    /** nMirror has no web search with Claude: a question looked up with this app's key. Within its 30 s command limit. */
-    private JSONObject webAsk(String question) throws JSONException {
-        if (AppPrefs.getClaudeApiKey(context).isEmpty()) {
-            return new JSONObject().put("ok", false).put("error", "HUD 앱에 Claude 키 없음");
-        }
-        long deadline = SystemClock.elapsedRealtime() + 26_000L;
-        try {
-            JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", question));
-            StringBuilder answer = new StringBuilder();
-            while (true) {
-                int left = (int) (deadline - SystemClock.elapsedRealtime());
-                if (left < 2_000) break;
-                JSONObject response = callClaude(messages, WEB_SYSTEM + nowAndHere(), new JSONArray().put(webSearch(2)), left);
-                JSONArray content = response.optJSONArray("content");
-                if (content == null) break;
-                for (int i = 0; i < content.length(); i++) {
-                    JSONObject block = content.getJSONObject(i);
-                    if ("server_tool_use".equals(block.optString("type"))) answer.setLength(0);   // only what follows the search
-                    if ("text".equals(block.optString("type"))) answer.append(block.optString("text"));
-                }
-                if (!"pause_turn".equals(response.optString("stop_reason"))) break;
-                messages.put(new JSONObject().put("role", "assistant").put("content", content));
-            }
-            String text = answer.toString().trim();
-            return text.isEmpty() ? new JSONObject().put("ok", false).put("error", "찾지 못함")
-                    : new JSONObject().put("ok", true).put("answer", text);
-        } catch (ApiError e) {
-            return new JSONObject().put("ok", false).put("error", e.getMessage());
-        } catch (Exception e) {
-            Log.w(TAG, "web ask", e);
-            return new JSONObject().put("ok", false).put("error", "검색 연결 실패");
-        }
-    }
-
-    private static JSONObject webSearch(int uses) throws JSONException {
-        return new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", uses)
-                .put("user_location", new JSONObject().put("type", "approximate")
-                        .put("country", "KR").put("timezone", "Asia/Seoul"));
-    }
-
-    /** nMirror has answered since the destination was proposed; before that, its going away is the driver's cancel. */
-    private boolean navAnswered;
-
-    /**
-     * nMirror's `navigate`, by "목적지 안내 방식": guidance after the 3 s countdown, or a numbered list the driver
-     * answers by voice. ok false: nMirror's assistant searches in the navigation app's own screen (that mode, Kakao
-     * navi, no key, nothing found).
-     */
-    private JSONObject nmirrorNavigate(JSONObject input) throws JSONException {
-        String app = input.optString("app");
-        int navApp = navPackage(1).equals(app) ? 1 : navPackage(2).equals(app) ? 2 : 0;
-        int choice = input.optInt("choice", 0);
-        if (navApp == 0 || (choice == 0 && AppPrefs.getNavPickMode(context) == AppPrefs.NAV_PICK_TOUCH
-                && SavedPlace.of(input.optString("place")) == SavedPlace.NONE)) {
-            return new JSONObject().put("ok", false).put("mode", "screen");
-        }
-        JSONObject[] proposed = new JSONObject[1];
-        JSONObject reply = navigateTo(navApp, input.optString("place"), choice, proposed);
-        reply.remove("note");   // written for this app's own assistant
-        JSONObject p = proposed[0];
-        if (p == null) return reply;
-        if (!p.optBoolean("auto")) {   // far: asked by voice, then `navigate 1`
-            synchronized (this) {
-                navCandidates = new JSONArray().put(new JSONObject().put("name", p.optString("name"))
-                        .put("lat", p.optDouble("lat")).put("lon", p.optDouble("lon")));
-                navCandidatesAt = SystemClock.elapsedRealtime();
-            }
-            return reply.put("status", "운전자에게 물어볼 것");
-        }
-        p.put("app", navApp);
-        final int mySession;
-        synchronized (this) {
-            mySession = ++session;
-            navAnswered = false;
-        }
-        startNavCountdown(p, p.optString("name"), mySession, false);
-        return reply;
-    }
-
-    private final VoiceOverlay overlay = new VoiceOverlay();
-    /** nMirror's "화면 글자 크기" and the HUD pixels of one dp of its screen (kept from its last message). */
-    private volatile int captionSp = 28;
-    private volatile float captionDp = 1f;
-    private volatile float voiceLevel;
-    private volatile boolean voiceSpeech;
-
-    void onNmirrorLevel(float level, boolean speech) {
-        voiceLevel = level;
-        voiceSpeech = speech;
-    }
-
-    void onNmirrorStyle(int sp, float dpShare) {
-        if (sp > 0) captionSp = sp;
-        // dpShare: one dp of the car screen as a part of its height
-        if (dpShare > 0f) captionDp = Math.max(0.7f, Math.min(2f, dpShare * HudService.LOGICAL_HEIGHT));
-    }
-
-    /** nMirror's assistant: 1 listening, 2 working, 3 answering, 0 gone; text as it shows it. */
-    synchronized void onNmirrorCard(int phase, String text) {
-        long now = SystemClock.elapsedRealtime();
-        if (state == State.CONFIRM && pending != null && now <= shownUntil) {
-            if ("nav".equals(pending.optString("kind"))) {   // the countdown runs on
-                if (phase == 3) {
-                    navAnswered = true;
-                } else if (phase == 0 && !navAnswered) {
-                    pending = null;
-                    show(State.ERROR, "안내 취소됨", "", 1_500L);
-                }
-                return;
-            }
-            // A proposal stays up; the 12 s count from the answer that tells the driver about it.
-            if (phase == 3 && !text.isEmpty()) {
-                pendingAt = now;
-                show(State.CONFIRM, title, text, CONFIRM_MS);
-            }
-            return;
-        }
-        if (phase == 0) {
-            if (!nmirrorCard) return;
-            if (state == State.RESULT) {
-                shownUntil = Math.min(shownUntil, now + 3_000L);
-            } else {
-                state = State.IDLE;
-            }
-            nmirrorCard = false;
-            return;
-        }
-        if (phase == 1 && !nmirrorCard && (state == State.LISTENING || state == State.THINKING)) {
-            session++;   // this app's own request gives way
-            cancelRecognition();
-        }
-        if (phase == 1) {
-            show(State.LISTENING, "", text, 60_000L);
-        } else if (phase == 2) {
-            show(State.THINKING, "", text, 120_000L);
-        } else {
-            show(State.RESULT, "", text, 40_000L);
-        }
-        nmirrorCard = true;
     }
 
     private static volatile boolean micOpsGranted;
@@ -927,10 +713,6 @@ public final class VoiceAssistant {
      * it at once and the call button drops it (fresh listening). Far: the usual button confirm.
      */
     private void startNavCountdown(JSONObject p, String answer, int mySession) {
-        startNavCountdown(p, answer, mySession, true);
-    }
-
-    private void startNavCountdown(JSONObject p, String answer, int mySession, boolean aloud) {
         String place = p.optString("name");
         synchronized (this) {
             pending = p;
@@ -942,7 +724,7 @@ public final class VoiceAssistant {
         }
         // A little longer than the countdown so the card is still up when guidance starts.
         show(State.CONFIRM, "안내 시작", answer.isEmpty() ? place + "(으)로 안내할게요" : answer, NAV_AUTO_MS + 400L);
-        if (aloud) speak(answer.isEmpty() ? place + "(으)로 안내할게요" : answer);
+        speak(answer.isEmpty() ? place + "(으)로 안내할게요" : answer);
         main.postDelayed(() -> {
             JSONObject go;
             synchronized (this) {
@@ -958,7 +740,7 @@ public final class VoiceAssistant {
     private void applyPending(JSONObject p, int mySession) {
         try {
             if ("nav".equals(p.optString("kind"))) {
-                String error = NavDestination.launch(context, p.optInt("app", AppPrefs.getNavApp(context)),
+                String error = NavDestination.launch(context, AppPrefs.getNavApp(context),
                         p.optString("name"), p.optDouble("lat"), p.optDouble("lon"));
                 if (mySession != session) return;
                 if (error == null) {
@@ -990,7 +772,7 @@ public final class VoiceAssistant {
     // ── Claude ────────────────────────────────────────────────────────
 
     private static final String SYSTEM = "너는 제네시스 DH 차량의 오픈파일럿(S20Fe) 외부 HUD 음성 비서다. "
-            + "운전 중이므로 최종 답은 한국어 평문 2문장, 70자 안쪽으로 짧게(검색·지식 질문은 3문장, 130자까지). 마크다운·목록·이모지·출처 표기 금지. "
+            + "운전 중이므로 최종 답은 한국어 평문 2문장, 70자 안쪽으로 짧게. 마크다운·목록·이모지·출처 표기 금지. "
             + "오픈파일럿 설정 질문이면 search_settings 로 찾는다. 설정 제목은 영어, 설명은 한국어이므로 "
             + "한국어 키워드와 영어 키워드(예: 차간→follow, gap / 가속→accel / 정지→stop)를 함께 넣는다. "
             + "값을 알려줄 때는 현재값과 범위를 말한다. "
@@ -1013,7 +795,7 @@ public final class VoiceAssistant {
             + "'몇 번으로 갈까요?'로 끝낸다(주소는 이름이 같을 때만 동네 이름 정도). "
             + "운전자가 '1번', '두 번째', '첫 번째 거'처럼 번호로 고르면 navigate_to 에 choice 만 넣는다. "
             + "결과가 mode=touch 면 '내비 화면에서 골라 주세요'라고만 답한다. "
-            + "집·회사도 navigate_to 에 '집', '회사'로 넣는다(주소가 없다고 하면 그대로 알린다). 경유지 추가, navigate_to 가 실패한 경우는 open_nav_voice 로 내비 음성창을 열고 "
+            + "집·회사처럼 내비에 저장된 곳, 경유지 추가, navigate_to 가 실패한 경우는 open_nav_voice 로 내비 음성창을 열고 "
             + "'내비에 목적지를 말씀하세요'라고만 답한다. "
             + "음악 요청은 music 을 쓴다(재생·일시정지·다음 곡·이전 곡·지금 곡, '○○ 틀어줘'는 action=search). "
             + "분위기만 말하면('신나는 노래') 어울리는 검색어를 네가 정해 search 한다. 결과는 '○○ 틀게요'처럼 짧게. "
@@ -1102,7 +884,9 @@ public final class VoiceAssistant {
                                         .put("description", "운전자가 앱을 말했을 때만")
                                         .put("enum", musicAppNames())))
                         .put("required", new JSONArray().put("action"))));
-        t.put(webSearch(3));
+        t.put(new JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 2)
+                .put("user_location", new JSONObject().put("type", "approximate")
+                        .put("country", "KR").put("timezone", "Asia/Seoul")));
         return t;
     }
 
@@ -1269,10 +1053,7 @@ public final class VoiceAssistant {
 
     /** Looks the place up and proposes guidance; the app starts it (see converse / applyPending). */
     private JSONObject navigateTo(String place, int choice, JSONObject[] proposed) throws JSONException {
-        return navigateTo(AppPrefs.getNavApp(context), place, choice, proposed);
-    }
-
-    private JSONObject navigateTo(int navApp, String place, int choice, JSONObject[] proposed) throws JSONException {
+        int navApp = AppPrefs.getNavApp(context);
         String key = AppPrefs.getKakaoRestKey(context);
         int mode = AppPrefs.getNavPickMode(context);
         if (choice > 0) {
@@ -1291,8 +1072,6 @@ public final class VoiceAssistant {
             return new JSONObject().put("ok", true).put("mode", "direct").put("auto", true)
                     .put("status", "3초 뒤 자동 안내").put("place", c.optString("name"));
         }
-        int saved = SavedPlace.of(place);
-        if (saved != SavedPlace.NONE) return navigateSaved(navApp, saved, key, proposed);
         if (mode == AppPrefs.NAV_PICK_TOUCH && (navApp == 1 || navApp == 2)) {
             String error = NavDestination.openSearch(context, navApp, place);
             return error == null
@@ -1346,25 +1125,6 @@ public final class VoiceAssistant {
                         ? Math.round(((Number) dist).doubleValue() / 100d) / 10d : JSONObject.NULL)
                 .put("nearest", found.optBoolean("nearest"))
                 .put("others", found.optJSONArray("others"));
-    }
-
-    /** "집"·"회사": guidance to the address in the settings, never a list. "saved" keeps nMirror from searching the word. */
-    private JSONObject navigateSaved(int navApp, int kind, String key, JSONObject[] proposed) throws JSONException {
-        String label = SavedPlace.label(kind);
-        String address = AppPrefs.getSavedPlace(context, kind);
-        JSONObject failed = new JSONObject().put("ok", false).put("mode", "saved");
-        if (navApp != 1 && navApp != 2) return failed.put("error", "네이버·티맵에서만 바로 안내됨");
-        if (address.isEmpty()) return failed.put("error", "HUD 앱 AI 설정에 " + label + " 주소가 없음");
-        if (key.isEmpty()) return failed.put("error", "카카오 REST 키 없음(HUD 앱 AI 설정)");
-        JSONObject found = NavDestination.searchAddress(key, address, NavDestination.position(packetReader.get()));
-        if (!found.optBoolean("ok")) return failed.put("error", label + ": " + found.optString("error"));
-        proposed[0] = new JSONObject().put("kind", "nav").put("auto", true).put("title", label).put("name", label)
-                .put("lat", found.optDouble("lat")).put("lon", found.optDouble("lon"));
-        Object d = found.opt("distance_m");
-        return new JSONObject().put("ok", true).put("mode", "direct").put("auto", true)
-                .put("status", "3초 뒤 자동 안내").put("place", label).put("address", found.optString("address"))
-                .put("distance_km", d instanceof Number
-                        ? Math.round(((Number) d).doubleValue() / 100d) / 10d : JSONObject.NULL);
     }
 
     private static final int SPEED_MIN = 30;
@@ -1457,76 +1217,21 @@ public final class VoiceAssistant {
         }
     }
 
-    private String placeName = "";
-    private double[] placeAt;
-
-    /** The time and place for the system prompt (this app's assistant and nMirror's). Not on the main thread. */
-    String nowAndHere() {
-        double[] here = NavDestination.position(packetReader.get());
-        return VoiceContext.text(System.currentTimeMillis(), here == null ? "" : place(here), here);
-    }
-
-    /** City and district from Android's geocoder; empty when it is slow or not there (then the coordinates are used). */
-    private String place(double[] here) {
-        synchronized (this) {
-            if (placeAt != null && VoiceContext.km(placeAt, here) < 2d) return placeName;
-        }
-        Thread lookup = new Thread(() -> {
-            try {
-                List<android.location.Address> found = new android.location.Geocoder(context, Locale.KOREA)
-                        .getFromLocation(here[0], here[1], 1);
-                if (found == null || found.isEmpty()) return;
-                android.location.Address a = found.get(0);
-                StringBuilder name = new StringBuilder();
-                for (String part : new String[]{a.getAdminArea(), a.getLocality(), a.getSubLocality(), a.getThoroughfare()}) {
-                    if (part != null && name.indexOf(part) < 0) name.append(name.length() == 0 ? "" : " ").append(part);
-                }
-                if (name.length() == 0) return;
-                synchronized (this) {
-                    placeName = name.toString();
-                    placeAt = here;
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "place name", e);
-            }
-        }, "hud-voice-place");
-        lookup.setDaemon(true);
-        lookup.start();
-        try {
-            lookup.join(1_200L);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        synchronized (this) {
-            return placeAt != null && VoiceContext.km(placeAt, here) < 2d ? placeName : "";
-        }
-    }
-
     private JSONObject callClaude(JSONArray messages) throws Exception {
-        return callClaude(messages, SYSTEM + nowAndHere(), tools(), 25_000);
-    }
-
-    private JSONObject callClaude(JSONArray messages, String system, JSONArray tools, int timeoutMs) throws Exception {
         JSONObject body = new JSONObject()
                 .put("model", AppPrefs.getClaudeModel(context))
-                .put("max_tokens", 1000)
-                .put("system", system)
-                .put("tools", tools)
+                .put("max_tokens", 600)
+                .put("system", SYSTEM)
+                .put("tools", tools())
                 .put("messages", messages);
-        boolean thought = ClaudeThinking.has(messages.toString());   // the time in the system prompt has moved on since
-        if (thought) {
-            body.put("thinking", new JSONObject().put("type", "adaptive")
-                    .put("block_binding", new JSONObject().put("prefix_mismatch_behavior", "drop_block")));
-        }
         HttpURLConnection conn = (HttpURLConnection) new URL(API_URL).openConnection();
         try {
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(Math.min(8_000, timeoutMs));
-            conn.setReadTimeout(timeoutMs);
+            conn.setConnectTimeout(8_000);
+            conn.setReadTimeout(25_000);
             conn.setDoOutput(true);
             conn.setRequestProperty("content-type", "application/json");
             conn.setRequestProperty("anthropic-version", "2023-06-01");
-            if (thought) conn.setRequestProperty("anthropic-beta", ClaudeThinking.BETA);
             conn.setRequestProperty("x-api-key", AppPrefs.getClaudeApiKey(context));
             String workspace = AppPrefs.getClaudeWorkspaceId(context);
             if (!workspace.isEmpty()) conn.setRequestProperty("anthropic-workspace-id", workspace);
@@ -1569,7 +1274,6 @@ public final class VoiceAssistant {
     // ── 상태·음성 출력 ─────────────────────────────────────────────────
 
     private void show(State s, String t, String b, long durationMs) {
-        nmirrorCard = false;
         state = s;
         title = t == null ? "" : t;
         body = b == null ? "" : b;
@@ -1645,13 +1349,12 @@ public final class VoiceAssistant {
 
     // ── HUD 카드 ──────────────────────────────────────────────────────
 
-    /** True while the assistant is on the HUD. */
+    /** True while a card should replace the HUD info box. */
     boolean isActive() {
         State s = state;
         if (s == State.IDLE) return false;
         if (SystemClock.elapsedRealtime() <= shownUntil) return true;
-        if (s == State.LISTENING && !nmirrorCard) cancelRecognition();
-        nmirrorCard = false;
+        if (s == State.LISTENING) cancelRecognition();
         if (s == State.CONFIRM) {
             synchronized (this) {
                 pending = null;
@@ -1662,31 +1365,63 @@ public final class VoiceAssistant {
     }
 
     /**
-     * Draws the assistant's box over the road ahead of the car (VoiceOverlay).
-     * nMirror's own states have only its text; this app's (a proposal, an error) have a coloured title over it.
+     * Draws the card filling the HUD info box (local box coordinates, 0..w x 0..h).
+     * Returns false when idle so the box shows its normal content.
      */
-    void draw(Canvas c, float centre, float left, float right, float bottom) {
-        if (!isActive()) {
-            overlay.closed();
-            return;
-        }
+    boolean drawInBox(Canvas c, float w, float h) {
+        if (!isActive()) return false;
         State s = state;
-        int phase = s == State.LISTENING ? VoiceOverlay.LISTENING
-                : s == State.THINKING ? VoiceOverlay.WORKING : VoiceOverlay.ANSWERING;
+        long now = SystemClock.elapsedRealtime();
         int accent;
         switch (s) {
-            case LISTENING: accent = Color.rgb(90, 160, 255); break;
-            case THINKING: accent = Color.rgb(190, 200, 210); break;
+            case LISTENING: accent = Color.rgb(64, 156, 255); break;
+            case THINKING: accent = Color.rgb(170, 180, 190); break;
             case RESULT: accent = Color.rgb(60, 200, 120); break;
             case CONFIRM: accent = Color.rgb(255, 184, 48); break;
-            default: accent = Color.rgb(255, 110, 100); break;
+            default: accent = Color.rgb(235, 80, 80); break;
         }
+        Paint p = paint;
+        p.setShader(null);
+        // 정보 박스와 같은 불투명 어두운 카드(낮에도 글자가 보이게).
+        box.set(0f, 0f, w, h);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(240, 16, 22, 40));
+        c.drawRoundRect(box, 10f, 10f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(5f);
+        p.setColor(accent);
+        box.inset(2.5f, 2.5f);
+        c.drawRoundRect(box, 10f, 10f, p);
+
+        // 상태 점(준비·듣는 중·확인 중은 깜빡임)
+        boolean blink = (s == State.LISTENING || s == State.THINKING) && ((now - stateSince) / 450L) % 2 == 1;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(blink ? Color.argb(80, Color.red(accent), Color.green(accent), Color.blue(accent)) : accent);
+        c.drawCircle(34f, 44f, 14f, p);
+
+        p.setTypeface(Typeface.create("sans", Typeface.BOLD));
+        p.setTextSize(42f);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setColor(accent);
         String head = title;
         if (s == State.CONFIRM) {
-            head += "  " + Math.max(0L, (shownUntil - SystemClock.elapsedRealtime() + 999L) / 1000L) + "초";
+            head += "  " + Math.max(0L, (shownUntil - now + 999L) / 1000L) + "초";
         }
-        overlay.draw(c, centre, left, right, bottom, captionDp, phase, nmirrorCard ? voiceLevel : 0.5f,
-                nmirrorCard && voiceSpeech, head, accent, body, captionSp);
+        c.drawText(head, 60f, 58f, p);
+
+        // 정보 박스는 HUD 에서 작게 보여(약 0.57배) 글씨를 크게 쓴다(2026-11-07 실차 사진 기준).
+        p.setTypeface(Typeface.create("sans", Typeface.BOLD));
+        p.setTextSize(44f);
+        p.setColor(Color.WHITE);
+        float lineH = 58f;
+        int maxLines = Math.max(1, (int) ((h - 118f - 16f) / lineH) + 1);
+        List<String> lines = wrap(body, w - 40f, p, maxLines);
+        float y = 124f;
+        for (String line : lines) {
+            c.drawText(line, 20f, y, p);
+            y += lineH;
+        }
+        return true;
     }
 
     /** Greedy character wrap (Korean has few spaces); the last line gets an ellipsis. */
