@@ -102,6 +102,7 @@ public final class HudService extends Service {
     // 12.3인치(1920x720) 전용 논리 화면. 위젯은 예전 462 높이·952 폭 기준
     // 좌표로 그리고 beginElement 가 새 화면으로 옮긴다(글자 크기 그대로).
     private static final int HEIGHT = 720;
+    static final int LOGICAL_HEIGHT = HEIGHT;
     private static final int HEIGHT_123 = 720;
     /** 예전 1920x462 패널 출력 버퍼 높이(12.3인치 전용이 되면서 축소 출력만). */
     private static final int LEGACY_HEIGHT = 462;
@@ -789,6 +790,11 @@ public final class HudService extends Service {
     private volatile VoiceAssistant voice;
     /** ELM327 OBD 값(GPS 표시와 정보 박스 사이의 OBD 박스). */
     private volatile ObdReader obd;
+
+    /** The external HUD is on, so what is drawn there can be seen. */
+    static boolean panelShowing() {
+        return serviceRunning && usbConnected;
+    }
 
     static boolean pressVoiceButton() {
         HudService service = activeInstance;
@@ -3174,6 +3180,9 @@ public final class HudService extends Service {
         applyThemeOverlay(c, p);
         drawGearPopup(c, p, NAVI_MAP_RIGHT / 2f);
         drawOemWarningPopup(c, p, s);
+        // 음성 비서: 엔미러가 차량 화면에 띄우던 자리(맨 아래 가운데). 왼쪽 게이지와 오른쪽 칸은 가리지 않는다.
+        VoiceAssistant assistant = voice;
+        if (assistant != null) assistant.draw(c, NAVI_LANE_LEFT, NAVI_COL_LEFT, HEIGHT);
     }
 
     /**
@@ -3776,12 +3785,6 @@ public final class HudService extends Service {
     /** 제네시스 순정 경고를 우측 TMAP 중앙의 흰색 팝업으로 표시한다. */
     private void drawOemWarningPopup(Canvas c, Paint p, JSONObject s) {
         if (eonStale()) {
-            return;
-        }
-        // The voice card sits in the same place: while the assistant is up it wins (2026-11-23:
-        // a "window open" popup hid the listening card).
-        VoiceAssistant assistant = voice;
-        if (assistant != null && assistant.isActive()) {
             return;
         }
         int naviSave = beginNaviBox(c);
@@ -5576,12 +5579,6 @@ public final class HudService extends Service {
         c.translate(EON_BOX_LEFT, EON_BOX_TOP);
         c.scale(EON_BOX_SCALE, EON_BOX_SCALE);
         eonBoxRect(c, p, 0f, 0f, 475f, EON_BOX_H, Color.argb(frameDark ? 90 : 120, 0, 0, 0), 2f, Color.WHITE);
-        // 리모컨 음성 비서가 동작 중이면 정보 박스 자리를 음성 카드로 잠시 바꾼다.
-        VoiceAssistant assistant = voice;
-        if (assistant != null && assistant.drawInBox(c, 475f, EON_BOX_H)) {
-            c.restoreToCount(save);
-            return;
-        }
         if (stale) {
             c.restoreToCount(save);
             return;

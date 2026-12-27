@@ -13,11 +13,13 @@ import android.os.Process;
  * nMirror's AI assistant on this HUD (NmirrorAssistantHook):
  *  - query .../speed --where 100: a command from its shell (Android's shell uid only), run by VoiceAssistant with the
  *    same checks and button confirmation as this app's own assistant;
- *  - call "card": what it hears and answers, from nMirror's process only, for the HUD card.
+ *  - call "card" / "level": what it hears and answers, from nMirror's process only. A Bundle back means the HUD
+ *    shows it; null means it does not (panel off), and nMirror shows it on the car screen as usual.
  */
 public final class HudAssistantProvider extends ContentProvider {
     static final String AUTHORITY = "ai.comma.remotehud.assistant";
     static final String CARD = "card";
+    static final String LEVEL = "level";
     private static final Object COMMAND_LOCK = new Object();
 
     @Override
@@ -47,10 +49,16 @@ public final class HudAssistantProvider extends ContentProvider {
     public Bundle call(String method, String arg, Bundle extras) {
         if (!NmirrorGpsHook.PACKAGE.equals(getCallingPackage())) throw new SecurityException("nMirror only");
         VoiceAssistant assistant = VoiceAssistant.get();
-        if (CARD.equals(method) && extras != null && assistant != null) {
+        if (extras == null || assistant == null || !HudService.panelShowing()) return null;
+        if (CARD.equals(method)) {
+            assistant.onNmirrorStyle(extras.getInt("sp"), extras.getFloat("dp"));
             assistant.onNmirrorCard(extras.getInt("state"), extras.getString("text", ""));
+        } else if (LEVEL.equals(method)) {
+            assistant.onNmirrorLevel(extras.getFloat("level"), extras.getBoolean("speech"));
+        } else {
+            return null;
         }
-        return null;
+        return new Bundle();   // on the HUD: nMirror leaves it off the car screen
     }
 
     @Override

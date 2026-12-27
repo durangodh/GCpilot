@@ -6,8 +6,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -85,8 +83,6 @@ public final class VoiceAssistant {
     private final EonLink eon;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, JSONObject> eonReplies = new HashMap<>();
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF box = new RectF();
 
     private volatile State state = State.IDLE;
     private volatile String title = "";
@@ -256,6 +252,24 @@ public final class VoiceAssistant {
         }
     }
 
+    private final VoiceOverlay overlay = new VoiceOverlay();
+    /** nMirror's "화면 글자 크기" and the HUD pixels of one dp of its screen (kept from its last message). */
+    private volatile int captionSp = 28;
+    private volatile float captionDp = 1f;
+    private volatile float voiceLevel;
+    private volatile boolean voiceSpeech;
+
+    void onNmirrorLevel(float level, boolean speech) {
+        voiceLevel = level;
+        voiceSpeech = speech;
+    }
+
+    void onNmirrorStyle(int sp, float dpShare) {
+        if (sp > 0) captionSp = sp;
+        // dpShare: one dp of the car screen as a part of its height
+        if (dpShare > 0f) captionDp = Math.max(0.7f, Math.min(2f, dpShare * HudService.LOGICAL_HEIGHT));
+    }
+
     /** nMirror's assistant: 1 listening, 2 working, 3 answering, 0 gone; text as it shows it. */
     synchronized void onNmirrorCard(int phase, String text) {
         long now = SystemClock.elapsedRealtime();
@@ -282,11 +296,11 @@ public final class VoiceAssistant {
             cancelRecognition();
         }
         if (phase == 1) {
-            show(State.LISTENING, "듣는 중", text.isEmpty() ? "말씀하세요" : text, 60_000L);
+            show(State.LISTENING, "", text, 60_000L);
         } else if (phase == 2) {
-            show(State.THINKING, "확인 중", text, 120_000L);
+            show(State.THINKING, "", text, 120_000L);
         } else {
-            show(State.RESULT, "AI", text, 40_000L);
+            show(State.RESULT, "", text, 40_000L);
         }
         nmirrorCard = true;
     }
@@ -1439,7 +1453,7 @@ public final class VoiceAssistant {
 
     // ── HUD 카드 ──────────────────────────────────────────────────────
 
-    /** True while a card should replace the HUD info box. */
+    /** True while the assistant is on the HUD. */
     boolean isActive() {
         State s = state;
         if (s == State.IDLE) return false;
@@ -1456,63 +1470,31 @@ public final class VoiceAssistant {
     }
 
     /**
-     * Draws the card filling the HUD info box (local box coordinates, 0..w x 0..h).
-     * Returns false when idle so the box shows its normal content.
+     * Draws the assistant where nMirror shows it on the car screen: the bottom centre (left..right on the HUD).
+     * nMirror's own states have only its text; this app's (a proposal, an error) have a coloured title over it.
      */
-    boolean drawInBox(Canvas c, float w, float h) {
-        if (!isActive()) return false;
+    void draw(Canvas c, float left, float right, float bottom) {
+        if (!isActive()) {
+            overlay.closed();
+            return;
+        }
         State s = state;
-        long now = SystemClock.elapsedRealtime();
+        int phase = s == State.LISTENING ? VoiceOverlay.LISTENING
+                : s == State.THINKING ? VoiceOverlay.WORKING : VoiceOverlay.ANSWERING;
         int accent;
         switch (s) {
-            case LISTENING: accent = Color.rgb(64, 156, 255); break;
-            case THINKING: accent = Color.rgb(170, 180, 190); break;
+            case LISTENING: accent = Color.rgb(90, 160, 255); break;
+            case THINKING: accent = Color.rgb(190, 200, 210); break;
             case RESULT: accent = Color.rgb(60, 200, 120); break;
             case CONFIRM: accent = Color.rgb(255, 184, 48); break;
-            default: accent = Color.rgb(235, 80, 80); break;
+            default: accent = Color.rgb(255, 110, 100); break;
         }
-        Paint p = paint;
-        p.setShader(null);
-        // 정보 박스와 같은 불투명 어두운 카드(낮에도 글자가 보이게).
-        box.set(0f, 0f, w, h);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb(240, 16, 22, 40));
-        c.drawRoundRect(box, 10f, 10f, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(5f);
-        p.setColor(accent);
-        box.inset(2.5f, 2.5f);
-        c.drawRoundRect(box, 10f, 10f, p);
-
-        // 상태 점(준비·듣는 중·확인 중은 깜빡임)
-        boolean blink = (s == State.LISTENING || s == State.THINKING) && ((now - stateSince) / 450L) % 2 == 1;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(blink ? Color.argb(80, Color.red(accent), Color.green(accent), Color.blue(accent)) : accent);
-        c.drawCircle(34f, 44f, 14f, p);
-
-        p.setTypeface(Typeface.create("sans", Typeface.BOLD));
-        p.setTextSize(42f);
-        p.setTextAlign(Paint.Align.LEFT);
-        p.setColor(accent);
         String head = title;
         if (s == State.CONFIRM) {
-            head += "  " + Math.max(0L, (shownUntil - now + 999L) / 1000L) + "초";
+            head += "  " + Math.max(0L, (shownUntil - SystemClock.elapsedRealtime() + 999L) / 1000L) + "초";
         }
-        c.drawText(head, 60f, 58f, p);
-
-        // 정보 박스는 HUD 에서 작게 보여(약 0.57배) 글씨를 크게 쓴다(2026-11-07 실차 사진 기준).
-        p.setTypeface(Typeface.create("sans", Typeface.BOLD));
-        p.setTextSize(44f);
-        p.setColor(Color.WHITE);
-        float lineH = 58f;
-        int maxLines = Math.max(1, (int) ((h - 118f - 16f) / lineH) + 1);
-        List<String> lines = wrap(body, w - 40f, p, maxLines);
-        float y = 124f;
-        for (String line : lines) {
-            c.drawText(line, 20f, y, p);
-            y += lineH;
-        }
-        return true;
+        overlay.draw(c, left, right, bottom, captionDp, phase, nmirrorCard ? voiceLevel : 0.5f,
+                nmirrorCard && voiceSpeech, head, accent, body, captionSp);
     }
 
     /** Greedy character wrap (Korean has few spaces); the last line gets an ellipsis. */

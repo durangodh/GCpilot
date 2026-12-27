@@ -74,7 +74,10 @@ The same hook joins nMirror's assistant to this app; this app's own assistant st
   go to `HudAssistantProvider` (shell uid only) -> `HudCommand` -> `VoiceAssistant.runCommand`, the same tools and
   limits as before. A value the driver did not say, git pull and reboot wait 12 s for the remote button; the call
   button drops them. The commands are described after nMirror's system prompt, a custom one too.
-- Card: what it hears and answers, taken from its broadcasts to SystemUI's voice overlay. nMirror speaks the answer.
+- Display: nMirror's broadcasts to SystemUI's voice overlay go to the HUD instead of the car screen. `VoiceOverlay`
+  draws the same thing at the same place, the bottom centre (x 400-1246, between the gauges and the right column):
+  waves and up to two lines, at nMirror's "화면 글자 크기" and the same share of the screen height. When the external
+  panel is off, the broadcast is passed on and the car screen shows it as usual. nMirror speaks the answer.
 - nMirror's classes are found by what they hold (0.2.5). `logcat -s NmirrorAssistant` shows `functions ready`,
   `card ready`, `session ready`, `button ready`; a part that no longer fits is logged and left out.
 

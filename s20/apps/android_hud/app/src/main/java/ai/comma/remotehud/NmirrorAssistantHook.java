@@ -9,6 +9,7 @@ import android.net.LocalSocket;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.util.Log;
 
 import java.lang.reflect.Constructor;
@@ -34,7 +35,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
  *    String of AssistantProvider; NmirrorNavigate's are added after them (navigation app in use, car commands);
  *  - prompt: what those commands are, after nMirror's own system prompt;
  *  - button: this app's call button starts it (NmirrorAssistantLink);
- *  - card: what it hears and answers goes to the HUD (its broadcasts to SystemUI's voice overlay).
+ *  - card: what it hears and answers goes to the HUD instead of the car screen.
  *
  * Most names in nMirror change with each build, so classes are found by what they hold. A part that is not found is
  * left out and logged; the others still work, and without the button part this app's own assistant answers.
@@ -44,6 +45,8 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
     private static final String PROVIDER = NmirrorGpsHook.PACKAGE + ".voice.AssistantProvider";
     private static final String SHOW = "com.android.systemui.action.SHOW_CAR_VOICE_OVERLAY";
     private static final String HIDE = "com.android.systemui.action.HIDE_CAR_VOICE_OVERLAY";
+    private static final String LEVEL = "com.android.systemui.action.UPDATE_CAR_VOICE_LEVEL";
+    private static final String EXTRA = "com.android.systemui.extra.";
     private static final String HUD = "ai.comma.remotehud";
 
     private static final ExecutorService cards = Executors.newSingleThreadExecutor(r -> {
@@ -51,6 +54,8 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ThreadLocal<Boolean> passing = new ThreadLocal<>();
+    private static boolean onCarScreen;   // cards thread
     private static boolean loaded;
     private static volatile Object session;
     private static boolean receiving;
@@ -91,36 +96,72 @@ public final class NmirrorAssistantHook implements IXposedHookLoadPackage {
         throw new NoSuchFieldException("assistant functions");
     }
 
+    /**
+     * nMirror tells SystemUI's overlay what to show; that goes to the HUD instead. When the HUD does not take it
+     * (panel off, app not running) the same broadcast is sent on, so the driver always sees the assistant somewhere.
+     */
     private static void hookCard() {
         XposedHelpers.findAndHookMethod("android.app.ContextImpl", null, "sendBroadcast", Intent.class,
                 new XC_MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void beforeHookedMethod(MethodHookParam param) {
                         Intent intent = (Intent) param.args[0];
                         String action = intent == null ? null : intent.getAction();
-                        if (SHOW.equals(action)) {
-                            card((Context) param.thisObject,
-                                    intent.getIntExtra("com.android.systemui.extra.VOICE_STATE", 0),
-                                    intent.getStringExtra("com.android.systemui.extra.VOICE_TEXT"));
-                        } else if (HIDE.equals(action)) {
-                            card((Context) param.thisObject, 0, "");
-                        }
+                        if (!SHOW.equals(action) && !LEVEL.equals(action) && !HIDE.equals(action)) return;
+                        if (Boolean.TRUE.equals(passing.get())) return;
+                        Context context = (Context) param.thisObject;
+                        Intent copy = new Intent(intent);
+                        cards.execute(() -> card(context, copy));
+                        param.setResult(null);
                     }
                 });
     }
 
-    private static void card(Context context, int state, String text) {
+    /** On the cards thread, in order. */
+    private static void card(Context context, Intent intent) {
+        String action = intent.getAction();
         Bundle extras = new Bundle();
-        extras.putInt("state", state);
-        extras.putString("text", text == null ? "" : text);
-        cards.execute(() -> {
-            try {
-                context.getContentResolver().call(Uri.parse("content://" + HudAssistantProvider.AUTHORITY),
-                        HudAssistantProvider.CARD, null, extras);
-            } catch (Throwable t) {
-                Log.w(TAG, "card", t);
-            }
-        });
+        if (LEVEL.equals(action)) {
+            extras.putFloat("level", intent.getFloatExtra(EXTRA + "VOICE_LEVEL", 0f));
+            extras.putBoolean("speech", intent.getBooleanExtra(EXTRA + "VOICE_SPEECH", false));
+        } else if (SHOW.equals(action)) {
+            String text = intent.getStringExtra(EXTRA + "VOICE_TEXT");
+            DisplayMetrics screen = context.getResources().getDisplayMetrics();
+            extras.putInt("state", intent.getIntExtra(EXTRA + "VOICE_STATE", 0));
+            extras.putString("text", text == null ? "" : text.trim());
+            extras.putInt("sp", intent.getIntExtra(EXTRA + "VOICE_TEXT_SIZE", 28));
+            extras.putFloat("dp", screen.density / Math.max(1, Math.min(screen.widthPixels, screen.heightPixels)));
+        }
+        boolean onHud = false;
+        try {
+            onHud = context.getContentResolver().call(Uri.parse("content://" + HudAssistantProvider.AUTHORITY),
+                    LEVEL.equals(action) ? HudAssistantProvider.LEVEL : HudAssistantProvider.CARD, null, extras) != null;
+        } catch (Throwable t) {
+            Log.w(TAG, "card", t);
+        }
+        if (HIDE.equals(action)) {
+            if (!onHud || onCarScreen) pass(context, intent);
+            onCarScreen = false;
+        } else if (!onHud) {
+            pass(context, intent);
+            onCarScreen = true;
+        } else if (onCarScreen) {   // the HUD came on in between
+            pass(context, new Intent(HIDE).setPackage(intent.getPackage())
+                    .putExtra(EXTRA + "VOICE_KEY", intent.getStringExtra(EXTRA + "VOICE_KEY"))
+                    .putExtra(EXTRA + "VOICE_IMMEDIATE", true));
+            onCarScreen = false;
+        }
+    }
+
+    private static void pass(Context context, Intent intent) {
+        passing.set(true);
+        try {
+            context.sendBroadcast(intent);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "car screen", e);
+        } finally {
+            passing.set(false);
+        }
     }
 
     /** The assistant's session: the class with both a LocalSocket (its shell) and an audio focus request. */
