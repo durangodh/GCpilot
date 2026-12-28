@@ -6,6 +6,7 @@ update() keeps this controlsd's call (the plan message, its age, radarState) and
 for the actuators' log.
 
 The start behind a lead waits and pushes off by nTune's level (LeadStartLevel, lead_start.py), read once a second.
+With no lead (a red light) the brake is let off only once the plan's go has lasted (GO_HOLD_S).
 """
 import numpy as np
 from cereal import car, log
@@ -35,6 +36,9 @@ SLOPE_EST_LIMIT = 1.5       # m/s^2
 # stop accel (-2.0) the phone ROM squeezes down to
 STOPPING_ACCEL = -0.5      # m/s^2
 STOPPING_DECEL_RATE = 0.8  # m/s^2/s while trying to stop
+# standing with no lead (a red light) the model's stop wobbles: one frame of go let the brake off and pushed off at the
+# start accel, then braked again. The go has to last this long before the brake is let off
+GO_HOLD_S = 0.5
 
 LongCtrlState = car.CarControl.Actuators.LongControlState
 
@@ -93,6 +97,7 @@ class LongControl:
     self.start_part_level = 1.0  # nTune's part of the start accel behind a lead
     self.start_part = 1.0        # this start's
     self.level_read_t = 0.0
+    self.go_t = 0.0
 
   def reset(self):
     self.pid.reset()
@@ -107,6 +112,12 @@ class LongControl:
       self.lead_start.wait, self.start_part_level = read_lead_start(self.params)
     self.lead_start.update(lead)
     return CS.vEgo <= self.CP.vEgoStarting and self.lead_start.waiting(lead)
+
+  def update_go_wait(self, CS, should_stop, lead):
+    """held at a standstill with no lead: the plan's go has not lasted yet"""
+    held = self.long_control_state == LongCtrlState.stopping and CS.vEgo <= self.CP.vEgoStarting and not (lead is not None and lead.status)
+    self.go_t = self.go_t + DT_CTRL if held and not should_stop else 0.0
+    return held and self.go_t < GO_HOLD_S - 1e-6
 
   def update_brake_comp(self, CS, a_target):
     if not self.brake_comp_enabled:
@@ -145,6 +156,7 @@ class LongControl:
     self.update_slope_est(CS)
 
     start_wait = self.update_lead_start(CS, lead)
+    start_wait = self.update_go_wait(CS, long_plan.shouldStop, lead) or start_wait
     prev_state = self.long_control_state
     self.long_control_state = long_control_state_trans(self.CP, active, self.long_control_state, CS.vEgo,
                                                        long_plan.shouldStop, CS.brakePressed, CS.cruiseState.standstill,

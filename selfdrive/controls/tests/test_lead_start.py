@@ -5,12 +5,14 @@ from types import SimpleNamespace
 import pytest
 
 from openpilot.common.params import Params
+from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_LEVELS, LeadStartCap, read_lead_start
-from openpilot.selfdrive.controls.lib.longcontrol import LongControl, LongCtrlState
+from openpilot.selfdrive.controls.lib.longcontrol import GO_HOLD_S, LongControl, LongCtrlState
 from openpilot.selfdrive.controls.tests.test_longcontrol_hyundai_tuning import make_cp, make_cs, make_radar
 from openpilot.selfdrive.controls.tests.test_planner_np_rom import make_planner, make_sm, moving_sm, no_lead
 
 GO = SimpleNamespace(aTarget=.5, jTargetNow=0., shouldStop=False)
+STOP = SimpleNamespace(aTarget=-.2, jTargetNow=0., shouldStop=True)
 LIMITS = (-3.5, 2.)
 
 
@@ -78,10 +80,19 @@ def test_a_radar_dropout_does_not_cut_the_wait(level):
     assert step(control, make_radar(status=i % 20 < 15, v_lead_k=1.)) < 0.
 
 
-def test_no_lead_starts_at_once_with_the_whole_accel(level):
+def test_no_lead_starts_once_the_go_lasts_with_the_whole_accel(level):
   level(1)
   control = stopped_control()
-  assert step(control, make_radar()) == 1.0
+  out = [step(control, make_radar()) for _ in range(round(GO_HOLD_S / DT_CTRL) + 1)]
+  assert max(out[:-2]) < 0. and out[-1] == 1.0
+
+
+def test_a_wobble_at_a_red_light_keeps_the_brake(level):
+  level(1)
+  control = stopped_control()
+  for _ in range(5):  # a go for a moment, over and over
+    assert all(step(control, make_radar()) < 0. for _ in range(round(GO_HOLD_S / DT_CTRL) - 5))
+    assert step(control, make_radar(), plan=STOP) < 0.
 
 
 def test_a_rolling_car_does_not_wait(level):

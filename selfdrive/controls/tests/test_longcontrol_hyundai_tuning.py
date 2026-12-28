@@ -7,7 +7,7 @@ from cereal import log
 
 import openpilot.selfdrive.controls.lib.longcontrol as longcontrol_module
 from openpilot.common.params import Params
-from openpilot.selfdrive.controls.lib.longcontrol import LongControl, LongCtrlState
+from openpilot.selfdrive.controls.lib.longcontrol import GO_HOLD_S, LongControl, LongCtrlState
 
 
 @pytest.fixture(autouse=True)
@@ -81,7 +81,8 @@ def test_start_waits_for_the_lead_to_move():
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(status=True, v_lead_k=0.3))
   assert control.long_control_state == LongCtrlState.starting
   control.long_control_state = LongCtrlState.stopping
-  control.update(True, cs, plan, (-3.5, 2.), 0., make_radar())
+  for _ in range(round(GO_HOLD_S * 100) + 1):
+    control.update(True, cs, plan, (-3.5, 2.), 0., make_radar())
   assert control.long_control_state == LongCtrlState.starting
 
 
@@ -98,9 +99,10 @@ def test_sport_also_waits_for_a_stopped_lead_to_move():
   control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(status=True, v_lead_k=0.3),
                  log.LongitudinalPersonality.aggressive)
   assert control.long_control_state == LongCtrlState.starting
-  # no lead: the plan alone starts it
+  # no lead: the plan alone starts it, once it lasts
   control.long_control_state = LongCtrlState.stopping
-  control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(), log.LongitudinalPersonality.aggressive)
+  for _ in range(round(GO_HOLD_S * 100) + 1):
+    control.update(True, cs, plan, (-3.5, 2.), 0., make_radar(), log.LongitudinalPersonality.aggressive)
   assert control.long_control_state == LongCtrlState.starting
 
 
