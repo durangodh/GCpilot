@@ -1,5 +1,21 @@
 # Android remote HUD (experimental)
 
+## Screen modes (2026-12-28)
+
+The settings card "화면 모드" picks what the external HUD shows; it changes at once and is kept in the app.
+
+- **G80모드** (default): the gauges over the navigation map, unchanged.
+- **테슬라모드**: speed, set speed and gap on the left, a 3D road in the middle, the navigation map on the right.
+  `HudService.drawTeslaFrame` lays it out, `TeslaView` draws the text and cards, `TeslaWorldGL` the road: the model's
+  lanes, road edges and path, the radar leads and the car, seen from behind, turned aside for a lane change. It uses
+  only what the packet already carries. The model does not say which lines are dashed: a line with another lane beyond
+  it is drawn dashed. It is always dark; the panel brightness follows day and night as in G80모드. When OpenGL fails
+  five times in a row the frame falls back to G80모드.
+
+`assets/tesla_car.bin` is the car's mesh, `tesla_env.bin` the baked light it reflects. `tesla_r.ttf` and `tesla_b.ttf`
+are renamed subsets of NanumSquare (Copyright 2016 NAVER Corporation, designed by Sandoll Communications), under the
+SIL Open Font License 1.1 (http://scripts.sil.org/OFL).
+
 ## KMA weather source
 
 The navigation weather panel uses only Korea Meteorological Administration

@@ -276,6 +276,37 @@ public final class MainActivity extends Activity {
         kakaoButton.setOnClickListener(v -> selectNavApp(3));
         root.addView(navCard, cardParams());
 
+        LinearLayout modeCard = card();
+        modeCard.addView(text("화면 모드", 18.0f, Color.WHITE, Typeface.BOLD));
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button basicMode = button("G80모드", NAV_UNSELECTED), teslaMode = button("테슬라모드", NAV_UNSELECTED);
+        LinearLayout.LayoutParams basicParams = new LinearLayout.LayoutParams(0, dp(52), 1.0f);
+        basicParams.setMargins(0, dp(10), dp(4), dp(8));
+        LinearLayout.LayoutParams teslaParams = new LinearLayout.LayoutParams(0, dp(52), 1.0f);
+        teslaParams.setMargins(dp(4), dp(10), 0, dp(8));
+        modeRow.addView(basicMode, basicParams);
+        modeRow.addView(teslaMode, teslaParams);
+        modeCard.addView(modeRow);
+        TextView modeValue = text("", 14.0f, Color.LTGRAY, Typeface.NORMAL);
+        modeCard.addView(modeValue);
+        Runnable showMode = () -> {
+            boolean tesla = AppPrefs.isTeslaMode(this);
+            basicMode.setBackgroundColor(tesla ? NAV_UNSELECTED : GREEN);
+            teslaMode.setBackgroundColor(tesla ? GREEN : NAV_UNSELECTED);
+            modeValue.setText(tesla ? "3D 도로 · 속도 · 지도. 바로 바뀝니다" : "지도 위 계기판. 지금까지 쓰던 화면");
+        };
+        basicMode.setOnClickListener(v -> {
+            AppPrefs.setTeslaMode(this, false);
+            showMode.run();
+        });
+        teslaMode.setOnClickListener(v -> {
+            AppPrefs.setTeslaMode(this, true);
+            showMode.run();
+        });
+        showMode.run();
+        root.addView(modeCard, cardParams());
+
 
         LinearLayout controlCard = card();
         controlCard.addView(text("서비스 제어", 18.0f, Color.WHITE, Typeface.BOLD));

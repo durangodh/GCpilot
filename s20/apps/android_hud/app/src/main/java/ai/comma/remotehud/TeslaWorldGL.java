@@ -1,0 +1,750 @@
+package ai.comma.remotehud;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
+import android.opengl.GLES20;
+import android.os.SystemClock;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+
+/**
+ * 테슬라모드의 3D 도로 화면: 내 차 뒤 위에서 보는 카메라, 모델의 차선·도로 끝·주행 경로, 앞차.
+ *
+ * 차 모양(assets/tesla_car.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
+ * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
+ * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
+ */
+final class TeslaWorldGL {
+    private static final String TAG = "TeslaWorldGL";
+    /** 화면(1920x720)에서 3D 가 차지하는 칸. 양옆은 TeslaView 가 바탕색으로 흐린다. */
+    static final int LEFT = 500, WIDTH = 900, HEIGHT = 720;
+    private static final int SCREEN_W = 1920;
+    static final int BACKGROUND = 0xFF04060A;
+
+    private static final float CAR_LENGTH = 4.99f;
+    private static final float FRONT_X = 1.6f;            // 카메라에서 앞범퍼까지
+    private static final double TAN_HALF_FOV = Math.tan(Math.toRadians(19d));
+    private static final float SCREEN_DY = 26f;           // 그림 전체를 아래로
+    private static final float NEAR = 0.5f, FAR = 400f;
+    private static final int GL_MAX_FAILURES = 5;
+    private static final long GL_RETRY_MS = 2000L;
+    private static final long LEAD_HOLD_MS = 400L;
+    private static final long LANE_CHANGE_HOLD_MS = 1200L;
+
+    private final Context context;
+    private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
+    private EGLContext gl = EGL14.EGL_NO_CONTEXT;
+    private EGLSurface surface = EGL14.EGL_NO_SURFACE;
+    private int flatProgram, carProgram, shadowProgram;
+    private int carVertices, carIndices;
+    private final int[] envTextures = new int[3];
+    private final float[] envRange = new float[3];
+    private int[] carRanges;
+    private int failures;
+    private long retryAt;
+
+    private final ByteBuffer pixels = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 4).order(ByteOrder.nativeOrder());
+    private final Bitmap frame = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+    private boolean frameReady;
+    private long lastT = Long.MIN_VALUE;
+    private int lastKey;
+
+    // ── 매 프레임 이어지는 값 ─────────────────────────────────────────────
+    private final Curve[] lanes = {new Curve(), new Curve(), new Curve(), new Curve()};
+    private final Curve[] edges = {new Curve(), new Curve()};
+    private final Curve path = new Curve();
+    private final float[] laneProb = new float[4], edgeStd = {9f, 9f};
+    private final Lead[] leads = {new Lead(), new Lead()};
+    private float azimuth, elevation = 16f, distance = 20.5f, bend, far = 120f;
+    private double travelled;
+    private int laneChange;
+    private long laneChangeAt;
+    private final float[] viewProjection = new float[16];
+    private final float[] eye = new float[3];
+
+    private static final class Lead {
+        boolean shown;
+        float d, y, accel;
+        int speed;
+        long seen;
+    }
+
+    TeslaWorldGL(Context context) {
+        this.context = context;
+    }
+
+    /** 영구 실패: 부르는 쪽은 계속 G80모드로 그린다. */
+    boolean failed() {
+        return failures >= GL_MAX_FAILURES;
+    }
+
+    /** 장면을 frame() 에 그린다. false: 이번에는 그릴 수 없다. */
+    boolean draw(JSONObject s, boolean enabled) {
+        if (failed() || SystemClock.elapsedRealtime() < retryAt) return false;
+        try {
+            long t = s.optLong("t", 0L);
+            int key = (enabled ? 1 : 0) | (s.optBoolean("leftBlinker") ? 2 : 0) | (s.optBoolean("rightBlinker") ? 4 : 0);
+            if (frameReady && t == lastT && key == lastKey) return true;
+            if (!update(s, t, enabled)) return false;
+            ensureGl();
+            render(s, enabled);
+            lastT = t;
+            lastKey = key;
+            frameReady = true;
+            failures = 0;
+            return true;
+        } catch (Throwable error) {
+            Log.e(TAG, "render", error);
+            HudDiagnostics.log("tesla-gl " + error);
+            failures++;
+            retryAt = SystemClock.elapsedRealtime() + GL_RETRY_MS;
+            release();
+            return false;
+        }
+    }
+
+    Bitmap frame() {
+        return frame;
+    }
+
+    /** 앞차 이름표 자리(차 오른쪽 옆, 화면 좌표). 안 보이면 false. */
+    boolean leadLabel(int i, float[] out) {
+        Lead lead = leads[i];
+        if (!lead.shown || lead.d >= 110f) return false;
+        return project(lead.y + 1.25f, 0.9f, -(lead.d + FRONT_X + CAR_LENGTH / 2f), out);
+    }
+
+    float leadDistance(int i) {
+        return leads[i].d;
+    }
+
+    int leadSpeed(int i) {
+        return leads[i].speed;
+    }
+
+    /** 내 차가 화면에서 차지하는 네모(사각지대 표시용). */
+    void egoBounds(RectF out) {
+        float[] p = new float[2];
+        out.set(1e6f, 1e6f, -1e6f, -1e6f);
+        for (int i = 0; i < 8; i++) {
+            if (project((i & 1) == 0 ? -0.95f : 0.95f, (i & 2) == 0 ? 0f : 1.45f,
+                    (i & 4) == 0 ? -FRONT_X : CAR_LENGTH - FRONT_X, p)) {
+                out.set(Math.min(out.left, p[0]), Math.min(out.top, p[1]), Math.max(out.right, p[0]), Math.max(out.bottom, p[1]));
+            }
+        }
+    }
+
+    // ── 장면 계산 ────────────────────────────────────────────────────────
+
+    private boolean update(JSONObject s, long t, boolean enabled) {
+        float dt = lastT == Long.MIN_VALUE || t < lastT || t - lastT > 1000L ? 0f : (t - lastT) / 1000f;
+        boolean fresh = lastT == Long.MIN_VALUE || t < lastT || t - lastT > 1000L;
+        JSONArray rawPath = s.optJSONArray("path");
+        if (rawPath == null || rawPath.length() < 6) return false;
+        float k = fresh ? 1f : dt / (0.25f + dt);
+
+        // 차로를 바꾸는 순간에는 모델의 차선 번호가 한 칸 밀린다: 그때는 섞지 않고 바로 옮긴다.
+        JSONArray rawLanes = s.optJSONArray("lanes");
+        Curve next = new Curve();
+        boolean jump = fresh;
+        if (rawLanes != null && rawLanes.length() > 1 && next.read(line(rawLanes, 1)) && lanes[1].n > 0) {
+            jump |= Math.abs(next.y[0] - lanes[1].y[0]) > 1.4f;
+        }
+        for (int i = 0; i < 4; i++) {
+            JSONObject lane = rawLanes == null ? null : rawLanes.optJSONObject(i);
+            boolean ok = lane != null && next.read(lane.optJSONArray("p"));
+            if (ok) lanes[i].blend(next, jump ? 1f : k);
+            laneProb[i] = ok ? (float) lane.optDouble("c", 0d) : 0f;
+        }
+        // 보내는 쪽은 자신도 1 - std 를 준다. 못 쓰는 줄은 빠지므로 왼쪽·오른쪽은 위치로 가른다.
+        edgeStd[0] = edgeStd[1] = 9f;
+        JSONArray rawEdges = s.optJSONArray("edges");
+        for (int i = 0; rawEdges != null && i < rawEdges.length() && i < 2; i++) {
+            JSONObject edge = rawEdges.optJSONObject(i);
+            if (edge == null || !next.read(edge.optJSONArray("p"))) continue;
+            int side = next.y[0] < 0f ? 0 : 1;
+            float c = (float) edge.optDouble("c", 0d);
+            boolean known = edges[side].n > 0;
+            edges[side].blend(next, known ? k : 1f);
+            edgeStd[side] = c > 0.02f ? 1f - c : 9f;
+        }
+        if (!next.read(rawPath)) return false;
+        path.blend(next, k);
+
+        // 차 뒤쪽 선도 커브를 따라 굽게 한다.
+        path.back = 0f;
+        float back = clamp((path.at(22f) - path.at(0f)) / 484f, -0.012f, 0.012f);
+        path.back = back;
+        for (Curve c : lanes) c.back = back;
+        for (Curve c : edges) c.back = back;
+
+        int speed = s.optInt("speed", 0);
+        travelled += speed / 3.6f * dt;
+        readLead(leads[0], s.optJSONObject("lead"), speed, dt, fresh);
+        readLead(leads[1], s.optJSONObject("lead2"), speed, dt, fresh);
+        if (leads[1].shown && leads[0].shown && Math.abs(leads[1].d - leads[0].d) < 4f) leads[1].shown = false;
+
+        // 카메라: 차선변경은 옆으로 돌아 보고, 커브는 안쪽을 본다.
+        long now = SystemClock.elapsedRealtime();
+        boolean left = s.optBoolean("leftBlinker"), right = s.optBoolean("rightBlinker");
+        if (enabled && speed >= 30 && left != right) {
+            laneChange = left ? -1 : 1;
+            laneChangeAt = now;
+        } else if (now - laneChangeAt > LANE_CHANGE_HOLD_MS || !enabled) {
+            laneChange = 0;
+        }
+        float ahead = path.at(45f);
+        float wantAz = laneChange != 0 ? -laneChange * 17f : speed < 4 ? 0f : clamp(-ahead * 1.4f, -13f, 13f);
+        float ck = fresh ? 1f : dt / (0.9f + dt);
+        azimuth += (wantAz - azimuth) * ck;
+        elevation += ((laneChange != 0 ? 17f : 16f) - elevation) * ck;
+        distance += ((laneChange != 0 ? 19f : 20.5f) - distance) * ck;
+        bend += (ahead - bend) * ck;
+
+        // 먼 곳에서 경로와 도로가 서로 안 맞기 시작하면 거기까지만 그린다.
+        float reach = 120f;
+        for (float x = 20f; x < 120f; x += 2f) {
+            float y = path.at(x);
+            if (y < edgeAt(0, x) + 0.6f || y > edgeAt(1, x) - 0.6f) {
+                reach = Math.max(42f, x * 1.25f);
+                break;
+            }
+        }
+        far += (reach - far) * (fresh ? 1f : dt / (0.6f + dt));
+        return true;
+    }
+
+    private static JSONArray line(JSONArray lines, int i) {
+        JSONObject o = lines.optJSONObject(i);
+        return o == null ? null : o.optJSONArray("p");
+    }
+
+    private static void readLead(Lead lead, JSONObject o, int speed, float dt, boolean fresh) {
+        long now = SystemClock.elapsedRealtime();
+        if (o == null) {
+            if (now - lead.seen > LEAD_HOLD_MS) lead.shown = false;
+            return;
+        }
+        float d = (float) o.optDouble("d", 0d), y = -(float) o.optDouble("y", 0d);
+        float k = fresh || !lead.shown || Math.abs(d - lead.d) > 4f ? 1f : dt / (0.15f + dt);
+        lead.d += (d - lead.d) * k;
+        lead.y += (y - lead.y) * k;
+        lead.speed = Math.max(0, Math.round(speed + (float) o.optDouble("v", 0d)));
+        lead.accel = (float) o.optDouble("a", 0d);
+        lead.shown = true;
+        lead.seen = now;
+    }
+
+    private float edgeAt(int side, float x) {
+        if (edgeStd[side] < 1f && edges[side].n > 0) return edges[side].at(x);
+        Curve lane = lanes[side == 0 ? 0 : 3];
+        if (lane.n > 0) return lane.at(x) + (side == 0 ? -0.6f : 0.6f);
+        return path.at(x) + (side == 0 ? -5f : 5f);
+    }
+
+    /** 모델의 선 하나: 앞으로 x 에서 옆으로 y(오른쪽 +). 점 사이는 부드러운 곡선으로 잇는다. */
+    static final class Curve {
+        final float[] x = new float[40], y = new float[40];
+        int n;
+        float back;   // 차 뒤쪽 굽음
+
+        boolean read(JSONArray p) {
+            n = 0;
+            if (p == null || p.length() < 6) return false;
+            for (int i = 0; i < p.length() && n < x.length; i++) {
+                JSONArray q = p.optJSONArray(i);
+                if (q == null) continue;
+                float px = (float) q.optDouble(0, Double.NaN), py = -(float) q.optDouble(1, Double.NaN);
+                if (Float.isNaN(px) || Float.isNaN(py) || n > 0 && px <= x[n - 1]) continue;
+                x[n] = px;
+                y[n++] = py;
+            }
+            return n >= 6;
+        }
+
+        void blend(Curve to, float k) {
+            if (n != to.n) k = 1f;
+            for (int i = 0; i < to.n; i++) {
+                x[i] = k >= 1f ? to.x[i] : x[i] + (to.x[i] - x[i]) * k;
+                y[i] = k >= 1f ? to.y[i] : y[i] + (to.y[i] - y[i]) * k;
+            }
+            n = to.n;
+        }
+
+        float at(float q) {
+            if (q <= x[0]) {
+                float slope = (y[4] - y[0]) / (x[4] - x[0] + 1e-6f), d = q - x[0];
+                return y[0] + slope * d + back * d * d;
+            }
+            for (int i = 1; i < n; i++) {
+                if (q > x[i]) continue;
+                int a = Math.max(0, i - 2), b = Math.min(n - 1, i + 1);
+                float d = x[i] - x[i - 1], u = (q - x[i - 1]) / d, u2 = u * u, u3 = u2 * u;
+                float m1 = (y[i] - y[a]) / (x[i] - x[a]) * d, m2 = (y[b] - y[i - 1]) / (x[b] - x[i - 1]) * d;
+                return (2 * u3 - 3 * u2 + 1) * y[i - 1] + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * y[i] + (u3 - u2) * m2;
+            }
+            return y[n - 1];
+        }
+    }
+
+    // ── 그리기 ───────────────────────────────────────────────────────────
+
+    private final float[] flat = new float[6 * 6 * 300];
+    private int flatCount;
+    private final FloatBuffer flatBuffer = ByteBuffer.allocateDirect(flat.length * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer();
+
+    private static final float[] BG = linear(BACKGROUND), ROAD = linear(0x232B38), EDGE = linear(0x7D8898),
+            LANE = linear(0xF2F4F7), PATH = linear(0x1F7DFF);
+    private static final float[] PAINT_EGO = linear(0xE6E9EE), PAINT_LEAD = linear(0x7D8794),
+            TAIL = linear(0x8C0F12), TAIL_BRAKE = linear(0xFF2A22);
+    // tesla_car.bin 의 순서: dark, tire, rim, paint, plate, head, tail, glass
+    private static final int PAINT_PART = 3, HEAD_PART = 5, TAIL_PART = 6;
+    private static final float[][] PART_COLOR = {linear(0x0B0C0F), linear(0x111216), linear(0x9AA2AD), PAINT_EGO,
+            linear(0xC9CED6), linear(0xDFEAFF), TAIL, linear(0x07090D)};
+    /** 금속성, 거칠기, 투명 코팅, 반사 그림(0 선명, 1 흐림, 2 아주 흐림), 코팅 거칠기 */
+    private static final float[][] PART_LOOK = {{0f, 0.8f, 0f, 2f, 0f}, {0f, 0.9f, 0f, 2f, 0f}, {0.9f, 0.3f, 0f, 1f, 0f},
+            {0.55f, 0.34f, 1f, 1f, 0.12f}, {0f, 0.6f, 0f, 1f, 0f}, {0f, 1f, 0f, 2f, 0f}, {0f, 1f, 0f, 2f, 0f},
+            {0.2f, 0.08f, 1f, 0f, 0.045f}};
+
+    private void render(JSONObject s, boolean enabled) {
+        if (!EGL14.eglMakeCurrent(display, surface, surface, gl)) throw new IllegalStateException("eglMakeCurrent");
+        camera();
+        GLES20.glViewport(-LEFT, 0, SCREEN_W, HEIGHT);
+        GLES20.glClearColor(4 / 255f, 6 / 255f, 10 / 255f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glUseProgram(flatProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(flatProgram, "uVp"), 1, false, viewProjection, 0);
+
+        road();
+        for (int i = 0; i < 2; i++) {
+            if (edgeStd[i] < 1f && edges[i].n > 0) {
+                ribbon(edges[i], -13f, 120f, 0.10f, EDGE, 0.75f * Math.max(0.35f, 1f - edgeStd[i] * 0.6f), far * 0.95f, false);
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            if (lanes[i].n == 0) continue;
+            float p = laneProb[i];
+            if (laneChange != 0 && Math.abs(lanes[i].at(0f)) < 5.5f) p = Math.max(p, 0.12f);   // 넘는 동안 모델이 선을 놓친다
+            if (p < 0.1f) continue;
+            ribbon(lanes[i], -13f, 115f, 0.085f, LANE, Math.min(1f, 0.22f + p * 0.85f), far * 0.97f, laneBeyond(i));
+        }
+        int speed = s.optInt("speed", 0);
+        if (enabled) {
+            float gap = leads[0].shown ? leads[0].d + 1.2f - 1.5f : 200f;
+            float end = Math.min(gap, speed < 2 ? 12f : Math.min(far * 0.7f, Math.max(18f, speed)));
+            ribbon(path, FRONT_X + 0.3f, end, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, end * 1.25f)), false);
+        }
+
+        // 그림자, 그다음 차(먼 차부터가 아니라 깊이로 가린다)
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        float egoZ = CAR_LENGTH / 2f - FRONT_X;
+        for (int i = 1; i >= 0; i--) if (carShown(i)) shadow(leads[i].y, leadZ(i));
+        shadow(0f, egoZ);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        beginCars();
+        for (int i = 1; i >= 0; i--) {
+            if (!carShown(i)) continue;
+            float x = leads[i].d + FRONT_X;
+            float turn = (float) -Math.atan((path.at(x + 3f) - path.at(x + 1f)) / 2f);
+            car(leads[i].y, leadZ(i), turn, PAINT_LEAD, leads[i].accel < -0.6f || leads[i].speed == 0);
+        }
+        double accel = s.optDouble("accel", 0d);
+        car(0f, egoZ, 0f, PAINT_EGO, s.optBoolean("brakeLights") || speed == 0 || accel < -0.6d);
+
+        pixels.rewind();
+        GLES20.glReadPixels(0, 0, WIDTH, HEIGHT, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels);
+        int error = GLES20.glGetError();
+        if (error != GLES20.GL_NO_ERROR) throw new IllegalStateException("GL error 0x" + Integer.toHexString(error));
+        pixels.rewind();
+        frame.copyPixelsFromBuffer(pixels);
+    }
+
+    private boolean carShown(int i) {
+        return leads[i].shown && leads[i].d < 110f;
+    }
+
+    private float leadZ(int i) {
+        return -(leads[i].d + FRONT_X + CAR_LENGTH / 2f);
+    }
+
+    /**
+     * 이 선 바깥에 차로가 또 있는가: 있으면 점선으로 그린다. 모델은 점선·실선을 알려주지 않으므로 어림이다.
+     */
+    private boolean laneBeyond(int i) {
+        float at = lanes[i].at(8f);
+        int side = i < 2 ? 0 : 1, outer = i < 2 ? 0 : 3;
+        boolean edge = edgeStd[side] < 1f && edges[side].n > 0 && Math.abs(edges[side].at(8f) - at) > 2.6f;
+        boolean lane = i != outer && laneProb[outer] > 0.25f && lanes[outer].n > 0 && Math.abs(lanes[outer].at(8f) - at) > 2.4f;
+        return edge || lane;
+    }
+
+    private void road() {
+        flatCount = 0;
+        for (float x = -13f; x <= 130f; x += 1f) {
+            float k = (1f - smooth(far * 0.2f, far, x)) * smooth(-13f, -5f, x);
+            vertex(edgeAt(0, x), -x, ROAD, k);
+            vertex(edgeAt(1, x), -x, ROAD, k);
+        }
+        flush(GLES20.GL_TRIANGLE_STRIP);
+    }
+
+    private void ribbon(Curve c, float from, float to, float half, float[] color, float strength, float fade, boolean dashed) {
+        flatCount = 0;
+        float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f;
+        boolean was = false;
+        for (float x = from; x <= to; x += 0.5f) {
+            float y = c.at(x), slope = c.at(x + 0.5f) - c.at(x - 0.5f), n = (float) (1d / Math.hypot(1d, slope));
+            float k = strength * (1f - smooth(fade * 0.35f, fade, x)) * smooth(-13f, -7f, x);
+            double phase = dashed ? ((x + travelled) % 12.5d + 12.5d) % 12.5d : 0d;
+            boolean on = !dashed || phase < 5d;
+            float x0 = y - half * n, z0 = -x - half * slope * n, x1 = y + half * n, z1 = -x + half * slope * n;
+            if (on && was && flatCount + 36 <= flat.length) {
+                vertexAt(px0, pz0, color, pk);
+                vertexAt(px1, pz1, color, pk);
+                vertexAt(x0, z0, color, k);
+                vertexAt(px1, pz1, color, pk);
+                vertexAt(x1, z1, color, k);
+                vertexAt(x0, z0, color, k);
+            }
+            px0 = x0;
+            pz0 = z0;
+            px1 = x1;
+            pz1 = z1;
+            pk = k;
+            was = on;
+        }
+        flush(GLES20.GL_TRIANGLES);
+    }
+
+    private void vertex(float x, float z, float[] color, float k) {
+        vertexAt(x, z, color, k);
+    }
+
+    private void vertexAt(float x, float z, float[] color, float k) {
+        k = Math.max(0f, k);
+        flat[flatCount++] = x;
+        flat[flatCount++] = 0f;
+        flat[flatCount++] = z;
+        for (int i = 0; i < 3; i++) flat[flatCount++] = BG[i] + (color[i] - BG[i]) * k;
+    }
+
+    private void flush(int mode) {
+        if (flatCount == 0) return;
+        flatBuffer.clear();
+        flatBuffer.put(flat, 0, flatCount);
+        int p = GLES20.glGetAttribLocation(flatProgram, "aP"), c = GLES20.glGetAttribLocation(flatProgram, "aC");
+        flatBuffer.position(0);
+        GLES20.glVertexAttribPointer(p, 3, GLES20.GL_FLOAT, false, 24, flatBuffer);
+        GLES20.glEnableVertexAttribArray(p);
+        flatBuffer.position(3);
+        GLES20.glVertexAttribPointer(c, 3, GLES20.GL_FLOAT, false, 24, flatBuffer);
+        GLES20.glEnableVertexAttribArray(c);
+        GLES20.glDrawArrays(mode, 0, flatCount / 6);
+        GLES20.glDisableVertexAttribArray(p);
+        GLES20.glDisableVertexAttribArray(c);
+    }
+
+    private void shadow(float x, float z) {
+        GLES20.glUseProgram(shadowProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(shadowProgram, "uVp"), 1, false, viewProjection, 0);
+        float[] v = {x - 1.5f, z - 3.2f, -1f, -1f, x + 1.5f, z - 3.2f, 1f, -1f, x - 1.5f, z + 3.2f, -1f, 1f, x + 1.5f, z + 3.2f, 1f, 1f};
+        flatBuffer.clear();
+        flatBuffer.put(v);
+        flatBuffer.position(0);
+        int p = GLES20.glGetAttribLocation(shadowProgram, "aP");
+        GLES20.glVertexAttribPointer(p, 4, GLES20.GL_FLOAT, false, 16, flatBuffer);
+        GLES20.glEnableVertexAttribArray(p);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisableVertexAttribArray(p);
+    }
+
+    private void beginCars() {
+        GLES20.glUseProgram(carProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(carProgram, "uVp"), 1, false, viewProjection, 0);
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(carProgram, "uEye"), eye[0], eye[1], eye[2]);
+        for (int i = 0; i < 3; i++) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + i);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, envTextures[i]);
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(carProgram, "uEnv" + i), i);
+        }
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(carProgram, "uRange"), envRange[0], envRange[1], envRange[2]);
+    }
+
+    private void car(float x, float z, float turn, float[] paint, boolean brake) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, carVertices);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, carIndices);
+        int p = GLES20.glGetAttribLocation(carProgram, "aP"), n = GLES20.glGetAttribLocation(carProgram, "aN");
+        GLES20.glVertexAttribPointer(p, 3, GLES20.GL_SHORT, false, 12, 0);
+        GLES20.glVertexAttribPointer(n, 3, GLES20.GL_BYTE, true, 12, 6);
+        GLES20.glEnableVertexAttribArray(p);
+        GLES20.glEnableVertexAttribArray(n);
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(carProgram, "uPlace"), x, z,
+                (float) Math.cos(turn), (float) Math.sin(turn));
+        int color = GLES20.glGetUniformLocation(carProgram, "uColor"), look = GLES20.glGetUniformLocation(carProgram, "uLook"),
+                coat = GLES20.glGetUniformLocation(carProgram, "uCoat"), plain = GLES20.glGetUniformLocation(carProgram, "uPlain");
+        for (int i = 0; i < PART_COLOR.length; i++) {
+            float[] c = i == PAINT_PART ? paint : i == TAIL_PART && brake ? TAIL_BRAKE : PART_COLOR[i];
+            GLES20.glUniform3f(color, c[0], c[1], c[2]);
+            GLES20.glUniform4f(look, PART_LOOK[i][0], PART_LOOK[i][1], PART_LOOK[i][2], PART_LOOK[i][3]);
+            GLES20.glUniform1f(coat, PART_LOOK[i][4]);
+            GLES20.glUniform1f(plain, i == HEAD_PART || i == TAIL_PART ? 1f : 0f);
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, carRanges[i * 2 + 1], GLES20.GL_UNSIGNED_SHORT, carRanges[i * 2] * 2);
+        }
+        GLES20.glDisableVertexAttribArray(p);
+        GLES20.glDisableVertexAttribArray(n);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+
+    private void camera() {
+        double a = Math.toRadians(azimuth), e = Math.toRadians(elevation), d = distance + 4d;
+        float tx = clamp(bend * 0.12f, -3f, 3f), ty = 0.2f, tz = -7f + Math.abs(azimuth) * 0.05f;
+        eye[0] = (float) (tx + Math.sin(a) * Math.cos(e) * d);
+        eye[1] = (float) (ty + Math.sin(e) * d);
+        eye[2] = (float) (tz + Math.cos(a) * Math.cos(e) * d);
+        // 카메라 축: 뒤(b), 오른쪽(r), 위(u)
+        float bx = (float) (Math.sin(a) * Math.cos(e)), by = (float) Math.sin(e), bz = (float) (Math.cos(a) * Math.cos(e));
+        float rl = (float) Math.hypot(bz, bx), rx = bz / rl, rz = -bx / rl;
+        float ux = by * rz, uy = bz * rx - bx * rz, uz = -by * rx;
+        float fy = (float) (1d / TAN_HALF_FOV), fx = fy * HEIGHT / SCREEN_W, sy = 2f * SCREEN_DY / HEIGHT;
+        float m22 = (FAR + NEAR) / (NEAR - FAR), m23 = 2f * FAR * NEAR / (NEAR - FAR);
+        float[] r = {rx, 0f, rz, -(rx * eye[0] + rz * eye[2])};
+        float[] u = {ux, uy, uz, -(ux * eye[0] + uy * eye[1] + uz * eye[2])};
+        float[] b = {bx, by, bz, -(bx * eye[0] + by * eye[1] + bz * eye[2])};
+        for (int c = 0; c < 4; c++) {
+            viewProjection[c * 4] = fx * r[c];
+            // 위아래를 뒤집어 그려 glReadPixels 의 첫 줄이 화면 맨 위가 되게 한다.
+            viewProjection[c * 4 + 1] = -(fy * u[c] + sy * b[c]);
+            viewProjection[c * 4 + 2] = m22 * b[c] + (c == 3 ? m23 : 0f);
+            viewProjection[c * 4 + 3] = -b[c];
+        }
+    }
+
+    private boolean project(float x, float y, float z, float[] out) {
+        float[] m = viewProjection;
+        float w = m[3] * x + m[7] * y + m[11] * z + m[15];
+        if (w < NEAR) return false;
+        out[0] = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1f) * 0.5f * SCREEN_W;
+        out[1] = ((m[1] * x + m[5] * y + m[9] * z + m[13]) / w + 1f) * 0.5f * HEIGHT;
+        return true;
+    }
+
+    static float clamp(float v, float lo, float hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    private static float smooth(float a, float b, float x) {
+        float t = clamp((x - a) / (b - a), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    private static float[] linear(int rgb) {
+        float[] out = new float[3];
+        for (int i = 0; i < 3; i++) {
+            float v = (rgb >> (16 - 8 * i) & 255) / 255f;
+            out[i] = v <= 0.04045f ? v / 12.92f : (float) Math.pow((v + 0.055) / 1.055, 2.4);
+        }
+        return out;
+    }
+
+    // ── GL 준비 ──────────────────────────────────────────────────────────
+
+    private static final String SRGB =
+            "precision highp float;\n"
+            + "vec3 srgb(vec3 c){c=clamp(c,0.0,1.0);return mix(1.055*pow(max(c,vec3(1e-6)),vec3(1.0/2.4))-0.055,c*12.92,step(c,vec3(0.0031308)));}\n";
+    private static final String FLAT_VS =
+            "uniform mat4 uVp;attribute vec3 aP;attribute vec3 aC;varying highp vec3 vC;\n"
+            + "void main(){vC=aC;gl_Position=uVp*vec4(aP,1.0);}";
+    private static final String FLAT_FS = SRGB + "varying highp vec3 vC;void main(){gl_FragColor=vec4(srgb(vC),1.0);}";
+    private static final String SHADOW_VS =
+            "uniform mat4 uVp;attribute vec4 aP;varying mediump vec2 vQ;\n"
+            + "void main(){vQ=aP.zw;gl_Position=uVp*vec4(aP.x,0.0,aP.y,1.0);}";
+    private static final String SHADOW_FS =
+            "precision mediump float;varying vec2 vQ;\n"
+            + "void main(){float r=clamp((length(vQ)*64.0-10.0)/54.0,0.0,1.0);\n"
+            + "gl_FragColor=vec4(0.0,0.0,0.0,r<0.6?mix(0.95,0.6,r/0.6):mix(0.6,0.0,(r-0.6)/0.4));}";
+    private static final String CAR_VS =
+            "uniform mat4 uVp;uniform vec4 uPlace;attribute vec3 aP;attribute vec3 aN;varying highp vec3 vP;varying highp vec3 vN;\n"
+            + "vec3 turn(vec3 v){return vec3(uPlace.z*v.x+uPlace.w*v.z,v.y,-uPlace.w*v.x+uPlace.z*v.z);}\n"
+            + "void main(){vec3 p=turn(aP*0.0001)+vec3(uPlace.x,0.0,uPlace.y);vP=p;vN=turn(aN);gl_Position=uVp*vec4(p,1.0);}";
+    /** 물리 기반 재질: 구워 둔 주변 빛 + 해 하나 + 투명 코팅, 필름 톤. */
+    private static final String CAR_FS = SRGB
+            + "varying highp vec3 vP;varying highp vec3 vN;\n"
+            + "uniform vec3 uEye,uColor,uRange;uniform vec4 uLook;uniform float uCoat,uPlain;\n"
+            + "uniform sampler2D uEnv0,uEnv1,uEnv2;\n"
+            + "vec2 around(vec3 d){return vec2(atan(d.x,-d.z)*0.15915494+0.5,asin(clamp(d.y,-1.0,1.0))*0.31830989+0.5);}\n"
+            + "vec3 sharp(vec3 d){vec3 t=texture2D(uEnv0,around(d)).rgb;return t*t*uRange.x*0.55;}\n"
+            + "vec3 soft(vec3 d){vec3 t=texture2D(uEnv1,around(d)).rgb;return t*t*uRange.y*0.55;}\n"
+            + "vec3 diffuseLight(vec3 d){vec3 t=texture2D(uEnv2,around(d)).rgb;return t*t*uRange.z*0.55;}\n"
+            + "vec2 dfg(float rough,float nv){vec4 r=rough*vec4(-1.0,-0.0275,-0.572,0.022)+vec4(1.0,0.0425,1.04,-0.04);\n"
+            + " float a=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y;return vec2(-1.04,1.04)*a+r.zw;}\n"
+            + "vec3 ggx(vec3 f0,float rough,vec3 n,vec3 v,vec3 l){float a=rough*rough,a2=a*a;vec3 h=normalize(l+v);\n"
+            + " float nl=max(dot(n,l),0.0),nv=max(dot(n,v),0.0),nh=max(dot(n,h),0.0),vh=max(dot(v,h),0.0);\n"
+            + " float g=0.5/max(nl*sqrt(a2+(1.0-a2)*nv*nv)+nv*sqrt(a2+(1.0-a2)*nl*nl),1e-4),d=nh*nh*(a2-1.0)+1.0;\n"
+            + " vec3 f=f0+(1.0-f0)*pow(1.0-vh,5.0);return f*g*a2/(3.14159265*d*d)*nl*1.6;}\n"
+            + "vec3 film(vec3 c){c=mat3(0.59719,0.076,0.0284,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777)*(c/0.6);\n"
+            + " c=(c*(c+0.0245786)-0.000090537)/(c*(0.983729*c+0.432951)+0.238081);\n"
+            + " return mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602)*c;}\n"
+            + "void main(){\n"
+            + " if(uPlain>0.5){gl_FragColor=vec4(srgb(film(uColor)),1.0);return;}\n"
+            + " vec3 v=normalize(uEye-vP),n=normalize(vN);if(dot(n,v)<0.0)n=-n;\n"
+            + " vec3 l=vec3(-0.34874292,0.81373347,0.46499055);float nv=max(dot(n,v),0.0);\n"
+            + " vec3 r=reflect(-v,n),f0=mix(vec3(0.04),uColor,uLook.x);vec2 f=dfg(uLook.y,nv);\n"
+            + " float r4=uLook.y*uLook.y*uLook.y*uLook.y;vec3 rr=normalize(mix(r,n,r4));\n"
+            + " vec3 light=uLook.w<0.5?sharp(rr):uLook.w<1.5?soft(rr):diffuseLight(rr);\n"
+            + " vec3 single=f0*f.x+f.y;float ess=f.x+f.y;vec3 avg=f0+(1.0-f0)*0.047619;\n"
+            + " vec3 multi=single*avg/(1.0-(1.0-ess)*avg)*(1.0-ess);\n"
+            + " vec3 base=uColor*(1.0-uLook.x);\n"
+            + " vec3 c=base*(diffuseLight(n)*(1.0-single-multi)+max(dot(n,l),0.0)*1.6*0.31830989);\n"
+            + " c+=light*(single+multi)+ggx(f0,uLook.y,n,v,l);\n"
+            + " if(uLook.z>0.5){float fc=0.04+0.96*pow(1.0-nv,5.0);vec2 g=dfg(uCoat,nv);\n"
+            + "  c=c*(1.0-fc)+sharp(r)*(0.04*g.x+g.y)+ggx(vec3(0.04),max(uCoat,0.045),n,v,l);}\n"
+            + " gl_FragColor=vec4(srgb(film(c)),1.0);}";
+
+    private void ensureGl() throws IOException {
+        if (carProgram != 0) return;
+        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] version = new int[2];
+        if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, version, 0, version, 1)) {
+            throw new IllegalStateException("EGL display");
+        }
+        EGLConfig config = config(4);
+        if (config == null) config = config(0);
+        if (config == null) throw new IllegalStateException("EGL config");
+        gl = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
+                new int[] {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+        surface = EGL14.eglCreatePbufferSurface(display, config,
+                new int[] {EGL14.EGL_WIDTH, WIDTH, EGL14.EGL_HEIGHT, HEIGHT, EGL14.EGL_NONE}, 0);
+        if (gl == EGL14.EGL_NO_CONTEXT || surface == EGL14.EGL_NO_SURFACE
+                || !EGL14.eglMakeCurrent(display, surface, surface, gl)) {
+            throw new IllegalStateException("EGL context");
+        }
+        GLES20.glDisable(GLES20.GL_CULL_FACE);
+        flatProgram = program(FLAT_VS, FLAT_FS);
+        shadowProgram = program(SHADOW_VS, SHADOW_FS);
+        loadCar();
+        loadLight();
+        carProgram = program(CAR_VS, CAR_FS);
+    }
+
+    private EGLConfig config(int samples) {
+        int[] attrs = {EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_SAMPLE_BUFFERS, samples > 0 ? 1 : 0, EGL14.EGL_SAMPLES, samples,
+                EGL14.EGL_NONE};
+        EGLConfig[] configs = new EGLConfig[1];
+        int[] count = new int[1];
+        return EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0) && count[0] > 0 ? configs[0] : null;
+    }
+
+    private static int program(String vertex, String fragment) {
+        int program = GLES20.glCreateProgram();
+        for (int i = 0; i < 2; i++) {
+            int shader = GLES20.glCreateShader(i == 0 ? GLES20.GL_VERTEX_SHADER : GLES20.GL_FRAGMENT_SHADER);
+            GLES20.glShaderSource(shader, i == 0 ? vertex : fragment);
+            GLES20.glCompileShader(shader);
+            int[] ok = new int[1];
+            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, ok, 0);
+            if (ok[0] == 0) throw new IllegalStateException("shader: " + GLES20.glGetShaderInfoLog(shader));
+            GLES20.glAttachShader(program, shader);
+            GLES20.glDeleteShader(shader);
+        }
+        GLES20.glLinkProgram(program);
+        int[] ok = new int[1];
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, ok, 0);
+        if (ok[0] == 0) throw new IllegalStateException("link: " + GLES20.glGetProgramInfoLog(program));
+        return program;
+    }
+
+    private void loadCar() throws IOException {
+        ByteBuffer data = asset("tesla_car.bin");
+        if (data.getInt() != 0x52414354) throw new IOException("tesla_car.bin");   // "TCAR"
+        data.getShort();
+        int parts = data.getShort(), vertices = data.getInt(), indices = data.getInt();
+        if (parts != PART_COLOR.length) throw new IOException("tesla_car.bin parts");
+        carRanges = new int[parts * 2];
+        for (int i = 0; i < carRanges.length; i++) carRanges[i] = data.getInt();
+        int[] buffers = new int[2];
+        GLES20.glGenBuffers(2, buffers, 0);
+        carVertices = buffers[0];
+        carIndices = buffers[1];
+        ByteBuffer v = direct(data, vertices * 12), n = direct(data, indices * 2);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, carVertices);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, v.remaining(), v, GLES20.GL_STATIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, carIndices);
+        GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, n.remaining(), n, GLES20.GL_STATIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+
+    private void loadLight() throws IOException {
+        ByteBuffer data = asset("tesla_env.bin");
+        if (data.getInt() != 0x564E4554 || data.getInt() != 3) throw new IOException("tesla_env.bin");   // "TENV"
+        GLES20.glGenTextures(3, envTextures, 0);
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1);
+        for (int i = 0; i < 3; i++) {
+            int w = data.getShort(), h = data.getShort();
+            envRange[i] = data.getFloat();
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, envTextures[i]);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGB, w, h, 0, GLES20.GL_RGB,
+                    GLES20.GL_UNSIGNED_BYTE, direct(data, w * h * 3));
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        }
+    }
+
+    private ByteBuffer asset(String name) throws IOException {
+        try (InputStream in = context.getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] chunk = new byte[16384];
+            for (int n; (n = in.read(chunk)) > 0; ) out.write(chunk, 0, n);
+            return ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+        }
+    }
+
+    private static ByteBuffer direct(ByteBuffer from, int size) {
+        byte[] bytes = new byte[size];
+        from.get(bytes);
+        ByteBuffer out = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
+        out.put(bytes);
+        out.position(0);
+        return out;
+    }
+
+    void release() {
+        frameReady = false;
+        carProgram = flatProgram = shadowProgram = 0;
+        if (display != EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+            if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);
+            if (gl != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, gl);
+        }
+        // 디스플레이는 끊지 않는다: G80모드의 3D(ModelWorldGL)가 같은 디스플레이를 쓴다.
+        display = EGL14.EGL_NO_DISPLAY;
+        surface = EGL14.EGL_NO_SURFACE;
+        gl = EGL14.EGL_NO_CONTEXT;
+    }
+}
