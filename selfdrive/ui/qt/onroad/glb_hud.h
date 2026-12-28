@@ -64,7 +64,7 @@ private:
   void drawSpeedLimit(QPainter &p, const QPoint &origin);
   void drawInfoLine(QPainter &p);
   void drawInfoLineContent(QPainter &p);
-  void drawExternalModel(QPainter &p, int x, int y);
+  void drawExternalModel(QPainter &p, const QRect &box);
   void drawBottomIcons(QPainter &p);
   void textAnimStart(int x, int y, const QString &text, int size, const QColor &color, bool enabled, int from_size = 350);
   void drawTextAnim(QPainter &p);
@@ -85,6 +85,8 @@ private:
   int show_path_status_color = 1;
   bool external_model = false;        // JetlinkAddress is set
   std::string external_model_status;  // JetlinkStatus
+  bool external_fresh = false;        // the server's sensors below came in the last 3 s
+  double external_temp = -1, external_power = -1, external_load = -1;  // C, W, %; -1: not sent
 
 
   // the nav app's guidance (s20navid's /dev/shm/s20navi_guide.json), read twice a second
@@ -113,6 +115,8 @@ private:
   // low-frequency text layers, redrawn 5 times a second like g_blinker's
   QImage info_cache;
   uint64_t info_last_render = 0;
+  QImage external_cache;
+  uint64_t external_last_render = 0;
 
   // the gear popup (g_blinker drawTextAnim)
   uint64_t anim_start = 0;

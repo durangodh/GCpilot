@@ -6,6 +6,7 @@ answer is missing.
 """
 import json
 import math
+import os
 import re
 import subprocess
 import threading
@@ -37,6 +38,8 @@ AUTO_ADDRESS = 'auto'
 IPHONE_ADDRESS = ('127.0.0.1', 5598)  # system/npilot/iphone_link.cc, while an iPhone is on a USB cable
 WIRED_INTERFACE = re.compile(r'(eth|usb)\d+')
 WIRED_RULE_PRIORITY = '9000'  # ahead of Android's own rules
+STATE_PERIOD = 1.0  # the server's sensors ride on one answer a second
+STATE_FILE = '/dev/shm/jetlink_state.json'  # temp_c, power_w, gpu_load_pct for the driving screen (glb_hud.cc); fresh by its time
 
 
 class UnsupportedModel(Exception):
@@ -105,6 +108,9 @@ class RemoteModel:
     self.status = ''
     self.sent: tuple | None = None
     self.frame_id = 0
+    self.state_asked_at = 0.0
+    self.state_ok = True  # until a frame that asked for the sensors failed before any came: then never again
+    self.asked = False
     self.reset_counters()
     self.wake = threading.Event()
     if self.host is None:
@@ -121,7 +127,7 @@ class RemoteModel:
 
   def link_loop(self) -> None:
     background_thread()
-    reported = None
+    reported = shown = None
     while True:
       if self.link is None and time.monotonic() >= self.retry_at:
         try:
@@ -135,8 +141,22 @@ class RemoteModel:
       if status != reported:
         self.report(status)
         reported = status
+      shown = self.show_state(shown)
       self.wake.wait(1.0)
       self.wake.clear()
+
+  def show_state(self, shown: dict | None) -> dict | None:
+    """The server's newest sensor values to the screen's file, written by this thread, never by the frame's."""
+    link = self.link
+    state = link[0].last_state if link is not None else None
+    if state is not None and state is not shown:
+      try:
+        with open(STATE_FILE + '.tmp', 'w') as f:
+          json.dump({k: state[k] for k in ('temp_c', 'power_w', 'gpu_load_pct') if isinstance(state.get(k), (int, float))}, f)
+        os.replace(STATE_FILE + '.tmp', STATE_FILE)
+      except OSError:
+        pass
+    return state
 
   def connect(self) -> tuple:
     if self.host.lower() == AUTO_ADDRESS:
@@ -198,9 +218,14 @@ class RemoteModel:
       packed[section] = inputs[name].reshape(-1)
     self.frame_id += 1
     self.sent = None
+    now = time.monotonic()
+    self.asked = self.state_ok and now - self.state_asked_at >= STATE_PERIOD
+    if self.asked:
+      self.state_asked_at = now
     try:
       client.drain()
-      seq = client.infer_begin(image, packed, self.frame_id, reset=not self.history_valid, deadline=SEND_TIMEOUT)
+      seq = client.infer_begin(image, packed, self.frame_id, reset=not self.history_valid, want_state=self.asked,
+                               deadline=SEND_TIMEOUT)
     except Exception as e:
       self.drop(f'send failed: {e!r}')
       return
@@ -261,6 +286,7 @@ class RemoteModel:
 
   def drop(self, reason: str) -> None:
     client = self.link[0]
+    self.state_ok = self.state_ok and not (self.asked and client.last_state is None)
     was_active, now = self.active, time.monotonic()
     stable = was_active and now - self.active_since > STABLE_SECONDS
     self.failures = 1 if stable else self.failures + 1

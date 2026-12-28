@@ -405,6 +405,18 @@ void GlbHudRenderer::readParams() {
   show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
   external_model = !params.get("JetlinkAddress").empty();
   external_model_status = params.get("JetlinkStatus");
+
+  // the server's sensors, once a second from modeld (selfdrive/modeld/remote_model.py STATE_FILE)
+  external_fresh = false;
+  external_temp = external_power = external_load = -1;
+  QFile state("/dev/shm/jetlink_state.json");
+  if (external_model && state.open(QIODevice::ReadOnly)) {
+    external_fresh = std::abs(QFileInfo(state).lastModified().msecsTo(QDateTime::currentDateTime())) < 3000;
+    const QJsonObject o = QJsonDocument::fromJson(state.readAll()).object();
+    external_temp = o.value("temp_c").toDouble(-1);
+    external_power = o.value("power_w").toDouble(-1);
+    external_load = o.value("gpu_load_pct").toDouble(-1);
+  }
 }
 
 void GlbHudRenderer::draw(QPainter &p, const QRect &rect, const GlbModelData &model) {
@@ -1689,6 +1701,10 @@ void GlbHudRenderer::drawInfoLine(QPainter &p) {
   drawCached(p, info_cache, info_last_render, QRect(0, 0, width(), 108), [&](QPainter &cp) { drawInfoLineContent(cp); });
   // the brand badge under the steering tune, right-aligned
   if (!ic_brand.isNull()) p.drawPixmap(width() - 20 - ic_brand.width(), 66, ic_brand);
+  if (external_model) {
+    const QRect box(width() - 20 - 300, 204, 300, 282);
+    drawCached(p, external_cache, external_last_render, box.adjusted(-4, -4, 4, 4), [&](QPainter &cp) { drawExternalModel(cp, box); });
+  }
 }
 
 // top line: CPU / GPU load, the battery's V / A and the S20's GPS accuracy on the left (on request), the steering
@@ -1750,43 +1766,70 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
     p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, "GPS " + QString::number(acc, 'f', 1) + "m");
   }
 
-  drawExternalModel(p, 46, 58);
   p.restore();
 }
 
-// the external model under the CPU load, as the phone ROM's HUD (custom_hud.cc): the time of a frame while it drives,
-// else its state (JetlinkStatus, selfdrive/modeld/remote_model.py). Nothing when none is set. Further right the traffic
-// light would cover it
-void GlbHudRenderer::drawExternalModel(QPainter &p, int x, int y) {
-  if (!external_model) return;
+// the external model's box under the brand badge (on request), as the left panels: its state (JetlinkStatus,
+// selfdrive/modeld/remote_model.py), the time of a frame while it drives, and the server's temperature, power and
+// graphics load. "--" for what is not there. Not drawn when no server is set
+void GlbHudRenderer::drawExternalModel(QPainter &p, const QRect &box) {
   const SubMaster &sm = *(uiState()->sm);
   const auto model = sm["modelV2"].getModelV2();
   const bool alive = sm.alive("modelV2");
+  const bool driving = alive && model.getBig();
   const QColor good(74, 222, 128), warn(244, 172, 54), bad(255, 90, 90), ink(255, 255, 255, 200);
-  QString value = "-";
-  QColor color = ink;
-  if (alive && model.getBig()) {
-    const int ms = std::round(model.getModelExecutionTime() * 1000);
-    value = QString::number(ms) + "ms";
-    color = ms > 50 ? warn : good;
+
+  QString state = "-";
+  QColor state_color = ink;
+  if (driving) {
+    state = QString::fromUtf8("주행 중");
+    state_color = good;
   } else if (alive && (external_model_status == "ready" || external_model_status == "running")) {
-    value = QString::fromUtf8("준비됨");
+    state = QString::fromUtf8("준비됨");
   } else if (alive && (external_model_status == "reconnecting" || external_model_status == "not connected")) {
-    value = QString::fromUtf8("끊김");
-    color = warn;
+    state = QString::fromUtf8("끊김");
+    state_color = warn;
   } else if (alive && !external_model_status.empty()) {
-    value = QString::fromUtf8("오류");
-    color = bad;
+    state = QString::fromUtf8("오류");
+    state_color = bad;
   }
 
+  p.setPen(QPen(QColor(255, 255, 255, 230), 3));
+  p.setBrush(QColor(0, 0, 0, 110));
+  p.drawRoundedRect(box, 30, 30);
+
   static const QPixmap icon = infoIcon("model");
-  const QString name = QString::fromUtf8("외부 모델 ");
-  p.drawPixmap(x, y + 7, icon);
-  x += 34 + 8;
-  p.setPen(ink);
-  p.drawText(QRect(x, y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, name);
-  p.setPen(color);
-  p.drawText(QRect(x + QFontMetrics(p.font()).horizontalAdvance(name), y, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, value);
+  p.drawPixmap(box.x() + 20, box.y() + 17, icon);
+  glbFont(p, 34, "Bold");
+  p.setPen(CT_WHITE);
+  p.drawText(QRect(box.x() + 62, box.y() + 8, 150, 52), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("젯슨"));
+  glbFont(p, 30, "Bold");
+  p.setPen(state_color);
+  p.drawText(QRect(box.x(), box.y() + 8, box.width() - 22, 52), Qt::AlignRight | Qt::AlignVCenter, state);
+  p.setPen(QPen(QColor(255, 255, 255, 90), 2));
+  p.drawLine(box.x() + 20, box.y() + 64, box.right() - 20, box.y() + 64);
+
+  const auto number = [](bool there, double v, const QString &unit) {
+    return there && v >= 0 ? QString::number(std::lround(v)) + unit : QString("--");
+  };
+  const double ms = model.getModelExecutionTime() * 1000;
+  const bool hot = external_fresh && external_temp >= 80, too_hot = external_fresh && external_temp >= 95;
+  const struct { QString name, value; QColor color; } rows[] = {
+    {QString::fromUtf8("속도"), number(driving, ms, "ms"), !driving ? ink : ms > 50 ? warn : good},
+    {QString::fromUtf8("온도"), number(external_fresh, external_temp, QString::fromUtf8("°")), too_hot ? bad : hot ? warn : CT_WHITE},
+    {QString::fromUtf8("전력"), number(external_fresh, external_power, "W"), CT_WHITE},
+    {"GPU", number(external_fresh, external_load, "%"), CT_WHITE},
+  };
+  int y = box.y() + 70;
+  for (const auto &row : rows) {
+    glbFont(p, 32, "Regular");
+    p.setPen(ink);
+    p.drawText(QRect(box.x() + 24, y, 140, 50), Qt::AlignLeft | Qt::AlignVCenter, row.name);
+    glbFont(p, 38, "Bold");
+    p.setPen(row.color);
+    p.drawText(QRect(box.x(), y, box.width() - 24, 50), Qt::AlignRight | Qt::AlignVCenter, row.value);
+    y += 50;
+  }
 }
 
 // GC pilot: the screen recorder's message (still saving / failed) for 2.5 s, right of the left panel
