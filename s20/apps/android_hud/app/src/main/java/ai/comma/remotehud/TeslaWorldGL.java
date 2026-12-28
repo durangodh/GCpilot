@@ -40,10 +40,12 @@ final class TeslaWorldGL {
     private static final float FRONT_X = 1.6f;            // 카메라에서 앞범퍼까지
     private static final double TAN_HALF_FOV = Math.tan(Math.toRadians(19d));
     private static final float SCREEN_DY = 26f;           // 그림 전체를 아래로
-    private static final float NEAR = 0.5f, FAR = 400f;
+    private static final float NEAR = 4f, FAR = 300f;
     private static final int GL_MAX_FAILURES = 5;
     private static final long GL_RETRY_MS = 2000L;
-    private static final long LEAD_HOLD_MS = 400L;
+    private static final long LEAD_HOLD_MS = 800L;
+    /** 3D 를 잠깐 못 그려도 이만큼은 마지막 그림을 둔다(빈 화면으로 깜박이지 않게). */
+    private static final long FRAME_HOLD_MS = 3000L;
     private static final long LANE_CHANGE_HOLD_MS = 1200L;
 
     private final Context context;
@@ -68,7 +70,13 @@ final class TeslaWorldGL {
     private final Curve[] lanes = {new Curve(), new Curve(), new Curve(), new Curve()};
     private final Curve[] edges = {new Curve(), new Curve()};
     private final Curve path = new Curve();
-    private final float[] laneProb = new float[4], edgeStd = {9f, 9f};
+    // 모델은 흐린 선과 도로 끝을 1분에 수십 번 봤다 놓쳤다 한다. 그대로 켜고 끄면 화면이 깜박이므로
+    // 보이는 정도(0~1)와 점선 여부를 시간에 걸쳐 바꾼다.
+    private final float[] laneSeen = new float[4], laneDash = new float[4];
+    private final boolean[] dashed = new boolean[4];
+    private final float[] edgeSeen = new float[2], edgeSure = new float[2];
+    private float pathEnd;
+    private long drawnAt;
     private final Lead[] leads = {new Lead(), new Lead()};
     private float azimuth, elevation = 16f, distance = 20.5f, bend, far = 120f;
     private double travelled;
@@ -95,18 +103,20 @@ final class TeslaWorldGL {
 
     /** 장면을 frame() 에 그린다. false: 이번에는 그릴 수 없다. */
     boolean draw(JSONObject s, boolean enabled) {
-        if (failed() || SystemClock.elapsedRealtime() < retryAt) return false;
+        if (failed()) return false;
+        if (SystemClock.elapsedRealtime() < retryAt) return held();
         try {
             long t = s.optLong("t", 0L);
             int key = (enabled ? 1 : 0) | (s.optBoolean("leftBlinker") ? 2 : 0) | (s.optBoolean("rightBlinker") ? 4 : 0);
             if (frameReady && t == lastT && key == lastKey) return true;
-            if (!update(s, t, enabled)) return false;
+            if (!update(s, t, enabled)) return held();
             ensureGl();
             render(s, enabled);
             lastT = t;
             lastKey = key;
             frameReady = true;
             failures = 0;
+            drawnAt = SystemClock.elapsedRealtime();
             return true;
         } catch (Throwable error) {
             Log.e(TAG, "render", error);
@@ -114,8 +124,12 @@ final class TeslaWorldGL {
             failures++;
             retryAt = SystemClock.elapsedRealtime() + GL_RETRY_MS;
             release();
-            return false;
+            return held();
         }
+    }
+
+    private boolean held() {
+        return drawnAt != 0L && SystemClock.elapsedRealtime() - drawnAt < FRAME_HOLD_MS;
     }
 
     Bitmap frame() {
@@ -163,25 +177,40 @@ final class TeslaWorldGL {
         Curve next = new Curve();
         boolean jump = fresh;
         if (rawLanes != null && rawLanes.length() > 1 && next.read(line(rawLanes, 1)) && lanes[1].n > 0) {
-            jump |= Math.abs(next.y[0] - lanes[1].y[0]) > 1.4f;
+            float moved = next.y[0] - lanes[1].y[0];
+            if (!fresh && Math.abs(moved) > 1.4f) {
+                jump = true;
+                shiftLanes(moved < 0f ? 1 : -1);
+            }
         }
         for (int i = 0; i < 4; i++) {
             JSONObject lane = rawLanes == null ? null : rawLanes.optJSONObject(i);
             boolean ok = lane != null && next.read(lane.optJSONArray("p"));
             if (ok) lanes[i].blend(next, jump ? 1f : k);
-            laneProb[i] = ok ? (float) lane.optDouble("c", 0d) : 0f;
+            float p = ok ? (float) lane.optDouble("c", 0d) : 0f;
+            if (laneChange != 0 && ok && Math.abs(next.y[0]) < 5.5f) p = Math.max(p, 0.15f);   // 넘는 동안 모델이 선을 놓친다
+            laneSeen[i] = toward(laneSeen[i], p, fresh ? 0f : p > laneSeen[i] ? 0.4f : 0.9f, dt);
         }
         // 보내는 쪽은 자신도 1 - std 를 준다. 못 쓰는 줄은 빠지므로 왼쪽·오른쪽은 위치로 가른다.
-        edgeStd[0] = edgeStd[1] = 9f;
+        float[] sure = new float[2];
         JSONArray rawEdges = s.optJSONArray("edges");
         for (int i = 0; rawEdges != null && i < rawEdges.length() && i < 2; i++) {
             JSONObject edge = rawEdges.optJSONObject(i);
             if (edge == null || !next.read(edge.optJSONArray("p"))) continue;
             int side = next.y[0] < 0f ? 0 : 1;
             float c = (float) edge.optDouble("c", 0d);
-            boolean known = edges[side].n > 0;
-            edges[side].blend(next, known ? k : 1f);
-            edgeStd[side] = c > 0.02f ? 1f - c : 9f;
+            if (c <= 0.02f) continue;
+            edges[side].blend(next, edgeSeen[side] > 0.05f ? k : 1f);
+            sure[side] = c;
+        }
+        for (int i = 0; i < 2; i++) {
+            edgeSeen[i] = toward(edgeSeen[i], sure[i] > 0f ? 1f : 0f, fresh ? 0f : 0.8f, dt);
+            if (sure[i] > 0f) edgeSure[i] = toward(edgeSure[i], sure[i], fresh ? 0f : 0.8f, dt);
+        }
+        for (int i = 0; i < 4; i++) {
+            if (lanes[i].n == 0) continue;
+            laneDash[i] = toward(laneDash[i], laneBeyond(i) ? 1f : 0f, fresh ? 0f : 1.2f, dt);
+            dashed[i] = laneDash[i] > (dashed[i] ? 0.2f : 0.8f);
         }
         if (!next.read(rawPath)) return false;
         path.blend(next, k);
@@ -194,7 +223,8 @@ final class TeslaWorldGL {
         for (Curve c : edges) c.back = back;
 
         int speed = s.optInt("speed", 0);
-        travelled += speed / 3.6f * dt;
+        // 점선 한 주기는 12.5 m: 한 장에 많이 건너뛰면 흐르지 않고 깜박여 보인다. 그래서 한 장에 1.5 m 까지만.
+        travelled += Math.min(1.5f, speed / 3.6f * dt);
         readLead(leads[0], s.optJSONObject("lead"), speed, dt, fresh);
         readLead(leads[1], s.optJSONObject("lead2"), speed, dt, fresh);
         if (leads[1].shown && leads[0].shown && Math.abs(leads[1].d - leads[0].d) < 4f) leads[1].shown = false;
@@ -225,8 +255,30 @@ final class TeslaWorldGL {
                 break;
             }
         }
-        far += (reach - far) * (fresh ? 1f : dt / (0.6f + dt));
+        far += (reach - far) * (fresh ? 1f : dt / (1.5f + dt));
+        float gap = leads[0].shown ? leads[0].d + 1.2f - 1.5f : 200f;
+        float end = Math.min(gap, speed < 2 ? 12f : Math.min(far * 0.7f, Math.max(18f, speed)));
+        // 앞차에 다가갈 때는 바로 줄이고, 늘어날 때는 서서히.
+        pathEnd = end < pathEnd ? end : toward(pathEnd, end, fresh ? 0f : 0.5f, dt);
         return true;
+    }
+
+    private static float toward(float now, float to, float seconds, float dt) {
+        return now + (to - now) * (seconds <= 0f ? 1f : dt / (seconds + dt));
+    }
+
+    /** 차로를 옮겨 번호가 밀리면(1: 오른쪽으로 한 칸) 선마다 쌓아 둔 상태도 같이 옮긴다. */
+    private void shiftLanes(int by) {
+        for (int n = 0; n < 3; n++) {
+            int to = by > 0 ? 3 - n : n, from = to - by;
+            laneSeen[to] = laneSeen[from];
+            laneDash[to] = laneDash[from];
+            dashed[to] = dashed[from];
+        }
+        int empty = by > 0 ? 0 : 3;
+        laneSeen[empty] = 0f;
+        laneDash[empty] = 0f;
+        dashed[empty] = false;
     }
 
     private static JSONArray line(JSONArray lines, int i) {
@@ -251,10 +303,10 @@ final class TeslaWorldGL {
     }
 
     private float edgeAt(int side, float x) {
-        if (edgeStd[side] < 1f && edges[side].n > 0) return edges[side].at(x);
         Curve lane = lanes[side == 0 ? 0 : 3];
-        if (lane.n > 0) return lane.at(x) + (side == 0 ? -0.6f : 0.6f);
-        return path.at(x) + (side == 0 ? -5f : 5f);
+        float other = lane.n > 0 ? lane.at(x) + (side == 0 ? -0.6f : 0.6f) : path.at(x) + (side == 0 ? -5f : 5f);
+        if (edges[side].n == 0) return other;
+        return other + (edges[side].at(x) - other) * smooth(0.15f, 0.75f, edgeSeen[side]);
     }
 
     /** 모델의 선 하나: 앞으로 x 에서 옆으로 y(오른쪽 +). 점 사이는 부드러운 곡선으로 잇는다. */
@@ -336,23 +388,21 @@ final class TeslaWorldGL {
 
         road();
         for (int i = 0; i < 2; i++) {
-            if (edgeStd[i] < 1f && edges[i].n > 0) {
-                ribbon(edges[i], -13f, 120f, 0.10f, EDGE, 0.75f * Math.max(0.35f, 1f - edgeStd[i] * 0.6f), far * 0.95f, false);
+            if (edgeSeen[i] > 0.02f && edges[i].n > 0) {
+                ribbon(edges[i], -13f, 120f, 0.10f, EDGE,
+                        edgeSeen[i] * 0.75f * Math.max(0.35f, 0.4f + edgeSure[i] * 0.6f), far * 0.95f, false);
             }
         }
         for (int i = 0; i < 4; i++) {
             if (lanes[i].n == 0) continue;
-            float p = laneProb[i];
-            if (laneChange != 0 && Math.abs(lanes[i].at(0f)) < 5.5f) p = Math.max(p, 0.12f);   // 넘는 동안 모델이 선을 놓친다
-            if (p < 0.1f) continue;
-            ribbon(lanes[i], -13f, 115f, 0.085f, LANE, Math.min(1f, 0.22f + p * 0.85f), far * 0.97f, laneBeyond(i));
+            float strength = laneStrength(i);
+            if (strength < 0.02f) continue;
+            ribbon(lanes[i], -13f, 115f, 0.085f, LANE, strength, far * 0.97f, dashed[i]);
+        }
+        if (enabled) {
+            ribbon(path, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false);
         }
         int speed = s.optInt("speed", 0);
-        if (enabled) {
-            float gap = leads[0].shown ? leads[0].d + 1.2f - 1.5f : 200f;
-            float end = Math.min(gap, speed < 2 ? 12f : Math.min(far * 0.7f, Math.max(18f, speed)));
-            ribbon(path, FRONT_X + 0.3f, end, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, end * 1.25f)), false);
-        }
 
         // 그림자, 그다음 차(먼 차부터가 아니라 깊이로 가린다)
         GLES20.glEnable(GLES20.GL_BLEND);
@@ -380,6 +430,11 @@ final class TeslaWorldGL {
         frame.copyPixelsFromBuffer(pixels);
     }
 
+    /** 선의 밝기: 확률을 따라 이어져 바뀌고, 거의 안 보이는 선은 서서히 사라진다. */
+    private float laneStrength(int i) {
+        return Math.min(1f, 0.22f + laneSeen[i] * 0.85f) * smooth(0.05f, 0.18f, laneSeen[i]);
+    }
+
     private boolean carShown(int i) {
         return leads[i].shown && leads[i].d < 110f;
     }
@@ -394,8 +449,8 @@ final class TeslaWorldGL {
     private boolean laneBeyond(int i) {
         float at = lanes[i].at(8f);
         int side = i < 2 ? 0 : 1, outer = i < 2 ? 0 : 3;
-        boolean edge = edgeStd[side] < 1f && edges[side].n > 0 && Math.abs(edges[side].at(8f) - at) > 2.6f;
-        boolean lane = i != outer && laneProb[outer] > 0.25f && lanes[outer].n > 0 && Math.abs(lanes[outer].at(8f) - at) > 2.4f;
+        boolean edge = edgeSeen[side] > 0.5f && edges[side].n > 0 && Math.abs(edges[side].at(8f) - at) > 2.6f;
+        boolean lane = i != outer && laneSeen[outer] > 0.25f && lanes[outer].n > 0 && Math.abs(lanes[outer].at(8f) - at) > 2.4f;
         return edge || lane;
     }
 
@@ -411,30 +466,51 @@ final class TeslaWorldGL {
 
     private void ribbon(Curve c, float from, float to, float half, float[] color, float strength, float fade, boolean dashed) {
         flatCount = 0;
-        float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f;
-        boolean was = false;
+        float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f, pr = 0f;
+        // 점선 끝이 늘 표본 위에 오게 시작점을 맞춘다. 안 그러면 끝이 0.5 m 씩 떨린다.
+        if (dashed) from -= (float) (((from + travelled) % 0.5d + 0.5d) % 0.5d);
         for (float x = from; x <= to; x += 0.5f) {
             float y = c.at(x), slope = c.at(x + 0.5f) - c.at(x - 0.5f), n = (float) (1d / Math.hypot(1d, slope));
             float k = strength * (1f - smooth(fade * 0.35f, fade, x)) * smooth(-13f, -7f, x);
-            double phase = dashed ? ((x + travelled) % 12.5d + 12.5d) % 12.5d : 0d;
-            boolean on = !dashed || phase < 5d;
+            float road = (1f - smooth(far * 0.2f, far, x)) * smooth(-13f, -5f, x);
             float x0 = y - half * n, z0 = -x - half * slope * n, x1 = y + half * n, z1 = -x + half * slope * n;
-            if (on && was && flatCount + 36 <= flat.length) {
-                vertexAt(px0, pz0, color, pk);
-                vertexAt(px1, pz1, color, pk);
-                vertexAt(x0, z0, color, k);
-                vertexAt(px1, pz1, color, pk);
-                vertexAt(x1, z1, color, k);
-                vertexAt(x0, z0, color, k);
+            if (x > from && flatCount + 36 <= flat.length) {
+                float ink = 1f;
+                if (dashed) {
+                    double phase = ((x - 0.25d + travelled) % 12.5d + 12.5d) % 12.5d;
+                    // 먼 점선은 화면에서 너무 잘아 반짝인다: 멀수록 고른 옅은 선으로 바꾼다.
+                    float even = smooth(28f, 62f, x);
+                    ink = phase < 5d ? 1f - 0.6f * even : 0.4f * even;
+                }
+                if (ink > 0.01f) {
+                    vertexOn(px0, pz0, color, pk, pr, ink);
+                    vertexOn(px1, pz1, color, pk, pr, ink);
+                    vertexOn(x0, z0, color, k, road, ink);
+                    vertexOn(px1, pz1, color, pk, pr, ink);
+                    vertexOn(x1, z1, color, k, road, ink);
+                    vertexOn(x0, z0, color, k, road, ink);
+                }
             }
             px0 = x0;
             pz0 = z0;
             px1 = x1;
             pz1 = z1;
             pk = k;
-            was = on;
+            pr = road;
         }
         flush(GLES20.GL_TRIANGLES);
+    }
+
+    /** 도로 위에 ink(0~1) 만큼 덮인 선 색. 도로도 멀수록 바탕색으로 사라진다. */
+    private void vertexOn(float x, float z, float[] color, float k, float road, float ink) {
+        k = Math.max(0f, k);
+        flat[flatCount++] = x;
+        flat[flatCount++] = 0f;
+        flat[flatCount++] = z;
+        for (int i = 0; i < 3; i++) {
+            float under = BG[i] + (ROAD[i] - BG[i]) * road;
+            flat[flatCount++] = under + (BG[i] + (color[i] - BG[i]) * k - under) * ink;
+        }
     }
 
     private void vertex(float x, float z, float[] color, float k) {
@@ -629,8 +705,9 @@ final class TeslaWorldGL {
         if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, version, 0, version, 1)) {
             throw new IllegalStateException("EGL display");
         }
-        EGLConfig config = config(4);
-        if (config == null) config = config(0);
+        EGLConfig config = config(4, 24);
+        if (config == null) config = config(4, 16);
+        if (config == null) config = config(0, 16);
         if (config == null) throw new IllegalStateException("EGL config");
         gl = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
                 new int[] {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
@@ -648,10 +725,10 @@ final class TeslaWorldGL {
         carProgram = program(CAR_VS, CAR_FS);
     }
 
-    private EGLConfig config(int samples) {
+    private EGLConfig config(int samples, int depth) {
         int[] attrs = {EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
                 EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
-                EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_SAMPLE_BUFFERS, samples > 0 ? 1 : 0, EGL14.EGL_SAMPLES, samples,
+                EGL14.EGL_DEPTH_SIZE, depth, EGL14.EGL_SAMPLE_BUFFERS, samples > 0 ? 1 : 0, EGL14.EGL_SAMPLES, samples,
                 EGL14.EGL_NONE};
         EGLConfig[] configs = new EGLConfig[1];
         int[] count = new int[1];
