@@ -3246,13 +3246,22 @@ public final class HudService extends Service {
                 drawNativeOverlay(c, p, laneShown, TeslaView.MAP_CX - 260f, 604f, TeslaView.MAP_CX + 260f, 684f, Paint.Align.CENTER);
             }
             drawNativeOverlay(c, p, trafficSignal, 1360f, 20f, 1540f, 92f, Paint.Align.LEFT);
-            // 등화(전조등·안전벨트·경고등)는 켜졌을 때만, 왼쪽 맨 아래.
-            save = c.save();
-            c.translate(53f, 630f);
+            // 라이트·와이퍼·안전벨트·에어백 등 표시등: G80모드처럼 왼쪽 위(기어와 속도 사이), 켜졌을 때만.
+            // 많이 켜지면 제한속도 표지(x 408)에 닿지 않게 줄 전체를 줄인다.
             lightsOnBadge = true;
-            drawLights(c, p, s);
+            Picture lights = new Picture();
+            float lightsEnd = drawLights(lights.beginRecording(WIDTH, HEIGHT), p, s);
+            lights.endRecording();
             lightsOnBadge = false;
-            c.restoreToCount(save);
+            if (lightsEnd > 21f) {
+                save = c.save();
+                float size = Math.min(1.15f, 312f / (lightsEnd - 21f));
+                c.translate(76f, 114f);
+                c.scale(size, size);
+                c.translate(-21f, -36f);
+                c.drawPicture(lights);
+                c.restoreToCount(save);
+            }
             JSONObject tpms = s.optJSONObject("tpms");
             StringBuilder low = new StringBuilder();
             for (String wheel : new String[] {"fl", "fr", "rl", "rr"}) {

@@ -160,7 +160,7 @@ final class TeslaView {
         if (live) sign(c, p, s);
     }
 
-    /** 제한속도. 과속카메라가 있으면 그 속도와 남은 거리, 방지턱은 그 왼쪽에 남은 거리. */
+    /** 제한속도. 과속카메라가 있으면 그 속도와 남은 거리, 방지턱은 그 아래에 남은 거리. */
     private void sign(Canvas c, Paint p, JSONObject s) {
         int camera = s.optInt("camera", 0), cameraDist = s.optInt("cameraDist", 0);
         boolean cam = camera > 0 && cameraDist > 0;
@@ -184,18 +184,19 @@ final class TeslaView {
         }
         int bump = (int) Math.round(s.optDouble("bumpDist", 0d));
         if (bump > 0) {
+            // 왼쪽 위는 표시등 줄이라 제한속도 아래에 둔다.
             shape.rewind();
-            shape.moveTo(286f, 42f);
-            shape.lineTo(320f, 102f);
-            shape.lineTo(252f, 102f);
+            shape.moveTo(462f, 176f);
+            shape.lineTo(492f, 228f);
+            shape.lineTo(432f, 228f);
             shape.close();
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.rgb(255, 196, 40));
             c.drawPath(shape, p);
             p.setColor(Color.rgb(26, 18, 4));
-            box.set(267f, 78f, 305f, 108f);
+            box.set(445f, 207f, 479f, 234f);
             c.drawArc(box, 180f, 180f, false, p);
-            text(c, p, distance(bump), 286f, 146f, 22f, bold, WHITE, Paint.Align.CENTER);
+            text(c, p, distance(bump), 462f, 254f, 22f, bold, WHITE, Paint.Align.CENTER);
         }
     }
 
