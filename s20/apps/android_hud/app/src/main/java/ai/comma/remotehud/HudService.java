@@ -3224,6 +3224,7 @@ public final class HudService extends Service {
         if (enabled) view.glow(c, p);
 
         view.left(c, p, s, speedLive, live, enabled, cameraWarningOn(s, speedLive, SystemClock.uptimeMillis()));
+        view.phone(c, p, PHONE_NAME, freshStat(s9TempC, s9TempSampleElapsed, now), freshStat(s9CpuPercent, s9CpuSampleElapsed, now));
         float[] at = scratchPoint;
         if (world && teslaWorld.leadLabel(0, at)) {
             view.leadLabel(c, p, at[0], at[1], teslaWorld.leadDistance(0), teslaWorld.leadSpeed(0));

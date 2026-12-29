@@ -160,6 +160,18 @@ final class TeslaView {
         if (live) sign(c, p, s);
     }
 
+    /** 왼쪽 맨 아래에 작게: 이 폰의 CPU 온도와 사용량. 음수는 모르는 값. */
+    void phone(Canvas c, Paint p, String name, float temp, float cpu) {
+        reset(p);
+        int ink = Color.rgb(200, 206, 216);
+        String label = name + " CPU", heat = temp < 0f ? "--" : Math.round(temp) + "°C", use = cpu < 0f ? "--" : Math.round(cpu) + "%";
+        float a = measure(p, label, 20f, bold) + 16f, b = measure(p, heat, 26f, bold) + 18f;
+        float x = LEFT_X - (a + b + measure(p, use, 26f, bold)) / 2f;
+        text(c, p, label, x, 684f, 20f, bold, SOFT, Paint.Align.LEFT);
+        text(c, p, heat, x + a, 684f, 26f, bold, temp >= 70f ? RED : ink, Paint.Align.LEFT);
+        text(c, p, use, x + a + b, 684f, 26f, bold, cpu >= 90f ? RED : ink, Paint.Align.LEFT);
+    }
+
     /** 제한속도. 과속카메라가 있으면 그 속도와 남은 거리, 방지턱은 그 아래에 남은 거리. */
     private void sign(Canvas c, Paint p, JSONObject s) {
         int camera = s.optInt("camera", 0), cameraDist = s.optInt("cameraDist", 0);
