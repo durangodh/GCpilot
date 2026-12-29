@@ -321,13 +321,14 @@ def add_blinker(pkt):
 
 def add_cars(pkt, cars, marks, onroad, v_ego):
   """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
-  leads the camera knows too; and what is painted on it (s20/hud/marks_link.py): "marks". Each only with a Jetson set in
-  설정 > Jetlink and its switch there on (off by default); switched off, its program ends within a second or two and the
-  Jetson gets nothing to do."""
+  leads the camera knows too; "light", the lamps of the traffic light ahead, from the same program; and what is painted
+  on the road (s20/hud/marks_link.py): "marks". Each only with a Jetson set in 설정 > Jetlink and its switch there on (off
+  by default); with nothing of a program wanted it ends within a second or two and the Jetson gets nothing to do."""
   try:
     jetson = onroad and bool(raw_text("JetlinkAddress"))
-    want_cars, want_marks = (jetson and raw_int(key, 0, 0, 1) == 1 for key in ("HudJetsonCars", "HudJetsonMarks"))
-    cars.keep(want_cars)
+    want_cars, want_light, want_marks = (jetson and raw_int(key, 0, 0, 1) == 1 for key in
+                                         ("HudJetsonCars", "HudJetsonLights", "HudJetsonMarks"))
+    cars.keep(want_cars or want_light)
     marks.keep(want_marks)
     if want_cars:
       from s20.hud.cars_link import packet_fields
@@ -336,6 +337,11 @@ def add_cars(pkt, cars, marks, onroad, v_ego):
       for one, kind in zip(leads, kinds, strict=True):
         if one is not None and kind is not None:
           one["k"] = kind
+    if want_light:
+      from s20.hud.cars_link import packet_light
+      light = packet_light(cars.latest(), v_ego)
+      if light is not None:
+        pkt["light"] = light
     if want_marks:
       from s20.hud.marks_link import packet_marks
       pkt["marks"] = packet_marks(marks.latest())

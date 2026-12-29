@@ -28,6 +28,14 @@
         <translation>젯슨이 주변 차, 트럭, 오토바이, 사람을 찾아 허드의 테슬라모드에 그려요. 화면 표시용이고 주행에는 쓰지 않아요.</translation>
     </message>
     <message>
+        <source>Traffic light on the HUD</source>
+        <translation>HUD에 신호등 표시</translation>
+    </message>
+    <message>
+        <source>The Jetson reads the lamps of the traffic light ahead for the HUD&apos;s Tesla mode. It can be wrong: look at the real light. For display only.</source>
+        <translation>젯슨이 앞 신호등의 색을 읽어 허드의 테슬라모드에 보여줘요. 틀릴 수 있으니 실제 신호를 보세요. 화면 표시용이고 주행에는 쓰지 않아요.</translation>
+    </message>
+    <message>
         <source>Crosswalks and arrows on the HUD</source>
         <translation>HUD에 횡단보도·정지선·화살표 표시</translation>
     </message>

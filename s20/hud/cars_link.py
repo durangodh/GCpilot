@@ -10,7 +10,8 @@ that its GPU is free for one part of the work (GO_1). Too little time left: that
 model's. Without a server on the Jetson it asks again once in a while and does nothing else.
 
 Reads modelV2 and liveCalibration only (carState has many readers already): speed and turn are the model's own.
-Writes CARS_FILE: {"t": monotonic s of the picture, "speed": ours, "cars": [{id, kind, x, y (right), speed, across, faces}]}
+Writes CARS_FILE: {"t": monotonic s of the picture, "cars": [{id, kind, x, y (right), speed, across, faces}], "light":
+{lamps, x, y} of the traffic light ahead (s20/jetson/lights.py) or null}
 """
 import io
 import json
@@ -45,7 +46,7 @@ def shrink(data, width, height, stride, uv_offset):
   from PIL import Image
   k = -(-width // WIDE)
   rows = height // k
-  above = max(0, rows - HIGH)  # rather the sky than the road
+  above = max(0, rows - HIGH) // 2  # as much over the horizon as under it: traffic lights hang high
   if width // k != WIDE or rows < HIGH:
     raise ValueError(f"camera {width}x{height}")
   raw = memoryview(data)
@@ -53,7 +54,7 @@ def shrink(data, width, height, stride, uv_offset):
   uv = Image.frombuffer("LA", (stride // 2, height // 2), raw[uv_offset:uv_offset + stride // 2 * 2 * (height // 2)], "raw", "LA", 0, 1)
   uv = uv.resize((WIDE, HIGH), Image.Resampling.NEAREST, (0, above * k / 2, WIDE * k / 2, (above + HIGH) * k / 2))
   out = io.BytesIO()
-  Image.merge("YCbCr", (y, *uv.split())).save(out, "JPEG", quality=80)
+  Image.merge("YCbCr", (y, *uv.split())).save(out, "JPEG", quality=82, subsampling=0)  # the lamps of a traffic light are few pixels of color
   return out.getvalue(), k, above
 
 
@@ -171,7 +172,7 @@ class Looks:
         raise ConnectionError(payload.decode("utf-8", "replace"))
       if tag == b"CAR1" and self.asked is not None:
         answer = json.loads(payload)
-        self.write({"t": self.at, "cars": answer["cars"], "ms": answer["ms"]})
+        self.write({"t": self.at, "cars": answer["cars"], "light": answer.get("light"), "ms": answer["ms"]})
         self.asked, self.answers = None, self.answers + 1
     if self.asked is not None and self.left == 0 and self.clock() - self.asked > ANSWER_TIMEOUT:
       raise ConnectionError("no answer")
@@ -316,6 +317,21 @@ def packet_fields(told, leads, ego, now=None):
     return [], [None] * len(leads)
   out.sort(key=lambda one: abs(one["x"]))
   return out[:16], kinds
+
+
+LIGHT_SHOWN_S = 1.2
+
+
+def packet_light(told, ego, now=None):
+  """the traffic light ahead for the packet: {"l": its lit lamps, 1 red, 2 yellow, 4 the left arrow, 8 green, "x": m ahead,
+  about} or None"""
+  try:
+    light, age = told["light"], (time.monotonic() if now is None else now) - told["t"]
+    if light is None or not 0 <= age < LIGHT_SHOWN_S or int(light["lamps"]) not in (1, 2, 4, 5, 8, 12):
+      return None
+    return {"l": int(light["lamps"]), "x": round(max(0., light["x"] - ego * age))}
+  except (KeyError, TypeError, ValueError):
+    return None
 
 
 def main():

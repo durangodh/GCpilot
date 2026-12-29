@@ -240,6 +240,40 @@ final class TeslaView {
         p.clearShadowLayer();
     }
 
+    /** 회전 안내 왼쪽의 신호등. 한국 신호등 순서: 빨강, 노랑, 왼쪽 화살표, 초록. 비트 1, 2, 4, 8. */
+    void trafficLight(Canvas c, Paint p, int lamps) {
+        reset(p);
+        card(c, p, LIGHT_LEFT, 44f, LIGHT_LEFT + 196f, 98f, 27f);
+        int off = Color.rgb(38, 43, 53), green = Color.rgb(40, 214, 120);
+        int[] color = {Color.rgb(255, 59, 48), Color.rgb(255, 190, 30), green, green};
+        for (int i = 0; i < 4; i++) {
+            float x = LIGHT_LEFT + 29f + 46f * i, y = 71f;
+            boolean on = (lamps >> i & 1) != 0;
+            if (on) {
+                p.setColor(color[i] & 0xFFFFFF | 0x46000000);
+                c.drawCircle(x, y, 24f, p);
+            }
+            p.setColor(on && i != 2 ? color[i] : off);
+            c.drawCircle(x, y, 18f, p);
+            if (i != 2) continue;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(4.5f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setColor(on ? green : Color.rgb(66, 73, 87));
+            shape.rewind();
+            shape.moveTo(x + 10f, y);
+            shape.lineTo(x - 10f, y);
+            shape.moveTo(x - 2f, y - 8f);
+            shape.lineTo(x - 10f, y);
+            shape.lineTo(x - 2f, y + 8f);
+            c.drawPath(shape, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    private static final float LIGHT_LEFT = 532f;
+
     /** 내 차 옆의 초록 동그라미 화살표. */
     void blinkerSpot(Canvas c, Paint p, float x, float y, boolean left) {
         reset(p);

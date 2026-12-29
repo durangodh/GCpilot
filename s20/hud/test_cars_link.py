@@ -28,9 +28,10 @@ def nv12(width=1920, height=1440, stride=2048):
 
 
 class Network:
-  """stands in for the GPU: always the same car, 30 m ahead (2 m are 42 pixels wide there, its foot is at row 170)"""
+  """stands in for the GPU: always the same car, 30 m ahead (2 m are 42 pixels wide there, its foot is at row 218)"""
   def __init__(self, fail=False):
     self.fail, self.part, self.output = fail, 4, None
+    self.lights = np.full((1, 9, 48, 80), -9., np.float32)
 
   def start(self, picture):
     assert picture.shape == (3, 384, 640) and picture.dtype == np.uint8
@@ -39,7 +40,7 @@ class Network:
   def step(self):
     self.part += 1
     found = np.zeros((1, len(cars_server.CELLS), 11), np.float32)
-    i = int(np.flatnonzero((cars_server.CELLS == (20, 9, 16)).all(1))[0])
+    i = int(np.flatnonzero((cars_server.CELLS == (20, 12, 16)).all(1))[0])
     found[0, i] = (0, .55, np.log(42 / 16), np.log(34 / 16), .9, 0, 0, .95, 0, 0, 0)
     self.output = found
     return .001
@@ -58,12 +59,12 @@ def serving(make):
 
 def test_shrink_keeps_brightness_and_colour():
   jpeg, k, above = cars_link.shrink(*nv12())
-  assert (k, above) == (3, 96) and len(jpeg) < 60_000
-  yuv = cars_server.picture_of(jpeg, full=False)
+  assert (k, above) == (3, 48) and len(jpeg) < 60_000
+  yuv = cars_server.picture_of(jpeg)
   assert yuv.shape == (3, 384, 640)
-  assert abs(int(yuv[0, 10, 10]) - 90) < 3 and abs(int(yuv[0, 150, 370]) - 200) < 3  # row (750 / 3) - 96
+  assert abs(int(yuv[0, 10, 10]) - 90) < 3 and abs(int(yuv[0, 202, 370]) - 200) < 3  # row 750 / 3 - 48 = 202
   assert abs(int(yuv[1].mean()) - 100) < 3 and abs(int(yuv[2].mean()) - 160) < 3
-  full = cars_server.picture_of(jpeg, full=True)
+  full = cars_server.for_network(yuv, full=True)
   assert abs(int(full[0, 10, 10]) - (90 * 219 / 255 + 16)) < 3
 
 
@@ -168,21 +169,36 @@ class Kept:
 
 @pytest.mark.parametrize("address,cars_on,marks_on,onroad", [("auto", 1, 0, True), ("auto", 0, 1, True), ("auto", 1, 1, True), ("auto", None, None, True),
                                                              ("", 1, 1, True), ("auto", 1, 1, False)])
-def test_each_switch_alone_decides(tmp_path, monkeypatch, address, cars_on, marks_on, onroad):
+@pytest.mark.parametrize("light_on", [None, 1])
+def test_each_switch_alone_decides(tmp_path, monkeypatch, address, cars_on, marks_on, onroad, light_on):
   import time
 
   from s20.hud import remote_hud
   monkeypatch.setattr(remote_hud.params_extra, "params_dir", lambda: str(tmp_path))
   monkeypatch.setattr(remote_hud, "_raw_cache", {})
-  for key, value in (("JetlinkAddress", address), ("HudJetsonCars", cars_on), ("HudJetsonMarks", marks_on)):
+  for key, value in (("JetlinkAddress", address), ("HudJetsonCars", cars_on), ("HudJetsonMarks", marks_on), ("HudJetsonLights", light_on)):
     if value is not None:
       (tmp_path / key).write_text(str(value))
   now = time.monotonic()
-  cars = Kept({"t": now, "cars": [dict(id=2, kind="car", x=30., y=-3.5, speed=10., across=0., faces=1)]})
+  cars = Kept({"t": now, "cars": [dict(id=2, kind="car", x=30., y=-3.5, speed=10., across=0., faces=1)], "light": {"lamps": 1, "x": 40.}})
   marks = Kept({"t": now, "speed": 0., "turn": 0., "marks": [{"i": 7, "k": "s", "c": "w", "a": 1., "p": [2000, 150, 2000, -150, 2040, -150]}]})
   pkt = {"lead": None, "lead2": None}
   remote_hud.add_cars(pkt, cars, marks, onroad, 10.)
-  want_cars, want_marks = (bool(address) and onroad and bool(on) for on in (cars_on, marks_on))
-  assert (cars.wanted, marks.wanted) == (want_cars, want_marks)
+  want_cars, want_marks, want_light = (bool(address) and onroad and bool(on) for on in (cars_on, marks_on, light_on))
+  assert (cars.wanted, marks.wanted) == (want_cars or want_light, want_marks)
+  assert pkt.get("light") == ({"l": 1, "x": 40} if want_light else None)
   assert (len(pkt.get("cars", [])), len(pkt.get("marks", []))) == (want_cars, want_marks)
   assert want_cars or "cars" not in pkt
+
+
+@pytest.mark.parametrize("every", [.15, .25, .4, .55])
+def test_a_car_is_told_however_seldom_the_jetson_has_time(every):
+  view = np.array(told(0)["view"], float)
+  import places
+  cars, camera, out = places.Cars(), places.Camera(view, 1900., 1920, 1440), []
+  for i in range(8):
+    x = 40. - 2 * i * every  # it is 2 m/s slower
+    wide, foot = 2 * 1900 / x, 720 + 1.22 * 1900 / x
+    out.append(cars.see(500 + i * every, [("car", .9, 960 - wide / 2, foot - .8 * wide, 960 + wide / 2, foot)], camera, 15., 0.))
+  assert all(len(one) == 1 for one in out[3:]), [len(one) for one in out]
+  assert abs(out[-1][0]["x"] - x) < 4 and len({one[0]["id"] for one in out[3:]}) == 1

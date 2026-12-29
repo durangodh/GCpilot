@@ -3237,6 +3237,9 @@ public final class HudService extends Service {
             else view.blinker(c, p, left);
         }
 
+        // 젯슨이 카메라로 읽은 앞 신호등(s20/hud/cars_link.py). 여러 번 같게 보였을 때만 온다.
+        JSONObject light = live ? s.optJSONObject("light") : null;
+        if (light != null && light.optInt("l") > 0) view.trafficLight(c, p, light.optInt("l"));
         drawTeslaNavigation(c, p, s, view);
         feedWeather(s);
         WeatherService.Detail weatherNow = weather == null ? null : weather.detail();

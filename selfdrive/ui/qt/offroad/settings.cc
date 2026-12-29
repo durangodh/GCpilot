@@ -965,9 +965,12 @@ JetlinkPanel::JetlinkPanel(QWidget *parent) : ListWidget(parent) {
   // GC pilot: what the Jetson finds for the HUD app's Tesla mode (s20/jetson), read by s20/hud/remote_hud.py every second
   cars = new ParamControl("HudJetsonCars", tr("Cars and people on the HUD"),
                           tr("The Jetson finds the cars, trucks, motorcycles and people around for the HUD's Tesla mode. For display only."), "", this);
+  lights = new ParamControl("HudJetsonLights", tr("Traffic light on the HUD"),
+                            tr("The Jetson reads the lamps of the traffic light ahead for the HUD's Tesla mode. It can be wrong: look at the real light. For display only."), "", this);
   marks = new ParamControl("HudJetsonMarks", tr("Crosswalks and arrows on the HUD"),
                            tr("The Jetson reads crosswalks, stop lines and arrows off the road for the HUD's Tesla mode. For display only."), "", this);
   addItem(cars);
+  addItem(lights);
   addItem(marks);
 
   hub = new JetlinkHub(this);
@@ -991,7 +994,7 @@ void JetlinkPanel::refresh() {
   const QString address = QString::fromStdString(params.get("JetlinkAddress"));
   const std::string state = params.get("JetlinkStatus");
   server->setValue(address.isEmpty() ? tr("Off") : address.toLower() == "auto" ? tr("Automatic (USB or Ethernet)") : address);
-  for (ParamControl *toggle : {cars, marks}) toggle->setEnabled(!address.isEmpty());
+  for (ParamControl *toggle : {cars, lights, marks}) toggle->setEnabled(!address.isEmpty());
   hub->refresh(uiState()->scene.pandaType != cereal::PandaState::PandaType::UNKNOWN,
                uiState()->scene.started && (state == "running" || state == "ready"));
 }

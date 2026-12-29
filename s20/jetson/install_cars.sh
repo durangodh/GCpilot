@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 젯슨에 "주변 차·사람 찾기"와 "횡단보도·정지선·화살표 읽기"를 설치한다. 빅모델(Jetlink)을 먼저 설치하고, 차를 세운 채로 한 번 실행한다. 몇 분 걸린다.
+# 젯슨에 "주변 차·사람·신호등 찾기"와 "횡단보도·정지선·화살표 읽기"를 설치한다. 빅모델(Jetlink)을 먼저 설치하고, 차를 세운 채로 한 번 실행한다. 몇 분 걸린다.
 #   curl -fsSL https://raw.githubusercontent.com/durangodh/GCpilot/g_jetson/s20/jetson/install_cars.sh | bash
 # 지우기: 같은 명령 끝의 "bash" 를 "bash -s -- --remove" 로 바꿔 실행한다.
 # JetPack 을 업데이트한 뒤에는 다시 실행한다(신경망을 새 TensorRT 에 맞춰 다시 만든다). 빅모델 쪽은 건드리지 않는다.
@@ -71,7 +71,7 @@ main() {
   local new file
   new=$(mktemp -d)
   mkdir "$new/cars" "$new/road_marks"
-  for file in cars_server.py places.py marks_server.py LICENSE cars/LICENSE cars/part{1,2,3,4}.onnx \
+  for file in cars_server.py places.py lights.py marks_server.py LICENSE cars/LICENSE cars/lamps.npz cars/part{1,2,3,4}.onnx \
       road_marks/{__init__,calm,colors,crossroads,dashes,edges,margins,marks,posts,road,shapes,tidy,ways}.py road_marks/core.cc; do
     curl -fsSL --retry 3 -o "$new/$file" "$FROM/$file"
   done

@@ -10,7 +10,8 @@ nothing touches the GPU.
 TCP, the phone connects. Frames both ways: 4 letters, uint32 length (big endian), the payload.
   phone:  PIC1 uint32 length of a JSON (what the car does and how the camera sits), the JSON, a JPEG of 640 x 384
           GO_1 nothing: the GPU is free now
-  Jetson: CAR1 JSON {"t": the picture's time, "cars": [...], "ms": what the parts took}
+  Jetson: CAR1 JSON {"t": the picture's time, "cars": [...], "light": the traffic light ahead (lights.py) or null,
+          "ms": what the parts took}
           ERR1 a text
 
   cars_server.py            serve
@@ -33,6 +34,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import lights
 import places
 
 PORT = 5597
@@ -130,17 +132,25 @@ class TensorRt:
     self.contexts, there = [], {}
     for engine in self.engines:
       context = engine.create_execution_context()
-      for name in (engine.get_tensor_name(i) for i in range(engine.num_io_tensors)):
+      for name in self.names(engine):
         if name not in there:  # what one part tells the next stays on the GPU; 4 bytes are enough for any of them
           there[name] = self.gpu.memory(4 * math.prod(engine.get_tensor_shape(name)))
         context.set_tensor_address(name, there[name])
       self.contexts.append(context)
     self.there, self.part = there, PARTS
     self.input = np.zeros((1, 3, HIGH, WIDE), np.float32)
-    self.output = np.zeros(tuple(self.engines[-1].get_tensor_shape("found")), np.float32)
+    self.output = np.zeros((1, sum(WIDE // s * (HIGH // s) for s in (8, 16, 32)), 11), np.float32)
+    self.lights = np.zeros((1, 9, HIGH // lights.STEP, WIDE // lights.STEP), np.float32)
+    for name, array in (("found", self.output), ("lights", self.lights)):
+      if 4 * math.prod(next(e.get_tensor_shape(name) for e in self.engines if name in self.names(e))) != array.nbytes:
+        raise RuntimeError(f"the network's {name} is of another size: run install_cars.sh again")
     self.start(np.full((3, HIGH, WIDE), 114, np.uint8))  # the first time takes longer
     for _ in range(PARTS):
       self.step()
+
+  @staticmethod
+  def names(engine):
+    return [engine.get_tensor_name(i) for i in range(engine.num_io_tensors)]
 
   def start(self, picture):
     self.input[0] = picture
@@ -157,6 +167,7 @@ class TensorRt:
     self.part += 1
     if self.part == PARTS:
       self.gpu.get(self.output, self.there["found"])
+      self.gpu.get(self.lights, self.there["lights"])
     return time.monotonic() - begin
 
 
@@ -166,7 +177,7 @@ class Onnx:
     import onnxruntime
     self.parts = [onnxruntime.InferenceSession(str(HERE / "cars" / f"part{part}.onnx"), providers=["CPUExecutionProvider"])
                   for part in range(1, PARTS + 1)]
-    self.known, self.part, self.output = {}, PARTS, None
+    self.known, self.part, self.output, self.lights = {}, PARTS, None, None
 
   def start(self, picture):
     self.known, self.part = {"yuv": picture[None].astype(np.float32)}, 0
@@ -177,7 +188,7 @@ class Onnx:
     self.known.update(zip((o.name for o in one.get_outputs()), told, strict=True))
     self.part += 1
     if self.part == PARTS:
-      self.output = self.known["found"]
+      self.output, self.lights = self.known["found"], self.known["lights"]
     return time.monotonic() - begin
 
 
@@ -220,8 +231,8 @@ def boxes(found):
   return np.delete(told, [i for i, _ in riders], 0)
 
 
-def picture_of(jpeg, full):
-  """Y, U and V as the camera has them; full: they use 0..255, the network's first step takes 16..235"""
+def picture_of(jpeg):
+  """Y, U and V as the camera has them"""
   from PIL import Image
   image = Image.open(io.BytesIO(jpeg))
   if image.size != (WIDE, HIGH) or image.format != "JPEG":
@@ -229,10 +240,14 @@ def picture_of(jpeg, full):
   image.draft("YCbCr", image.size)
   if image.mode != "YCbCr":
     raise ValueError(f"picture {image.mode}")
-  yuv = np.asarray(image).transpose(2, 0, 1)
-  if full:
-    yuv = np.stack([yuv[0] * (219 / 255) + 16, (yuv[1] - 128.) * (224 / 255) + 128, (yuv[2] - 128.) * (224 / 255) + 128]) + .5
-  return yuv.astype(np.uint8)
+  return np.asarray(image).transpose(2, 0, 1)
+
+
+def for_network(yuv, full):
+  """full: the camera uses 0..255; the network's first step takes 16..235"""
+  if not full:
+    return yuv
+  return (np.stack([yuv[0] * (219 / 255) + 16, (yuv[1] - 128.) * (224 / 255) + 128, (yuv[2] - 128.) * (224 / 255) + 128]) + .5).astype(np.uint8)
 
 
 # ---------- the phone ----------
@@ -250,12 +265,14 @@ def numbers(value, *shape):
 class Finder:
   def __init__(self, network):
     self.network, self.cars, self.told, self.ms = network, places.Cars(), None, []
+    self.reader, self.signal, self.seen = lights.Reader(), lights.Signal(), None
 
   def picture(self, payload):
     n, = LENGTH.unpack_from(payload)
     told = json.loads(payload[LENGTH.size:LENGTH.size + n])
     self.told, self.ms = None, []
-    self.network.start(picture_of(payload[LENGTH.size + n:], told.get("full", True)))
+    self.seen = picture_of(payload[LENGTH.size + n:])
+    self.network.start(for_network(self.seen, told.get("full", True)))
     self.told = told
 
   def go(self):
@@ -266,24 +283,40 @@ class Finder:
     if len(self.ms) < PARTS:
       return None
     told, self.told = self.told, None
-    return {"t": told["t"], "cars": self.where(told, boxes(self.network.output[0])), "ms": self.ms}
+    cars, light = self.where(told, boxes(self.network.output[0]), lights.decode(self.network.lights[0]))
+    return {"t": told["t"], "cars": cars, "light": light, "ms": self.ms}
 
-  def where(self, told, found):
+  def lamps(self, found):
+    """what is lit in the lights found: [(how sure, lamps, x, y, width)]"""
+    if not found:
+      return []
+    parts = [lights.cut(self.seen, *one[1:]) for one in found]
+    out = []
+    for one, part, told in zip(found, parts, self.reader(parts), strict=True):
+      kind = int(told.argmax())
+      lamps = lights.lamps_of(part, kind)
+      if lamps and told[kind] >= lights.READ and one[0] * told[kind] >= lights.BOTH and lights.shines(part, lamps):
+        out.append((one[0] * float(told[kind]), lamps, one[1], one[2], one[3]))
+    return out
+
+  def where(self, told, found, seen_lights=()):
     view, line = numbers(told["view"], 3, 4), numbers([told["t"], told["speed"], told["turn"], told["focal"], told["k"],
                                                        told["above"], *told["size"]], 8)
     if view is None or line is None:
-      return []
+      return [], None
     t, speed, turn, focal, k, above, width, height = line
     camera = places.Camera(view, focal, width, height)
-    seen = [(KINDS[int(kind)], sure, left * k, (top + above) * k, right * k, (bottom + above) * k)
-            for kind, sure, left, top, right, bottom in found]
+    # what is cut off at the edge of the part we were sent goes on to the edge of the picture
+    seen = [(KINDS[int(kind)], sure, left * k, (top + above) * k if top > 1 else 0., right * k,
+             (bottom + above) * k if bottom < HIGH - 1 else height) for kind, sure, left, top, right, bottom in found]
     way, hill = numbers(told.get("way"), 2, -1), numbers(told.get("hill"), 2, -1)
     way = way if way is not None and way.shape[1] > 9 else None
+    light = self.signal.see(t, [(sure, lamps, u * k, (v + above) * k, w * k) for sure, lamps, u, v, w in self.lamps(seen_lights)], camera, way)
     try:
-      return self.cars.see(t, seen, camera, speed, turn, way, None, hill if hill is not None and hill.shape[1] > 1 else None)
+      return self.cars.see(t, seen, camera, speed, turn, way, None, hill if hill is not None and hill.shape[1] > 1 else None), light
     except np.linalg.LinAlgError:  # a box that fits nowhere
       self.cars = places.Cars()
-      return []
+      return [], light
 
 
 def read(sock, n):

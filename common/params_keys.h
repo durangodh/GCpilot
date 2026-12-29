@@ -158,6 +158,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     // GC pilot: HUD phone link (s20/hud/remote_hud.py) and nav app data (s20/navi/navid.py)
     {"S20Hud", {PERSISTENT, BOOL, "0"}},
     {"HudJetsonCars", {PERSISTENT, BOOL, "0"}},   // the cars and people around, found by the Jetson (s20/hud/cars_link.py)
+    {"HudJetsonLights", {PERSISTENT, BOOL, "0"}}, // the lamps of the traffic light ahead, seen by the same program as the cars
     {"HudJetsonMarks", {PERSISTENT, BOOL, "0"}},  // crosswalks, stop lines and arrows, read by it (s20/hud/marks_link.py)
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
     {"S20BrightnessAuto", {PERSISTENT, BOOL, "0"}},
