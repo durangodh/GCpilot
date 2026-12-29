@@ -3228,8 +3228,12 @@ public final class HudService extends Service {
         if (world && teslaWorld.leadLabel(0, at)) {
             view.leadLabel(c, p, at[0], at[1], teslaWorld.leadDistance(0), teslaWorld.leadSpeed(0));
         }
-        if (live && turnLampOn(s, LEFT_BLINK_START, now)) view.blinker(c, p, true);
-        if (live && turnLampOn(s, RIGHT_BLINK_START, now)) view.blinker(c, p, false);
+        for (int side = 0; live && side < 2; side++) {
+            boolean left = side == 0;
+            if (!turnLampOn(s, left ? LEFT_BLINK_START : RIGHT_BLINK_START, now)) continue;
+            if (world && teslaWorld.blinkerSpot(left, at)) view.blinkerSpot(c, p, at[0], at[1], left);
+            else view.blinker(c, p, left);
+        }
 
         drawTeslaNavigation(c, p, s, view);
         feedWeather(s);
@@ -3314,6 +3318,7 @@ public final class HudService extends Service {
             boolean leftBsd = s.optBoolean("leftBsd"), rightBsd = s.optBoolean("rightBsd");
             if (leftBsd || rightBsd) {
                 teslaWorld.egoBounds(scratchRect);
+                scratchRect.offset(0f, -62f);   // 차 옆에: 아래에 뜨는 알림 글자를 가리지 않게
                 if (leftBsd) ModelWorldGL.drawMapBsd(c, p, scratchRect, true, 1f, true);
                 if (rightBsd) ModelWorldGL.drawMapBsd(c, p, scratchRect, false, 1f, true);
             }

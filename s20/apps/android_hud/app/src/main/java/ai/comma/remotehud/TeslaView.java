@@ -214,17 +214,45 @@ final class TeslaView {
 
     // ── 가운데: 앞차, 깜빡이, 회전 안내, 도착정보 ──────────────────────────
 
+    /** 앞차 위에 거리를 크게, 그 옆에 앞차 속도를 작게. 회전 안내 칸 밑으로는 올라가지 않는다. */
     void leadLabel(Canvas c, Paint p, float x, float y, float distance, int speed) {
         reset(p);
-        String d = Integer.toString(Math.round(distance)), v = Integer.toString(speed);
-        float dw = measure(p, d, 24f, bold), mw = measure(p, "m", 18f, bold), vw = measure(p, v, 20f, bold);
-        x += 14f;
-        fill(c, p, x, y, x + dw + mw + vw + 29f, y + 31f, 9f, Color.argb(217, 11, 16, 26));
-        text(c, p, d, x + 10f, y + 24f, 24f, bold, WHITE, Paint.Align.LEFT);
-        text(c, p, "m", x + 10f + dw, y + 24f, 18f, bold, Color.rgb(169, 178, 192), Paint.Align.LEFT);
-        text(c, p, v, x + 19f + dw + mw, y + 24f, 20f, bold, SOFT, Paint.Align.LEFT);
+        String d = distance < 100f ? String.format(Locale.US, "%.1f", distance) : Integer.toString(Math.round(distance));
+        String v = Integer.toString(speed);
+        float dw = measure(p, d, 31f, bold), mw = measure(p, "m", 24f, bold), vw = measure(p, v, 19f, bold);
+        float left = x - (dw + 5f + mw) / 2f, base = x > 780f && x < 1150f ? Math.max(y - 5f, 213f) : y - 5f;
+        p.setShadowLayer(7f, 0f, 1f, Color.BLACK);
+        text(c, p, d, left, base, 31f, bold, WHITE, Paint.Align.LEFT);
+        text(c, p, "m", left + dw + 5f, base, 24f, bold, WHITE, Paint.Align.LEFT);
+        text(c, p, v, left + dw + 5f + mw + 12f, base, 19f, bold, Color.rgb(169, 178, 192), Paint.Align.LEFT);
+        p.clearShadowLayer();
     }
 
+    /** 내 차 옆의 초록 동그라미 화살표. */
+    void blinkerSpot(Canvas c, Paint p, float x, float y, boolean left) {
+        reset(p);
+        int green = Color.rgb(53, 208, 127);
+        p.setColor(Color.argb(205, 6, 30, 18));
+        c.drawCircle(x, y, 31f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3f);
+        p.setColor(green);
+        c.drawCircle(x, y, 31f, p);
+        float k = left ? 1f : -1f;
+        shape.rewind();
+        shape.moveTo(x - 18f * k, y);
+        shape.lineTo(x - 1f * k, y - 15f);
+        shape.lineTo(x - 1f * k, y - 6f);
+        shape.lineTo(x + 17f * k, y - 6f);
+        shape.lineTo(x + 17f * k, y + 6f);
+        shape.lineTo(x - 1f * k, y + 6f);
+        shape.lineTo(x - 1f * k, y + 15f);
+        shape.close();
+        p.setStyle(Paint.Style.FILL);
+        c.drawPath(shape, p);
+    }
+
+    /** 3D 가 없을 때의 깜빡이: 회전 안내 옆 세모. */
     void blinker(Canvas c, Paint p, boolean left) {
         reset(p);
         p.setColor(Color.rgb(53, 208, 127));
