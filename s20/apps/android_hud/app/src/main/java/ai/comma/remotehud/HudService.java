@@ -379,6 +379,8 @@ public final class HudService extends Service {
     // 다른 네비 모듈의 -1 이 덮어쓰지 않게 한다.
     private final long[] naverCarElapsedByApp = new long[4];
     private final int[] naverCarPlacementByApp = {-1, -1, -1, -1};
+    /** 내비 앱의 원래 표시가 있는 자리(테슬라모드 지도에서 색을 지킬 곳). */
+    private final int[] markerPlacementByApp = {-1, -1, -1, -1};
     private final int[] naverCarBearingByApp = new int[4];
     private int usbErrorStreak;
     private long lastUsbErrorElapsed;
@@ -2300,6 +2302,9 @@ public final class HudService extends Service {
                 int bearing = in.readInt();
                 boolean draws = placement > 0 && placement < 1000
                         && state.get().optInt("hudNavApp", 2) == app;
+                markerPlacementByApp[app] = draws ? placement : -1;
+                // 테슬라모드 지도에는 내비 앱의 원래 내 차 표시를 둔다: 안 그린다고 답하면 모듈이 자기 표시를 켠다.
+                draws &= !AppPrefs.isTeslaMode(this);
                 naverCarPlacementByApp[app] = draws ? placement : -1;
                 naverCarBearingByApp[app] = Math.max(-1800, Math.min(1800, bearing));
                 naverCarElapsedByApp[app] = SystemClock.elapsedRealtime();
@@ -2309,6 +2314,7 @@ public final class HudService extends Service {
             } while (running.get() && tagEquals(tag, withApp ? "CAR3" : "CAR2"));
         } finally {
             naverCarPlacementByApp[app] = -1;
+            markerPlacementByApp[app] = -1;
         }
     }
 
@@ -3225,7 +3231,7 @@ public final class HudService extends Service {
         int save = c.save();
         c.clipRect(TeslaView.MAP_LEFT, TeslaView.MAP_TOP, TeslaView.MAP_RIGHT, TeslaView.MAP_BOTTOM);
         float scale = (TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP) / HEIGHT;
-        boolean toned = drawTeslaMap(c, p, mapForLayout(map), NAVI_MAP_RIGHT * scale, now);
+        boolean toned = drawTeslaMap(c, p, mapForLayout(map), NAVI_MAP_RIGHT * scale, now, s.optInt("hudNavApp", 0));
         c.translate(TeslaView.MAP_CX - NAVI_MAP_RIGHT / 2f * scale, TeslaView.MAP_TOP);
         c.scale(scale, scale);
         if (!toned) drawMapImage(c, p, s, null);
@@ -3356,7 +3362,7 @@ public final class HudService extends Service {
     private long teslaMapSince, teslaMapGoneSince;
 
     /** 어둡게 바꾼 지도. 새로 나타날 때와 사라질 때는 서서히. false: 보여 줄 지도가 없다. */
-    private boolean drawTeslaMap(Canvas c, Paint p, Bitmap map, float fullWidth, long now) {
+    private boolean drawTeslaMap(Canvas c, Paint p, Bitmap map, float fullWidth, long now, int app) {
         if (teslaMap == null) {
             teslaMap = new TeslaMap(Math.round(TeslaView.MAP_RIGHT - TeslaView.MAP_LEFT), Math.round(TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP));
         }
@@ -3366,7 +3372,7 @@ public final class HudService extends Service {
         if (source != null) {
             if (teslaMapSince == 0L) teslaMapSince = now;
             teslaMapGoneSince = 0L;
-            shown = teslaMap.toned(map, source, fullWidth, lastMapAcceptedElapsed);
+            shown = teslaMap.toned(map, source, fullWidth, lastMapAcceptedElapsed, app == 1 || app == 2 ? markerPlacementByApp[app] / 1000f : -1f);
             strength = Math.min(1f, (now - teslaMapSince) / (float) MAP_FADE_MS);
         } else {
             if (teslaMapGoneSince == 0L) teslaMapGoneSince = now;
