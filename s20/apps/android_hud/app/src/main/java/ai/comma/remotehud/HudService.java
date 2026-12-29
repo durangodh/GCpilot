@@ -3215,9 +3215,10 @@ public final class HudService extends Service {
         int save = c.save();
         c.clipRect(TeslaView.MAP_LEFT, TeslaView.MAP_TOP, TeslaView.MAP_RIGHT, TeslaView.MAP_BOTTOM);
         float scale = (TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP) / HEIGHT;
+        boolean toned = drawTeslaMap(c, p, mapForLayout(map), NAVI_MAP_RIGHT * scale, now);
         c.translate(TeslaView.MAP_CX - NAVI_MAP_RIGHT / 2f * scale, TeslaView.MAP_TOP);
         c.scale(scale, scale);
-        drawMapImage(c, p, s, map);
+        if (!toned) drawMapImage(c, p, s, null);
         drawNaverMapCar(c, p, s, mapForLayout(map));
         c.restoreToCount(save);
         view.endMap(c, p, mapLayer);
@@ -3338,6 +3339,36 @@ public final class HudService extends Service {
     private final float[] scratchPoint = new float[2];
 
     /** 테슬라모드의 회전 안내 1·2행과 도착정보. */
+    private TeslaMap teslaMap;
+    private long teslaMapSince, teslaMapGoneSince;
+
+    /** 어둡게 바꾼 지도. 새로 나타날 때와 사라질 때는 서서히. false: 보여 줄 지도가 없다. */
+    private boolean drawTeslaMap(Canvas c, Paint p, Bitmap map, float fullWidth, long now) {
+        if (teslaMap == null) {
+            teslaMap = new TeslaMap(Math.round(TeslaView.MAP_RIGHT - TeslaView.MAP_LEFT), Math.round(TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP));
+        }
+        Rect source = map == null || map.isRecycled() ? null : mapSource(map);
+        Bitmap shown;
+        float strength;
+        if (source != null) {
+            if (teslaMapSince == 0L) teslaMapSince = now;
+            teslaMapGoneSince = 0L;
+            shown = teslaMap.toned(map, source, fullWidth, lastMapAcceptedElapsed);
+            strength = Math.min(1f, (now - teslaMapSince) / (float) MAP_FADE_MS);
+        } else {
+            if (teslaMapGoneSince == 0L) teslaMapGoneSince = now;
+            teslaMapSince = 0L;
+            shown = teslaMap.last();
+            strength = 1f - (now - teslaMapGoneSince) / (float) MAP_FADE_MS;
+            if (shown == null || strength <= 0f) return false;
+        }
+        p.setShader(null);
+        p.setAlpha(Math.round(255f * strength));
+        c.drawBitmap(shown, TeslaView.MAP_LEFT, TeslaView.MAP_TOP, p);
+        p.setAlpha(255);
+        return true;
+    }
+
     private void drawTeslaNavigation(Canvas c, Paint p, JSONObject s, TeslaView view) {
         JSONObject navi = s.optJSONObject("navi");
         boolean active = navi != null && navi.optBoolean("active", false);

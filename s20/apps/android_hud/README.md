@@ -9,7 +9,7 @@ The settings card "화면 모드" picks what the external HUD shows; it changes 
   `HudService.drawTeslaFrame` lays it out, `TeslaView` draws the text and cards, `TeslaWorldGL` the road: the model's
   lanes, road edges and path, the radar leads and the car, seen from behind, turned aside for a lane change. It uses
   only what the packet already carries. The model does not say which lines are dashed: a line with another lane beyond
-  it is drawn dashed. It is always dark; the panel brightness follows day and night as in G80모드. When OpenGL fails
+  it is drawn dashed. The navigation app's map is turned dark (`TeslaMap`), its route and traffic colours stay. It is always dark; the panel brightness follows day and night as in G80모드. When OpenGL fails
   five times in a row the frame falls back to G80모드.
   With a Jetson (`s20/jetson/README.md`) the packet also has `cars`: the cars, trucks, motorcycles and people the road
   camera sees, drawn beside the radar leads, and `k` in a lead (`t` truck, `m` motorcycle), which gives it that shape.
