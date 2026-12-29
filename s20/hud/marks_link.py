@@ -155,7 +155,7 @@ def run(address=jetson_address, connect=Link, seconds=None):
   def written(answer, speed, turn):
     shift = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()  # the camera's clock
     write_json(MARKS_FILE, {"t": answer["t"] - shift, "speed": speed, "turn": turn, "marks": answer["marks"],
-                            "guides": answer.get("guides", []), "paint": answer.get("paint"), "border": answer.get("border")}, separators=(",", ":"))
+                            "guides": answer.get("guides", []), "paint": answer.get("paint"), "border": answer.get("border"), "posts": answer.get("posts", [])}, separators=(",", ":"))
 
   def picture_of(seen):
     t, buf = seen
@@ -229,6 +229,23 @@ def packet_marks(told, now=None):
         p += [round(c * x + s * y), round(c * y - s * x)]
       if max(p[::2]) > -1200:
         out.append({**one, "p": p})
+    return out
+  except (KeyError, TypeError, ValueError):
+    return []
+
+
+def packet_posts(told, now=None):
+  """the posts on the lines for the packet, moved on in the same way: [{i, x, y, h, o, a}], cm"""
+  try:
+    dt = (time.monotonic() if now is None else now) - told["t"]
+    if not 0 <= dt < SHOWN_S:
+      return []
+    way, turn, out = told["speed"] * dt, told["turn"] * dt, []
+    c, s, dx, dy = math.cos(turn), math.sin(turn), 100 * way * math.cos(turn / 2), 100 * way * math.sin(turn / 2)
+    for one in told["posts"]:
+      x, y = one["x"] - dx, one["y"] - dy
+      if c * x + s * y > -1200:
+        out.append({**one, "x": round(c * x + s * y), "y": round(c * y - s * x)})
     return out
   except (KeyError, TypeError, ValueError):
     return []

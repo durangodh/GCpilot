@@ -124,6 +124,30 @@ class OneLane(Road):
     return np.concatenate([full[:, 0], uv.ravel()]).astype(np.uint8).tobytes()
 
 
+class Posts(OneLane):
+  """orange posts, 75 cm high, every 4 m on the center line from 20 to 60 m"""
+  AT = np.arange(20., 61., 4.)
+
+  def __init__(self, focal, color=(110, 105, 178)):
+    super().__init__(focal)
+    self.post, self.focal = color, focal
+
+  def picture(self, way):
+    data = np.frombuffer(super().picture(way), np.uint8).copy()
+    y, uv = data[:WIDTH * HEIGHT].reshape(HEIGHT, WIDTH), data[WIDTH * HEIGHT:].reshape(HEIGHT // 2, WIDTH // 2, 2)
+    for x in self.AT[::-1] - way:
+      if x < 3:
+        continue
+      foot, top = (self.view @ np.array([x, LANE / 2, z, 1.]) for z in (0., .75))
+      u, v0, v1 = (self.focal * a + b for a, b in ((foot[0] / foot[2], WIDTH / 2), (top[1] / top[2], HEIGHT / 2), (foot[1] / foot[2], HEIGHT / 2)))
+      half = max(self.focal * .05 / x, 1.)
+      a, b, c, d = (int(round(v)) for v in (max(v0, 0), min(v1, HEIGHT), u - half, u + half + 1))
+      if a < b and 0 <= c < d <= WIDTH:
+        y[a:b, c:d] = self.post[0]
+        uv[a // 2:(b + 1) // 2, c // 2:(d + 1) // 2] = self.post[1:]
+    return data.tobytes()
+
+
 class Model:
   def __init__(self):
     x = [192. * (n / 32) ** 2 for n in range(33)]
@@ -227,8 +251,26 @@ def test_the_center_line_is_told_as_it_is_painted(lib, two, color, center):
   assert marks_link.packet_paint({"t": 10., "paint": [None] * 4}, now=10.) is None and marks_link.packet_paint({"t": 10.}, now=10.) is None
 
 
+def test_the_posts_are_told_where_they_stand(lib):
+  model = Model()
+  model.laneLineProbs = [.6, .95, .95, .1]
+  said = drive(lib, S20, until=50., road=Posts(S20), answers=True, model=model)
+  seen = np.array([[p["x"] / 100 + way, p["y"] / 100, p["h"] / 100, p["o"], p["x"] / 100] for way, one in said for p in one["posts"] if p["a"] > .9])
+  assert len(seen) > 60 and seen[:, 3].mean() > .95 and np.abs(seen[:, 1] - LANE / 2).max() < .5
+  assert ((seen[:, 2] > .55) & (seen[:, 2] < 1.01)).all() and seen[:, 4].max() > 14
+  off = np.abs(seen[:, :1] - Posts.AT).min(1)
+  assert np.median(off) < .5 and np.percentile(off, 90) < 1.
+  assert {int(Posts.AT[np.abs(Posts.AT - x).argmin()]) for x in seen[:, 0]} >= set(range(24, 57, 4))
+
+
+def test_the_packet_moves_the_posts_on():
+  told = {"t": 10., "speed": 10., "turn": 0., "posts": [{"i": 7, "x": 2000, "y": 165, "h": 75, "o": 1, "a": 1.}, {"i": 8, "x": -900, "y": 165, "h": 75, "o": 1, "a": 1.}]}
+  assert marks_link.packet_posts(told, now=10.5) == [{"i": 7, "x": 1500, "y": 165, "h": 75, "o": 1, "a": 1.}]
+  assert marks_link.packet_posts(told, now=11.5) == marks_link.packet_posts({"t": 10.}, now=10.1) == marks_link.packet_posts(None) == []
+
+
 def test_what_is_no_band_is_none(lib):
-  assert not any(one["guides"] or any(m["k"] == "h" for m in one["marks"]) for _, one in drive(lib, S20, answers=True))
+  assert not any(one["guides"] or one["posts"] or any(m["k"] == "h" for m in one["marks"]) for _, one in drive(lib, S20, answers=True))
 
 
 def test_the_packet_has_the_bands_while_they_are_new():

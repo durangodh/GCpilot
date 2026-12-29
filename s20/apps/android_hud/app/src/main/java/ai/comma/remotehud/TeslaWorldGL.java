@@ -29,6 +29,7 @@ import java.util.ArrayList;
  * 젯슨이 있으면 카메라로 찾은 주변 차·트럭·오토바이·사람도 그린다(s20/hud/cars_link.py 의 "cars").
  * 횡단보도·정지선·화살표와 횡단보도 예고 마름모, 빗금 친 안전지대는 젯슨이 노면에서 읽은 것이고(s20/hud/marks_link.py 의
  * "marks"), 분홍·초록 유도선도 그렇다("guides"). 차선이 노란색인지, 두 줄인지도 젯슨이 알려 준다("paint").
+ * 선 위에 선 차단봉도 그린다("posts").
  * 차 모양(assets/tesla_car.bin, tesla_others.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
  * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
  * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
@@ -646,6 +647,7 @@ final class TeslaWorldGL {
         shadow(0f, egoZ, 1.5f, 3.2f, 1f);
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        posts(s.optJSONArray("posts"));
         beginCars();
         for (int i = 1; i >= 0; i--) {
             if (!carShown(i)) continue;
@@ -915,6 +917,56 @@ final class TeslaWorldGL {
         flat[flatCount++] = color[1];
         flat[flatCount++] = color[2];
         flat[flatCount++] = strength;
+    }
+
+    private static final int POSTS_MAX = 40;
+    private static final float POST_HALF = 0.075f, POST_FAR = 55f;
+    private static final float[] POST_ORANGE = linear(0xFF6A1E), POST_WHITE = linear(0xF2F4F6);
+    /** 둥글게 보이게 세로로 나눈 띠의 밝기 */
+    private static final float[] POST_SHADE = {0.45f, 0.8f, 1f, 0.8f, 0.45f};
+
+    /** 차단봉. 카메라를 보는 얇은 판을 둥근 봉처럼 칠해 세운다. 차에 가려지게 깊이를 켠 채로 부른다. */
+    private void posts(JSONArray list) {
+        if (list == null || list.length() == 0) return;
+        GLES20.glUseProgram(flatProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(flatProgram, "uVp"), 1, false, viewProjection, 0);
+        flatCount = 0;
+        for (int i = 0; i < list.length() && i < POSTS_MAX; i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null) continue;
+            float x = -(float) o.optDouble("y", Double.NaN) / 100f, z = -(float) o.optDouble("x", Double.NaN) / 100f;
+            float high = clamp((float) o.optDouble("h", 75d) / 100f, 0.4f, 1.2f);
+            float k = clamp((float) o.optDouble("a", 0d), 0f, 1f) * (1f - smooth(POST_FAR * 0.45f, POST_FAR, -z)) * smooth(-12f, -7f, -z);
+            if (!(Math.abs(x) < 20f && Math.abs(z) < 100f) || k < 0.02f) continue;
+            // 나타나고 사라질 때는 길어지고 짧아진다: 뒤가 비치지 않으므로 색을 흐리게 할 수 없다
+            high *= Math.min(1f, 0.25f + k);
+            boolean orange = o.optInt("o") == 1;
+            float dx = eye[2] - z, dz = x - eye[0], n = (float) Math.hypot(dx, dz) + 1e-6f;   // 카메라에서 본 옆 방향
+            dx *= POST_HALF / n;
+            dz *= POST_HALF / n;
+            int bands = orange ? 5 : 1;
+            for (int b = 0; b < bands && flatCount + POST_SHADE.length * 36 <= flat.length; b++) {
+                float[] color = orange && b % 2 == 0 ? POST_ORANGE : POST_WHITE;
+                float y0 = high * b / bands, y1 = high * (b + 1) / bands;
+                for (int q = 0; q < POST_SHADE.length; q++) {
+                    float a = 2f * q / POST_SHADE.length - 1f, c = 2f * (q + 1) / POST_SHADE.length - 1f, light = POST_SHADE[q] * k;
+                    postVertex(x + a * dx, y0, z + a * dz, color, light);
+                    postVertex(x + c * dx, y0, z + c * dz, color, light);
+                    postVertex(x + a * dx, y1, z + a * dz, color, light);
+                    postVertex(x + c * dx, y0, z + c * dz, color, light);
+                    postVertex(x + c * dx, y1, z + c * dz, color, light);
+                    postVertex(x + a * dx, y1, z + a * dz, color, light);
+                }
+            }
+        }
+        flush(GLES20.GL_TRIANGLES);
+    }
+
+    private void postVertex(float x, float y, float z, float[] color, float light) {
+        flat[flatCount++] = x;
+        flat[flatCount++] = y;
+        flat[flatCount++] = z;
+        for (int i = 0; i < 3; i++) flat[flatCount++] = ROAD[i] + (color[i] - ROAD[i]) * light;
     }
 
     /** 오목할 수 있는 다각형(화살표)을 귀 자르기로 세모로 나눈다. */

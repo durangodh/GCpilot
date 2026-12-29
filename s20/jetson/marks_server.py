@@ -15,7 +15,9 @@ TCP, the phone connects. Frames both ways: 4 letters, uint32 length (big endian)
           "guides": [{"i", "c", "y", "s", "a"}]: the bands, p pink or g green, m to the left of the middle of our lane
           17 m ahead, and how much farther to the left a metre;
           "paint": of each of the model's four lines its stripes (s solid, d dashed) and color ("ss:y"), or null;
-          "border": the yellow line ahead beyond which others come toward us, [[x...], [y to the left...]], or null}
+          "border": the yellow line ahead beyond which others come toward us, [[x...], [y to the left...]], or null;
+          "posts": [{"i", "x", "y", "h", "o", "a"}]: posts on the lines, cm ahead, to the left and high, o 1 orange with
+          white bands or 0 white}
           ERR1 a text
 """
 import io
@@ -42,6 +44,7 @@ TURNED = .002      # rad (and 2 cm of height) the camera may move before all is 
 KINDS = {"crosswalk": "w", "stopLine": "s", "arrow": "a", "symbol": "d", "hatch": "h"}
 FAR = 60.          # m
 HATCHED = 45.      # m: farther ahead its stripes run into one another on the screen
+STANDING = 40      # posts
 MOST, STRIPES = 60, 50  # outlines in one answer, and as many more pieces of hatched ground
 
 
@@ -92,7 +95,8 @@ class Finder:
       self.marks.means(numbers(told["way"], 2, -1))
     self.marks.signal, self.marks.changes = int(told.get("signal", 0)), int(told.get("changes", 0))
     message = self.marks.message()
-    return {"t": t, "marks": outlines(message), "guides": bands(message), "paint": paint(message), "border": border(message)}
+    return {"t": t, "marks": outlines(message), "guides": bands(message), "paint": paint(message), "border": border(message),
+            "posts": posts(message)}
 
   def look(self, told, jpegs, x, lines, probs, edges, stds):
     picture = told["picture"]
@@ -159,6 +163,13 @@ def paint(message):
     if line["seen"] and line["alpha"] > .3 and -1 <= line["place"] <= 2 and line["style"] in STYLES:
       out[line["place"] + 1] = STYLES[line["style"]] + ":" + line["color"][0]
   return out
+
+
+def posts(message):
+  """what stands on the lines"""
+  told = [{"i": int(one["id"]), "x": round(100 * one["x"]), "y": round(-100 * one["y"]), "h": round(100 * one["height"]), "o": int(one["striped"]),
+           "a": round(float(one["alpha"]), 2)} for one in message["posts"] if one["alpha"] > .02 and -12 < one["x"] < FAR]
+  return sorted(told, key=lambda one: abs(one["x"]))[:STANDING]
 
 
 def border(message):

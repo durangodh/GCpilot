@@ -322,7 +322,7 @@ def add_blinker(pkt):
 def add_cars(pkt, cars, marks, onroad, v_ego):
   """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
   leads the camera knows too; "light", the lamps of the traffic light ahead, from the same program; and what is painted
-  on the road (s20/hud/marks_link.py): "marks", "guides" and "paint". Each only with a Jetson set in 설정 > Jetlink and its switch
+  on the road (s20/hud/marks_link.py): "marks", "guides", "posts" and "paint". Each only with a Jetson set in 설정 > Jetlink and its switch
   there on (off by default); with nothing of a program wanted it ends within a second or two and the Jetson gets nothing to do."""
   try:
     jetson = onroad and bool(raw_text("JetlinkAddress"))
@@ -343,9 +343,10 @@ def add_cars(pkt, cars, marks, onroad, v_ego):
       if light is not None:
         pkt["light"] = light
     if want_marks:
-      from s20.hud.marks_link import packet_guides, packet_marks, packet_paint
+      from s20.hud.marks_link import packet_guides, packet_marks, packet_paint, packet_posts
       told = marks.latest()
       pkt["marks"], pkt["guides"] = packet_marks(told), packet_guides(told)
+      pkt["posts"] = packet_posts(told)
       paint = packet_paint(told)
       if paint is not None:
         pkt["paint"] = paint
