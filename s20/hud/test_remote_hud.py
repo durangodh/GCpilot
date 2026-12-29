@@ -241,7 +241,7 @@ class TestRemoteHud(unittest.TestCase):
     g = rh.gps_fields(self.gps_sm(int(wall) - 300, published_ns=mono - 250_000_000), wall, mono)
     self.assertEqual((g["lat"], g["lon"], g["acc"], g["sats"]), (37.1234567, 127.7654321, 4.2, 18))
     self.assertEqual(g["ageMs"], 300)
-    self.assertAlmostEqual(g["yawRate"], 0.2)  # 0.01 1/m * 20 m/s, left positive
+    self.assertAlmostEqual(g["yawRate"], -0.2)  # to the right with 0.01 1/m at 20 m/s; the packet is left positive
     self.assertTrue(g["ok"])
     # this phone's clock far off the fix's UTC time: the time since publishing
     g = rh.gps_fields(self.gps_sm(int(wall) + 60_000, published_ns=mono - 250_000_000), wall, mono)

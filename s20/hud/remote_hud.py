@@ -399,7 +399,7 @@ def gps_fields(sm, wall_ms=None, mono_ns=None):
   ageMs: how long ago the fix was measured, on the S20's own clocks, so the two phones' clocks need not agree:
   the fix's UTC time against this phone's wall clock when that is plausible (from the publish time up to 2 s before
   it), else the time since the GNSS bridge published it. vEgo (m/s) and yawRate (rad/s, left positive, controlsd's
-  measured curvature * speed) let the HUD phone carry the fix forward between fixes. ok: fresh (2 s) and at most
+  measured curvature * speed, turned round) let the HUD phone carry the fix forward between fixes. ok: fresh (2 s) and at most
   15 m accuracy; when not ok the HUD phone keeps the vehicle GPS."""
   try:
     if not sm.seen["gpsLocationExternal"]:
@@ -429,7 +429,7 @@ def gps_fields(sm, wall_ms=None, mono_ns=None):
       "bearing": round(fin(f(g, "bearingDeg")), 1), "bearingAcc": round(fin(f(g, "bearingAccuracyDeg"), 180.0), 1),
       "alt": round(fin(f(g, "altitude")), 1), "sats": int(fin(f(g, "satelliteCount"))),
       "ageMs": int(round(age)), "vEgo": round(v_ego, 2),
-      "yawRate": round(fin(f(ctl, "curvature")) * v_ego, 4),
+      "yawRate": round(-fin(f(ctl, "curvature")) * v_ego, 4),  # controlsState.curvature: right positive
       "ok": age <= GPS_OK_AGE_MS and 0.0 < acc <= GPS_OK_ACCURACY_M,
     }
   except Exception:  # noqa: BLE001  optional: no GPS field rather than no HUD
