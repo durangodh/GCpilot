@@ -77,6 +77,35 @@ class Road:
     return np.concatenate([full, uv.ravel()]).astype(np.uint8).tobytes()
 
 
+class Exit(Road):
+  """a yellow line with hatched ground beyond it to the left from 30 to 60 m, dashes to the right and one more lane there; a green band in our
+  lane, and a pink one in the other, that leads away to the right. shade: as dark as beside houses, lit by the blue sky alone"""
+  HATCH, LEAN = (30., 60.), -.04
+  GREEN, PINK = (100, 128, 112), (118, 123, 144)
+
+  def __init__(self, focal, shade=False):
+    super().__init__(focal)
+    self.shade = shade
+
+  def picture(self, way):
+    x, y = self.x + way, self.y
+    color = np.stack([88 + 5 * np.sin(x * 9.1) * np.sin(y * 7.3), np.full(len(x), 128.), np.full(len(x), 128.)], 1)
+    color[(np.abs(y) < .27)] = self.GREEN
+    color[(np.abs(y + LANE - self.LEAN * (self.x - 17.)) < .27)] = self.PINK
+    color[(np.abs(y + LANE / 2) < .075) & (x % 8 < 3) | (np.abs(y + 1.5 * LANE) < .075)] = WHITE, 128, 128
+    d = y - LANE / 2
+    a, b = self.HATCH
+    stripes = (np.abs((x + d) % 2.5 - 1.25) < .2) & (d > .15) & (d < 2.4) & (x > a) & (x < b)
+    color[(np.abs(d) < .075) | (np.abs(d - 2.4) < .075) & (x > a) & (x < b) | stripes] = 170, 83, 148
+    if self.shade:
+      light = color[:, 0] * .55
+      color = np.stack([light, *((color[:, n] - 128) * .55 + tint * (light + 7) + 128 for n, tint in ((1, .19), (2, -.19)))], 1)
+    full = np.tile(np.array([150., 128., 128.]), (WIDTH * HEIGHT, 1))
+    full[self.at] = color
+    uv = full[:, 1:].reshape(HEIGHT // 2, 2, WIDTH // 2, 2, 2).mean((1, 3))
+    return np.concatenate([full[:, 0], uv.ravel()]).astype(np.uint8).tobytes()
+
+
 class Model:
   def __init__(self):
     x = [192. * (n / 32) ** 2 for n in range(33)]
@@ -93,9 +122,9 @@ def serving(lib):
   return port[0]
 
 
-def drive(lib, focal, until=52., speed=SPEED, begin=300000.):
+def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=False):
   """what is told on the way there: [(where the car was, marks)]"""
-  road, link, model, said = Road(focal), Link("127.0.0.1", serving(lib)), Model(), []
+  road, link, model, said = road or Road(focal), Link("127.0.0.1", serving(lib)), Model(), []
   link.sock.settimeout(20)
   now = [0.]
   sent = marks_link.Road(link, lambda: (begin + now[0], road.picture(speed * now[0])), lambda answer, *_: said.append(answer), clock=lambda: now[0])
@@ -117,7 +146,7 @@ def drive(lib, focal, until=52., speed=SPEED, begin=300000.):
     now[0] += .05
   link.close()
   assert 50_000 < picture_of.size < 400_000
-  return [((one["t"] - begin) * speed, one["marks"]) for one in said]
+  return [((one["t"] - begin) * speed, one if answers else one["marks"]) for one in said]
 
 
 def middle(mark):
@@ -143,6 +172,33 @@ def test_what_is_on_the_road_is_told_where_it_is(lib, focal):
     assert max(ahead for _, _, ahead in seen[kind]) > 14, kind  # and early enough
   sides = {round(y / LANE) for _, y, _ in seen["a"]}
   assert sides == {0, -1}  # one in each lane
+
+
+@pytest.mark.parametrize("focal, shade", [(S20, False), (S20, True), (FE, False)])
+def test_the_bands_and_the_hatched_ground_are_told_where_they_are(lib, focal, shade):
+  said = drive(lib, focal, until=48., road=Exit(focal, shade), answers=True)
+  late = [one for way, one in said if way > 12]
+  bands = {c: [g for one in late for g in one["guides"] if g["c"] == c and g["a"] > .9] for c in "pg"}
+  for c, y, lean in (("g", 0., 0.), ("p", -LANE, Exit.LEAN)):
+    assert len(bands[c]) > .9 * len(late), c
+    assert abs(np.median([g["y"] for g in bands[c]]) - y) < .2 and abs(np.median([g["s"] for g in bands[c]]) - lean) < .021, c
+  assert max(len(one["guides"]) for one in late) == 2
+  a, b = Exit.HATCH
+  seen = np.array([[x + way, y, x] for way, one in said for m in one["marks"] if m["k"] == "h" and m["a"] > .6 for x, y in [middle(m)]])
+  assert len(seen) > 100 and {m["c"] for one in late for m in one["marks"] if m["k"] == "h"} == {"w" if shade else "y"}  # the blue sky hides the yellow
+  assert ((seen[:, 1] > LANE / 2 - .3) & (seen[:, 1] < LANE / 2 + 3.)).all()
+  assert np.percentile(seen[:, 0], 2) > a - 5 and np.percentile(seen[:, 0], 98) < b + 9 and seen[:, 2].max() > 12
+  assert max(len(one["marks"]) for one in late) <= marks_server.MOST + marks_server.STRIPES
+
+
+def test_what_is_no_band_is_none(lib):
+  assert not any(one["guides"] or any(m["k"] == "h" for m in one["marks"]) for _, one in drive(lib, S20, answers=True))
+
+
+def test_the_packet_has_the_bands_while_they_are_new():
+  told = {"t": 10., "guides": [{"i": 3, "c": "p", "y": -3.3, "s": .02, "a": 1., "more": 0}]}
+  assert marks_link.packet_guides(told, now=10.5) == [{"i": 3, "c": "p", "y": -3.3, "s": .02, "a": 1.}]
+  assert marks_link.packet_guides(told, now=11.5) == marks_link.packet_guides(None) == marks_link.packet_guides({"t": 10.}, now=10.1) == []
 
 
 def test_the_packet_moves_them_on():

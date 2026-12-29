@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Runs on the Jetson: crosswalks, stop lines, arrows and the diamonds before a crosswalk, read off the road in the road
-camera's picture (road_marks/), for the HUD's picture only. No neural network and no GPU: C++ and numpy on one processor
-core, at the lowest priority, so the driving model does not notice it.
+"""Runs on the Jetson: crosswalks, stop lines, arrows, the diamonds before a crosswalk, hatched ground and the pink and
+green bands that lead to an exit, read off the road in the road camera's picture (road_marks/), for the HUD's picture
+only. No neural network and no GPU: C++ and numpy on one processor core, at the lowest priority, so the driving model
+does not notice it.
 
 The phone (s20/hud/marks_link.py) sends ten times a second what the car did and what the driving model sees of the lanes,
 and with every other one of them, once the car has gone a few metres on, the part of the picture with the road in it.
@@ -9,8 +10,10 @@ and with every other one of them, once the car has gone a few metres on, the par
 TCP, the phone connects. Frames both ways: 4 letters, uint32 length (big endian), the payload.
   phone:  MOVE uint32 length of a JSON, the JSON, and with a picture uint32 length of the first JPEG and two of them: the
           brightness, and at half its size the color, U above V
-  Jetson: MARK JSON {"t": the moment, "marks": [{"i", "k", "c", "a", "p": [x, y, ...]}]}: a number that stays the same, the
-          kind, its color, how much of it is there 0..1, and its outline in cm, x ahead of the camera, y to the left
+  Jetson: MARK JSON {"t": the moment, "marks": [{"i", "k", "c", "a", "p": [x, y, ...]}], a number that stays the same, the
+          kind, its color, how much of it is there 0..1, and its outline in cm, x ahead of the camera, y to the left;
+          "guides": [{"i", "c", "y", "s", "a"}]: the bands, p pink or g green, m to the left of the middle of our lane
+          17 m ahead, and how much farther to the left a metre}
           ERR1 a text
 """
 import io
@@ -34,9 +37,10 @@ HEAD, LENGTH = struct.Struct(">4sI"), struct.Struct(">I")
 MAX_PAYLOAD = 1 << 22
 SILENT = 20.0      # s: the phone is gone without closing
 TURNED = .002      # rad (and 2 cm of height) the camera may move before all is laid out anew
-KINDS = {"crosswalk": "w", "stopLine": "s", "arrow": "a", "symbol": "d"}
+KINDS = {"crosswalk": "w", "stopLine": "s", "arrow": "a", "symbol": "d", "hatch": "h"}
 FAR = 60.          # m
-MOST = 60          # outlines in one answer
+HATCHED = 45.      # m: farther ahead its stripes run into one another on the screen
+MOST, STRIPES = 60, 50  # outlines in one answer, and as many more pieces of hatched ground
 
 
 def numbers(value, *shape):
@@ -72,20 +76,21 @@ class Finder:
     self._to(t, *now)
     model = told.get("model")
     if model is None:
-      return {"t": t, "marks": []}
+      return {"t": t, "marks": [], "guides": []}
     x = numbers(model["x"], -1).astype(np.float32)
     lines, edges = numbers(model["lines"], 4, len(x)).astype(np.float32), numbers(model["edges"], 2, len(x)).astype(np.float32)
     probs, stds = numbers(model["probs"], 4).astype(np.float32), numbers(model["stds"], 2).astype(np.float32)
     if len(x) < 10 or not x[0] < 3 or not x[-1] > 50 or not (np.diff(x) > 0).all() or not (np.abs(lines[:, 0]) < 25).all():
-      return {"t": t, "marks": []}
+      return {"t": t, "marks": [], "guides": []}
     if jpegs:
       self.look(told, jpegs, x, lines, probs, edges, stds)
     if self.marks.placed is None:  # it has seen nothing yet
-      return {"t": t, "marks": []}
+      return {"t": t, "marks": [], "guides": []}
     if told.get("way") is not None:
       self.marks.means(numbers(told["way"], 2, -1))
     self.marks.signal, self.marks.changes = int(told.get("signal", 0)), int(told.get("changes", 0))
-    return {"t": t, "marks": outlines(self.marks.message())}
+    message = self.marks.message()
+    return {"t": t, "marks": outlines(message), "guides": bands(message)}
 
   def look(self, told, jpegs, x, lines, probs, edges, stds):
     picture = told["picture"]
@@ -125,16 +130,21 @@ TO_UV = np.round((np.arange(256) - 128) * 224 / 255 + 128).astype(np.uint8)
 
 
 def outlines(message):
-  out = []
+  out, hatched = [], []
   for one in message["marks"]:
     kind = KINDS.get(one["kind"])
     xy = np.asarray(one["xy"], float).reshape(-1, 2)
-    if kind is None or one["alpha"] <= .02 or len(xy) < 3 or xy[:, 0].min() > FAR or xy[:, 0].max() < -12:
+    if kind is None or one["alpha"] <= .02 or len(xy) < 3 or xy[:, 0].min() > (HATCHED if kind == "h" else FAR) or xy[:, 0].max() < -12:
       continue
-    out.append((float(xy[:, 0].min()), {"i": int(one["id"]), "k": kind, "c": one["color"][0], "a": round(float(one["alpha"]), 2),
-                                        "p": np.round(xy * (100, -100)).astype(int).ravel().tolist()}))
-  out.sort(key=lambda one: one[0])
-  return [one for _, one in out[:MOST]]
+    (hatched if kind == "h" else out).append((float(xy[:, 0].min()), {"i": int(one["id"]), "k": kind, "c": one["color"][0], "a": round(float(one["alpha"]), 2),
+                                                                      "p": np.round(xy * (100, -100)).astype(int).ravel().tolist()}))
+  return [one for some, most in ((hatched, STRIPES), (out, MOST)) for _, one in sorted(some, key=lambda one: one[0])[:most]]
+
+
+def bands(message):
+  """the colored bands that lead to an exit, along the middle of a lane"""
+  return [{"i": int(one["id"]), "c": one["color"][0], "y": -one["y"], "s": -one["lean"], "a": one["alpha"]}
+          for one in message["guides"] if one["alpha"] > .02][:4]
 
 
 def read(sock, n):

@@ -155,7 +155,8 @@ def run(address=jetson_address, connect=Link, seconds=None):
 
   def written(answer, speed, turn):
     shift = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()  # the camera's clock
-    write_json(MARKS_FILE, {"t": answer["t"] - shift, "speed": speed, "turn": turn, "marks": answer["marks"]}, separators=(",", ":"))
+    write_json(MARKS_FILE, {"t": answer["t"] - shift, "speed": speed, "turn": turn, "marks": answer["marks"],
+                            "guides": answer.get("guides", [])}, separators=(",", ":"))
 
   def picture_of(seen):
     t, buf = seen
@@ -230,6 +231,16 @@ def packet_marks(told, now=None):
       if max(p[::2]) > -1200:
         out.append({**one, "p": p})
     return out
+  except (KeyError, TypeError, ValueError):
+    return []
+
+
+def packet_guides(told, now=None):
+  """the colored bands on the road for the packet: [{i, c p pink or g green, y m to the left of the middle of our lane 17 m ahead, s how much
+  farther to the left a metre, a}]. They go with the lane, so nothing has to be moved on"""
+  try:
+    dt = (time.monotonic() if now is None else now) - told["t"]
+    return [{key: one[key] for key in "icysa"} for one in told["guides"]] if 0 <= dt < SHOWN_S else []
   except (KeyError, TypeError, ValueError):
     return []
 

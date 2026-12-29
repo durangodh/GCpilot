@@ -8,11 +8,16 @@ import numpy as np
 
 DAY = 34.                          # marks.light, by day
 LAMPS = -.10                       # U of the road by its brightness: less, and lamps light it, however bright the picture is
-AMBER = .085                       # V: they are so yellow or red that no color can be told
-AHEAD = np.arange(8., 26., .5)
+AMBER = .085                       # V: they, or the ground, are so yellow or red that no color can be told
+NIGHT = np.arange(6., 26., .5)     # ahead, in the dark
+AHEAD = NIGHT[4:]                  # and by day
 ACROSS = np.arange(-6., 6.01, .1)  # m from the middle of our lane, left positive
 WIDE = .25, .95                    # a band
 PAINTED = .55                      # of its length: there are white arrow heads in it, and cars on it
+MIDST = 17.                        # m ahead, where it is told how far to the side one is
+LEANS = np.arange(-.09, .091, .03)  # a band may lead away from our lane, by so much a metre
+SHADE, PAINT = (.045, .05), 1.1    # pink, green: in the shade all is blue, and a band is told by its color and light against the road's
+PAVED = 14, 12, .4                 # steps of ACROSS, red ones among them, in so much of the length: the ground is red there, not a band
 FAR = np.arange(14., 62.)          # posts
 ASIDE = np.arange(-.45, .46, .1)
 HIGH = np.arange(.25, .75, .1)
@@ -20,7 +25,6 @@ ORANGE, ROW = 9., 9                # so much more than the road, over so many me
 HIDES = 2.6                        # m from the middle of a car: its lamps are red
 
 # In the dark. All colors by the brightness of their place
-NIGHT = np.arange(6., 26., .5)     # ahead: headlights reach no farther than AHEAD
 BESIDE = 7, 8                      # steps of ACROSS from a place in a band: there is road
 TINT, EDGE = .05, .055             # of a band; more than white paint would have there
 EVEN, MOST = .085, .27             # paint has the same color all along and is pale. What shines on the road is neither
@@ -49,18 +53,19 @@ def blur(z):
 
 
 class Guide:
-  __slots__ = ('name', 'color', 'off', 'hits', 'alpha')
+  __slots__ = ('name', 'color', 'off', 'lean', 'hits', 'alpha')
 
-  def __init__(self, name, color, off):
-    self.name, self.color, self.off, self.hits, self.alpha = name, color, off, 1, 0.
+  def __init__(self, name, color, off, lean):
+    self.name, self.color, self.off, self.lean, self.hits, self.alpha = name, color, off, lean, 1, 0.
 
 
 class Colors:
   def __init__(self):
     self.guides, self.names, self.posts, self.time = [], 0, [0., 0.], None
+    self.bands = []                       # those of this look: y (left positive) MIDST m ahead, and how much farther to the left a metre
 
   def reset(self):
-    self.guides, self.posts = [], [0., 0.]
+    self.guides, self.posts, self.bands = [], [0., 0.], []
 
   def see(self, marks, picture, uv_offset, x, lines, probs, cars):
     """x, lines, probs: the model's lane lines (y left positive); cars: x, y of the others"""
@@ -72,7 +77,7 @@ class Colors:
       good = (u > 2) & (u < width - 3) & (v > 2) & (v < height - 1)
       at = uv_offset + np.where(good, v, 0) // 2 * marks.uv_stride + np.where(good, u, 0) // 2 * 2
       return picture[at].astype(np.float32) - 128, picture[at + 1].astype(np.float32) - 128, good, np.where(good, v, 0) * marks.stride + np.where(good, u, 0)
-    dark = marks.light < DAY
+    dark, self.bands = marks.light < DAY, []
     if max(probs[1], probs[2]) >= .4:
       middle = (lines[1] + lines[2]) / 2 if min(probs[1], probs[2]) > .4 else lines[1] - 1.7 if probs[1] > probs[2] else lines[2] + 1.7
       way = np.interp(NIGHT, x, middle)
@@ -81,9 +86,13 @@ class Colors:
       if good.sum() > 1000:
         dark = dark or np.median(u[good]) / (np.median(light[good]) + 7) < LAMPS
       if dark:
-        self.follow(self.by_night(light, u, v, good, [(cx, cy - np.interp(cx, x, middle)) for cx, cy in cars]))
+        found = [(*f, 0.) for f in self.by_night(light, u, v, good, [(cx, cy - np.interp(cx, x, middle)) for cx, cy in cars])]
       else:
-        self.bands(color, x, middle)
+        n = len(NIGHT) - len(AHEAD)
+        found = self.by_day(light[n:], u[n:], v[n:], good[n:])
+      self.follow(found)
+      here, runs = float(np.interp(MIDST, x, middle)), float(np.interp(MIDST + 5, x, middle) - np.interp(MIDST - 5, x, middle)) / 10
+      self.bands = [(here + off, runs + lean) for _, off, lean in found]
     elif dark:
       self.follow([])
     for n in (0, 1):                      # by night lamps and what shines on the road look the same; posts.py sees them nearby
@@ -138,33 +147,51 @@ class Colors:
         found.append((name, off))
     return found
 
-  def bands(self, color, x, middle):
-    way = np.interp(AHEAD, x, middle)
-    u, v, good, _ = color(AHEAD[:, None], way[:, None] + ACROSS, 0.)
+  @staticmethod
+  def by_day(light, u, v, good):
+    """the bands: (color, where across, MIDST m ahead, how much farther to the left a metre). light, u, v: at AHEAD x ACROSS"""
     enough = good.sum(1) > 40
     if enough.sum() < 15:
-      return
-    u, v, good = u[enough], v[enough], good[enough]
-    u -= np.nanmedian(np.where(good, u, np.nan), 1)[:, None]
-    v -= np.nanmedian(np.where(good, v, np.nan), 1)[:, None]
-    found = []
+      return []
+    light, u, v, good, ahead = light[enough], u[enough], v[enough], good[enough], AHEAD[enough]
+    l0, u0, v0 = (median(z, good, 1)[:, None] for z in (light, u, v))
+    gain = (light + 7) / (l0 + 7)
+    tu, tv = ((z - z0 * gain) / (light + 7) for z, z0 in ((u, u0), (v, v0)))
+    u, v = u - u0, v - v0
+    wide, red, much = PAVED
+    ground = np.cumsum(np.pad((tv > SHADE[0]) & (tu > -tv) & good, ((0, 0), (1, 0))), 1)
+    if (np.max(ground[:, wide:] - ground[:, :-wide], 1) >= red).mean() > much or np.median(v0 / (l0 + 7)) > AMBER:
+      return []
     # a yellow line is far less blue than either, a blue one much more
-    for name, on in (('pink', (v > 6) & (u > -.45 * v)), ('green', (v < -5) & (u > v) & (u < -.5 * v))):
-      rows = good.sum(0)
-      part = np.where(rows >= 12, (on & good).sum(0) / np.maximum(rows, 1), 0.) > PAINTED
-      found += [(name, float(ACROSS[a:b].mean())) for a, b in pieces(part)]
-    self.follow(found)
+    pink = (v > 6) & (u > -.45 * v) | (tv > SHADE[0]) & (tu > -.7 * tv) & (gain > PAINT)
+    green = (v < -5) & (u > v) & (u < -.5 * v) | (tv < -SHADE[1]) & (tu > tv) & (tu < -.5 * tv) & (gain > PAINT)
+    rows, places, found = np.arange(len(ahead))[:, None], np.arange(len(ACROSS)), {'pink': [], 'green': []}
+    for lean in LEANS:
+      at = places + np.round((ahead - MIDST) * lean / .1).astype(int)[:, None]
+      inside = (at >= 0) & (at < len(ACROSS))
+      at = at.clip(0, len(ACROSS) - 1)
+      there = good[rows, at] & inside
+      count = there.sum(0)
+      for name, on in (('pink', pink), ('green', green)):
+        part = np.where(count >= 12, (on[rows, at] & there).sum(0) / np.maximum(count, 1), 0.)
+        found[name] += [(part[a:b].mean() - .3 * abs(lean), float(ACROSS[a:b].mean()), float(lean)) for a, b in pieces(part > PAINTED)]
+    bands = []
+    for name, some in found.items():
+      for _, off, lean in sorted(some, reverse=True):      # each once, as it leads
+        if all(name != n or abs(off - o) >= .8 for n, o, _ in bands):
+          bands.append((name, off, lean))
+    return bands
 
   def follow(self, found):
     free = list(self.guides)
-    for name, off in found:
+    for name, off, lean in found:
       old = min((g for g in free if g.color == name and abs(g.off - off) < .8), key=lambda g: abs(g.off - off), default=None)
       if old is None:
         self.names += 1
-        self.guides.append(Guide(self.names, name, off))
+        self.guides.append(Guide(self.names, name, off, lean))
       else:
         free.remove(old)
-        old.off, old.hits = old.off + .5 * (off - old.off), min(old.hits + 1, 6)
+        old.off, old.lean, old.hits = old.off + .5 * (off - old.off), old.lean + .5 * (lean - old.lean), min(old.hits + 1, 6)
     for g in free:
       g.hits -= 1
     self.guides = [g for g in self.guides if g.hits > 0]
@@ -196,5 +223,5 @@ class Colors:
     for g in self.guides:
       g.alpha = min(g.alpha + step / .4, 1.) if g.hits >= 3 else max(g.alpha - step / .4, 0.)
     width = width or 3.4
-    return [dict(id=g.name, color=g.color, y=round(-g.off, 2), lane=int(np.clip(round(-g.off / width), -3, 3)), alpha=round(g.alpha, 2))
+    return [dict(id=g.name, color=g.color, y=round(-g.off, 2), lean=round(-g.lean, 3), lane=int(np.clip(round(-g.off / width), -3, 3)), alpha=round(g.alpha, 2))
             for g in self.guides if g.alpha > 0], [bool(p >= 1.) for p in self.posts]

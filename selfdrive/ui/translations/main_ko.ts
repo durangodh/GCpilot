@@ -37,11 +37,11 @@
     </message>
     <message>
         <source>Crosswalks and arrows on the HUD</source>
-        <translation>HUD에 횡단보도·정지선·화살표 표시</translation>
+        <translation>HUD에 횡단보도·화살표·유도선 표시</translation>
     </message>
     <message>
-        <source>The Jetson reads crosswalks, stop lines and arrows off the road for the HUD&apos;s Tesla mode. For display only.</source>
-        <translation>젯슨이 노면의 횡단보도, 정지선, 화살표를 읽어 허드의 테슬라모드에 그려요. 화면 표시용이고 주행에는 쓰지 않아요.</translation>
+        <source>The Jetson reads crosswalks, stop lines, arrows, hatched ground and the pink and green bands to an exit off the road for the HUD&apos;s Tesla mode. For display only.</source>
+        <translation>젯슨이 노면의 횡단보도, 정지선, 화살표, 안전지대와 분홍·초록 유도선을 읽어 허드의 테슬라모드에 그려요. 화면 표시용이고 주행에는 쓰지 않아요.</translation>
     </message>
     <message>
         <source>Automatic (USB or Ethernet)</source>

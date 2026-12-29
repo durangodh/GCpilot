@@ -968,7 +968,7 @@ JetlinkPanel::JetlinkPanel(QWidget *parent) : ListWidget(parent) {
   lights = new ParamControl("HudJetsonLights", tr("Traffic light on the HUD"),
                             tr("The Jetson reads the lamps of the traffic light ahead for the HUD's Tesla mode. It can be wrong: look at the real light. For display only."), "", this);
   marks = new ParamControl("HudJetsonMarks", tr("Crosswalks and arrows on the HUD"),
-                           tr("The Jetson reads crosswalks, stop lines and arrows off the road for the HUD's Tesla mode. For display only."), "", this);
+                           tr("The Jetson reads crosswalks, stop lines, arrows, hatched ground and the pink and green bands to an exit off the road for the HUD's Tesla mode. For display only."), "", this);
   addItem(cars);
   addItem(lights);
   addItem(marks);

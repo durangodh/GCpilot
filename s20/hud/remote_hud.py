@@ -322,8 +322,8 @@ def add_blinker(pkt):
 def add_cars(pkt, cars, marks, onroad, v_ego):
   """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
   leads the camera knows too; "light", the lamps of the traffic light ahead, from the same program; and what is painted
-  on the road (s20/hud/marks_link.py): "marks". Each only with a Jetson set in 설정 > Jetlink and its switch there on (off
-  by default); with nothing of a program wanted it ends within a second or two and the Jetson gets nothing to do."""
+  on the road (s20/hud/marks_link.py): "marks" and "guides". Each only with a Jetson set in 설정 > Jetlink and its switch
+  there on (off by default); with nothing of a program wanted it ends within a second or two and the Jetson gets nothing to do."""
   try:
     jetson = onroad and bool(raw_text("JetlinkAddress"))
     want_cars, want_light, want_marks = (jetson and raw_int(key, 0, 0, 1) == 1 for key in
@@ -343,8 +343,9 @@ def add_cars(pkt, cars, marks, onroad, v_ego):
       if light is not None:
         pkt["light"] = light
     if want_marks:
-      from s20.hud.marks_link import packet_marks
-      pkt["marks"] = packet_marks(marks.latest())
+      from s20.hud.marks_link import packet_guides, packet_marks
+      told = marks.latest()
+      pkt["marks"], pkt["guides"] = packet_marks(told), packet_guides(told)
   except Exception as e:  # noqa: BLE001  the HUD keeps going without them
     print(f"remote_hud: cars: {e}", flush=True)
 

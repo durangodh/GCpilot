@@ -27,7 +27,8 @@ import java.util.ArrayList;
  * 테슬라모드의 3D 도로 화면: 내 차 뒤 위에서 보는 카메라, 모델의 차선·도로 끝·주행 경로, 앞차.
  *
  * 젯슨이 있으면 카메라로 찾은 주변 차·트럭·오토바이·사람도 그린다(s20/hud/cars_link.py 의 "cars").
- * 횡단보도·정지선·화살표와 횡단보도 예고 마름모는 젯슨이 노면에서 읽은 것이다(s20/hud/marks_link.py 의 "marks").
+ * 횡단보도·정지선·화살표와 횡단보도 예고 마름모, 빗금 친 안전지대는 젯슨이 노면에서 읽은 것이고(s20/hud/marks_link.py 의
+ * "marks"), 분홍·초록 유도선도 그렇다("guides").
  * 차 모양(assets/tesla_car.bin, tesla_others.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
  * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
  * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
@@ -107,6 +108,22 @@ final class TeslaWorldGL {
         long born, seen;
         boolean told;                           // 이번 묶음에 들어 있었나
     }
+
+    /** 노면의 분홍·초록 유도선 하나. y 는 내 차로 가운데에서 왼쪽 +, 17 m 앞에서. lean 은 1 m 앞으로 갈 때 더 왼쪽으로 가는 만큼. */
+    private static final class Guide {
+        boolean pink, told;
+        float y, lean, from, strength;          // from: 차에서 얼마 앞부터 있나. 지나온 만큼 뒤로 늘어난다
+        long born, seen;
+    }
+
+    private static final int GUIDES_MAX = 3;
+    private static final long GUIDE_WAIT_MS = 300L, GUIDE_HOLD_MS = 900L;
+    private static final float GUIDE_AT = 17f, GUIDE_FROM = 6f, GUIDE_FAR = 50f, GUIDE_HALF = 0.26f;
+    private final ArrayList<Guide> guides = new ArrayList<>();
+    /** 차로 번호가 밀린 뒤 이만큼은 젯슨의 답이 아직 옛 차로 기준일 수 있다. */
+    private static final long GUIDE_LATE_MS = 2500L;
+    private long guidesMovedAt = -GUIDE_LATE_MS;
+    private float guidesMoved;
 
     private static final int OTHERS_MAX = 16;
     /** 잠깐 잘못 본 것은 그리지 않는다. */
@@ -217,6 +234,9 @@ final class TeslaWorldGL {
             if (!fresh && Math.abs(moved) > 1.4f) {
                 jump = true;
                 shiftLanes(moved < 0f ? 1 : -1);
+                for (Guide one : guides) one.y += moved;   // 유도선은 도로에 그대로 있다
+                guidesMoved = moved;
+                guidesMovedAt = SystemClock.elapsedRealtime();
             }
         }
         for (int i = 0; i < 4; i++) {
@@ -265,6 +285,7 @@ final class TeslaWorldGL {
         readLead(leads[1], s.optJSONObject("lead2"), speed, dt, fresh);
         if (leads[1].shown && leads[0].shown && Math.abs(leads[1].d - leads[0].d) < 4f) leads[1].shown = false;
         readOthers(s.optJSONArray("cars"), speed, dt, fresh);
+        readGuides(s.optJSONArray("guides"), speed, dt, fresh);
 
         // 카메라: 차선변경은 옆으로 돌아 보고, 커브는 안쪽을 본다.
         long now = SystemClock.elapsedRealtime();
@@ -398,6 +419,48 @@ final class TeslaWorldGL {
         }
     }
 
+    private void readGuides(JSONArray list, int speed, float dt, boolean fresh) {
+        long now = SystemClock.elapsedRealtime();
+        if (fresh) guides.clear();
+        boolean late = now - guidesMovedAt < GUIDE_LATE_MS;
+        for (Guide one : guides) one.told = false;
+        for (int i = 0; list != null && i < list.length() && i < 8; i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null) continue;
+            float y = (float) o.optDouble("y", Double.NaN), lean = (float) o.optDouble("s", Double.NaN);
+            if (Float.isNaN(y) || Float.isNaN(lean) || Math.abs(y) > 8f || Math.abs(lean) > 0.3f || o.optDouble("a", 0d) < 0.3d) continue;
+            boolean pink = "p".equals(o.optString("c"));
+            Guide best = null;
+            for (Guide one : guides) {
+                if (!one.told && one.pink == pink && Math.abs(one.y - y) < (best == null ? 1.2f : Math.abs(best.y - y))) best = one;
+            }
+            if (best == null) {
+                boolean old = false;                // 옮기기 전 자리로 온 것
+                for (Guide one : guides) old |= late && one.pink == pink && Math.abs(one.y - y - guidesMoved) < 1.2f;
+                if (old || guides.size() >= 2 * GUIDES_MAX) continue;
+                best = new Guide();
+                best.pink = pink;
+                best.y = y;
+                best.lean = lean;
+                best.from = GUIDE_FROM;
+                best.born = now;
+                guides.add(best);
+            }
+            best.y = toward(best.y, y, 0.4f, dt);
+            best.lean = toward(best.lean, lean, 0.6f, dt);
+            best.told = true;
+            best.seen = now;
+        }
+        for (int i = guides.size() - 1; i >= 0; i--) {
+            Guide one = guides.get(i);
+            one.from = Math.max(-13f, one.from - speed / 3.6f * dt);
+            boolean shows = now - one.born >= GUIDE_WAIT_MS && now - one.seen < (late ? GUIDE_LATE_MS : GUIDE_HOLD_MS);
+            one.strength = clamp(one.strength + (shows ? dt / 0.4f : -dt / 0.4f), 0f, 1f);
+            // 나타나기도 전에 안 보이게 된 것은 바로 잊는다.
+            if (one.strength <= 0f && now - one.seen >= (now - one.born < GUIDE_WAIT_MS ? 200L : late ? GUIDE_LATE_MS : GUIDE_HOLD_MS)) guides.remove(i);
+        }
+    }
+
     /** 레이더가 이미 앞차로 그리고 있는 차 */
     private boolean underLead(Other one) {
         for (int i = 0; i < 2; i++) {
@@ -509,7 +572,7 @@ final class TeslaWorldGL {
         if (enabled) {
             ribbon(path, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false);
         }
-        marks(s.optJSONArray("marks"));
+        paintedRoad(s.optJSONArray("marks"));
         int speed = s.optInt("speed", 0);
 
         // 그림자, 그다음 차(먼 차부터가 아니라 깊이로 가린다)
@@ -713,21 +776,23 @@ final class TeslaWorldGL {
 
     // ── 노면 표시 ────────────────────────────────────────────────────────
 
-    private static final float[] MARK_WHITE = linear(0xEDEFF2), MARK_YELLOW = linear(0xF2C14E), MARK_BLUE = linear(0x6FA8FF);
-    private static final int MARKS_MAX = 60, MARK_POINTS = 24;
+    private static final float[] MARK_WHITE = linear(0xEDEFF2), MARK_YELLOW = linear(0xF2C14E), MARK_BLUE = linear(0x6FA8FF),
+            GUIDE_PINK = linear(0xF07FA8), GUIDE_GREEN = linear(0x3FBF77);
+    private static final int MARKS_MAX = 110, MARK_POINTS = 24;
     private static final float MARK_FAR = 60f;
     private final float[] markX = new float[MARK_POINTS], markZ = new float[MARK_POINTS];
     private final int[] markLeft = new int[MARK_POINTS];
 
     /** 보내는 쪽이 지금 자리로 옮기고 나타남과 사라짐도 정해 보낸다. 여기서는 그대로 칠한다. */
-    private void marks(JSONArray list) {
-        if (list == null || list.length() == 0) return;
+    private void paintedRoad(JSONArray list) {
+        if ((list == null || list.length() == 0) && guides.isEmpty()) return;
         GLES20.glUseProgram(markProgram);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(markProgram, "uVp"), 1, false, viewProjection, 0);
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         flatCount = 0;
-        for (int i = 0; i < list.length() && i < MARKS_MAX; i++) {
+        for (int i = 0; i < guides.size() && i < GUIDES_MAX; i++) band(guides.get(i));
+        for (int i = 0; list != null && i < list.length() && i < MARKS_MAX; i++) {
             JSONObject mark = list.optJSONObject(i);
             JSONArray p = mark == null ? null : mark.optJSONArray("p");
             if (p == null || p.length() < 6 || p.length() > MARK_POINTS * 2 || p.length() % 2 != 0) continue;
@@ -758,6 +823,42 @@ final class TeslaWorldGL {
             GLES20.glDisableVertexAttribArray(c);
         }
         GLES20.glDisable(GLES20.GL_BLEND);
+    }
+
+    /** 유도선 하나를 내 차로의 선을 따라 칠한다. 주행 경로보다 위에 있어야 내 차로의 것도 보인다. */
+    private void band(Guide g) {
+        if (g.strength <= 0.01f || lanes[1].n == 0 || lanes[2].n == 0) return;
+        float px0 = 0f, px1 = 0f, pz = 0f, pk = 0f;
+        for (float x = g.from; x <= GUIDE_FAR; x += 2f) {
+            float left = lanes[1].at(x), right = lanes[2].at(x);
+            float middle = laneSeen[1] > 0.4f == laneSeen[2] > 0.4f ? (left + right) / 2f : laneSeen[1] > laneSeen[2] ? left + 1.7f : right - 1.7f;
+            // 본 데(26 m)보다 멀리는 차로를 따라 간다.
+            float y = middle - g.y - g.lean * clamp(x - GUIDE_AT, -GUIDE_AT, 18f);
+            float k = 0.92f * g.strength * (1f - smooth(GUIDE_FAR * 0.4f, GUIDE_FAR, x)) * smooth(-13f, -7f, x)
+                    * (g.from > -13f ? smooth(g.from - 0.1f, g.from + 4f, x) : 1f);
+            if (x > g.from && flatCount + 36 <= flat.length) {
+                float[] c = g.pink ? GUIDE_PINK : GUIDE_GREEN;
+                bandVertex(px0, pz, c, pk);
+                bandVertex(px1, pz, c, pk);
+                bandVertex(y - GUIDE_HALF, -x, c, k);
+                bandVertex(px1, pz, c, pk);
+                bandVertex(y + GUIDE_HALF, -x, c, k);
+                bandVertex(y - GUIDE_HALF, -x, c, k);
+            }
+            px0 = y - GUIDE_HALF;
+            px1 = y + GUIDE_HALF;
+            pz = -x;
+            pk = k;
+        }
+    }
+
+    private void bandVertex(float x, float z, float[] color, float strength) {
+        flat[flatCount++] = x;
+        flat[flatCount++] = z;
+        flat[flatCount++] = color[0];
+        flat[flatCount++] = color[1];
+        flat[flatCount++] = color[2];
+        flat[flatCount++] = strength;
     }
 
     /** 오목할 수 있는 다각형(화살표)을 귀 자르기로 세모로 나눈다. */
