@@ -336,7 +336,7 @@ public final class MainActivity extends Activity {
         LinearLayout statusCard = card();
         statusCard.addView(text("실시간 상태", 18.0f, Color.WHITE, Typeface.BOLD));
         serviceValue = addStatusRow(statusCard, "HUD 서비스");
-        eonValue = addStatusRow(statusCard, "S20Fe 데이터  UDP 7210");
+        eonValue = addStatusRow(statusCard, "S20 데이터  UDP 7210");
         mapValue = addStatusRow(statusCard, "지도 영상  TCP 7211");
         usbValue = addStatusRow(statusCard, "외부 HUD USB");
         fpsValue = addStatusRow(statusCard, "전송 FPS");
@@ -756,10 +756,10 @@ public final class MainActivity extends Activity {
         kakaoButton.setTextColor(navApp == 3 ? Color.WHITE : Color.LTGRAY);
         boolean pending = !AppPrefs.pendingNavRequest(this).isEmpty();
         navValue.setText(pending ? (s.eonConnected ?
-                (HudService.navSelectionSupported ? "S20Fe에 선택 반영 중…" : "S20Fe 코드 업데이트 후 선택이 반영됩니다.") :
-                "S20Fe 연결 후 선택이 반영됩니다.") : (navApp == 0
+                (HudService.navSelectionSupported ? "S20에 선택 반영 중…" : "S20 코드 업데이트 후 선택이 반영됩니다.") :
+                "S20 연결 후 선택이 반영됩니다.") : (navApp == 0
                 ? "자동으로 실행할 내비게이션이 없습니다."
-                : "S20Fe와 연결되면 선택한 내비를 함께 사용합니다."));
+                : "S20과 연결되면 선택한 내비를 함께 사용합니다."));
 
         setStatus(serviceValue, s.running ? "실행 중" : "중지됨", s.running ? GREEN : RED);
         String eonStatus;
@@ -820,8 +820,8 @@ public final class MainActivity extends Activity {
                 .setTitle("최초 실행 안내")
                 .setMessage("1. 알림 권한을 허용합니다.\n\n"
                         + "2. 외부 HUD 를 연결합니다. USB 권한은 루트로 자동 설정됩니다.\n\n"
-                        + "3. 앱 상단에서 티맵/네이버/카카오를 선택할 수 있습니다. 선택은 S20Fe에도 반영됩니다.\n\n"
-                        + "S20Fe와 " + HudService.PHONE_NAME + "은 같은 네트워크에서 UDP 7210 / TCP 7211 통신이 가능해야 합니다.")
+                        + "3. 앱 상단에서 티맵/네이버/카카오를 선택할 수 있습니다. 선택은 S20에도 반영됩니다.\n\n"
+                        + "S20과 이 HUD 폰은 같은 네트워크에서 UDP 7210 / TCP 7211 통신이 가능해야 합니다.")
                 .setPositiveButton("권한 확인", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
@@ -1087,7 +1087,7 @@ public final class MainActivity extends Activity {
             boolean hasKey = !AppPrefs.getClaudeApiKey(this).isEmpty();
             boolean mic = checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED;
             voiceStatus.setText("Claude API 키(선택): " + (hasKey ? "저장됨" : "없음") + "   마이크: " + (mic ? "허용" : "미허용")
-                    + "\nS20Fe 리모컨 버튼 설정에서 '음성 비서 (AI)'를 버튼에 배정하세요."
+                    + "\nS20 리모컨 버튼 설정에서 '음성 비서 (AI)'를 버튼에 배정하세요."
                     + "\n직접 명령 예: 최저 크루즈 속도 얼마야? / 조향비 설정 찾아줘"
                     + "\n설정값 변경은 음성 버튼을 다시 눌러 확인하세요. 주행 중에는 크루즈·종방향 설정만 변경됩니다.");
         };

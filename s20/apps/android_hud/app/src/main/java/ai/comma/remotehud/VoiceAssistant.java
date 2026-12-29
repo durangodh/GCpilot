@@ -607,7 +607,7 @@ public final class VoiceAssistant {
                 }
             }
         }
-        return new JSONObject().put("ok", false).put("error", "S20Fe 응답 없음(연결 확인)");
+        return new JSONObject().put("ok", false).put("error", "S20 응답 없음(연결 확인)");
     }
 
     private static final String[][] WARNINGS = {
@@ -626,7 +626,7 @@ public final class VoiceAssistant {
         JSONObject s = packetReader.get();
         long age = packetAgeMs.getAsLong();
         if (s == null || age > 3_000L) {
-            return new JSONObject().put("ok", false).put("error", "S20Fe 데이터 없음(연결 확인)");
+            return new JSONObject().put("ok", false).put("error", "S20 데이터 없음(연결 확인)");
         }
         JSONObject out = new JSONObject().put("ok", true);
         JSONArray warnings = new JSONArray();
@@ -666,7 +666,7 @@ public final class VoiceAssistant {
 
     static String systemLabel(String action) {
         if ("pull".equals(action)) return "git pull";
-        if ("reboot".equals(action)) return "S20Fe 재부팅";
+        if ("reboot".equals(action)) return "S20 재부팅";
         return "git pull + 재부팅";
     }
 
@@ -682,7 +682,7 @@ public final class VoiceAssistant {
         long deadline = SystemClock.elapsedRealtime() + 150_000L;
         while (SystemClock.elapsedRealtime() < deadline) {
             if (mySession != session) return;
-            show(State.THINKING, systemLabel(action), "S20Fe 에서 실행 중", 0);
+            show(State.THINKING, systemLabel(action), "S20 에서 실행 중", 0);
             SystemClock.sleep(1_000L);
             JSONObject st = askEon(new JSONObject().put("op", "system_status").put("job", job));
             if (st.optBoolean("running")) continue;
@@ -690,12 +690,12 @@ public final class VoiceAssistant {
                 finish(st.optBoolean("ok") ? State.RESULT : State.ERROR, systemLabel(action), st.optString("result"));
                 return;
             }
-            if (action.contains("reboot") && "S20Fe 응답 없음(연결 확인)".equals(st.optString("error"))) {
-                finish(State.RESULT, systemLabel(action), "S20Fe 재부팅 중");
+            if (action.contains("reboot") && "S20 응답 없음(연결 확인)".equals(st.optString("error"))) {
+                finish(State.RESULT, systemLabel(action), "S20 재부팅 중");
                 return;
             }
         }
-        finish(State.ERROR, systemLabel(action), "시간 초과(S20Fe 상태 확인)");
+        finish(State.ERROR, systemLabel(action), "시간 초과(S20 상태 확인)");
     }
 
     private void applyPending(JSONObject p, int mySession) {
@@ -721,7 +721,7 @@ public final class VoiceAssistant {
 
     // ── Claude ────────────────────────────────────────────────────────
 
-    private static final String SYSTEM = "너는 제네시스 DH 차량의 오픈파일럿(S20Fe) 외부 HUD 음성 비서다. "
+    private static final String SYSTEM = "너는 제네시스 DH 차량의 오픈파일럿(S20) 외부 HUD 음성 비서다. "
             + "운전 중이므로 최종 답은 한국어 평문 2문장, 70자 안쪽으로 짧게. 마크다운·목록·이모지·출처 표기 금지. "
             + "오픈파일럿 설정 질문이면 search_settings 로 찾는다. 설정 제목은 영어, 설명은 한국어이므로 "
             + "한국어 키워드와 영어 키워드(예: 차간→follow, gap / 가속→accel / 정지→stop)를 함께 넣는다. "
@@ -758,7 +758,7 @@ public final class VoiceAssistant {
                         .put("properties", new JSONObject().put("name", new JSONObject().put("type", "string")))
                         .put("required", new JSONArray().put("name"))));
         t.put(new JSONObject().put("name", "set_setting")
-                .put("description", "설정값 변경. S20Fe 가 범위를 검사하고 주행 중에는 크루즈·종방향 그룹만 바꾼다.")
+                .put("description", "설정값 변경. S20 이 범위를 검사하고 주행 중에는 크루즈·종방향 그룹만 바꾼다.")
                 .put("input_schema", new JSONObject().put("type", "object")
                         .put("properties", new JSONObject()
                                 .put("name", new JSONObject().put("type", "string"))
@@ -775,7 +775,7 @@ public final class VoiceAssistant {
                                         .put("description", "목표 단계 1~4. 0 이면 현재 단계만 읽는다")))
                         .put("required", new JSONArray().put("target"))));
         t.put(new JSONObject().put("name", "system_command")
-                .put("description", "S20Fe git pull / 재부팅. 인게이지 중이 아니면 가능. 바로 실행되지 않고 운전자가 리모컨 "
+                .put("description", "S20 git pull / 재부팅. 인게이지 중이 아니면 가능. 바로 실행되지 않고 운전자가 리모컨 "
                         + "버튼으로 확인해야 실행된다. 'pull 하고 재부팅'은 pull_reboot.")
                 .put("input_schema", new JSONObject().put("type", "object")
                         .put("properties", new JSONObject().put("action", new JSONObject().put("type", "string")
@@ -790,7 +790,7 @@ public final class VoiceAssistant {
                                 .put("delta", new JSONObject().put("type", "integer").put("description", "변화량 km/h")))));
         t.put(new JSONObject().put("name", "vehicle_status")
                 .put("description", "차량 상태 진단: 켜진 경고등, 타이어 공기압(psi), 배터리 전압, 연료·주행가능거리, "
-                        + "엔진오일·냉각수 온도, 열린 문·창문, 주차브레이크, 오파 경고, S20Fe 온도. '차 상태 어때?' 등에 쓴다.")
+                        + "엔진오일·냉각수 온도, 열린 문·창문, 주차브레이크, 오파 경고, S20 온도. '차 상태 어때?' 등에 쓴다.")
                 .put("input_schema", new JSONObject().put("type", "object").put("properties", new JSONObject())));
         t.put(new JSONObject().put("name", "car_wiper")
                 .put("description", "앞 유리 와이퍼를 한 번 닦는다(B-CAN). 워셔액은 나오지 않는다(이 차는 B-CAN 으로 "

@@ -63,8 +63,8 @@ final class GpsSourcePolicy {
     static int current(int source, long fixMs, long nowMs) {
         return fixMs <= 0 || nowMs < fixMs || nowMs - fixMs >= 3000 ? WAITING : source;
     }
-    /** HudService 가 시작할 때 기기 이름(S20 / S9)으로 바꾼다. */
-    static volatile String phoneName = "S20";
+    /** 이 앱이 도는 폰의 이름(PhoneName). */
+    static volatile String phoneName = "HUD";
 
     static String label(int source) {
         switch (source) {

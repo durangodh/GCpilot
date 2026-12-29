@@ -3311,7 +3311,7 @@ public final class HudService extends Service {
         c.restoreToCount(save);
 
         if (!live) {
-            view.waiting(c, p, linkStale ? lang("S20Fe 연결 끊김", "S20Fe LINK LOST")
+            view.waiting(c, p, linkStale ? lang("S20 연결 끊김", "S20 LINK LOST")
                     : lang("차량 데이터 대기", "WAITING FOR VEHICLE"), lastEonAddress);
             resetCountdown();
         } else {
@@ -3931,7 +3931,7 @@ public final class HudService extends Service {
             scratchRect.set(307f, 296f, 645f, 356f);
             c.drawRoundRect(scratchRect, 10f, 10f, p);
             String statusText = linkStale
-                    ? lang("S20Fe 연결 끊김", "S20Fe LINK LOST")
+                    ? lang("S20 연결 끊김", "S20 LINK LOST")
                     : lang("차량 데이터 대기", "WAITING FOR VEHICLE");
             text(c, p, statusText, DRIVE_CX, 322f, 24f,
                     Color.rgb(255, 148, 118), Paint.Align.CENTER);
@@ -5310,7 +5310,7 @@ public final class HudService extends Service {
             remoteCmd = r.optString("cmd", "");
             remoteOk = r.optBoolean("ok", false);
             String why = r.optString("why", "");
-            remoteResult = remoteOk ? "S20Fe 수신" : why.isEmpty() ? "차단" : "차단 · " + why;
+            remoteResult = remoteOk ? "S20 수신" : why.isEmpty() ? "차단" : "차단 · " + why;
             remoteShowUntil = now + Math.max(0L, REMOTE_EVENT_MS - Math.max(0, r.optInt("age", 0)));
         }
         int link = r.optInt("link", 0);
@@ -5863,10 +5863,10 @@ public final class HudService extends Service {
         int red = Color.argb(255, 201, 34, 49);
         // 1줄: C2 온도·C2 사용률, 2줄: S9 온도·S9 사용률, 오른쪽에 두 줄 높이 TPMS 카드
         eonBoxRect(c, p, 15f, 15f, 135f, 100f, cpuTemp > 80d ? red : green190, 2f, white);
-        eonTextIn(c, p, "Fe \u00B0C", 15f, 15f, 135f, 38f, 26f, white);
+        eonTextIn(c, p, "S20 \u00B0C", 15f, 15f, 135f, 38f, 26f, white);
         eonTextIn(c, p, String.format(Locale.US, "%.0f\u00B0C", cpuTemp), 15f, 53f, 135f, 62f, 46f, white);
         eonBoxRect(c, p, 160f, 15f, 135f, 100f, cpuUse > 90d ? red : green190, 2f, white);
-        eonTextIn(c, p, "Fe CPU", 160f, 15f, 135f, 38f, 26f, white);
+        eonTextIn(c, p, "S20 CPU", 160f, 15f, 135f, 38f, 26f, white);
         eonTextIn(c, p, String.format(Locale.US, "%.0f%%", cpuUse), 160f, 53f, 135f, 62f, 46f, white);
 
         long statsNow = SystemClock.elapsedRealtime();
@@ -7322,7 +7322,7 @@ public final class HudService extends Service {
 
     private static final long STATS_PERIOD_MS = 3000L;
     /** HUD 에 보이는 휴대폰 이름(S20 / S9). */
-    static final String PHONE_NAME = PhoneName.of(Build.MODEL);
+    static final String PHONE_NAME = PhoneName.HUD;
 
     /** 진단 로그를 EON(7714/trace)으로 올린다. 평소 1분, USB 기록이 생기면 10초 간격. */
     private void logUploadLoop() {

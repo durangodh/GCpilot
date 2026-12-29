@@ -1,15 +1,12 @@
 package ai.comma.remotehud;
 
-/** HUD 에 표시하는 휴대폰 이름. S20(SM-G98x)이 기본이고, S9(SM-G96x)에서만 S9 로 보인다. */
+/** 화면에 표시하는 두 폰의 이름: 이 앱이 도는 폰은 기종과 상관없이 HUD, 운전용 폰은 S20. */
 final class PhoneName {
     static boolean isS20(String model) {
         return model != null && model.startsWith("SM-G98");
     }
 
-    static String of(String model) {
-        if (model != null && model.startsWith("SM-G96")) return "S9";
-        return "S20";
-    }
+    static final String HUD = "HUD";
 
     private PhoneName() { }
 }
