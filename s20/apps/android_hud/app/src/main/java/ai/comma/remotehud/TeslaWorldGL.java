@@ -213,6 +213,22 @@ final class TeslaWorldGL {
         return leads[i].speed;
     }
 
+    /** 내 차를 3D 로 그리지 않는다: 부르는 쪽이 egoRear 자리에 G80모드의 차 그림을 얹는다. 그림자와 바닥의 빛은 남는다. */
+    boolean egoPicture;
+    private static final float PICTURE_TURN = 0.4f;
+
+    /** 내 차 뒷바퀴가 바닥에 닿는 줄: {가운데 x, y, 폭}. 화면 좌표. */
+    boolean egoRear(float[] out) {
+        float[] left = new float[2], right = new float[2], front = new float[2];
+        float z = CAR_LENGTH - FRONT_X - 0.35f;
+        if (!project(-0.93f, 0f, z, left) || !project(0.93f, 0f, z, right) || !project(0f, 0f, -FRONT_X, front)) return false;
+        // 카메라가 옆으로 돌면 차의 앞뒤가 옆으로 벌어진다: 그 가운데에 세운다
+        out[0] = (left[0] + right[0]) / 4f + front[0] / 2f;
+        out[1] = (left[1] + right[1]) / 2f;
+        out[2] = Math.abs(right[0] - left[0]);
+        return true;
+    }
+
     /** 내 차가 화면에서 차지하는 네모(사각지대 표시용). */
     void egoBounds(RectF out) {
         float[] p = new float[2];
@@ -308,6 +324,7 @@ final class TeslaWorldGL {
         }
         float ahead = path.at(45f);
         float wantAz = laneChange != 0 ? -laneChange * 17f : speed < 4 ? 0f : clamp(-ahead * 1.4f, -13f, 13f);
+        if (egoPicture) wantAz *= PICTURE_TURN;   // 뒤에서 본 그림은 옆에서 본 모습이 없다
         float ck = fresh ? 1f : dt / (0.9f + dt);
         azimuth += (wantAz - azimuth) * ck;
         elevation += ((laneChange != 0 ? 14.5f : 13f) - elevation) * ck;
@@ -657,7 +674,7 @@ final class TeslaWorldGL {
         }
         double accel = s.optDouble("accel", 0d);
         boolean braking = s.optBoolean("brakeLights") || speed == 0 || accel < -0.6d;
-        car(CAR, 0f, egoZ, 0f, PAINT_EGO, braking, 1f);
+        if (!egoPicture) car(CAR, 0f, egoZ, 0f, PAINT_EGO, braking, 1f);
         others();
 
         // 켜진 브레이크등은 빛이 번진다. 앞차의 빛은 내 차에 가리고(깊이), 서로 더해진다.
@@ -667,7 +684,8 @@ final class TeslaWorldGL {
         for (int i = 1; i >= 0; i--) {
             if (carShown(i) && leads[i].kind == CAR && (leads[i].accel < -0.6f || leads[i].speed == 0)) brakeGlow(leads[i].y, leadZ(i));
         }
-        if (braking) brakeGlow(0f, egoZ);
+        if (braking && egoPicture) brakeFloor(0f, egoZ);
+        else if (braking) brakeGlow(0f, egoZ);
         GLES20.glDepthMask(true);
         GLES20.glDisable(GLES20.GL_BLEND);
 
@@ -1033,7 +1051,12 @@ final class TeslaWorldGL {
         float rear = z + CAR_LENGTH / 2f + 0.06f;
         glow(x - 0.72f, 0.87f, rear, 0.62f, 0.34f, false, 0.85f);
         glow(x + 0.72f, 0.87f, rear, 0.62f, 0.34f, false, 0.85f);
-        glow(x, 0.02f, rear + 0.9f, 1.5f, 1.3f, true, 0.30f);   // 바닥에 비친 빛
+        brakeFloor(x, z);
+    }
+
+    /** 바닥에 비친 브레이크등 빛 */
+    private void brakeFloor(float x, float z) {
+        glow(x, 0.02f, z + CAR_LENGTH / 2f + 0.06f + 0.9f, 1.5f, 1.3f, true, 0.30f);
     }
 
     /** 가운데가 밝고 가장자리로 사라지는 빛 한 장: 차 뒷면에 세우거나(false) 바닥에 눕힌다(true). */

@@ -3221,8 +3221,12 @@ public final class HudService extends Service {
         long now = SystemClock.elapsedRealtime();
         c.drawColor(TeslaView.BACKGROUND);
 
+        teslaWorld.egoPicture = egoCar != null && !egoCar.isRecycled();
         boolean world = live && s.optBoolean("worldValid", true) && teslaWorld.draw(s, enabled);
-        if (world) view.world(c, p, teslaWorld.frame());
+        if (world) {
+            view.world(c, p, teslaWorld.frame());
+            if (teslaWorld.egoPicture) drawTeslaEgo(c, p, s);
+        }
 
         // 지도: G80모드 지도(1536x720)에서 내 차가 있는 가운데를 오른쪽 칸 크기로 줄여 보인다.
         p.reset();
@@ -3268,7 +3272,16 @@ public final class HudService extends Service {
         if (!linkStale) {
             Bitmap laneShown = trimmedLane(lane);
             if (laneShown != null) {
-                drawNativeOverlay(c, p, laneShown, TeslaView.MAP_CX - 260f, 604f, TeslaView.MAP_CX + 260f, 684f, Paint.Align.CENTER);
+                float top = 604f, cx = TeslaView.MAP_CX, half = 260f;
+                float[] box = s.optInt("hudNavApp", 1) == 2 ? naverLaneBox(laneShown) : null;
+                if (box != null && (box[0] <= 0.3f || box[0] >= 0.85f)) {
+                    // 네이버는 4차로까지 거리가 상자 옆에 있어 그림 높이가 곧 상자 높이다. 거리가 상자 위에 있는 5차로
+                    // 이상과 상자 크기가 같게(그때가 네이버 화면과 같은 비율이다) 줄이고, 상자를 내 차 표시 밑에 맞춘다.
+                    top = 684f - TESLA_LANE_BOX;
+                    half = TESLA_LANE_BOX * laneShown.getWidth() / (float) laneShown.getHeight() / 2f;
+                    cx = Math.min(TeslaView.MAP_RIGHT - 12f - half, cx + (1f - box[1]) * half);
+                }
+                drawNativeOverlay(c, p, laneShown, cx - half, top, cx + half, 684f, Paint.Align.CENTER);
             }
             drawNativeOverlay(c, p, trafficSignal, 1360f, 20f, 1540f, 92f, Paint.Align.LEFT);
             // 라이트·와이퍼·안전벨트·에어백 등 표시등: G80모드처럼 왼쪽 위(기어와 속도 사이), 켜졌을 때만.
@@ -3358,6 +3371,27 @@ public final class HudService extends Service {
     private final float[] scratchPoint = new float[2];
 
     /** 테슬라모드의 회전 안내 1·2행과 도착정보. */
+    private final float[] teslaEgo = new float[3];
+    /** hud_ego_car.png 에서 바퀴 바깥 폭 / 그림 폭, 바퀴가 바닥에 닿는 줄 / 그림 높이 */
+    private static final float EGO_TYRES = 0.85f, EGO_TYRE_LINE = 0.926f;
+
+    /** 테슬라모드 도로 위의 내 차: G80모드와 같은 그림과 등, 지도 위의 차처럼 흰색. 그림의 바퀴 폭과 바퀴 줄을 3D 도로의 내 차 자리에 맞춘다. */
+    private void drawTeslaEgo(Canvas c, Paint p, JSONObject s) {
+        if (!teslaWorld.egoRear(teslaEgo)) return;
+        float width = teslaEgo[2] / EGO_TYRES, height = egoCar.getHeight() * width / egoCar.getWidth();
+        float bottom = teslaEgo[1] + height * (1f - EGO_TYRE_LINE);
+        scratchRect.set(teslaEgo[0] - width / 2f, bottom - height, teslaEgo[0] + width / 2f, bottom);
+        p.reset();
+        p.setAntiAlias(true);
+        p.setFilterBitmap(true);
+        p.setColorFilter(NAVER_MAP_CAR_WHITE);
+        c.drawBitmap(egoCar, null, scratchRect, p);
+        p.setColorFilter(null);
+        drawEgoBrakeLamps(c, p, scratchRect, s);
+        drawEgoTurnLamps(c, p, scratchRect, s);
+    }
+
+    private static final float TESLA_LANE_BOX = 40f;
     private TeslaMap teslaMap;
     private long teslaMapSince, teslaMapGoneSince;
 
