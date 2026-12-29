@@ -319,12 +319,14 @@ def add_blinker(pkt):
     pkt["voiceCall"] = voice_is_call()
 
 
-def add_cars(pkt, cars, onroad, v_ego):
-  """who else is on the road (s20/hud/cars_link.py), for 테슬라모드: "cars", and "k" (c car, t truck, m motorcycle) in the
-  leads the camera knows too. Only with a Jetson set in 설정 > Jetlink; nothing is added without one."""
+def add_cars(pkt, cars, marks, onroad, v_ego):
+  """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
+  leads the camera knows too; and what is painted on it (s20/hud/marks_link.py): "marks". Only with a
+  Jetson set in 설정 > Jetlink; nothing is added without one."""
   try:
     wanted = onroad and bool(raw_text("JetlinkAddress"))
     cars.keep(wanted)
+    marks.keep(wanted)
     if not wanted:
       return
     from s20.hud.cars_link import packet_fields
@@ -333,6 +335,8 @@ def add_cars(pkt, cars, onroad, v_ego):
     for one, kind in zip(leads, kinds, strict=True):
       if one is not None and kind is not None:
         one["k"] = kind
+    from s20.hud.marks_link import packet_marks
+    pkt["marks"] = packet_marks(marks.latest())
   except Exception as e:  # noqa: BLE001  the HUD keeps going without them
     print(f"remote_hud: cars: {e}", flush=True)
 
@@ -765,7 +769,9 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
   from s20.hud.hud_voice import HudVoice
   hud_voice = HudVoice()  # the HUD app's voice assistant asks about settings (s20/hud/hud_voice.py)
   from s20.hud.cars_link import Helper
-  cars = Helper()  # the cars and people around, found by a Jetson when there is one (s20/hud/cars_link.py)
+  from s20.hud.marks_link import MARKS_FILE
+  # by a Jetson when there is one: the cars and people around (s20/hud/cars_link.py), what is painted on the road (marks_link.py)
+  cars, marks = Helper(), Helper("s20.hud.marks_link", MARKS_FILE)
   last_ack, hud_ip, next_probe, last_status, loops = 0.0, None, 0.0, 0.0, 0
   send_error = None  # last send error printed: the same one (no hotspot: 'Network is unreachable') once, not 10/s
   while running[0]:
@@ -773,6 +779,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
     if not params_extra.get_int("S20Hud"):
       active[0] = False
       cars.keep(False)
+      marks.keep(False)
       with lock:
         maps.drop()
       last_ack, hud_ip = 0.0, None
@@ -798,7 +805,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
           print(f"remote_hud: cluster CAN error ({e})", flush=True)
           cluster = None
       add_blinker(pkt)
-      add_cars(pkt, cars, bool(f(sm["deviceState"], "started", default=False)), fin(f(sm["carState"], "vEgo")))
+      add_cars(pkt, cars, marks, bool(f(sm["deviceState"], "started", default=False)), fin(f(sm["carState"], "vEgo")))
       pkt.update(nav.telemetry((guide or {}).get("source")))
       since = time.monotonic() - last_ack
       unicast = hud_ip is not None and since < HUD_UNICAST_HOLD_S
@@ -843,6 +850,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
     if remaining > 0:
       time.sleep(remaining)
   cars.keep(False)
+  marks.keep(False)
   maps.drop()
   maps.listener.close()
   sock.close()

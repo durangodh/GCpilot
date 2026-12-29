@@ -1,7 +1,9 @@
-# 젯슨: 주변 차·사람 찾기 (HUD 테슬라모드 2단계)
+# 젯슨: 주변 차·사람, 횡단보도·정지선·화살표 (HUD 테슬라모드 2·3단계)
 
-HUD 앱 **테슬라모드**의 3D 도로에 앞차 말고도 옆 차, 마주 오는 차, 트럭, 오토바이, 사람을 그린다. 그리기 전용이고,
-주행(조향·가감속)에는 쓰지 않는다.
+HUD 앱 **테슬라모드**의 3D 도로에 앞차 말고도 옆 차, 마주 오는 차, 트럭, 오토바이, 사람과 노면의 횡단보도, 정지선,
+화살표, 횡단보도 예고 마름모를 그린다. 그리기 전용이고, 주행(조향·가감속)에는 쓰지 않는다.
+
+## 주변 차·사람
 
 ```
 S20  s20/hud/cars_link.py   작은 카메라 그림(640x384)을 1초에 4~5번 젯슨으로 (TCP 5597)
@@ -15,7 +17,20 @@ HUD  TeslaWorldGL.java      그림
 - 빅모델과 다른 프로그램이다. 이것이 죽어도 빅모델과 주행은 그대로다.
 - 설정 > Jetlink 에 주소가 있고 HUD 가 켜져 있을 때만 돈다. 젯슨에 설치하지 않았으면 1분에 한 번쯤 물어보기만 한다.
 
-설치와 지우기는 `install_cars.sh` 첫 줄에 있다. 상태: `journalctl -u npilot-cars -n 20`.
+## 횡단보도·정지선·화살표
 
-`cars/part*.onnx` 는 `make_network.py` 로 만들었다. YOLOX 는 Megvii 의 것(Apache-2.0, `cars/LICENSE`), `places.py` 는
-MIT(`LICENSE`).
+```
+S20  s20/hud/marks_link.py  도로가 있는 부분의 카메라 그림(원래 크기)을 3 m 마다, 많아야 1초에 5번 (TCP 5596)
+젯슨 marks_server.py        그림을 바닥에 펴서 지도로 쌓고(road_marks/core.cc) 모양을 읽음. 신경망·GPU 없음, CPU 한 개
+S20  s20/hud/remote_hud.py  "marks" 로 HUD 앱에. 그 사이 차가 간 만큼 옮겨 보냄
+```
+
+- 시속 86 km 가 넘으면 횡단보도와 정지선, 화살표를 찾지 않는다.
+- 유턴 화살표와 글자(어린이보호구역 등)는 모른다.
+
+## 설치
+
+설치와 지우기는 `install_cars.sh` 첫 줄에 있다. 상태: `journalctl -u npilot-cars -u npilot-marks -n 20`.
+
+`cars/part*.onnx` 는 `make_network.py` 로 만들었다. YOLOX 는 Megvii 의 것(Apache-2.0, `cars/LICENSE`), `places.py` 와
+`road_marks/` 는 MIT(`LICENSE`).

@@ -12,7 +12,8 @@ The settings card "화면 모드" picks what the external HUD shows; it changes 
   it is drawn dashed. The navigation app's map is turned dark (`TeslaMap`), its route and traffic colours stay. It is always dark; the panel brightness follows day and night as in G80모드. When OpenGL fails
   five times in a row the frame falls back to G80모드.
   With a Jetson (`s20/jetson/README.md`) the packet also has `cars`: the cars, trucks, motorcycles and people the road
-  camera sees, drawn beside the radar leads, and `k` in a lead (`t` truck, `m` motorcycle), which gives it that shape.
+  camera sees, drawn beside the radar leads, and `k` in a lead (`t` truck, `m` motorcycle), which gives it that shape;
+  and `marks`: the outlines of crosswalks, stop lines, arrows and diamonds on the road.
 
 `assets/tesla_car.bin` is the car's mesh, `tesla_others.bin` the truck, motorcycle and person (`tools/make_others.py`),
 `tesla_env.bin` the baked light they reflect. `tesla_r.ttf` and `tesla_b.ttf` are renamed subsets of NanumSquare

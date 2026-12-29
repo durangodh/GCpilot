@@ -27,6 +27,7 @@ import java.util.ArrayList;
  * 테슬라모드의 3D 도로 화면: 내 차 뒤 위에서 보는 카메라, 모델의 차선·도로 끝·주행 경로, 앞차.
  *
  * 젯슨이 있으면 카메라로 찾은 주변 차·트럭·오토바이·사람도 그린다(s20/hud/cars_link.py 의 "cars").
+ * 횡단보도·정지선·화살표와 횡단보도 예고 마름모는 젯슨이 노면에서 읽은 것이다(s20/hud/marks_link.py 의 "marks").
  * 차 모양(assets/tesla_car.bin, tesla_others.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
  * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
  * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
@@ -54,7 +55,7 @@ final class TeslaWorldGL {
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
     private EGLContext gl = EGL14.EGL_NO_CONTEXT;
     private EGLSurface surface = EGL14.EGL_NO_SURFACE;
-    private int flatProgram, carProgram, shadowProgram, glowProgram;
+    private int flatProgram, carProgram, shadowProgram, glowProgram, markProgram;
     private final int[] envTextures = new int[3];
     private final float[] envRange = new float[3];
     private final Shape[] shapes = new Shape[4];
@@ -508,6 +509,7 @@ final class TeslaWorldGL {
         if (enabled) {
             ribbon(path, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false);
         }
+        marks(s.optJSONArray("marks"));
         int speed = s.optInt("speed", 0);
 
         // 그림자, 그다음 차(먼 차부터가 아니라 깊이로 가린다)
@@ -709,6 +711,100 @@ final class TeslaWorldGL {
         GLES20.glDisableVertexAttribArray(c);
     }
 
+    // ── 노면 표시 ────────────────────────────────────────────────────────
+
+    private static final float[] MARK_WHITE = linear(0xEDEFF2), MARK_YELLOW = linear(0xF2C14E), MARK_BLUE = linear(0x6FA8FF);
+    private static final int MARKS_MAX = 60, MARK_POINTS = 24;
+    private static final float MARK_FAR = 60f;
+    private final float[] markX = new float[MARK_POINTS], markZ = new float[MARK_POINTS];
+    private final int[] markLeft = new int[MARK_POINTS];
+
+    /** 보내는 쪽이 지금 자리로 옮기고 나타남과 사라짐도 정해 보낸다. 여기서는 그대로 칠한다. */
+    private void marks(JSONArray list) {
+        if (list == null || list.length() == 0) return;
+        GLES20.glUseProgram(markProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(markProgram, "uVp"), 1, false, viewProjection, 0);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        flatCount = 0;
+        for (int i = 0; i < list.length() && i < MARKS_MAX; i++) {
+            JSONObject mark = list.optJSONObject(i);
+            JSONArray p = mark == null ? null : mark.optJSONArray("p");
+            if (p == null || p.length() < 6 || p.length() > MARK_POINTS * 2 || p.length() % 2 != 0) continue;
+            int n = p.length() / 2;
+            boolean good = true;
+            for (int k = 0; k < n; k++) {
+                markX[k] = -(float) p.optDouble(k * 2 + 1, Double.NaN) / 100f;
+                markZ[k] = -(float) p.optDouble(k * 2, Double.NaN) / 100f;
+                good &= Math.abs(markX[k]) < 40f && Math.abs(markZ[k]) < 100f;   // NaN 도 여기서 걸린다
+            }
+            if (!good) continue;
+            String color = mark.optString("c");
+            polygon(n, "y".equals(color) ? MARK_YELLOW : "b".equals(color) ? MARK_BLUE : MARK_WHITE,
+                    clamp((float) mark.optDouble("a", 0d), 0f, 1f) * 0.9f);
+        }
+        if (flatCount > 0) {
+            flatBuffer.clear();
+            flatBuffer.put(flat, 0, flatCount);
+            int p = GLES20.glGetAttribLocation(markProgram, "aP"), c = GLES20.glGetAttribLocation(markProgram, "aC");
+            flatBuffer.position(0);
+            GLES20.glVertexAttribPointer(p, 2, GLES20.GL_FLOAT, false, 24, flatBuffer);
+            GLES20.glEnableVertexAttribArray(p);
+            flatBuffer.position(2);
+            GLES20.glVertexAttribPointer(c, 4, GLES20.GL_FLOAT, false, 24, flatBuffer);
+            GLES20.glEnableVertexAttribArray(c);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, flatCount / 6);
+            GLES20.glDisableVertexAttribArray(p);
+            GLES20.glDisableVertexAttribArray(c);
+        }
+        GLES20.glDisable(GLES20.GL_BLEND);
+    }
+
+    /** 오목할 수 있는 다각형(화살표)을 귀 자르기로 세모로 나눈다. */
+    private void polygon(int n, float[] color, float strength) {
+        double area = 0d;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            area += markX[i] * markZ[j] - markX[j] * markZ[i];
+            markLeft[i] = i;
+        }
+        float way = area < 0d ? -1f : 1f;
+        for (int left = n, tries = 0, i = 0; left > 2 && tries <= left; ) {
+            int a = markLeft[i % left], b = markLeft[(i + 1) % left], c = markLeft[(i + 2) % left];
+            boolean ear = way * cross(a, b, c) > 0f;
+            for (int k = 0; ear && k < left; k++) {
+                int q = markLeft[k];
+                if (q != a && q != b && q != c && way * cross(a, b, q) >= 0f && way * cross(b, c, q) >= 0f && way * cross(c, a, q) >= 0f) ear = false;
+            }
+            if (!ear) {
+                i++;
+                tries++;
+                continue;
+            }
+            if (flatCount + 18 > flat.length) return;
+            markVertex(a, color, strength);
+            markVertex(b, color, strength);
+            markVertex(c, color, strength);
+            int cut = (i + 1) % left;
+            System.arraycopy(markLeft, cut + 1, markLeft, cut, left - cut - 1);
+            left--;
+            tries = 0;
+        }
+    }
+
+    private float cross(int a, int b, int c) {
+        return (markX[b] - markX[a]) * (markZ[c] - markZ[a]) - (markZ[b] - markZ[a]) * (markX[c] - markX[a]);
+    }
+
+    private void markVertex(int i, float[] color, float strength) {
+        flat[flatCount++] = markX[i];
+        flat[flatCount++] = markZ[i];
+        flat[flatCount++] = color[0];
+        flat[flatCount++] = color[1];
+        flat[flatCount++] = color[2];
+        flat[flatCount++] = strength * (1f - smooth(MARK_FAR * 0.45f, MARK_FAR, -markZ[i])) * smooth(-13f, -7f, -markZ[i]);
+    }
+
     private void shadow(float x, float z, float halfW, float halfL, float strength) {
         GLES20.glUseProgram(shadowProgram);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(shadowProgram, "uDark"), strength);
@@ -868,6 +964,10 @@ final class TeslaWorldGL {
     private static final String GLOW_FS =
             "precision mediump float;varying vec2 vQ;uniform vec4 uTint;\n"
             + "void main(){float r=max(0.0,1.0-length(vQ));gl_FragColor=vec4(uTint.rgb,uTint.a*r*r);}";
+    private static final String MARK_VS =
+            "uniform mat4 uVp;attribute vec2 aP;attribute vec4 aC;varying highp vec4 vC;\n"
+            + "void main(){vC=aC;gl_Position=uVp*vec4(aP.x,0.0,aP.y,1.0);}";
+    private static final String MARK_FS = SRGB + "varying highp vec4 vC;void main(){gl_FragColor=vec4(srgb(vC.rgb),vC.a);}";
     private static final String CAR_VS =
             "uniform mat4 uVp;uniform vec4 uPlace;uniform float uUnit;attribute vec3 aP;attribute vec3 aN;varying highp vec3 vP;varying highp vec3 vN;\n"
             + "vec3 turn(vec3 v){return vec3(uPlace.z*v.x+uPlace.w*v.z,v.y,-uPlace.w*v.x+uPlace.z*v.z);}\n"
@@ -929,6 +1029,7 @@ final class TeslaWorldGL {
         flatProgram = program(FLAT_VS, FLAT_FS);
         shadowProgram = program(SHADOW_VS, SHADOW_FS);
         glowProgram = program(GLOW_VS, GLOW_FS);
+        markProgram = program(MARK_VS, MARK_FS);
         loadCar();
         loadLight();
         carProgram = program(CAR_VS, CAR_FS);
@@ -1033,7 +1134,7 @@ final class TeslaWorldGL {
 
     void release() {
         frameReady = false;
-        carProgram = flatProgram = shadowProgram = glowProgram = 0;
+        carProgram = flatProgram = shadowProgram = glowProgram = markProgram = 0;
         if (display != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
             if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);

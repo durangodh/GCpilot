@@ -249,7 +249,8 @@ def run(address=jetson_address, connect=Link, seconds=None):
 
 class Helper:
   """remote_hud's side: has the program run while it is wanted, and gives what it found last"""
-  def __init__(self):
+  def __init__(self, module="s20.hud.cars_link", file=CARS_FILE):
+    self.module, self.file = module, file
     self.process, self.retry_at, self.wait = None, 0.0, 10.0
     self.signature, self.told = None, None
 
@@ -260,21 +261,21 @@ class Helper:
         self.process.kill()
         self.process.wait()
       else:
-        print(f"cars: ended with {self.process.returncode}", flush=True)
+        print(f"{self.module}: ended with {self.process.returncode}", flush=True)
         self.retry_at, self.wait = now + self.wait, min(300.0, 2 * self.wait)
       self.process = None
     if wanted and self.process is None and now >= self.retry_at:
       try:
-        self.process = subprocess.Popen([sys.executable, "-m", "s20.hud.cars_link"], stdin=subprocess.DEVNULL)
+        self.process = subprocess.Popen([sys.executable, "-m", self.module], stdin=subprocess.DEVNULL)
       except OSError as e:
-        print(f"cars: {e}", flush=True)
+        print(f"{self.module}: {e}", flush=True)
         self.retry_at = now + 60.0
 
   def latest(self):
     try:
-      st = os.stat(CARS_FILE)
+      st = os.stat(self.file)
       if (st.st_mtime_ns, st.st_ino) != self.signature:
-        with open(CARS_FILE) as f:
+        with open(self.file) as f:
           self.told = json.load(f)
         self.signature = st.st_mtime_ns, st.st_ino
     except (OSError, ValueError):
