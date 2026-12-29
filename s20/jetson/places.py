@@ -271,7 +271,7 @@ class Cars:
     how fast they go along our way and across it to the right, and which way they face (1: ours, -1: toward us, 0: across)."""
     late = 0. if self.t is None else t - self.t
     self._move(t, speed, turn)
-    self.all = [one for one in self.all if t - one.seen < (GONE if one.hits >= TELLS else .3)]
+    self.all = [one for one in self.all if t - one.seen < max(GONE if one.hits >= TELLS else .3, 1.7 * late)]  # (looks may be far apart)
     found = [one for one in found if one[1] >= OLD and one[0] in SIZES and one[4] - one[2] > 3 and one[5] - one[3] > 3]
     horizon = float(camera.see(np.array([1e4, 0., 0.]))[1])
     found = [one for one in found if one[0] not in VEHICLES or one[3] < horizon + LOWER * camera.focal]
