@@ -96,7 +96,7 @@ main() {
   sudo systemctl enable --now npilot-cars.service npilot-marks.service
   sleep 8
   if ss -ltn | grep -q ':5597 ' && ss -ltn | grep -q ':5596 '; then
-    say "다 됐습니다."
+    say "다 됐습니다. S20 의 설정 > Jetlink 에서 원하는 표시를 켜세요."
   else
     journalctl -u npilot-cars -u npilot-marks -n 25 --no-pager || true
     die "아직 켜지지 않았습니다. 이 화면을 찍어 보내 주세요."

@@ -321,22 +321,24 @@ def add_blinker(pkt):
 
 def add_cars(pkt, cars, marks, onroad, v_ego):
   """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
-  leads the camera knows too; and what is painted on it (s20/hud/marks_link.py): "marks". Only with a
-  Jetson set in 설정 > Jetlink; nothing is added without one."""
+  leads the camera knows too; and what is painted on it (s20/hud/marks_link.py): "marks". Each only with a Jetson set in
+  설정 > Jetlink and its switch there on (off by default); switched off, its program ends within a second or two and the
+  Jetson gets nothing to do."""
   try:
-    wanted = onroad and bool(raw_text("JetlinkAddress"))
-    cars.keep(wanted)
-    marks.keep(wanted)
-    if not wanted:
-      return
-    from s20.hud.cars_link import packet_fields
-    leads = [pkt.get("lead"), pkt.get("lead2")]
-    pkt["cars"], kinds = packet_fields(cars.latest(), leads, v_ego)
-    for one, kind in zip(leads, kinds, strict=True):
-      if one is not None and kind is not None:
-        one["k"] = kind
-    from s20.hud.marks_link import packet_marks
-    pkt["marks"] = packet_marks(marks.latest())
+    jetson = onroad and bool(raw_text("JetlinkAddress"))
+    want_cars, want_marks = (jetson and raw_int(key, 0, 0, 1) == 1 for key in ("HudJetsonCars", "HudJetsonMarks"))
+    cars.keep(want_cars)
+    marks.keep(want_marks)
+    if want_cars:
+      from s20.hud.cars_link import packet_fields
+      leads = [pkt.get("lead"), pkt.get("lead2")]
+      pkt["cars"], kinds = packet_fields(cars.latest(), leads, v_ego)
+      for one, kind in zip(leads, kinds, strict=True):
+        if one is not None and kind is not None:
+          one["k"] = kind
+    if want_marks:
+      from s20.hud.marks_link import packet_marks
+      pkt["marks"] = packet_marks(marks.latest())
   except Exception as e:  # noqa: BLE001  the HUD keeps going without them
     print(f"remote_hud: cars: {e}", flush=True)
 

@@ -20,6 +20,22 @@
         <translation>꺼짐</translation>
     </message>
     <message>
+        <source>Cars and people on the HUD</source>
+        <translation>HUD에 주변 차·사람 표시</translation>
+    </message>
+    <message>
+        <source>The Jetson finds the cars, trucks, motorcycles and people around for the HUD&apos;s Tesla mode. For display only.</source>
+        <translation>젯슨이 주변 차, 트럭, 오토바이, 사람을 찾아 허드의 테슬라모드에 그려요. 화면 표시용이고 주행에는 쓰지 않아요.</translation>
+    </message>
+    <message>
+        <source>Crosswalks and arrows on the HUD</source>
+        <translation>HUD에 횡단보도·정지선·화살표 표시</translation>
+    </message>
+    <message>
+        <source>The Jetson reads crosswalks, stop lines and arrows off the road for the HUD&apos;s Tesla mode. For display only.</source>
+        <translation>젯슨이 노면의 횡단보도, 정지선, 화살표를 읽어 허드의 테슬라모드에 그려요. 화면 표시용이고 주행에는 쓰지 않아요.</translation>
+    </message>
+    <message>
         <source>Automatic (USB or Ethernet)</source>
         <translation>자동 연결 (USB·이더넷)</translation>
     </message>

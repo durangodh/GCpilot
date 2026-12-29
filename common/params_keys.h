@@ -157,6 +157,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"JetlinkStatus", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, STRING}},
     // GC pilot: HUD phone link (s20/hud/remote_hud.py) and nav app data (s20/navi/navid.py)
     {"S20Hud", {PERSISTENT, BOOL, "0"}},
+    {"HudJetsonCars", {PERSISTENT, BOOL, "0"}},   // the cars and people around, found by the Jetson (s20/hud/cars_link.py)
+    {"HudJetsonMarks", {PERSISTENT, BOOL, "0"}},  // crosswalks, stop lines and arrows, read by it (s20/hud/marks_link.py)
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
     {"S20BrightnessAuto", {PERSISTENT, BOOL, "0"}},
     {"S20Brightness", {PERSISTENT, INT, "100"}},

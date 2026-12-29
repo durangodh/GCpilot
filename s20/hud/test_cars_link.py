@@ -153,3 +153,36 @@ def test_packet_leaves_the_radars_car_to_the_radar():
 def test_jpeg_is_what_the_jetson_opens():
   jpeg, _, _ = cars_link.shrink(*nv12())
   assert Image.open(io.BytesIO(jpeg)).size == (640, 384)
+
+
+class Kept:
+  def __init__(self, told):
+    self.told, self.wanted = told, None
+
+  def keep(self, wanted):
+    self.wanted = wanted
+
+  def latest(self):
+    return self.told
+
+
+@pytest.mark.parametrize("address,cars_on,marks_on,onroad", [("auto", 1, 0, True), ("auto", 0, 1, True), ("auto", 1, 1, True), ("auto", None, None, True),
+                                                             ("", 1, 1, True), ("auto", 1, 1, False)])
+def test_each_switch_alone_decides(tmp_path, monkeypatch, address, cars_on, marks_on, onroad):
+  import time
+
+  from s20.hud import remote_hud
+  monkeypatch.setattr(remote_hud.params_extra, "params_dir", lambda: str(tmp_path))
+  monkeypatch.setattr(remote_hud, "_raw_cache", {})
+  for key, value in (("JetlinkAddress", address), ("HudJetsonCars", cars_on), ("HudJetsonMarks", marks_on)):
+    if value is not None:
+      (tmp_path / key).write_text(str(value))
+  now = time.monotonic()
+  cars = Kept({"t": now, "cars": [dict(id=2, kind="car", x=30., y=-3.5, speed=10., across=0., faces=1)]})
+  marks = Kept({"t": now, "speed": 0., "turn": 0., "marks": [{"i": 7, "k": "s", "c": "w", "a": 1., "p": [2000, 150, 2000, -150, 2040, -150]}]})
+  pkt = {"lead": None, "lead2": None}
+  remote_hud.add_cars(pkt, cars, marks, onroad, 10.)
+  want_cars, want_marks = (bool(address) and onroad and bool(on) for on in (cars_on, marks_on))
+  assert (cars.wanted, marks.wanted) == (want_cars, want_marks)
+  assert (len(pkt.get("cars", [])), len(pkt.get("marks", []))) == (want_cars, want_marks)
+  assert want_cars or "cars" not in pkt
