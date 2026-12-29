@@ -9,7 +9,7 @@ while the car stands. The work there is done by one processor core, so nothing h
 sending is right after it has finished a picture, as its own pictures come over the same cable.
 
 Reads modelV2, cameraOdometry, liveCalibration and carState. Writes MARKS_FILE: {"t": monotonic s, "speed", "turn": ours
-then, "marks": as marks_server.py tells them}
+then, "marks", "guides", "paint" and "border": as marks_server.py tells them}. cars_link.py reads the border
 """
 import io
 import json
@@ -18,10 +18,9 @@ import os
 import time
 from collections import deque
 
-from s20.hud.cars_link import CARS_FILE, LENGTH, RETRY, RETRY_MAX, Link, jetson_address
+from s20.hud.cars_link import LENGTH, MARKS_FILE, RETRY, RETRY_MAX, Link, jetson_address
 from s20.util import write_json
 
-MARKS_FILE = os.path.join(os.path.dirname(CARS_FILE), "s20marks.json")
 PORT = 5596
 APART, METRES, STANDING = 4, 3., 10  # a picture so many of the model's after the last one and so far on, or after so many
 EVERY = 2               # of the model's pictures: one message
@@ -156,7 +155,7 @@ def run(address=jetson_address, connect=Link, seconds=None):
   def written(answer, speed, turn):
     shift = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()  # the camera's clock
     write_json(MARKS_FILE, {"t": answer["t"] - shift, "speed": speed, "turn": turn, "marks": answer["marks"],
-                            "guides": answer.get("guides", [])}, separators=(",", ":"))
+                            "guides": answer.get("guides", []), "paint": answer.get("paint"), "border": answer.get("border")}, separators=(",", ":"))
 
   def picture_of(seen):
     t, buf = seen
@@ -243,6 +242,15 @@ def packet_guides(told, now=None):
     return [{key: one[key] for key in "icysa"} for one in told["guides"]] if 0 <= dt < SHOWN_S else []
   except (KeyError, TypeError, ValueError):
     return []
+
+
+def packet_paint(told, now=None):
+  """how the four lane lines are painted, for the packet: "s" or "d" for each stripe, ":" and the color's letter, or None"""
+  try:
+    dt = (time.monotonic() if now is None else now) - told["t"]
+    return told["paint"] if 0 <= dt < SHOWN_S and any(told["paint"]) else None
+  except (KeyError, TypeError, ValueError):
+    return None
 
 
 def main():

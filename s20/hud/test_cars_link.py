@@ -136,6 +136,50 @@ def test_server_survives_rubbish():
   cars_link.Link("127.0.0.1", port).close()  # and it takes the next one
 
 
+def faces_of(speed, his, border, y=3.3, far=60.):
+  """which way somebody is told to face who comes from far in the lane to our left, look by look"""
+  finder, said = cars_server.Finder(None), []
+  x = np.linspace(0, 100, 33)
+  finder.lamps = lambda found: []
+  for n in range(12):
+    at = far + (his - speed) * n * .22
+    if at < 12:
+      break
+    k, u, foot = 1900. / 3, 320 - (y / at) * 1900 / 3, 240 - 48 + 1.22 / at * 1900 / 3
+    box = [3, .8, u - .95 / at * k, foot - 1.5 / at * k, u + .95 / at * k, foot]
+    one = {**told(100. + n * .22), "speed": speed, "k": 3, "above": 48, "way": [x.tolist(), (0 * x).tolist()], "border": border}
+    said += [car["faces"] for car in finder.where(one, [box])[0]]
+  return said
+
+
+def test_who_is_beyond_the_yellow_line_comes_toward_us():
+  line = [[0., 50., 90.], [1.65, 1.65, 1.65]]
+  for speed, his in ((16., -16.), (0., -14.), (0., 0.)):
+    said = faces_of(speed, his, line, far=60. if his else 25.)
+    assert len(said) > 4 and set(said) == {-1}, (speed, his)
+  assert set(faces_of(16., 16., None, y=-3.3, far=25.)) == {1} == set(faces_of(16., 16., line, y=-3.3, far=25.))
+  for rubbish in ([[1.], [2.]], [[5., 1.], [1., 1.]], [[0., 1.], [1.]], "x", [[0., float("nan")], [1., 1.]]):
+    assert set(faces_of(16., 16., rubbish, y=-3.3, far=25.)) == {1}
+
+
+def test_nobody_drives_backwards():
+  one = {"kind": "car", "speed": -12., "across": 0., "faces": 1}
+  assert cars_link.heading(one) == 180 and cars_link.heading({**one, "speed": -3.}) == 0
+  assert cars_link.heading({**one, "speed": 12., "faces": -1}) == 0 and cars_link.heading({**one, "speed": 0., "faces": -1}) == 180
+  assert cars_link.heading({**one, "faces": 0, "across": 2.}) == 90 and cars_link.heading({**one, "kind": "ped", "faces": 0, "across": -1.}) == -90
+
+
+def test_the_yellow_line_is_read_while_it_is_new(tmp_path, monkeypatch):
+  file = tmp_path / "marks.json"
+  monkeypatch.setattr(cars_link, "MARKS_FILE", str(file))
+  assert cars_link.center_line() is None
+  file.write_text(json.dumps({"t": 50., "border": [[0., 5.], [1.6, 1.7]]}))
+  assert cars_link.center_line(50.4) == [[0., 5.], [1.6, 1.7]] and cars_link.center_line(51.5) is None
+  for text in ("{", '{"t": 50.0, "border": null}', '{"t": 50.0}'):
+    file.write_text(text)
+    assert cars_link.center_line(50.1) is None
+
+
 def test_packet_leaves_the_radars_car_to_the_radar():
   cars = [dict(id=1, kind="truck", x=21.5, y=.2, speed=20., across=0., faces=1), dict(id=2, kind="car", x=30., y=-3.5, speed=-10., across=0., faces=-1),
           dict(id=3, kind="ped", x=12., y=4., speed=0., across=-1.2, faces=0)]

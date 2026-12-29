@@ -311,9 +311,12 @@ class Finder:
              (bottom + above) * k if bottom < HIGH - 1 else height) for kind, sure, left, top, right, bottom in found]
     way, hill = numbers(told.get("way"), 2, -1), numbers(told.get("hill"), 2, -1)
     way = way if way is not None and way.shape[1] > 9 else None
+    border = numbers(told["border"], 2, -1) if told.get("border") else None
+    if border is not None and (border.shape[1] < 2 or not (np.diff(border[0]) > 0).all()):
+      border = None
     light = self.signal.see(t, [(sure, lamps, u * k, (v + above) * k, w * k) for sure, lamps, u, v, w in self.lamps(seen_lights)], camera, way)
     try:
-      return self.cars.see(t, seen, camera, speed, turn, way, None, hill if hill is not None and hill.shape[1] > 1 else None), light
+      return self.cars.see(t, seen, camera, speed, turn, way, border, hill if hill is not None and hill.shape[1] > 1 else None), light
     except np.linalg.LinAlgError:  # a box that fits nowhere
       self.cars = places.Cars()
       return [], light

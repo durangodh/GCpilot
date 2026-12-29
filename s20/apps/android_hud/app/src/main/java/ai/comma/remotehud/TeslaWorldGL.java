@@ -28,7 +28,7 @@ import java.util.ArrayList;
  *
  * 젯슨이 있으면 카메라로 찾은 주변 차·트럭·오토바이·사람도 그린다(s20/hud/cars_link.py 의 "cars").
  * 횡단보도·정지선·화살표와 횡단보도 예고 마름모, 빗금 친 안전지대는 젯슨이 노면에서 읽은 것이고(s20/hud/marks_link.py 의
- * "marks"), 분홍·초록 유도선도 그렇다("guides").
+ * "marks"), 분홍·초록 유도선도 그렇다("guides"). 차선이 노란색인지, 두 줄인지도 젯슨이 알려 준다("paint").
  * 차 모양(assets/tesla_car.bin, tesla_others.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
  * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
  * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
@@ -115,6 +115,14 @@ final class TeslaWorldGL {
         float y, lean, from, strength;          // from: 차에서 얼마 앞부터 있나. 지나온 만큼 뒤로 늘어난다
         long born, seen;
     }
+
+    /** 선마다 젯슨이 본 칠. 빈 글자는 모름. yellow, two: 0~1 로 서서히 바뀐다. */
+    private final String[] stripes = {"", "", "", ""};
+    private final boolean[] paintYellow = new boolean[4];
+    private final float[] yellow = new float[4], two = new float[4], mixed = new float[3];
+    private final long[] paintSeen = new long[4];
+    private long lanesMovedAt = -PAINT_LATE_MS;
+    private static final long PAINT_HOLD_MS = 2500L, PAINT_LATE_MS = 1200L;
 
     private static final int GUIDES_MAX = 3;
     private static final long GUIDE_WAIT_MS = 300L, GUIDE_HOLD_MS = 900L;
@@ -286,6 +294,7 @@ final class TeslaWorldGL {
         if (leads[1].shown && leads[0].shown && Math.abs(leads[1].d - leads[0].d) < 4f) leads[1].shown = false;
         readOthers(s.optJSONArray("cars"), speed, dt, fresh);
         readGuides(s.optJSONArray("guides"), speed, dt, fresh);
+        readPaint(s.optJSONArray("paint"), dt, fresh);
 
         // 카메라: 차선변경은 옆으로 돌아 보고, 커브는 안쪽을 본다.
         long now = SystemClock.elapsedRealtime();
@@ -327,16 +336,62 @@ final class TeslaWorldGL {
 
     /** 차로를 옮겨 번호가 밀리면(1: 오른쪽으로 한 칸) 선마다 쌓아 둔 상태도 같이 옮긴다. */
     private void shiftLanes(int by) {
+        lanesMovedAt = SystemClock.elapsedRealtime();
         for (int n = 0; n < 3; n++) {
             int to = by > 0 ? 3 - n : n, from = to - by;
             laneSeen[to] = laneSeen[from];
             laneDash[to] = laneDash[from];
             dashed[to] = dashed[from];
+            stripes[to] = stripes[from];
+            yellow[to] = yellow[from];
+            two[to] = two[from];
+            paintSeen[to] = paintSeen[from];
+            paintYellow[to] = paintYellow[from];
         }
         int empty = by > 0 ? 0 : 3;
         laneSeen[empty] = 0f;
         laneDash[empty] = 0f;
         dashed[empty] = false;
+        stripes[empty] = "";
+        yellow[empty] = two[empty] = 0f;
+        paintSeen[empty] = 0L;
+    }
+
+    /** 젯슨이 본 차선의 칠: "ss:y" 는 노란 두 줄 실선, "d:w" 는 흰 점선. 못 본 선은 잠시 전 것을 쓰다가 어림으로 돌아간다. */
+    private void readPaint(JSONArray list, float dt, boolean fresh) {
+        long now = SystemClock.elapsedRealtime();
+        for (int i = 0; i < 4; i++) {
+            String told = list == null || list.isNull(i) || now - lanesMovedAt < PAINT_LATE_MS ? "" : list.optString(i);
+            int cut = told.indexOf(':');
+            if (cut == 1 || cut == 2) {
+                stripes[i] = told.substring(0, cut);
+                paintYellow[i] = told.endsWith(":y");
+                paintSeen[i] = now;
+            } else if (fresh || now - paintSeen[i] > PAINT_HOLD_MS) {
+                stripes[i] = "";
+            }
+            boolean known = !stripes[i].isEmpty();
+            yellow[i] = toward(yellow[i], known && paintYellow[i] ? 1f : 0f, fresh ? 0f : 0.3f, dt);
+            two[i] = toward(two[i], stripes[i].length() == 2 ? 1f : 0f, fresh ? 0f : 0.3f, dt);
+        }
+    }
+
+    /** 차선 하나. 두 줄이면 나란히 둘로 그린다. */
+    private void laneLine(int i, float strength) {
+        float[] color = LANE;
+        if (yellow[i] > 0.01f) {
+            color = mixed;
+            for (int k = 0; k < 3; k++) mixed[k] = LANE[k] + (MARK_YELLOW[k] - LANE[k]) * yellow[i];
+        }
+        String s = stripes[i];
+        boolean left = s.isEmpty() ? dashed[i] : s.charAt(0) == 'd', right = s.length() == 2 ? s.charAt(1) == 'd' : left;
+        if (two[i] < 0.02f) {
+            ribbon(lanes[i], 0f, -13f, 115f, 0.085f, color, strength, far * 0.97f, left);
+            return;
+        }
+        float apart = 0.16f * two[i], half = 0.085f - 0.015f * two[i];
+        ribbon(lanes[i], -apart, -13f, 115f, half, color, strength, far * 0.97f, left);
+        ribbon(lanes[i], apart, -13f, 115f, half, color, strength, far * 0.97f, right);
     }
 
     private static JSONArray line(JSONArray lines, int i) {
@@ -559,7 +614,7 @@ final class TeslaWorldGL {
         for (int i = 0; i < 2; i++) {
             if (edgeSeen[i] > 0.02f && edges[i].n > 0) {
                 shoulder(i);
-                ribbon(edges[i], -13f, 120f, 0.07f, EDGE,
+                ribbon(edges[i], 0f, -13f, 120f, 0.07f, EDGE,
                         edgeSeen[i] * 0.75f * Math.max(0.35f, 0.4f + edgeSure[i] * 0.6f), far * 0.95f, false);
             }
         }
@@ -567,10 +622,10 @@ final class TeslaWorldGL {
             if (lanes[i].n == 0) continue;
             float strength = laneStrength(i);
             if (strength < 0.02f) continue;
-            ribbon(lanes[i], -13f, 115f, 0.085f, LANE, strength, far * 0.97f, dashed[i]);
+            laneLine(i, strength);
         }
         if (enabled) {
-            ribbon(path, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false);
+            ribbon(path, 0f, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false);
         }
         paintedRoad(s.optJSONArray("marks"));
         int speed = s.optInt("speed", 0);
@@ -697,13 +752,14 @@ final class TeslaWorldGL {
         flush(GLES20.GL_TRIANGLE_STRIP);
     }
 
-    private void ribbon(Curve c, float from, float to, float half, float[] color, float strength, float fade, boolean dashed) {
+    /** shift: 선에서 오른쪽으로 옮겨 그리는 만큼 (m) */
+    private void ribbon(Curve c, float shift, float from, float to, float half, float[] color, float strength, float fade, boolean dashed) {
         flatCount = 0;
         float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f, pr = 0f;
         // 점선 끝이 늘 표본 위에 오게 시작점을 맞춘다. 안 그러면 끝이 0.5 m 씩 떨린다.
         if (dashed) from -= (float) (((from + travelled) % 0.5d + 0.5d) % 0.5d);
         for (float x = from; x <= to; x += 0.5f) {
-            float y = c.at(x), slope = c.at(x + 0.5f) - c.at(x - 0.5f), n = (float) (1d / Math.hypot(1d, slope));
+            float y = c.at(x) + shift, slope = c.at(x + 0.5f) - c.at(x - 0.5f), n = (float) (1d / Math.hypot(1d, slope));
             float k = strength * (1f - smooth(fade * 0.35f, fade, x)) * smooth(-13f, -7f, x);
             float road = (1f - smooth(far * 0.2f, far, x)) * smooth(-13f, -5f, x);
             float x0 = y - half * n, z0 = -x - half * slope * n, x1 = y + half * n, z1 = -x + half * slope * n;

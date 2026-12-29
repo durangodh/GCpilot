@@ -106,6 +106,24 @@ class Exit(Road):
     return np.concatenate([full[:, 0], uv.ravel()]).astype(np.uint8).tobytes()
 
 
+class OneLane(Road):
+  """one lane each way: a yellow center line, one or two stripes, and white ones at either side"""
+  def __init__(self, focal, two=True, color=(170, 83, 148)):
+    super().__init__(focal)
+    self.two, self.color = two, color
+
+  def picture(self, way):
+    x, y = self.x + way, self.y
+    color = np.stack([88 + 5 * np.sin(x * 9.1) * np.sin(y * 7.3), np.full(len(x), 128.), np.full(len(x), 128.)], 1)
+    color[(np.abs(y + LANE / 2) < .075) | (np.abs(y - 1.5 * LANE) < .075)] = WHITE, 128, 128
+    off = np.abs(y - LANE / 2)
+    color[np.abs(off - .15) < .075 if self.two else off < .075] = self.color
+    full = np.tile(np.array([150., 128., 128.]), (WIDTH * HEIGHT, 1))
+    full[self.at] = color
+    uv = full[:, 1:].reshape(HEIGHT // 2, 2, WIDTH // 2, 2, 2).mean((1, 3))
+    return np.concatenate([full[:, 0], uv.ravel()]).astype(np.uint8).tobytes()
+
+
 class Model:
   def __init__(self):
     x = [192. * (n / 32) ** 2 for n in range(33)]
@@ -122,9 +140,9 @@ def serving(lib):
   return port[0]
 
 
-def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=False):
+def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=False, model=None):
   """what is told on the way there: [(where the car was, marks)]"""
-  road, link, model, said = road or Road(focal), Link("127.0.0.1", serving(lib)), Model(), []
+  road, link, model, said = road or Road(focal), Link("127.0.0.1", serving(lib)), model or Model(), []
   link.sock.settimeout(20)
   now = [0.]
   sent = marks_link.Road(link, lambda: (begin + now[0], road.picture(speed * now[0])), lambda answer, *_: said.append(answer), clock=lambda: now[0])
@@ -189,6 +207,24 @@ def test_the_bands_and_the_hatched_ground_are_told_where_they_are(lib, focal, sh
   assert ((seen[:, 1] > LANE / 2 - .3) & (seen[:, 1] < LANE / 2 + 3.)).all()
   assert np.percentile(seen[:, 0], 2) > a - 5 and np.percentile(seen[:, 0], 98) < b + 9 and seen[:, 2].max() > 12
   assert max(len(one["marks"]) for one in late) <= marks_server.MOST + marks_server.STRIPES
+
+
+@pytest.mark.parametrize("two, color, center", [(True, (170, 83, 148), "ss:y"), (False, (170, 83, 148), "s:y"), (False, (WHITE, 128, 128), "s:w")])
+def test_the_center_line_is_told_as_it_is_painted(lib, two, color, center):
+  model = Model()
+  model.laneLineProbs = [.6, .95, .95, .1]
+  model.roadEdges = [Line(model.laneLines[0].x, [y] * 33) for y in (-1.5 * LANE - .5, LANE / 2 + .5)]
+  said = [one for way, one in drive(lib, S20, until=60., road=OneLane(S20, two, color), answers=True, model=model) if way > 25]
+  assert np.mean([one["paint"][1] == center for one in said]) > .95 and np.mean([one["paint"][2] == "s:w" for one in said]) > .95
+  if "y" not in center:
+    assert not any(one["border"] for one in said)  # who is beyond a white line may go our way
+    return
+  assert np.mean([one["border"] is not None for one in said]) > .95
+  x, y = np.array(next(one["border"] for one in said if one["border"]))
+  assert x[-1] > 40 and np.abs(y[x < 40] - LANE / 2).max() < .4
+  told = {"t": 10., "paint": said[-1]["paint"]}
+  assert marks_link.packet_paint(told, now=10.5)[1] == center and marks_link.packet_paint(told, now=11.5) is None
+  assert marks_link.packet_paint({"t": 10., "paint": [None] * 4}, now=10.) is None and marks_link.packet_paint({"t": 10.}, now=10.) is None
 
 
 def test_what_is_no_band_is_none(lib):

@@ -890,11 +890,13 @@ class RoadMarks:
 
   def lane(self, line):
     """what kind of line it is, and its color"""
-    if line.on is None or line.full is None or line.age < 4 or line.full < .10 and not line.dashes.sure(self.gone):
+    # from afar the two of a double line run into one another, or hide each other: from close up they are seen for certain
+    double = line.double > .7 and line.close > 2 and line.sides.max() > .7
+    if line.on is None or line.full is None or line.age < 4 or line.full < .10 and not double and not line.dashes.sure(self.gone):
       return None
     was, now = line.shown.get('style'), self.time or 0.
     solid = line.full > (.7 if was is None else .78 if was == 'dashed' else .62)      # dashes smear into .6 and more at speed
-    solid |= line.double > .7 and line.close > 2 and line.sides.max() > .7     # from afar the two of a double line hide each other
+    solid |= double
     if line.black > (.3 if was == 'dashed' else .6):
       solid = False
     color = line.shown.get('color', 'white')

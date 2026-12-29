@@ -27,6 +27,7 @@ from s20.util import write_json
 
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
 CARS_FILE = os.path.join(SHM, "s20cars.json")
+MARKS_FILE = os.path.join(SHM, "s20marks.json")  # marks_link.py's
 PORT, PARTS = 5597, 4
 WIDE, HIGH = 640, 384
 HEAD, LENGTH = struct.Struct(">4sI"), struct.Struct(">I")
@@ -73,6 +74,22 @@ def road_ahead(model, road_view, focal, size, t):
     height = (np.array([line.z for line in lines]) * sure[:, None]).sum(0) / sure.sum()  # down positive
     told["hill"] = [np.round(np.array(lines[0].x), 2).tolist(), np.round(height - height[0], 3).tolist()]
   return told
+
+
+BORDER_S = 1.0
+
+
+def center_line(now=None):
+  """the yellow line that marks_link.py has from the Jetson, for the one that finds the cars: who is beyond it comes toward us. None: not
+  known, or that program is switched off"""
+  try:
+    with open(MARKS_FILE) as f:
+      told = json.load(f)
+    age = (time.monotonic() if now is None else now) - told["t"]
+    x, y = told["border"]
+    return [x, y] if 0 <= age < BORDER_S and len(x) == len(y) > 1 else None
+  except (OSError, KeyError, TypeError, ValueError):
+    return None
 
 
 class View:
@@ -235,7 +252,7 @@ def run(address=jetson_address, connect=Link, seconds=None):
       if sm.updated["modelV2"]:
         m = sm["modelV2"]
         spare = FRAME - m.modelExecutionTime - (now - sm.logMonoTime["modelV2"] * 1e-9)
-        looks.turn(spare, lambda t, m=m: road_ahead(m, view.get(sm), focal, camera.size, t))
+        looks.turn(spare, lambda t, m=m: {**road_ahead(m, view.get(sm), focal, camera.size, t), "border": center_line()})
       else:
         looks.listen()
       if now - since > 60:
@@ -286,7 +303,16 @@ class Helper:
 
 # a car the front radar has too: drawn once, from the radar, in the shape the camera knows
 BUMPER = 1.6            # m from the camera to the front bumper (the HUD app's FRONT_X), where the radar's distances begin
+DRIVES = 6.0            # m/s: nobody drives backwards that fast, so whoever does faces the way he goes
 KIND = {"car": "c", "truck": "t", "moto": "m", "ped": "p"}
+
+
+def heading(one):
+  """degrees: 0 our way, 180 toward us, 90 across to the right, -90 to the left"""
+  faces = one["faces"]
+  if faces and one["kind"] != "ped" and abs(one["speed"]) > DRIVES:
+    faces = 1 if one["speed"] > 0 else -1  # the Jetson is slow to take back what it said first
+  return 0 if faces > 0 else 180 if faces < 0 else 90 if one["across"] >= 0 else -90
 
 
 def packet_fields(told, leads, ego, now=None):
@@ -312,7 +338,7 @@ def packet_fields(told, leads, ego, now=None):
         continue
       if x > -4:
         out.append({"i": int(one["id"]), "k": KIND[one["kind"]], "x": round(x, 1), "y": round(y, 2), "v": round(one["speed"] * 3.6),
-                    "h": 0 if one["faces"] > 0 else 180 if one["faces"] < 0 else 90 if one["across"] >= 0 else -90})
+                    "h": heading(one)})
   except (KeyError, TypeError, ValueError):
     return [], [None] * len(leads)
   out.sort(key=lambda one: abs(one["x"]))

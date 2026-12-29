@@ -13,7 +13,9 @@ TCP, the phone connects. Frames both ways: 4 letters, uint32 length (big endian)
   Jetson: MARK JSON {"t": the moment, "marks": [{"i", "k", "c", "a", "p": [x, y, ...]}], a number that stays the same, the
           kind, its color, how much of it is there 0..1, and its outline in cm, x ahead of the camera, y to the left;
           "guides": [{"i", "c", "y", "s", "a"}]: the bands, p pink or g green, m to the left of the middle of our lane
-          17 m ahead, and how much farther to the left a metre}
+          17 m ahead, and how much farther to the left a metre;
+          "paint": of each of the model's four lines its stripes (s solid, d dashed) and color ("ss:y"), or null;
+          "border": the yellow line ahead beyond which others come toward us, [[x...], [y to the left...]], or null}
           ERR1 a text
 """
 import io
@@ -90,7 +92,7 @@ class Finder:
       self.marks.means(numbers(told["way"], 2, -1))
     self.marks.signal, self.marks.changes = int(told.get("signal", 0)), int(told.get("changes", 0))
     message = self.marks.message()
-    return {"t": t, "marks": outlines(message), "guides": bands(message)}
+    return {"t": t, "marks": outlines(message), "guides": bands(message), "paint": paint(message), "border": border(message)}
 
   def look(self, told, jpegs, x, lines, probs, edges, stds):
     picture = told["picture"]
@@ -145,6 +147,31 @@ def bands(message):
   """the colored bands that lead to an exit, along the middle of a lane"""
   return [{"i": int(one["id"]), "c": one["color"][0], "y": -one["y"], "s": -one["lean"], "a": one["alpha"]}
           for one in message["guides"] if one["alpha"] > .02][:4]
+
+
+STYLES = {"solid": "s", "dashed": "d", "doubleSolid": "ss", "solidDashed": "sd", "dashedSolid": "ds", "doubleDashed": "dd"}
+
+
+def paint(message):
+  """how the driving model's four lines are painted: stripes from left to right and color, None where that was not seen lately"""
+  out = [None] * 4
+  for line in message["lines"]:
+    if line["seen"] and line["alpha"] > .3 and -1 <= line["place"] <= 2 and line["style"] in STYLES:
+      out[line["place"] + 1] = STYLES[line["style"]] + ":" + line["color"][0]
+  return out
+
+
+def border(message):
+  """the yellow line that those who come toward us drive beyond: [x...], [y to the left...], or None. Only one that was seen: to go by the number
+  of lanes would turn somebody round beside us whenever it is wrong"""
+  way, wide = np.asarray(message.get("center") or (), float).reshape(-1, 2), message.get("laneWidth") or 0.
+  yellow = [line["place"] for line in message["lines"] if line["color"] == "yellow" and line["place"] <= 0 and line["seen"] and line["alpha"] > .3]
+  if len(way) < 2 or not wide or not yellow:
+    return None
+  way = way[(way[:, 0] > -1) & (way[:, 0] < 90)][::2]
+  if len(way) < 2:
+    return None
+  return [way[:, 0].round(1).tolist(), (-way[:, 1] + (.5 - max(yellow)) * wide).round(2).tolist()]
 
 
 def read(sock, n):
