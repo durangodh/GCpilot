@@ -75,6 +75,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 녹화한 허드 화면의 목록과 재생 -->
+        <activity
+            android:name=".RecordingsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+
         <activity
             android:name=".VoiceActivity"
             android:exported="false"

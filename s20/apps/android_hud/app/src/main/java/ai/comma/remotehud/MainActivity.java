@@ -80,6 +80,7 @@ public final class MainActivity extends Activity {
         public void run() {
             refreshStatus();
             refreshObdStatus();
+            refreshRecording();
             handler.postDelayed(this, 500L);
         }
     };
@@ -306,6 +307,7 @@ public final class MainActivity extends Activity {
         });
         showMode.run();
         root.addView(modeCard, cardParams());
+        root.addView(buildRecordCard(), cardParams());
 
 
         LinearLayout controlCard = card();
@@ -1200,6 +1202,54 @@ public final class MainActivity extends Activity {
         testParams.setMargins(0, dp(10), 0, 0);
         voiceCard.addView(test, testParams);
         return voiceCard;
+    }
+
+    private Button recordButton;
+    private TextView recordValue;
+
+    private View buildRecordCard() {
+        LinearLayout recordCard = card();
+        recordCard.addView(text("허드 화면 녹화", 18.0f, Color.WHITE, Typeface.BOLD));
+        LinearLayout row = new LinearLayout(this);
+        recordButton = button("", GREEN);
+        Button listButton = button("녹화 목록", Color.rgb(40, 92, 132));
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(52), 1.0f), right = new LinearLayout.LayoutParams(0, dp(52), 1.0f);
+        left.setMargins(0, dp(10), dp(4), dp(8));
+        right.setMargins(dp(4), dp(10), 0, dp(8));
+        row.addView(recordButton, left);
+        row.addView(listButton, right);
+        recordCard.addView(row);
+        recordValue = text("", 14.0f, Color.LTGRAY, Typeface.NORMAL);
+        recordValue.setLineSpacing(0.0f, 1.18f);
+        recordCard.addView(recordValue);
+        recordButton.setOnClickListener(v -> {
+            HudRecorder recorder = HudService.recorder();
+            if (recorder == null) return;
+            if (recorder.isOn()) recorder.stop("");
+            else recorder.start();
+            refreshRecording();
+        });
+        listButton.setOnClickListener(v -> startActivity(new Intent(this, RecordingsActivity.class)));
+        refreshRecording();
+        return recordCard;
+    }
+
+    private void refreshRecording() {
+        if (recordButton == null) return;
+        HudRecorder recorder = HudService.recorder();
+        boolean on = recorder != null && recorder.isOn();
+        recordButton.setText(on ? "녹화 정지" : "녹화 시작");
+        recordButton.setBackgroundColor(on ? Color.rgb(168, 54, 64) : GREEN);
+        recordButton.setEnabled(recorder != null && HudRecorder.supported());
+        String told;
+        if (!HudRecorder.supported()) told = "안드로이드 10 부터 쓸 수 있습니다";
+        else if (recorder == null) told = "HUD 서비스를 먼저 시작하세요";
+        else if (on) told = String.format(java.util.Locale.US, "● 녹화 중 %d:%02d", recorder.seconds() / 60, recorder.seconds() % 60)
+                + "\n시동을 끄기 전에 기어를 P 에 넣으면 끝까지 저장됩니다";
+        else if (!recorder.note().isEmpty()) told = recorder.note();
+        else told = "허드에 나오는 그림을 소리 없이 저장합니다. 1분에 약 60MB. 차를 세우고 누르세요";
+        recordValue.setText(told);
+        recordValue.setTextColor(on ? Color.rgb(255, 120, 120) : Color.LTGRAY);
     }
 
     private LinearLayout card() {

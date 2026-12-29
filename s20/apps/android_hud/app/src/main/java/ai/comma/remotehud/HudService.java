@@ -715,6 +715,7 @@ public final class HudService extends Service {
     private Bitmap outFrame123;
     private Canvas outCanvas123;
     private Bitmap phoneFrame;
+    private HudRecorder hudRecorder;
     private final Rect usbLogicalFrameBounds = new Rect(0, 0, WIDTH, LEGACY_HEIGHT);
     private final Rect usb123LogicalFrameBounds = new Rect(0, 0, WIDTH, HEIGHT_123);
     private Canvas phoneCanvas;
@@ -916,6 +917,12 @@ public final class HudService extends Service {
                 ? "GPS 서비스 대기" : instance.gpsSourceMonitor.label();
     }
 
+    /** 설정 화면의 녹화 버튼용(서비스가 없으면 null). */
+    static HudRecorder recorder() {
+        HudService service = activeInstance;
+        return service != null ? service.hudRecorder : null;
+    }
+
     // ── 라이프사이클 ──────────────────────────────────────────────────────
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -923,6 +930,7 @@ public final class HudService extends Service {
     public void onCreate() {
         super.onCreate();
         HudDiagnostics.init(this);
+        hudRecorder = new HudRecorder(this);
         GpsSourcePolicy.phoneName = PHONE_NAME;
         gpsSourceMonitor = new GpsSourceMonitor(this);
         gpsSourceMonitor.start();
@@ -2361,6 +2369,7 @@ public final class HudService extends Service {
             if (requestedFps == 0) {
                 if (configuredFps != 0) {
                     configuredFps = 0;
+                    hudRecorder.stop("허드 화면이 꺼져 녹화를 끝냈습니다");
                     clearPhoneFrame();
                     if (display.isOpen()) {
                         try {
@@ -2403,6 +2412,7 @@ public final class HudService extends Service {
                     // 프레임이다. 외부 HUD 전용이 된 뒤에도 이 단계는 남는다.
                     renderPhone(currentState, map, tbtCurrent, tbtNext, lane,
                             trafficSignal);
+                    hudRecorder.frame(phoneFrame, lastEonRxElapsed, "P".equals(currentState.optString("gear")));
                     if (usbReady) {
                         if (display.isLegacyOpen()) {
                             usbFrame = renderUsbFromPhone();
@@ -8489,6 +8499,7 @@ public final class HudService extends Service {
         if (s20GpsSocket != null) s20GpsSocket.close();
         if (mirrorDisplays != null) mirrorDisplays.unregisterDisplayListener(mirrorDisplayListener);
         running.set(false);
+        new Thread(hudRecorder::release, "hud-recorder-end").start();
         navSwitchGeneration.incrementAndGet();
         stopWorkerIo();
         workersStarted = false;
