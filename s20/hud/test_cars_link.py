@@ -1,0 +1,155 @@
+"""s20/hud/cars_link.py with the Jetson's program (s20/jetson/cars_server.py): the picture, the timing, the packet"""
+import io
+import json
+import os
+import socket
+import struct
+import sys
+import threading
+
+import numpy as np
+import pytest
+
+from s20.hud import cars_link
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jetson"))
+import cars_server
+
+Image = pytest.importorskip("PIL.Image")
+
+
+def nv12(width=1920, height=1440, stride=2048):
+  """grey with a bright block, U and V told apart; the stride wider than the picture"""
+  y = np.full((height, stride), 90, np.uint8)
+  y[600:900, 960:1260] = 200
+  uv = np.empty((height // 2, stride), np.uint8)
+  uv[:, ::2], uv[:, 1::2] = 100, 160
+  return np.concatenate([y, uv]).tobytes(), width, height, stride, stride * height
+
+
+class Network:
+  """stands in for the GPU: always the same car, 30 m ahead (2 m are 42 pixels wide there, its foot is at row 170)"""
+  def __init__(self, fail=False):
+    self.fail, self.part, self.output = fail, 4, None
+
+  def start(self, picture):
+    assert picture.shape == (3, 384, 640) and picture.dtype == np.uint8
+    self.picture, self.part = picture, 0
+
+  def step(self):
+    self.part += 1
+    found = np.zeros((1, len(cars_server.CELLS), 11), np.float32)
+    i = int(np.flatnonzero((cars_server.CELLS == (20, 9, 16)).all(1))[0])
+    found[0, i] = (0, .55, np.log(42 / 16), np.log(34 / 16), .9, 0, 0, .95, 0, 0, 0)
+    self.output = found
+    return .001
+
+
+def serving(make):
+  port, there = [], threading.Event()
+
+  def ready(p):
+    port.append(p)
+    there.set()
+  threading.Thread(target=cars_server.serve, args=(make, 0, "127.0.0.1", ready), daemon=True).start()
+  assert there.wait(5)
+  return port[0]
+
+
+def test_shrink_keeps_brightness_and_colour():
+  jpeg, k, above = cars_link.shrink(*nv12())
+  assert (k, above) == (3, 96) and len(jpeg) < 60_000
+  yuv = cars_server.picture_of(jpeg, full=False)
+  assert yuv.shape == (3, 384, 640)
+  assert abs(int(yuv[0, 10, 10]) - 90) < 3 and abs(int(yuv[0, 150, 370]) - 200) < 3  # row (750 / 3) - 96
+  assert abs(int(yuv[1].mean()) - 100) < 3 and abs(int(yuv[2].mean()) - 160) < 3
+  full = cars_server.picture_of(jpeg, full=True)
+  assert abs(int(full[0, 10, 10]) - (90 * 219 / 255 + 16)) < 3
+
+
+def told(t):
+  view = [[0, -1, 0, 0], [0, 0, -1, 1.22], [1, 0, 0, 0]]
+  return {"t": t, "speed": 10., "turn": 0., "view": view, "focal": 1900., "size": [1920, 1440], "full": True}
+
+
+def wait_for(link, seconds=3):
+  import time
+  end = time.monotonic() + seconds
+  while time.monotonic() < end:
+    link.listen()
+    if link.asked is None:
+      return True
+    time.sleep(.01)
+  return False
+
+
+def test_a_look_over_the_wire_and_the_driving_model_first():
+  link = cars_link.Link("127.0.0.1", serving(Network))
+  jpeg, k, above = cars_link.shrink(*nv12())
+  written, t = [], [400000.]  # a phone that has been on for days
+
+  def camera():
+    t[0] += .2
+    return jpeg, k, above, 5., t[0]
+  looks = cars_link.Looks(link, camera, written.append)
+  looks.turn(.010, told)  # little is left: only the picture goes
+  assert looks.left == 4
+  looks.turn(.001, told)  # nothing is left: the turn is given up
+  assert looks.left == 4 and looks.given_up == 1
+  for left in (3, 2, 1, 0):
+    looks.turn(.010, told)
+    assert looks.left == left
+  assert wait_for(looks)
+  assert written[0]["t"] == 5. and len(written[0]["ms"]) == 4 and written[0]["cars"] == []  # one look is not enough to tell
+  looks.turn(.030, told)  # much is left: picture and first part at once
+  assert looks.left == 3
+  for _ in range(3):
+    looks.turn(.030, told)
+  assert wait_for(looks)
+  car, = written[1]["cars"]
+  assert car["kind"] == "car" and 28 < car["x"] < 32 and abs(car["y"]) < 1
+  link.close()
+
+
+def test_no_network_is_told():
+  def broken():
+    raise RuntimeError("no engine for TensorRT 11.4.1: run install_cars.sh again")
+  looks = cars_link.Looks(cars_link.Link("127.0.0.1", serving(broken)), lambda: None, None)
+  with pytest.raises(ConnectionError, match="no engine"):
+    wait_for(looks) or looks.listen()
+    for _ in range(100):
+      looks.listen()
+      threading.Event().wait(.02)
+
+
+def test_server_survives_rubbish():
+  port = serving(Network)
+  s = socket.create_connection(("127.0.0.1", port), 2)
+  text = json.dumps(told(1.)).encode()
+  s.sendall(struct.pack(">4sI", b"PIC1", 4 + len(text) + 5) + struct.pack(">I", len(text)) + text + b"nojpg")
+  assert s.recv(8)[:4] == b"ERR1"
+  s.close()
+  s = socket.create_connection(("127.0.0.1", port), 2)
+  s.sendall(struct.pack(">4sI", b"PIC1", 1 << 30))
+  assert s.recv(1) == b""  # closed
+  cars_link.Link("127.0.0.1", port).close()  # and it takes the next one
+
+
+def test_packet_leaves_the_radars_car_to_the_radar():
+  cars = [dict(id=1, kind="truck", x=21.5, y=.2, speed=20., across=0., faces=1), dict(id=2, kind="car", x=30., y=-3.5, speed=-10., across=0., faces=-1),
+          dict(id=3, kind="ped", x=12., y=4., speed=0., across=-1.2, faces=0)]
+  lead = {"d": 20.0, "y": 0.0}
+  out, kinds = cars_link.packet_fields({"t": 10., "cars": cars}, [lead, None], 20., now=10.3)
+  assert kinds == ["t", None]
+  by = {one["i"]: one for one in out}
+  assert set(by) == {2, 3}
+  assert by[2]["y"] == 3.5 and by[2]["h"] == 180 and by[2]["x"] == 21.0 and by[2]["v"] == -36  # 30 m/s nearer for .3 s
+  assert by[3]["h"] == -90 and by[3]["k"] == "p"
+  assert cars_link.packet_fields({"t": 10., "cars": cars}, [lead, None], 20., now=11.5) == ([], [None, None])  # too old
+  assert cars_link.packet_fields(None, [lead, None], 20.) == ([], [None, None])
+  assert cars_link.packet_fields({"t": 10., "cars": [{"id": 1}]}, [None, None], 20., now=10.1) == ([], [None, None])
+
+
+def test_jpeg_is_what_the_jetson_opens():
+  jpeg, _, _ = cars_link.shrink(*nv12())
+  assert Image.open(io.BytesIO(jpeg)).size == (640, 384)
