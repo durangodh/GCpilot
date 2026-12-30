@@ -97,6 +97,27 @@ class TestRemoteHud(unittest.TestCase):
     pkt = rh.build_packet(sm, None, dict(ctrl, apply_kph=40.0), None, rh.TripReport(), 1)
     self.assertEqual((pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"]), (40, "카메라", False))
 
+  def test_slowdown_light_and_lead(self):
+    def of(sm, ctrl=None):
+      pkt = rh.build_packet(sm, None, ctrl, None, rh.TripReport(), 1)
+      return pkt.get("applySpeed"), pkt.get("applySource"), pkt.get("applyCurve")
+    sm = SM(SERVICES)
+    self.assertEqual(of(sm), (None, None, None))
+    cs, lead = sm.data["carState"], sm.data["radarState"].leadOne
+    lead.status = True
+    self.assertEqual(of(sm), (None, None, None))  # behind a lead, not slowed down
+    cs.exState.applyMaxSpeed = 41.0
+    self.assertEqual(of(sm), (41, "LEAD", False))
+    cs.exState.curveLimited = True
+    self.assertEqual(of(sm), (41, "커브", True))
+    cs.exState.curveLimited = lead.status = False
+    self.assertEqual(of(sm), (41, "apply", False))
+    # stopping for a light: 0, before a camera; not at the green start
+    sm.data["longitudinalPlan"].signalStopGo = 1
+    self.assertEqual(of(sm, {"t": time.time(), "apply_kph": 30.0, "apply_source": "cam"}), (0, "신호", False))
+    sm.data["longitudinalPlan"].signalStopGo = 2
+    self.assertEqual(of(sm), (41, "apply", False))
+
   def test_steering_wheel_as_g_blinker(self):
     sm = SM(SERVICES)
     sm.data["carState"].steeringAngleDeg = -12.34

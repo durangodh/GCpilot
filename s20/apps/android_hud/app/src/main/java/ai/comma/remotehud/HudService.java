@@ -5229,8 +5229,8 @@ public final class HudService extends Service {
         signSave = scaleAbout(c, SET_X, SET_Y);
         drawSetSpeed(c, p, SET_X, SET_Y, s.optInt("set", 0), enabled, s);
         c.restoreToCount(signSave);
-        int apply = s.optInt("applySpeed", 0);
-        if (!stale && enabled && apply > 0) {
+        int apply = appliedSpeed(s);
+        if (!stale && enabled && apply >= 0) {
             drawApplySpeed(c, p, apply, s.optString("applySource", ""), s.optBoolean("applyCurve", false));
         }
     }
@@ -6809,6 +6809,14 @@ public final class HudService extends Service {
     }
 
     /**
+     * 감속(적용)속도, 없으면 -1. 신호에 서는 중이면 0 과 원인("신호")이 온다. 원인 없는 0 은 감속이 없다는 뜻이다.
+     */
+    static int appliedSpeed(JSONObject s) {
+        int apply = s.optInt("applySpeed", 0);
+        return apply > 0 || apply == 0 && !s.optString("applySource", "").isEmpty() ? apply : -1;
+    }
+
+    /**
      * 감속(적용)속도: SET 원과 같은 크기의 주황 테두리 원, 숫자는 SET 숫자색. EON 화면처럼 실제로 가장 낮은
      * 감속값 하나만 오고(remote_hud.slowdown), 원인 글자(cam, section, bump, turn, route, vturn, curve)는
      * SET 원의 "SET" 글자처럼 원 아래에 쓴다. 커브 쪽(applyCurve: vturn, curve)은 원인이 바뀌어도 숫자가 같은 자리에 머물게
@@ -6830,7 +6838,7 @@ public final class HudService extends Service {
                 frameDark ? Color.rgb(238, 242, 246) : Color.rgb(18, 18, 18), Paint.Align.CENTER);
         if (source != null && !source.isEmpty()) {
             // 원 아래 가운데, "SET" 글자와 같은 밑선·크기·굵기, 색은 원 테두리색(원 위는 LIMIT 글자와 붙는다).
-            textNormal(c, p, source.toLowerCase(Locale.US), cx, SET_Y + SIGN_LABEL_BASE * SIGN_SCALE,
+            textNormal(c, p, source, cx, SET_Y + SIGN_LABEL_BASE * SIGN_SCALE,
                     SIGN_LABEL_SIZE * SIGN_SCALE, orange, Paint.Align.CENTER);
         }
     }

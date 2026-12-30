@@ -116,23 +116,23 @@ final class TeslaView {
         // 핸들, 설정속도, 감속 이유
         int set = live ? s.optInt("set", 0) : 0;
         String setText = set > 0 ? Integer.toString(set) : "--";
-        int apply = live && enabled ? s.optInt("applySpeed", 0) : 0;
+        int apply = live && enabled ? HudService.appliedSpeed(s) : -1;
         String source = s.optString("applySource", "");
         boolean fault = live && (s.optBoolean("steerFaultPermanent") || s.optBoolean("steerFaultTemporary"));
         boolean wheel = live && (enabled || fault);
         float setW = measure(p, setText, 66f, light), badgeW = 0f;
-        if (apply > 0) {
+        if (apply >= 0) {
             badgeW = Math.max(measure(p, Integer.toString(apply), 44f, bold),
                     source.isEmpty() ? 0f : measure(p, source, 19f, bold) + 20f);
         }
-        x = LEFT_X - ((wheel ? 80f : 0f) + setW + (apply > 0 ? 26f + badgeW : 0f)) / 2f;
+        x = LEFT_X - ((wheel ? 80f : 0f) + setW + (apply >= 0 ? 26f + badgeW : 0f)) / 2f;
         if (wheel) {
             wheel(c, p, x + 27f, 452f, fault ? RED : BLUE);
             x += 80f;
         }
         text(c, p, setText, x, 475f, 66f, light, enabled ? WHITE : FAINT, Paint.Align.LEFT);
         x += setW + 26f;
-        if (apply > 0) {
+        if (apply >= 0) {
             text(c, p, Integer.toString(apply), x + badgeW / 2f, 453f, 44f, bold, WHITE, Paint.Align.CENTER);
             if (!source.isEmpty()) {
                 fill(c, p, x + badgeW / 2f - (measure(p, source, 19f, bold) + 20f) / 2f, 466f,

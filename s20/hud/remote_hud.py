@@ -491,11 +491,12 @@ CURVE = "커브"  # the HUD app writes the reason as it comes
 REASONS = {"cam": "카메라", "section": "구간", "bump": "방지턱", "route": CURVE, "noo": "회전"}
 
 
-def slowdown(ctrl, lp, cs, set_kph):
+def slowdown(ctrl, lp, cs, set_kph, lead_seen=False):
   """the speed applied under the set speed and why, as the S20 screen shows it (the reference HUD): the lowest of the
   nav limiter's apply_kph / apply_source (planner_hook, REASONS), the model's speed for a curve
-  (longitudinalPlan.curveSpeedKph, "커브") and the stock longitudinal max speed (carState.exState.applyMaxSpeed,
-  "커브" when the curve lowered it) -> (km/h, source, curve family) or None"""
+  (longitudinalPlan.curveSpeedKph, "커브"), a stop for a light (longitudinalPlan.signalStopGo, "신호", 0 km/h) and
+  carState.exState.applyMaxSpeed ("커브" when the curve lowered it, "LEAD" with a lead ahead)
+  -> (km/h, source, curve family) or None"""
   if not 0 < set_kph < 255:  # 255: cruise off (the stock max speed keeps its last value)
     return None
   slows = []
@@ -505,9 +506,11 @@ def slowdown(ctrl, lp, cs, set_kph):
     slows.append((fin(ctrl.get("apply_kph")), REASONS.get(src, src[:8])))
   if lp is not None and fin(f(lp, "curveSpeedKph")) > 0.5:
     slows.append((fin(f(lp, "curveSpeedKph")), CURVE))
+  if lp is not None and int(fin(f(lp, "signalStopGo", default=0))) == 1:
+    return 0, "신호", False  # an HUD app from before this shows nothing for 0
   apply_max = fin(f(cs, "exState", "applyMaxSpeed"))
   if apply_max > 0.5:
-    slows.append((apply_max, CURVE if f(cs, "exState", "curveLimited", default=False) else "apply"))
+    slows.append((apply_max, CURVE if f(cs, "exState", "curveLimited", default=False) else "LEAD" if lead_seen else "apply"))
   slows = [s for s in slows if 0 < s[0] < set_kph - 0.5]
   if not slows:
     return None
@@ -600,7 +603,7 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   remember_weather_position(guide_state)  # g_blinker: the HUD's weather (navi mode's weather box, 읍·면·동 on top)
   pkt["wxPos"], pkt["wxArea"] = wx_pos(), _WX_POS["area"]
   pkt.update(speed_fields(ctrl, guide_state))
-  slow = slowdown(ctrl, lp if sm.seen["longitudinalPlan"] else None, cs, set_kph)
+  slow = slowdown(ctrl, lp if sm.seen["longitudinalPlan"] else None, cs, set_kph, bool(f(rs, "leadOne", "status", default=False)))
   if slow is not None:
     pkt["applySpeed"], pkt["applySource"], pkt["applyCurve"] = slow
   for key, param, d, lo, hi in HUD_PARAMS:
