@@ -109,6 +109,12 @@ final class TeslaWorldGL {
         float x, y, heading, speed, strength;   // strength: 0 안 보임 ~ 1 다 보임
         long born, seen;
         boolean told;                           // 이번 묶음에 들어 있었나
+        // 내 차가 서 있을 때: 서 있는 차는 그 자리에 세워 둔다. meanX, meanY 는 들은 자리의 짧은 평균, wasX, wasY 는 그것의 조금 전 값.
+        boolean still;
+        float toldX, toldY, meanX, meanY, wasX, wasY, drives, turns, apart;
+        long checked;
+        int nextKind;
+        long kindSince;
     }
 
     /** 노면의 분홍·초록 유도선 하나. y 는 내 차로 가운데에서 왼쪽 +, 17 m 앞에서. lean 은 1 m 앞으로 갈 때 더 왼쪽으로 가는 만큼. */
@@ -459,10 +465,47 @@ final class TeslaWorldGL {
         return "t".equals(k) ? TRUCK : "m".equals(k) ? MOTORCYCLE : "p".equals(k) ? PERSON : CAR;
     }
 
+    private static final long STILL_CHECK_MS = 500L, STILL_HOLD_MS = 2500L;
+    private static final float STILL_SPEED = 6f;   // km/h
+
+    /** 카메라로 잰 자리가 이만큼 달라져도 움직인 것으로 보지 않는다: 멀고 가까움은 크게, 보는 방향의 옆으로는 조금만 흔들린다. 1 이면 딱 그만큼. */
+    private static float moved(float fromX, float fromY, float x, float y) {
+        float deep = Math.abs(x - fromX) / (1.2f + 0.09f * Math.max(0f, fromX));
+        float aside = Math.abs(y - fromY * Math.max(x, 1f) / Math.max(fromX, 1f)) / (0.4f + 0.02f * Math.abs(fromX) + 0.03f * Math.abs(fromY));
+        return Math.max(deep, aside);
+    }
+
+    /** 내 차가 서 있을 때 그 차도 서 있나. 정말 움직였을 때만 풀리고, 멈추면 다시 선다. */
+    private static void settle(Other one, float dt, long now) {
+        float k = dt / (0.35f + dt);
+        one.meanX += (one.toldX - one.meanX) * k;
+        one.meanY += (one.toldY - one.meanY) * k;
+        one.drives = Math.abs(one.speed) > STILL_SPEED ? one.drives + dt : 0f;
+        if (one.still) {
+            float far = moved(one.wasX, one.wasY, one.meanX, one.meanY);
+            one.apart = far > 0.6f ? one.apart + dt : 0f;
+            if (far > 1f || far > 0.4f && one.drives > 0.3f || one.apart > 1.5f) {
+                one.apart = 0f;
+                one.still = false;
+                one.checked = now;
+                one.wasX = one.meanX;
+                one.wasY = one.meanY;
+            }
+        } else if (now - one.checked >= STILL_CHECK_MS) {
+            one.still = moved(one.wasX, one.wasY, one.meanX, one.meanY) < 0.5f && one.drives == 0f;
+            one.checked = now;
+            one.wasX = one.meanX;
+            one.wasY = one.meanY;
+        }
+    }
+
     private void readOthers(JSONArray cars, int speed, float dt, boolean fresh) {
         long now = SystemClock.elapsedRealtime();
         if (fresh) others.clear();
-        for (Other one : others) one.told = false;
+        for (Other one : others) {
+            one.told = false;
+            if (speed != 0) one.still = false;
+        }
         for (int i = 0; cars != null && i < cars.length() && i < OTHERS_MAX; i++) {
             JSONObject o = cars.optJSONObject(i);
             if (o == null) continue;
@@ -472,35 +515,88 @@ final class TeslaWorldGL {
             float heading = (float) o.optDouble("h", 0d);
             Other one = null;
             for (Other known : others) if (known.id == id) one = known;
+            if (one == null) one = again(cars, x, y);
             if (one == null) {
                 one = new Other();
-                one.id = id;
-                one.born = now;
-                one.x = x;
-                one.y = y;
+                one.born = one.checked = now;
+                one.x = one.meanX = one.wasX = x;
+                one.y = one.meanY = one.wasY = y;
                 one.heading = heading;
+                one.kind = one.nextKind = kind;
                 others.add(one);
             }
+            one.id = id;
             one.speed = (float) o.optDouble("v", 0d);
-            one.kind = kind;
-            // 보내는 쪽이 지금 자리로 옮겨 보낸다. 카메라로 잰 거리는 조금씩 흔들리므로 멀수록 천천히 따라간다.
-            one.x += (one.speed - speed) / 3.6f * dt;
-            float k = dt / (0.18f + 0.006f * Math.max(0f, one.x) + dt);
-            if (Math.abs(x - one.x) > 8f + 0.25f * Math.abs(one.x)) k = 1f;
-            one.x += (x - one.x) * k;
-            one.y += (y - one.y) * k;
+            // 한 번 잘못 본 모양으로 바뀌지 않게 이어질 때만 바꾼다
+            if (kind != one.nextKind) {
+                one.nextKind = kind;
+                one.kindSince = now;
+            } else if (now - one.kindSince > 600L) {
+                one.kind = kind;
+            }
+            one.toldX = x;
+            one.toldY = y;
+            if (speed == 0) {
+                settle(one, dt, now);
+            } else {
+                one.meanX = one.wasX = x;
+                one.meanY = one.wasY = y;
+                one.checked = now;
+                one.drives = 0f;
+            }
             float turn = ((heading - one.heading) % 360f + 540f) % 360f - 180f;
-            one.heading += turn * dt / (0.35f + dt);
+            if (one.still) {
+                one.x = toward(one.x, one.wasX, 0.4f, dt);
+                one.y = toward(one.y, one.wasY, 0.4f, dt);
+                one.turns = Math.abs(turn) > 20f && one.kind != PERSON ? one.turns + dt : 0f;   // 서 있는 차는 어느 쪽을 보는지 자주 헷갈린다
+                if (one.turns <= 2f) turn = Math.round(one.heading / 90f) * 90f - one.heading;   // 돌던 도중에 비뚤게 서지 않게
+                one.heading += turn * dt / (0.35f + dt);
+            } else {
+                // 보내는 쪽이 지금 자리로 옮겨 보낸다. 카메라로 잰 거리는 조금씩 흔들리므로 멀수록 천천히 따라간다.
+                one.x += drift(one, speed) * dt;
+                float k = dt / (0.18f + 0.006f * Math.max(0f, one.x) + dt);
+                if (speed == 0 && one.drives == 0f) k = dt / (0.8f + dt);   // 서 있는지 아직 모르는 동안
+                if (Math.abs(x - one.x) > 8f + 0.25f * Math.abs(one.x)) k = 1f;
+                one.x += (x - one.x) * k;
+                one.y += (y - one.y) * k;
+                one.heading += turn * dt / (0.35f + dt);
+                one.turns = 0f;
+            }
             one.told = true;
             one.seen = now;
         }
         for (int i = others.size() - 1; i >= 0; i--) {
             Other one = others.get(i);
-            if (!one.told) one.x += (one.speed - speed) / 3.6f * dt;
-            boolean shows = now - one.born >= OTHER_WAIT_MS && now - one.seen < OTHER_HOLD_MS && !underLead(one) && !(one.x < 4.5f && Math.abs(one.y) < 1.2f);
+            if (!one.told && !one.still) one.x += drift(one, speed) * dt;
+            long hold = one.still ? STILL_HOLD_MS : OTHER_HOLD_MS;
+            boolean shows = now - one.born >= OTHER_WAIT_MS && now - one.seen < hold && !underLead(one) && !(one.x < 4.5f && Math.abs(one.y) < 1.2f);
             one.strength = clamp(one.strength + (shows ? dt / 0.3f : -dt / 0.35f), 0f, 1f);
-            if (!shows && one.strength <= 0f && now - one.seen >= OTHER_HOLD_MS) others.remove(i);
+            if (!shows && one.strength <= 0f && now - one.seen >= hold) others.remove(i);
         }
+    }
+
+    /** m/s. 내 차가 서 있을 때 아주 느린 것은 잰 값이 흔들린 것이다. */
+    private static float drift(Other one, int speed) {
+        return speed == 0 && Math.abs(one.speed) < STILL_SPEED ? 0f : (one.speed - speed) / 3.6f;
+    }
+
+    /** 서 있던 차를 놓쳤다가 새 번호로 다시 찾은 것이면 그 차. */
+    private Other again(JSONArray cars, float x, float y) {
+        Other best = null;
+        float least = 1f;
+        for (Other one : others) {
+            float far = moved(one.x, one.y, x, y);
+            if (!one.still || one.told || far >= least) continue;
+            boolean there = false;
+            for (int i = 0; i < cars.length() && !there; i++) {
+                JSONObject o = cars.optJSONObject(i);
+                there = o != null && o.optInt("i") == one.id;
+            }
+            if (there) continue;
+            least = far;
+            best = one;
+        }
+        return best;
     }
 
     private void readGuides(JSONArray list, int speed, float dt, boolean fresh) {
