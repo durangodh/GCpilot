@@ -3249,6 +3249,14 @@ public final class HudService extends Service {
         if (enabled) view.glow(c, p);
 
         view.left(c, p, s, speedLive, live, enabled, cameraWarningOn(s, speedLive, SystemClock.uptimeMillis()));
+        if (!Float.isNaN(view.wheelX)) {      // G80모드의 핸들 그림: 조향각만큼 돌고, 꺼져 있으면 회색
+            save = c.save();
+            c.translate(view.wheelX, TeslaView.WHEEL_Y);
+            c.scale(TeslaView.WHEEL_R / WHEEL_R, TeslaView.WHEEL_R / WHEEL_R);
+            drawSteeringWheel(c, p, 0f, 0f, (float) s.optDouble("steer", 0d), enabled,
+                    s.optBoolean("steerFaultPermanent", false) ? 2 : s.optBoolean("steerFaultTemporary", false) ? 1 : 0);
+            c.restoreToCount(save);
+        }
         view.fuel(c, p, linkStale ? -1d : s.optDouble("distanceToEmpty", -1d), linkStale ? 0 : fuelCells(s), GAUGE_SEGMENTS);
         drawFuelIcon(c, p, TeslaView.BAR_LEFT + 2f, TeslaView.FUEL_Y, 26f);
         boolean tireLow = false;
@@ -3308,7 +3316,13 @@ public final class HudService extends Service {
             }
             JSONObject tpms = s.optJSONObject("tpms");
             StringBuilder low = new StringBuilder();
-            for (String wheel : new String[] {"fl", "fr", "rl", "rr"}) {
+            for (int i = 0; i < 4; i++) {
+                float value = tpmsValue(tpms, TIRES[i]);
+                tireText[i] = tpmsText(value);
+                tireLowNow[i] = tpmsLow(value);
+            }
+            view.tires(c, p, tireText, tireLowNow);
+            for (String wheel : TIRES) {
                 if (tpmsLow(tpmsValue(tpms, wheel))) {
                     low.append(' ').append(wheel.toUpperCase(Locale.US)).append(' ').append(tpmsText(tpmsValue(tpms, wheel)));
                 }
@@ -3348,14 +3362,14 @@ public final class HudService extends Service {
             JSONObject alert = s.optJSONObject("alert");
             if (alert == null) alert = turnCountdownAlert(s);
             save = c.save();
-            c.translate(TeslaView.CENTER_X, 584f);
+            c.translate(TeslaView.MAP_CX, 158f);   // 지도 위쪽: 내 차와 도로를 가리지 않게
             c.scale(1.25f, 1.25f);
             c.translate(-NAVI_ALERT_BOX_CX, -NAVI_ALERT_BOX_CY);
             drawNaviAlert(c, p, alert);
             c.restoreToCount(save);
         }
         save = c.save();
-        c.translate(TeslaView.CENTER_X - NAVI_BOX_CX, 0f);
+        c.translate(TeslaView.MAP_CX - NAVI_BOX_CX, 0f);
         drawOemWarningPopup(c, p, s);
         c.restoreToCount(save);
         // 사각지대와 충돌 경고는 다른 표시에 가리지 않게 맨 위에 그린다.
@@ -3380,6 +3394,9 @@ public final class HudService extends Service {
     }
 
     private final float[] scratchPoint = new float[2];
+    private static final String[] TIRES = {"fl", "fr", "rl", "rr"};
+    private final String[] tireText = new String[4];
+    private final boolean[] tireLowNow = new boolean[4];
 
     /** 테슬라모드의 회전 안내 1·2행과 도착정보. */
     private final float[] teslaEgo = new float[3];

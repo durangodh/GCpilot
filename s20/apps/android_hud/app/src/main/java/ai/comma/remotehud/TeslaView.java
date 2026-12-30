@@ -44,6 +44,10 @@ final class TeslaView {
     private boolean day;
     private final PorterDuffColorFilter dayIcon = new PorterDuffColorFilter(DAY[1], PorterDuff.Mode.SRC_IN);
     private static final float LEFT_X = 260f, BAR_W = 372f;
+    /** 설정속도 옆 핸들: 반지름, 다음 글자까지, 세로 자리. 그림은 부르는 쪽이 wheelX 에 그린다(NaN 이면 없음). */
+    static final float WHEEL_R = 33f, WHEEL_Y = 452f;
+    private static final float WHEEL_W = 88f;
+    float wheelX = Float.NaN;
     static final float BAR_LEFT = 74f, FUEL_Y = 643f;
 
     private static final PorterDuffXfermode ERASE = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT);
@@ -168,18 +172,14 @@ final class TeslaView {
         String setText = set > 0 ? Integer.toString(set) : "--";
         int apply = live && enabled ? HudService.appliedSpeed(s) : -1;
         String source = s.optString("applySource", "");
-        boolean fault = live && (s.optBoolean("steerFaultPermanent") || s.optBoolean("steerFaultTemporary"));
-        boolean wheel = live && (enabled || fault);
         float setW = measure(p, setText, 66f, light), badgeW = 0f;
         if (apply >= 0) {
             badgeW = Math.max(measure(p, Integer.toString(apply), 44f, bold),
                     source.isEmpty() ? 0f : measure(p, source, 19f, bold) + 20f);
         }
-        x = LEFT_X - ((wheel ? 80f : 0f) + setW + (apply >= 0 ? 26f + badgeW : 0f)) / 2f;
-        if (wheel) {
-            wheel(c, p, x + 27f, 452f, fault ? red : blue);
-            x += 80f;
-        }
+        x = LEFT_X - ((live ? WHEEL_W : 0f) + setW + (apply >= 0 ? 26f + badgeW : 0f)) / 2f;
+        wheelX = live ? x + WHEEL_R : Float.NaN;
+        if (live) x += WHEEL_W;
         text(c, p, setText, x, 475f, 66f, light, enabled ? ink : faint, Paint.Align.LEFT);
         x += setW + 26f;
         if (apply >= 0) {
@@ -276,18 +276,6 @@ final class TeslaView {
         }
     }
 
-    private void wheel(Canvas c, Paint p, float x, float y, int color) {
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(4.6f);
-        p.setColor(color);
-        c.drawCircle(x, y, 21.6f, p);
-        c.drawCircle(x, y, 6.1f, p);
-        c.drawLine(x - 21.6f, y - 2.7f, x - 6f, y - 1.3f, p);
-        c.drawLine(x + 21.6f, y - 2.7f, x + 6f, y - 1.3f, p);
-        c.drawLine(x, y + 6.1f, x, y + 21.6f, p);
-        p.setStyle(Paint.Style.FILL);
-    }
-
     // ── 가운데: 앞차, 깜빡이, 회전 안내, 도착정보 ──────────────────────────
 
     /** 앞차 위에 거리를 크게, 그 옆에 앞차 속도를 작게. 회전 안내 칸 밑으로는 올라가지 않는다. */
@@ -342,6 +330,24 @@ final class TeslaView {
     }
 
     private static final float LIGHT_LEFT = 532f;
+
+    /** 타이어 공기압: 위에서 본 차 그림과 바퀴 넷의 값. 왼쪽 앞, 오른쪽 앞, 왼쪽 뒤, 오른쪽 뒤 차례. */
+    void tires(Canvas c, Paint p, String[] value, boolean[] low) {
+        reset(p);
+        card(c, p, TIRE_X - 74f, 24f, TIRE_X + 74f, 128f, 24f);
+        for (int i = 0; i < 4; i++) {
+            float x = TIRE_X + (i % 2 == 0 ? -17f : 17f), y = i < 2 ? 56f : 96f;
+            fill(c, p, x - 4f, y - 9f, x + 4f, y + 9f, 3f, low[i] ? red : soft);
+        }
+        fill(c, p, TIRE_X - 14f, 38f, TIRE_X + 14f, 114f, 11f, day ? track : faint);
+        fill(c, p, TIRE_X - 10f, 58f, TIRE_X + 10f, 70f, 4f, card);
+        fill(c, p, TIRE_X - 10f, 96f, TIRE_X + 10f, 103f, 3f, card);
+        for (int i = 0; i < 4; i++) {
+            text(c, p, value[i], TIRE_X + (i % 2 == 0 ? -46f : 46f), i < 2 ? 65f : 105f, 26f, bold, low[i] ? red : ink, Paint.Align.CENTER);
+        }
+    }
+
+    private static final float TIRE_X = 1262f;
 
     /** 내 차 옆의 초록 동그라미 화살표. */
     void blinkerSpot(Canvas c, Paint p, float x, float y, boolean left) {
