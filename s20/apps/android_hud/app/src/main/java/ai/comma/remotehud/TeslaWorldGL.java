@@ -111,7 +111,11 @@ final class TeslaWorldGL {
         boolean told;                           // 이번 묶음에 들어 있었나
         // 내 차가 서 있을 때: 서 있는 차는 그 자리에 세워 둔다. meanX, meanY 는 들은 자리의 짧은 평균, wasX, wasY 는 그것의 조금 전 값.
         boolean still;
-        float toldX, toldY, meanX, meanY, wasX, wasY, drives, turns, apart;
+        float toldX, toldY, meanX, meanY, wasX, wasY, drives, apart;
+        // 어느 쪽을 보나(Facing): 길에서 본 옆 자리와 옆으로 가는 빠르기 m/s, 길을 가로지르나와 마주 오나, 그렇게 들은 시간(초)
+        float off = Float.NaN, offFor, looksAt, aside, sideFor, parkedFor, alongFor, backFor;
+        boolean across, back, faced, odd;
+        int side = 1;
         long checked;
         int nextKind;
         long kindSince;
@@ -521,7 +525,7 @@ final class TeslaWorldGL {
                 one.born = one.checked = now;
                 one.x = one.meanX = one.wasX = x;
                 one.y = one.meanY = one.wasY = y;
-                one.heading = heading;
+                one.heading = kind == PERSON ? heading : 0f;
                 one.kind = one.nextKind = kind;
                 others.add(one);
             }
@@ -544,13 +548,11 @@ final class TeslaWorldGL {
                 one.checked = now;
                 one.drives = 0f;
             }
-            float turn = ((heading - one.heading) % 360f + 540f) % 360f - 180f;
+            float want = facing(one, heading, x, y, dt);
             if (one.still) {
                 one.x = toward(one.x, one.wasX, 0.4f, dt);
                 one.y = toward(one.y, one.wasY, 0.4f, dt);
-                one.turns = Math.abs(turn) > 20f && one.kind != PERSON ? one.turns + dt : 0f;   // 서 있는 차는 어느 쪽을 보는지 자주 헷갈린다
-                if (one.turns <= 2f) turn = Math.round(one.heading / 90f) * 90f - one.heading;   // 돌던 도중에 비뚤게 서지 않게
-                one.heading += turn * dt / (0.35f + dt);
+                if (one.kind != PERSON) turnTo(one, want, dt);   // 서 있는 사람은 돌지 않는다
             } else {
                 // 보내는 쪽이 지금 자리로 옮겨 보낸다. 카메라로 잰 거리는 조금씩 흔들리므로 멀수록 천천히 따라간다.
                 one.x += drift(one, speed) * dt;
@@ -559,8 +561,7 @@ final class TeslaWorldGL {
                 if (Math.abs(x - one.x) > 8f + 0.25f * Math.abs(one.x)) k = 1f;
                 one.x += (x - one.x) * k;
                 one.y += (y - one.y) * k;
-                one.heading += turn * dt / (0.35f + dt);
-                one.turns = 0f;
+                turnTo(one, want, dt);
             }
             one.told = true;
             one.seen = now;
@@ -569,10 +570,117 @@ final class TeslaWorldGL {
             Other one = others.get(i);
             if (!one.told && !one.still) one.x += drift(one, speed) * dt;
             long hold = one.still ? STILL_HOLD_MS : OTHER_HOLD_MS;
-            boolean shows = now - one.born >= OTHER_WAIT_MS && now - one.seen < hold && !underLead(one) && !(one.x < 4.5f && Math.abs(one.y) < 1.2f);
+            boolean shows = now - one.born >= OTHER_WAIT_MS && now - one.seen < hold && !underLead(one) && !ghostAcross(one) && !(one.x < 4.5f && Math.abs(one.y) < 1.2f);
             one.strength = clamp(one.strength + (shows ? dt / 0.3f : -dt / 0.35f), 0f, 1f);
             if (!shows && one.strength <= 0f && now - one.seen >= hold) others.remove(i);
         }
+    }
+
+    private static final float FACE_ACROSS_S = 0.6f, FACE_PARKED_S = 2f, FACE_ALONG_S = 1f, FACE_BACK_S = 0.5f, FACE_LOOKS_S = 2f;
+    private static final float FACE_ACROSS = 1.5f, FACE_DRIVES = 12f;   // m/s, km/h
+
+    /** 내 차로 가운데의 옆 자리. 선이 안 보이면 NaN */
+    private float laneMiddle(float x) {
+        boolean left = laneSeen[1] > 0.2f && lanes[1].n > 0, right = laneSeen[2] > 0.2f && lanes[2].n > 0;
+        if (left && right) return (lanes[1].at(x) + lanes[2].at(x)) / 2f;
+        return left ? lanes[1].at(x) + 1.7f : right ? lanes[2].at(x) - 1.7f : Float.NaN;
+    }
+
+    /** 그 자리가 누구 쪽 길인가. 1 우리 쪽, -1 마주 오는 쪽, 0 모름 */
+    private int roadSide(float x, float y, float middle) {
+        float room = 0.6f + 0.02f * Math.max(0f, x);
+        for (int i = 1; i >= 0; i--) {
+            if (yellow[i] < 0.5f || laneSeen[i] < 0.1f || lanes[i].n == 0) continue;
+            float off = y - lanes[i].at(x);
+            return off < -room ? -1 : off > room ? 1 : 0;
+        }
+        return Float.isNaN(middle) ? 0 : y - middle < -8f ? -1 : y - middle > -1.5f ? 1 : 0;
+    }
+
+    /**
+     * 차가 어느 쪽을 보게 그릴지. 카메라 한 장으로는 자주 헷갈리므로 들은 대로 바로 돌리지 않는다:
+     * 정말 옆으로 가는 것이 이어질 때만 가로로, 마주 달리는 것이 이어질 때만 뒤집는다. told: 0 우리 방향, 180 반대, 90과 -90 가로.
+     */
+    private float facing(Other one, float told, float x, float y, float dt) {
+        if (one.kind == PERSON) {                   // 사람도 좌우가 바뀐 것이 이어질 때만 돌아선다
+            if (!one.faced || Math.abs(((told - one.looksAt) % 360f + 540f) % 360f - 180f) < 1f) {
+                if (!one.faced) one.looksAt = told;
+                one.faced = true;
+                one.backFor = 0f;
+            } else if ((one.backFor += dt) > FACE_ALONG_S) {
+                one.looksAt = told;
+                one.backFor = 0f;
+            }
+            return one.looksAt;
+        }
+        float middle = laneMiddle(x), off = Float.isNaN(middle) ? y : y - middle;
+        // 젯슨은 1초에 네댓 번만 본다: 자리가 바뀔 때마다 그동안 걸린 시간으로 잰다
+        float step = off - one.off;
+        one.offFor += dt;
+        if (!(Math.abs(step) < 2.2f)) {                   // 이렇게 뛰면 선의 번호가 바뀐 것이다
+            one.off = off;
+            one.offFor = 0f;
+        } else if (Math.abs(step) > 0.02f && one.offFor > 0f || one.offFor > 0.6f) {
+            one.aside += (step / one.offFor - one.aside) * one.offFor / (0.5f + one.offFor);
+            one.off = off;
+            one.offFor = 0f;
+        }
+        boolean looks = Math.abs(Math.abs(told) - 90f) < 1f;
+        boolean goes = Math.abs(one.aside) > FACE_ACROSS + 0.02f * Math.max(0f, x) && Math.abs(one.aside) > 0.7f * Math.abs(one.speed) / 3.6f;
+        boolean outside = edgeSeen[0] > 0.5f && y < edgeAt(0, x) - 0.5f || edgeSeen[1] > 0.5f && y > edgeAt(1, x) + 0.5f;
+        one.odd = looks && !goes;
+        if (!one.across) {
+            one.sideFor = looks && goes ? one.sideFor + dt : 0f;
+            one.parkedFor = looks && outside ? one.parkedFor + dt : 0f;
+            one.alongFor = 0f;
+            if (one.sideFor > FACE_ACROSS_S || one.parkedFor > FACE_PARKED_S) {
+                one.across = true;
+                one.side = one.sideFor > FACE_ACROSS_S ? (one.aside > 0f ? 1 : -1) : told > 0f ? 1 : -1;
+            }
+        } else {
+            one.alongFor = looks && (goes || outside || one.still) ? 0f : one.alongFor + dt;
+            if (one.alongFor > FACE_ALONG_S) {
+                one.across = false;
+                one.sideFor = one.parkedFor = 0f;
+            }
+        }
+        int road = roadSide(x, y, middle);
+        boolean drives = Math.abs(one.speed) > FACE_DRIVES;
+        boolean back = drives ? one.speed < 0f : looks ? one.back : Math.abs(told) > 90f;
+        if (!one.faced) {
+            one.back = drives ? back : road == 0 ? back : road < 0;
+            one.faced = true;
+        } else if (back == one.back) {
+            one.backFor = 0f;
+        } else {
+            one.backFor += dt;
+            if (one.backFor > (drives && road != (back ? 1 : -1) ? FACE_BACK_S : FACE_LOOKS_S)) {
+                one.back = back;
+                one.backFor = 0f;
+            }
+        }
+        return one.across ? 90f * one.side : one.back ? 180f : 0f;
+    }
+
+    /** 차는 제자리에서 돌지 못한다. 앞뒤가 바뀐 것은 도는 것이 아니라 잘못 알았던 것이라 바로 고친다. */
+    private static void turnTo(Other one, float want, float dt) {
+        float turn = ((want - one.heading) % 360f + 540f) % 360f - 180f;
+        if (one.kind == PERSON) {
+            one.heading += turn * dt / (0.35f + dt);
+        } else if (one.strength <= 0f || Math.abs(turn) > 130f) {
+            one.heading = want;
+        } else {
+            float most = Math.min(60f, 4f + (float) Math.toDegrees(Math.max(Math.abs(one.speed) / 3.6f, Math.abs(one.aside)) / 5.5f));
+            if (!one.across) most = Math.max(most, 30f);   // 가로로 잘못 본 것은 오래 비스듬히 두지 않는다
+            one.heading += clamp(turn * dt / (0.35f + dt), -most * dt, most * dt);
+        }
+    }
+
+    /** 레이더가 잡은 앞차와 나 사이, 내 차로를 가로막고 선 것처럼 보이는 차: 그랬으면 레이더가 그 차를 잡았다. */
+    private boolean ghostAcross(Other one) {
+        if (one.kind == PERSON || !one.odd || !leads[0].shown || one.x > leads[0].d + FRONT_X - 2f || one.x < 0f) return false;
+        float middle = laneMiddle(one.x);
+        return Math.abs(one.y - (Float.isNaN(middle) ? 0f : middle)) < 3.2f;
     }
 
     /** m/s. 내 차가 서 있을 때 아주 느린 것은 잰 값이 흔들린 것이다. */
