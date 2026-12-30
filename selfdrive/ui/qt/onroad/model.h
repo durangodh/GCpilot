@@ -24,7 +24,7 @@ public:
 private:
   bool mapToScreen(float in_x, float in_y, float in_z, QPointF *out, bool shifted = true);
   void mapLineToPolygon(const cereal::XYZTData::Reader &line, float y_off, float z_off,
-                        QPolygonF *pvd, int max_idx, bool allow_invert = true, bool shifted = true);
+                        QPolygonF *pvd, int max_idx, bool allow_invert = true, bool shifted = true, float end = 0.f);
   void drawLead(QPainter &painter, const cereal::RadarState::LeadData::Reader &lead_data, const QPointF &vd, const QRect &surface_rect, const bool is_radar);
   void update_leads(const cereal::RadarState::Reader &radar_state, const cereal::XYZTData::Reader &line);
   void update_model(const cereal::ModelDataV2::Reader &model, const cereal::XYZTData::Reader &position, const cereal::RadarState::LeadData::Reader &lead);

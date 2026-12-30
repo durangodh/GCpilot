@@ -488,7 +488,15 @@ void GlbHudRenderer::drawLaneLines(QPainter &painter, const GlbModelData &model)
     }
   }
   painter.setRenderHint(QPainter::Antialiasing);
-  painter.setBrush(path_color);
+  // fainter with the distance, gone at its end
+  const QRectF track_box = model.track.boundingRect();
+  QLinearGradient fade(0, std::min<qreal>(track_box.bottom(), height()), 0, track_box.top());
+  for (const auto &[at, k] : {std::pair{0.0, 1.0}, {0.5, 0.75}, {1.0, 0.0}}) {
+    QColor c = path_color;
+    c.setAlphaF(path_color.alphaF() * k);
+    fade.setColorAt(at, c);
+  }
+  painter.setBrush(fade);
   painter.drawPolygon(model.track);
 
   drawTireTrack(painter, model);
@@ -532,9 +540,9 @@ void GlbHudRenderer::drawTireTrack(QPainter &p, const GlbModelData &model) {
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
   p.setPen(Qt::NoPen);
-  auto band = [&](bool is_left, const QColor &color) {
-    QColor clear = color;
-    clear.setAlpha(0);
+  const QRectF tire_box = tire.boundingRect();
+  const qreal fade_from = std::min<qreal>(tire_box.bottom(), height()), fade_len = std::max<qreal>(1.0, fade_from - tire_box.top());
+  auto band = [&](bool is_left, const QColor &side_color) {
     for (int i = 0; i + 1 < half; ++i) {
       // near -> far pairs: left = tire[half + i], right = tire[half - 1 - i]
       const QPointF l0 = tire[half + i], r0 = tire[half - 1 - i];
@@ -558,6 +566,10 @@ void GlbHudRenderer::drawTireTrack(QPainter &p, const GlbModelData &model) {
         if (normal.x() * inward.x() + normal.y() * inward.y() < 0) normal = -normal;
         const qreal width = std::max<qreal>(1.0, normal.x() * inward.x() + normal.y() * inward.y());
         QLinearGradient g(mid, mid + normal * width);
+        // fainter with the distance, as the path
+        QColor color = side_color, clear = side_color;
+        color.setAlphaF(std::clamp<qreal>(1.5 * (1.0 - (fade_from - mid.y()) / fade_len), 0.0, 1.0));
+        clear.setAlpha(0);
         g.setColorAt(0.0, color);
         g.setColorAt(1.0, clear);
         p.setBrush(g);

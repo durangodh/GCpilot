@@ -155,7 +155,7 @@ void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const ce
     max_distance = std::clamp((float)lead_one.getDRel(), 0.0f, max_distance);
   }
   max_idx = get_path_length_idx(position, max_distance);
-  mapLineToPolygon(position, 0.9, path_offset_z, &d.track, max_idx, false, false);
+  mapLineToPolygon(position, 0.9, path_offset_z, &d.track, max_idx, false, false, max_distance);
 
   // TiphTech c3 (drawLaneCenterIndicator, lane_position.h): the tyre track up to the model's lead, and
   // where the car is in its lane from the two lane lines next to it (both prob >= 0.3, a 2-5 m lane)
@@ -166,7 +166,7 @@ void ModelRenderer::updateGlb(const cereal::ModelDataV2::Reader &model, const ce
       const float d_rel = leads[0].getX()[0];
       if (d_rel > 3.0f && d_rel < tire_dist) tire_dist = d_rel;
     }
-    mapLineToPolygon(position, 0.9, path_offset_z, &d.tire, get_path_length_idx(position, tire_dist), false, false);
+    mapLineToPolygon(position, 0.9, path_offset_z, &d.tire, get_path_length_idx(position, tire_dist), false, false, tire_dist);
 
     d.lane_valid = false;
     if (lane_lines.size() >= 3 && line_probs.size() >= 3 && lane_lines[1].getY().size() > 0 &&
@@ -308,16 +308,25 @@ bool ModelRenderer::mapToScreen(float in_x, float in_y, float in_z, QPointF *out
 }
 
 void ModelRenderer::mapLineToPolygon(const cereal::XYZTData::Reader &line, float y_off, float z_off,
-                                     QPolygonF *pvd, int max_idx, bool allow_invert, bool shifted) {
+                                     QPolygonF *pvd, int max_idx, bool allow_invert, bool shifted, float end) {
   const auto line_x = line.getX(), line_y = line.getY(), line_z = line.getZ();
   QPointF left, right;
   pvd->clear();
-  for (int i = 0; i <= max_idx; i++) {
+  // end: the line goes on to exactly this distance, between two of the model's points
+  const bool to_end = max_idx + 1 < line_x.size() && line_x[max_idx] < end && end < line_x[max_idx + 1];
+  for (int i = 0; i <= max_idx + (to_end ? 1 : 0); i++) {
+    float x = line_x[i], y = line_y[i], z = line_z[i];
+    if (i > max_idx) {
+      const float k = (end - line_x[i - 1]) / (x - line_x[i - 1]);
+      x = end;
+      y = line_y[i - 1] + (y - line_y[i - 1]) * k;
+      z = line_z[i - 1] + (z - line_z[i - 1]) * k;
+    }
     // highly negative x positions  are drawn above the frame and cause flickering, clip to zy plane of camera
-    if (line_x[i] < 0) continue;
+    if (x < 0) continue;
 
-    bool l = mapToScreen(line_x[i], line_y[i] - y_off, line_z[i] + z_off, &left, shifted);
-    bool r = mapToScreen(line_x[i], line_y[i] + y_off, line_z[i] + z_off, &right, shifted);
+    bool l = mapToScreen(x, y - y_off, z + z_off, &left, shifted);
+    bool r = mapToScreen(x, y + y_off, z + z_off, &right, shifted);
     if (l && r) {
       // For wider lines the drawn polygon will "invert" when going over a hill and cause artifacts
       if (!allow_invert && pvd->size() && left.y() > pvd->back().y()) {
