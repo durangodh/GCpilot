@@ -416,6 +416,7 @@ void GlbHudRenderer::readParams() {
     external_temp = o.value("temp_c").toDouble(-1);
     external_power = o.value("power_w").toDouble(-1);
     external_load = o.value("gpu_load_pct").toDouble(-1);
+    if (external_fresh) external_name = o.value("name").toString();
   }
 }
 
@@ -1725,7 +1726,8 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   right_str.sprintf("LT(%.2f/%.3f)  SR(%.2f/%.2f)", torque_state.getLatAccelFactor(), torque_state.getFriction(),
                     sm["carControl"].getCarControl().getSteerRatio(), live_params.getSteerRatio());
   const bool big = sm.alive("modelV2") && sm["modelV2"].getModelV2().getBig();
-  right_str = (big ? QString::fromUtf8("외부 모델") : QString("Scarab")) + "  " + right_str;
+  const QString external = external_name.isEmpty() ? QString::fromUtf8("외부 모델") : external_name;  // the server's name for it
+  right_str = (big ? external : QString("Scarab")) + "  " + right_str;
 
   glbFont(p, 34, "Regular");
   const QRect line(35, 12, width() - 55, 48);

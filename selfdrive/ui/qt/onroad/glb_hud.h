@@ -87,6 +87,7 @@ private:
   std::string external_model_status;  // JetlinkStatus
   bool external_fresh = false;        // the server's sensors below came in the last 3 s
   double external_temp = -1, external_power = -1, external_load = -1;  // C, W, %; -1: not sent
+  QString external_name;               // the model, by the server; empty: not said
 
 
   // the nav app's guidance (s20navid's /dev/shm/s20navi_guide.json), read twice a second

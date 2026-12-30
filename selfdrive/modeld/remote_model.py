@@ -39,7 +39,7 @@ IPHONE_ADDRESS = ('127.0.0.1', 5598)  # system/npilot/iphone_link.cc, while an i
 WIRED_INTERFACE = re.compile(r'(eth|usb)\d+')
 WIRED_RULE_PRIORITY = '9000'  # ahead of Android's own rules
 STATE_PERIOD = 0.5  # the server's sensors ride on two answers a second; asked less often than once a second it sends none
-STATE_FILE = '/dev/shm/jetlink_state.json'  # temp_c, power_w, gpu_load_pct for the driving screen (glb_hud.cc); fresh by its time
+STATE_FILE = '/dev/shm/jetlink_state.json'  # temp_c, power_w, gpu_load_pct and the model's name for the driving screen (glb_hud.cc); fresh by its time
 LOAD_SAMPLES = 10  # the GPU's load is a moment's, in or between two frames of the model: the screen gets the mean of 5 s
 
 
@@ -57,6 +57,12 @@ def parse_address(address: str) -> tuple[str, int] | None:
   if not host or (port and not port.isdigit()):
     return None
   return host, int(port) if port else DEFAULT_PORT
+
+
+def short_name(name) -> str:
+  """'Impala Model v1.3 (December 17, 2026)' and '#39613 Impala model' as the screen has room for: 'Impala v1.3', 'Impala'"""
+  name = re.sub(r'\(.*?\)|#\d+|\bmodel\b', ' ', name if isinstance(name, str) else '', flags=re.IGNORECASE)
+  return ' '.join(name.split())[:24].strip()
 
 
 def wired_route() -> dict | None:
@@ -100,6 +106,7 @@ class RemoteModel:
     self.input_shapes, self.output_slices = input_shapes, output_slices
     self.report = report or (lambda status: None)
     self.active = False
+    self.model_name = ''
     self.history_valid = False
     # set by the link thread while it is None, taken away by the frame thread only
     self.link: tuple | None = None
@@ -158,6 +165,7 @@ class RemoteModel:
       if 'gpu_load_pct' in values:
         self.loads.append(values['gpu_load_pct'])
         values['gpu_load_pct'] = sum(self.loads) / len(self.loads)
+      values['name'] = self.model_name
       try:
         with open(STATE_FILE + '.tmp', 'w') as f:
           json.dump(values, f)
@@ -194,6 +202,7 @@ class RemoteModel:
         raise EngineMissing('no model is selected or loaded on the server')
       spec = client.ensure_engine(sha256, nbytes)
       check_spec(spec, self.input_shapes, self.output_slices)
+      self.model_name = short_name(pick.get('name')) if pick.get('sha256') else ''
     except BaseException:
       client.close()
       raise
