@@ -33,7 +33,8 @@ final class TeslaView {
     private static final int WHITE = Color.WHITE, SOFT = Color.rgb(139, 149, 165), FAINT = Color.rgb(74, 82, 98);
     private static final int BLUE = Color.rgb(77, 155, 255), RED = Color.rgb(255, 72, 64);
     private static final int CARD = Color.argb(242, 18, 24, 36), CARD_EDGE = Color.rgb(36, 48, 70);
-    private static final float LEFT_X = 260f, BAR_LEFT = 74f, BAR_W = 372f;
+    private static final float LEFT_X = 260f, BAR_W = 372f;
+    static final float BAR_LEFT = 74f, FUEL_Y = 643f;
 
     private static final PorterDuffXfermode ERASE = new PorterDuffXfermode(PorterDuff.Mode.DST_OUT);
 
@@ -158,6 +159,20 @@ final class TeslaView {
             fill(c, p, left, 578f, left + 85.5f, 592f, 7f, i < gap ? WHITE : Color.rgb(38, 43, 53));
         }
         if (live) sign(c, p, s);
+    }
+
+    /** 차간 막대 아래 한 줄: 주행가능거리(주유기 그림 옆)와 연료 막대. 음수 거리는 모르는 값. */
+    void fuel(Canvas c, Paint p, double km, int cells, int of) {
+        reset(p);
+        boolean known = Double.isFinite(km) && km >= 0d, low = known && cells <= 2;
+        String range = known ? Long.toString(Math.round(km)) : "--";
+        text(c, p, range, BAR_LEFT + 34f, FUEL_Y, 32f, bold, low ? RED : known ? WHITE : FAINT, Paint.Align.LEFT);
+        text(c, p, "km", BAR_LEFT + 40f + measure(p, range, 32f, bold), FUEL_Y, 20f, bold, SOFT, Paint.Align.LEFT);
+        float left = 258f, right = 424f, y = FUEL_Y - 11f;
+        text(c, p, "E", left - 10f, y + 7f, 19f, bold, low ? RED : SOFT, Paint.Align.RIGHT);
+        text(c, p, "F", right + 10f, y + 7f, 19f, bold, SOFT, Paint.Align.LEFT);
+        fill(c, p, left, y - 4f, right, y + 4f, 4f, Color.rgb(42, 48, 59));
+        if (cells > 0) fill(c, p, left, y - 4f, left + (right - left) * cells / of, y + 4f, 4f, low ? RED : WHITE);
     }
 
     /** 왼쪽 맨 아래에 작게: 이 폰의 CPU 온도와 사용량. 음수는 모르는 값. */

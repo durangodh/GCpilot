@@ -3245,7 +3245,9 @@ public final class HudService extends Service {
         if (enabled) view.glow(c, p);
 
         view.left(c, p, s, speedLive, live, enabled, cameraWarningOn(s, speedLive, SystemClock.uptimeMillis()));
-        view.phone(c, p, PHONE_NAME, freshStat(s9TempC, s9TempSampleElapsed, now), freshStat(s9CpuPercent, s9CpuSampleElapsed, now));
+        view.fuel(c, p, linkStale ? -1d : s.optDouble("distanceToEmpty", -1d), linkStale ? 0 : fuelCells(s), GAUGE_SEGMENTS);
+        drawFuelIcon(c, p, TeslaView.BAR_LEFT + 2f, TeslaView.FUEL_Y, 26f);
+        boolean tireLow = false;
         float[] at = scratchPoint;
         if (world && teslaWorld.leadLabel(0, at)) {
             view.leadLabel(c, p, at[0], at[1], teslaWorld.leadDistance(0), teslaWorld.leadSpeed(0));
@@ -3307,7 +3309,12 @@ public final class HudService extends Service {
                     low.append(' ').append(wheel.toUpperCase(Locale.US)).append(' ').append(tpmsText(tpmsValue(tpms, wheel)));
                 }
             }
-            if (low.length() > 0) view.warning(c, p, lang("공기압 낮음", "LOW TIRE") + low, 260f, 624f, false);
+            tireLow = low.length() > 0;
+            if (tireLow) view.warning(c, p, lang("공기압 낮음", "LOW TIRE") + low, 260f, 680f, false);
+        }
+        // 이 폰의 CPU: 공기압 경고가 뜨면 그 자리를 내준다.
+        if (!tireLow) {
+            view.phone(c, p, PHONE_NAME, freshStat(s9TempC, s9TempSampleElapsed, now), freshStat(s9CpuPercent, s9CpuSampleElapsed, now));
         }
         // 곡 이름: 지도 칸 맨 아래. 음성 카드: 지도 위.
         save = c.save();
@@ -5398,6 +5405,14 @@ public final class HudService extends Service {
         }
     }
 
+    /** 켜진 연료 칸 수(GAUGE_SEGMENTS 중): 계기판 연료 표시값(CLU13, 켜진 칸 수 + 1). 없으면 주행가능거리로 추정. */
+    private static int fuelCells(JSONObject s) {
+        double level = s.optDouble("fuelLevel", -1d), km = s.optDouble("distanceToEmpty", -1d);
+        int lit = Double.isFinite(level) && level >= 0d ? (int) Math.round(level) - FUEL_DISP_OFFSET
+                : Double.isFinite(km) && km >= 0d ? Math.round(Math.min(1f, (float) km / FULL_RANGE_KM) * GAUGE_SEGMENTS) : 0;
+        return Math.max(0, Math.min(GAUGE_SEGMENTS, lit));
+    }
+
     /** 아래 정보줄: 주유 아이콘·주행가능거리·연료 막대 | 냉각수 막대·총주행거리. */
     private void drawInfoRow(Canvas c, Paint p, JSONObject s) {
         double km = s.optDouble("distanceToEmpty", -1d);
@@ -5410,12 +5425,7 @@ public final class HudService extends Service {
         float w = p.measureText(hasRange ? String.format(Locale.US, "%.0f", km) : "--");
         textNormal(c, p, "km", 66f + w, INFO_Y, 20f, ink(), Paint.Align.LEFT);
 
-        // 계기판 연료 표시값(CLU13, 켜진 칸 수 + 1). 없으면 주행가능거리로 추정.
-        double fuelLevel = s.optDouble("fuelLevel", -1d);
-        int fuelLit = Double.isFinite(fuelLevel) && fuelLevel >= 0d
-                ? (int) Math.round(fuelLevel) - FUEL_DISP_OFFSET
-                : (hasRange ? Math.round(Math.min(1f, (float) km / FULL_RANGE_KM) * GAUGE_SEGMENTS) : 0);
-        fuelLit = Math.max(0, Math.min(GAUGE_SEGMENTS, fuelLit));
+        int fuelLit = fuelCells(s);
         drawInfoGauge(c, p, FUEL_GAUGE_LEFT, FUEL_GAUGE_RIGHT, fuelLit, "E", "F", fuelLit <= 2);
         drawFuelIcon(c, p, (FUEL_GAUGE_LEFT + FUEL_GAUGE_RIGHT - fuelIconWidth(20f)) / 2f,
                 INFO_Y - 28f, 20f);
