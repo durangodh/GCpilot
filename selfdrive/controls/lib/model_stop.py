@@ -14,7 +14,7 @@ import numpy as np
 
 STOP_V_END = [3.0, 5.0]     # m/s, the plan's speed in 10 s: a stop .. not one
 END_DECEL = 1.0             # m/s^2, from that speed on to the stop
-POINT_PART, MARGIN = 0.80, 3.0  # m, the part of the way to the plan's stop point to stop in, less this
+POINT_PART, MARGIN = 0.85, 3.0  # m, the part of the way to the plan's stop point to stop in, less this
 NEED_BP = [0.40, 0.70]      # m/s^2, the constant braking the stop takes: early on, lighter still ..
 EARLY_BRAKE = [0.15, 0.70]  # m/s^2, .. up to that much, and the needed one after that
 NEAR_BP = [10.0, 20.0]      # m to the place behind a car: the needed one all along, else the brake goes and comes back
@@ -23,7 +23,7 @@ RELIEF_RATE_DOWN = 2.0      # m/s^2 per s, back to it
 POINT_TAU_NEAR, POINT_TAU_FAR = 0.2, 1.0  # s, a nearer stop point counts sooner than a farther one
 LEAD_BRAKE = 2.5            # m/s^2, a rolling lead's
 # (the model's stop point, a standing car): the most to let up, where the model's comes back by the braking needed / by speed
-RELIEF_MAX = [0.4, 1.0]     # m/s^2
+RELIEF_MAX = [0.5, 1.0]     # m/s^2; more at a red light brakes hard at the end where the stop point comes nearer late
 HARD_BP = ([0.8, 1.1], [1.1, 1.5])  # m/s^2
 V_BP = ([2.0, 4.0], [0.3, 1.0])     # m/s
 STANDS_V = [0.5, 1.5]       # m/s, the lead stands .. rolls
