@@ -39,7 +39,7 @@ final class TeslaWorldGL {
     /** 화면(1920x720)에서 3D 가 차지하는 칸. 양옆은 TeslaView 가 바탕색으로 흐린다. */
     static final int LEFT = 500, WIDTH = 900, HEIGHT = 720;
     private static final int SCREEN_W = 1920;
-    static final int BACKGROUND = 0xFF04060A;
+    static final int BACKGROUND = 0xFF04060A, DAY_BACKGROUND = 0xFFDEE3E7;   // 낮 바탕은 RGB565 에 그대로 있는 색: 3D 칸과 이어진 데가 안 보이게
 
     private static final float CAR_LENGTH = 4.99f;
     private static final float FRONT_X = 1.6f;            // 카메라에서 앞범퍼까지
@@ -817,8 +817,36 @@ final class TeslaWorldGL {
     private final FloatBuffer flatBuffer = ByteBuffer.allocateDirect(flat.length * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer();
 
-    private static final float[] BG = linear(BACKGROUND), ROAD = linear(0x0B0E14), GROUND = linear(0x2C313A), EDGE = linear(0x8E8A84),
-            LANE = linear(0xF4F0E8), PATH = linear(0x1F7DFF);
+    /** 차례: 바탕, 도로, 땅, 도로 끝, 차선, 경로, 노란 칠, 파란 칠 */
+    private static final float[][] NIGHT = {linear(BACKGROUND), linear(0x0B0E14), linear(0x2C313A), linear(0x8E8A84), linear(0xF4F0E8),
+            linear(0x1F7DFF), linear(0xF2C14E), linear(0x6FA8FF)};
+    private static final float[][] DAY = {linear(DAY_BACKGROUND), linear(0x9BA2AB), linear(0xD0D5DA), linear(0xB7BDC5), linear(0xFFFFFF),
+            linear(0x1C74F2), linear(0xFFC634), linear(0x2F6FE0)};
+    private boolean day;
+    private float[] BG, ROAD, GROUND, EDGE, LANE, PATH, MARK_YELLOW, MARK_BLUE;
+
+    {
+        colors(NIGHT);
+    }
+
+    private void colors(float[][] set) {
+        BG = set[0];
+        ROAD = set[1];
+        GROUND = set[2];
+        EDGE = set[3];
+        LANE = set[4];
+        PATH = set[5];
+        MARK_YELLOW = set[6];
+        MARK_BLUE = set[7];
+    }
+
+    /** 낮에는 밝은 화면. 바뀌면 다음 draw 에서 새로 그린다. */
+    void setDay(boolean on) {
+        if (on == day) return;
+        day = on;
+        colors(on ? DAY : NIGHT);
+        lastKey = -1;
+    }
     private static final float[] PAINT_EGO = linear(0xE6E9EE), TAIL = linear(0x8C0F12), TAIL_BRAKE = linear(0xFF2A22);
     // tesla_car.bin 의 순서: dark, tire, rim, paint, plate, head, tail, glass
     private static final int HEAD_PART = 5, TAIL_PART = 6;
@@ -829,13 +857,14 @@ final class TeslaWorldGL {
             {0.55f, 0.34f, 1f, 1f, 0.12f}, {0f, 0.6f, 0f, 1f, 0f}, {0f, 1f, 0f, 2f, 0f}, {0f, 1f, 0f, 2f, 0f},
             {0.2f, 0.08f, 1f, 0f, 0.045f}};
     /** 내 차가 아닌 것은 모두 매끈한 무광 크림색 모형이다. 밝고 어두움은 모형의 꼭짓점마다 구워져 있다. */
-    private static final float[] CLAY = {0xE8 / 255f, 0xDA / 255f, 0xC8 / 255f};
+    private static final float[] CLAY = {0xE8 / 255f, 0xDA / 255f, 0xC8 / 255f}, CLAY_DAY = {1.32f, 1.3f, 1.27f};
 
     private void render(JSONObject s, boolean enabled) {
         if (!EGL14.eglMakeCurrent(display, surface, surface, gl)) throw new IllegalStateException("eglMakeCurrent");
         camera();
         GLES20.glViewport(-LEFT, 0, SCREEN_W, HEIGHT);
-        GLES20.glClearColor(4 / 255f, 6 / 255f, 10 / 255f, 1f);
+        int clear = day ? DAY_BACKGROUND : BACKGROUND;
+        GLES20.glClearColor((clear >> 16 & 255) / 255f, (clear >> 8 & 255) / 255f, (clear & 255) / 255f, 1f);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         GLES20.glDisable(GLES20.GL_BLEND);
@@ -1111,7 +1140,7 @@ final class TeslaWorldGL {
 
     // ── 노면 표시 ────────────────────────────────────────────────────────
 
-    private static final float[] MARK_WHITE = linear(0xEDEFF2), MARK_YELLOW = linear(0xF2C14E), MARK_BLUE = linear(0x6FA8FF),
+    private static final float[] MARK_WHITE = linear(0xEDEFF2),
             GUIDE_PINK = linear(0xF07FA8), GUIDE_GREEN = linear(0x3FBF77);
     private static final int MARKS_MAX = 110, MARK_POINTS = 24;
     private static final float MARK_FAR = 60f;
@@ -1693,7 +1722,8 @@ final class TeslaWorldGL {
 
     private void shadow(float x, float z, float halfW, float halfL, float strength) {
         GLES20.glUseProgram(shadowProgram);
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(shadowProgram, "uDark"), strength);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(shadowProgram, "uDark"), day ? strength * 0.75f : strength);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(shadowProgram, "uSoft"), day ? 1f : 0f);   // 밝은 도로에서는 테두리가 원으로 보이지 않게
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(shadowProgram, "uVp"), 1, false, viewProjection, 0);
         float[] v = {x - halfW, z - halfL, -1f, -1f, x + halfW, z - halfL, 1f, -1f, x - halfW, z + halfL, -1f, 1f, x + halfW, z + halfL, 1f, 1f};
         flatBuffer.clear();
@@ -1755,7 +1785,7 @@ final class TeslaWorldGL {
     private void beginClay() {
         GLES20.glUseProgram(clayProgram);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(clayProgram, "uVp"), 1, false, viewProjection, 0);
-        GLES20.glUniform3f(GLES20.glGetUniformLocation(clayProgram, "uColor"), CLAY[0], CLAY[1], CLAY[2]);
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(clayProgram, "uColor"), (day ? CLAY_DAY : CLAY)[0], (day ? CLAY_DAY : CLAY)[1], (day ? CLAY_DAY : CLAY)[2]);
     }
 
     private void clay(int kind, float x, float z, float turn, float strength) {
@@ -1871,9 +1901,9 @@ final class TeslaWorldGL {
             "uniform mat4 uVp;attribute vec4 aP;varying mediump vec2 vQ;\n"
             + "void main(){vQ=aP.zw;gl_Position=uVp*vec4(aP.x,0.0,aP.y,1.0);}";
     private static final String SHADOW_FS =
-            "precision mediump float;varying vec2 vQ;uniform float uDark;\n"
+            "precision mediump float;varying vec2 vQ;uniform float uDark,uSoft;\n"
             + "void main(){float r=clamp((length(vQ)*64.0-10.0)/54.0,0.0,1.0);\n"
-            + "gl_FragColor=vec4(0.0,0.0,0.0,uDark*(r<0.6?mix(0.95,0.6,r/0.6):mix(0.6,0.0,(r-0.6)/0.4)));}";
+            + "gl_FragColor=vec4(0.0,0.0,0.0,uDark*mix(1.0,1.0-r*r,uSoft)*(r<0.6?mix(0.95,0.6,r/0.6):mix(0.6,0.0,(r-0.6)/0.4)));}";
     private static final String GLOW_VS =
             "uniform mat4 uVp;attribute vec3 aP;attribute vec2 aQ;varying mediump vec2 vQ;\n"
             + "void main(){vQ=aQ;gl_Position=uVp*vec4(aP,1.0);}";

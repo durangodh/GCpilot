@@ -7,7 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 
 /**
- * 테슬라모드의 지도 칸: 내비 앱이 보낸 지도 그림을 검은 화면에 어울리는 어두운 지도로 바꾼다.
+ * 테슬라모드의 지도 칸: 내비 앱이 보낸 지도 그림을 검은 화면에 어울리는 어두운 지도로 바꾼다. 낮의 밝은 화면에서는 낮 지도를 그대로 두고 밤 지도는 밝게 뒤집는다.
  *
  * 하얀 낮 지도는 밝기를 뒤집고(땅은 거의 검게, 길은 회색, 글자는 밝게), 어두운 밤 지도는 톤만 맞춘다.
  * 경로와 교통 정보처럼 진한 색은 색을 살리고, 내비 앱의 하얗고 둥근 내 차 표시는 그대로 둔다. 새 지도 그림이 올 때 한 번만 계산한다. 렌더 스레드에서만 쓴다.
@@ -16,7 +16,8 @@ final class TeslaMap {
     private static final int THEME_COLS = 16, THEME_ROWS = 12;
     /** 밝기 0~255 → 바꾼 밝기: {원래, 바꾼 값} 사이를 곧게 잇는다. */
     private static final int[] DAY = curve(0, 226, 70, 214, 130, 150, 190, 74, 220, 36, 236, 22, 244, 26, 255, 62);
-    private static final int[] NIGHT = curve(0, 6, 28, 14, 48, 24, 75, 52, 110, 96, 170, 168, 255, 226);
+    private static final int[] NIGHT = curve(0, 6, 28, 14, 48, 24, 75, 52, 110, 96, 170, 168, 255, 226),
+            LIGHT = curve(0, 214, 28, 226, 60, 240, 90, 252, 130, 200, 170, 90, 255, 24);   // 밤 지도를 밝은 화면에(터널 등)
 
     private final Bitmap pane;
     private final Canvas canvas;
@@ -25,7 +26,7 @@ final class TeslaMap {
     private final Matrix place = new Matrix();
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final int width, height;
-    private boolean night;
+    private boolean night, bright;              // bright: 밝은 화면
     private long key = Long.MIN_VALUE;
     private Bitmap from;
 
@@ -35,6 +36,12 @@ final class TeslaMap {
         pane = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         canvas = new Canvas(pane);
         pixels = new int[width * height];
+    }
+
+    void setDay(boolean on) {
+        if (on == bright) return;
+        bright = on;
+        key = Long.MIN_VALUE;
     }
 
     /**
@@ -47,15 +54,20 @@ final class TeslaMap {
         place.setScale(fullWidth / source.width(), scale);
         place.preTranslate(-source.left, -source.top);
         place.postTranslate((width - fullWidth) / 2f, 0f);
-        canvas.drawColor(TeslaView.BACKGROUND);
+        canvas.drawColor(bright ? TeslaWorldGL.DAY_BACKGROUND : TeslaWorldGL.BACKGROUND);
         canvas.drawBitmap(map, place, paint);
         pane.getPixels(pixels, 0, width, 0, 0, width, height);
         look();
+        if (bright && !night) {
+            this.key = key;
+            from = map;
+            return pane;
+        }
         float cx = width / 2f + ((map.getWidth() / 2f - source.left) / source.width() - 0.5f) * fullWidth;
         float cy = (map.getHeight() * markerY - source.top) * scale;
         float[] marker = markerY <= 0f ? null : disc(pixels, width, height, cx, cy);
         int[] kept = marker == null ? null : part(marker);
-        tone(pixels, night);
+        tone(pixels, bright ? LIGHT : night ? NIGHT : DAY);
         if (kept != null) restore(marker, kept);
         pane.setPixels(pixels, 0, width, 0, 0, width, height);
         this.key = key;
@@ -190,8 +202,7 @@ final class TeslaMap {
         return (int) (sum / pixels.length);
     }
 
-    static void tone(int[] pixels, boolean night) {
-        int[] curve = night ? NIGHT : DAY;
+    static void tone(int[] pixels, int[] curve) {
         for (int i = 0; i < pixels.length; i++) {
             int c = pixels[i], r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
             int y = 54 * r + 183 * g + 19 * b >> 8;

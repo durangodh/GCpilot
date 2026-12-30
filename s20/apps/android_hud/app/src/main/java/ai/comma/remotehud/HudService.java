@@ -3149,7 +3149,7 @@ public final class HudService extends Service {
         // 주/야 테마가 바뀌는 순간 직전 프레임(아직 phoneFrame 에 남아 있음)을
         // 보관해 두고, 새 프레임 위에 THEME_FADE_MS 동안 점점 투명하게 겹친다.
         teslaFrame = AppPrefs.isTeslaMode(this) && (teslaWorld == null || !teslaWorld.failed());
-        int dark = teslaFrame ? 2 : darkTheme() ? 1 : 0;   // 화면 모드를 바꿀 때도 같은 방법으로 겹친다
+        int dark = (teslaFrame ? 2 : 0) + (darkTheme() ? 1 : 0);   // 화면 모드를 바꿀 때도 같은 방법으로 겹친다
         long now = SystemClock.elapsedRealtime();
         if (lastRenderedDark >= 0 && dark != lastRenderedDark) {
             if (themeFadeFrame == null || themeFadeFrame.isRecycled()) {
@@ -3206,20 +3206,22 @@ public final class HudService extends Service {
 
     /**
      * 테슬라모드(앱 설정에서 고른다). 왼쪽 속도, 가운데 3D 도로와 회전 안내·도착정보, 오른쪽 지도.
-     * 항상 어두운 화면이다(패널 밝기는 G80모드와 같은 주야간 판단을 쓴다). 지도·경고 팝업·음성
+     * 낮에는 밝은 화면, 밤에는 어두운 화면이다(G80모드와 같은 주야간 판단을 쓴다). 지도·경고 팝업·음성
      * 카드·차로 안내는 G80모드의 그림을 자리만 옮겨 쓴다.
      */
     private void drawTeslaFrame(Canvas c, Paint p, JSONObject s, Bitmap map, Bitmap lane, Bitmap trafficSignal) {
         if (teslaView == null) teslaView = new TeslaView(this);
         if (teslaWorld == null) teslaWorld = new TeslaWorldGL(this);
         final TeslaView view = teslaView;
-        frameDark = true;
+        frameDark = darkTheme();
+        view.setDay(!frameDark);
+        teslaWorld.setDay(!frameDark);
         boolean linkStale = eonStale();
         boolean live = !linkStale && s.optBoolean("drivingValid", true);
         boolean enabled = live && s.optBoolean("enabled", false);
         boolean speedLive = !linkStale && s.optBoolean("speedValid", live);
         long now = SystemClock.elapsedRealtime();
-        c.drawColor(TeslaView.BACKGROUND);
+        c.drawColor(view.background());
 
         teslaWorld.egoPicture = egoCar != null && !egoCar.isRecycled();
         boolean world = live && s.optBoolean("worldValid", true) && teslaWorld.draw(s, enabled);
@@ -3227,6 +3229,8 @@ public final class HudService extends Service {
             view.world(c, p, teslaWorld.frame());
             if (teslaWorld.egoPicture) drawTeslaEgo(c, p, s);
         }
+        drawSkyBand(c, p);      // G80모드와 같은 날씨 하늘. 지평선까지 내려오며 바탕으로 사라진다
+        skyBand = false;        // 이 화면의 글자색은 TeslaView 가 정한다
 
         // 지도: G80모드 지도(1536x720)에서 내 차가 있는 가운데를 오른쪽 칸 크기로 줄여 보인다.
         p.reset();
@@ -3407,6 +3411,7 @@ public final class HudService extends Service {
         if (teslaMap == null) {
             teslaMap = new TeslaMap(Math.round(TeslaView.MAP_RIGHT - TeslaView.MAP_LEFT), Math.round(TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP));
         }
+        teslaMap.setDay(!frameDark);
         Rect source = map == null || map.isRecycled() ? null : mapSource(map);
         Bitmap shown;
         float strength;
@@ -7886,7 +7891,7 @@ public final class HudService extends Service {
 
     /** 네비모드 지도 칸 바탕색(양옆 연하게 덮는 색과 같다). */
     private int naviBaseColor() {
-        if (teslaFrame) return TeslaView.BACKGROUND;
+        if (teslaFrame) return teslaView.background();
         return frameDark ? Color.rgb(22, 28, 36) : Color.rgb(226, 229, 231);
     }
 
