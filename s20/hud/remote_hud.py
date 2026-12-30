@@ -322,7 +322,7 @@ def add_blinker(pkt):
 def add_cars(pkt, cars, marks, onroad, v_ego):
   """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
   leads the camera knows too; "light", the lamps of the traffic light ahead, from the same program; and what is painted
-  on the road (s20/hud/marks_link.py): "marks", "guides", "posts" and "paint". Each only with a Jetson set in 설정 > Jetlink and its switch
+  on the road (s20/hud/marks_link.py): "marks", "guides", "posts", "paint" and "sides". Each only with a Jetson set in 설정 > Jetlink and its switch
   there on (off by default); with nothing of a program wanted it ends within a second or two and the Jetson gets nothing to do."""
   try:
     jetson = onroad and bool(raw_text("JetlinkAddress"))
@@ -343,10 +343,13 @@ def add_cars(pkt, cars, marks, onroad, v_ego):
       if light is not None:
         pkt["light"] = light
     if want_marks:
-      from s20.hud.marks_link import packet_guides, packet_marks, packet_paint, packet_posts
+      from s20.hud.marks_link import packet_guides, packet_marks, packet_paint, packet_posts, packet_sides
       told = marks.latest()
       pkt["marks"], pkt["guides"] = packet_marks(told), packet_guides(told)
       pkt["posts"] = packet_posts(told)
+      sides = packet_sides(told)
+      if sides is not None:
+        pkt["sides"] = sides
       paint = packet_paint(told)
       if paint is not None:
         pkt["paint"] = paint
@@ -788,6 +791,8 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
   from s20.hud.marks_link import MARKS_FILE
   # by a Jetson when there is one: the cars and people around (s20/hud/cars_link.py), what is painted on the road (marks_link.py)
   cars, marks = Helper(), Helper("s20.hud.marks_link", MARKS_FILE)
+  from s20.hud.map_file import Keeper
+  roads = Keeper()  # and the road map that tells it where other roads go off, fetched once
   last_ack, hud_ip, next_probe, last_status, loops = 0.0, None, 0.0, 0.0, 0
   send_error = None  # last send error printed: the same one (no hotspot: 'Network is unreachable') once, not 10/s
   while running[0]:
@@ -796,6 +801,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
       active[0] = False
       cars.keep(False)
       marks.keep(False)
+      roads.keep(False)
       with lock:
         maps.drop()
       last_ack, hud_ip = 0.0, None
@@ -822,6 +828,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
           cluster = None
       add_blinker(pkt)
       add_cars(pkt, cars, marks, bool(f(sm["deviceState"], "started", default=False)), fin(f(sm["carState"], "vEgo")))
+      roads.keep(bool(raw_text("JetlinkAddress")) and raw_int("HudJetsonMarks", 0, 0, 1) == 1)
       pkt.update(nav.telemetry((guide or {}).get("source")))
       since = time.monotonic() - last_ack
       unicast = hud_ip is not None and since < HUD_UNICAST_HOLD_S
@@ -867,6 +874,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
       time.sleep(remaining)
   cars.keep(False)
   marks.keep(False)
+  roads.keep(False)
   maps.drop()
   maps.listener.close()
   sock.close()

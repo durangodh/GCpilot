@@ -17,7 +17,12 @@ TCP, the phone connects. Frames both ways: 4 letters, uint32 length (big endian)
           "paint": of each of the model's four lines its stripes (s solid, d dashed) and color ("ss:y"), or null;
           "border": the yellow line ahead beyond which others come toward us, [[x...], [y to the left...]], or null;
           "posts": [{"i", "x", "y", "h", "o", "a"}]: posts on the lines, cm ahead, to the left and high, o 1 orange with
-          white bands or 0 white}
+          white bands or 0 white};
+          "sides": where other roads go off, None or {"s": [{"i", "a", "n": [x, y, ...], "f": [x, y, ...]}]: the kerb of each side road
+          that is nearer to us and the farther one, from our own kerb round the corner, cm; "o": [from, to, ...]: where there
+          no lane line is, cm ahead; "e": cm to where our own road ends, or null}}
+          and in the phone's: "roads": {"t", "at": [[m ahead, [[direction, width, rank], ...], onward or null], ...]}: the
+          junctions its road map has ahead of where the car was at t
           ERR1 a text
 """
 import io
@@ -45,6 +50,7 @@ KINDS = {"crosswalk": "w", "stopLine": "s", "arrow": "a", "symbol": "d", "hatch"
 FAR = 60.          # m
 HATCHED = 45.      # m: farther ahead its stripes run into one another on the screen
 STANDING = 40      # posts
+SIDES, SIDES_FAR = 6, 90.  # side roads, and m ahead
 MOST, STRIPES = 60, 50  # outlines in one answer, and as many more pieces of hatched ground
 
 
@@ -93,10 +99,23 @@ class Finder:
       return {"t": t, "marks": [], "guides": []}
     if told.get("way") is not None:
       self.marks.means(numbers(told["way"], 2, -1))
+    self.roads(told.get("roads"))
     self.marks.signal, self.marks.changes = int(told.get("signal", 0)), int(told.get("changes", 0))
     message = self.marks.message()
     return {"t": t, "marks": outlines(message), "guides": bands(message), "paint": paint(message), "border": border(message),
-            "posts": posts(message)}
+            "posts": posts(message), "sides": sides(message)}
+
+  def roads(self, told):
+    """the junctions that the phone's road map has ahead"""
+    marks, all_ = self.marks, []
+    if told is None or marks.time is None or not abs(marks.time - told["t"]) < 3:
+      return
+    way = marks.speed * (marks.time - told["t"])
+    for s, arms, on in told["at"][:12]:
+      arms = [(float(a), float(wide), int(rank)) for a, wide, rank in arms[:6]]
+      if abs(s) < 1e3 and all(abs(a) < 4 and 2 < wide < 60 and 0 <= rank <= 5 for a, wide, rank in arms) and (on is None or abs(on) < 4):
+        all_.append((s - way, arms, on))
+    marks.tidy.crossroads.hear(all_, marks.tidy, marks)
 
   def look(self, told, jpegs, x, lines, probs, edges, stds):
     picture = told["picture"]
@@ -171,6 +190,20 @@ def posts(message):
   told = [{"i": int(one["id"]), "x": round(100 * one["x"]), "y": round(-100 * one["y"]), "h": round(100 * one["height"]), "o": int(one["striped"]),
            "a": round(float(one["alpha"]), 2)} for one in message["posts"] if one["alpha"] > .02 and -12 < one["x"] < FAR]
   return sorted(told, key=lambda one: abs(one["x"]))[:STANDING]
+
+
+def sides(message):
+  """the roads that go off, where our lines are not there, and where our own road ends"""
+  out, end = [], message.get("roadEnd") or 0.
+  for one in message.get("sides", ()):
+    near, far = (np.asarray(one[name], float).reshape(-1, 2) for name in ("near", "far"))
+    if one["alpha"] > .02 and len(near) > 2 and len(far) > 2 and min(near[:, 0].min(), far[:, 0].min()) < SIDES_FAR:
+      out.append({"i": int(one["id"]), "a": round(float(one["alpha"]), 2),
+                  **{name: np.round(line * (100, -100)).astype(int).ravel().tolist() for name, line in (("n", near), ("f", far))}})
+  if not out:
+    return None
+  out = sorted(out, key=lambda one: abs(one["n"][0]))[:SIDES]
+  return {"s": out, "o": [round(100 * min(v, 200.)) for v in message.get("open", ())][:24], "e": round(100 * end) if end else None}
 
 
 def border(message):

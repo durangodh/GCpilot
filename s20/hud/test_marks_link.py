@@ -218,7 +218,7 @@ def serving(lib):
   return port[0]
 
 
-def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=False, model=None):
+def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=False, model=None, roads=None):
   """what is told on the way there: [(where the car was, marks)]"""
   road, link, model, said = road or Road(focal), Link("127.0.0.1", serving(lib)), model or Model(), []
   link.sock.settimeout(20)
@@ -232,7 +232,10 @@ def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=
     return {"size": [WIDTH, HEIGHT], "top": top, "focal": focal, "view": road.view.tolist(), "full": True}, jpegs
 
   def told():
-    return {"model": marks_link.lanes(model), "way": [model.position.x, model.position.y]}
+    out = {"model": marks_link.lanes(model), "way": [model.position.x, model.position.y]}
+    if roads is not None and round(now[0] * 20) % 20 < 4:  # once a second the map; so it is in one of the messages at least
+      out["roads"] = {"t": begin + now[0], "at": [[at - speed * now[0], arms, on] for at, arms, on in roads]}
+    return out
   import select
   while speed * now[0] < until:
     sent.turn(begin + now[0], speed, 0., told, picture_of)
@@ -385,3 +388,29 @@ def test_rubbish_does_not_end_the_server(lib):
   link.send(b"MOVE", struct.pack(">I", 21) + b'{"t": 5.0, "ego": []}')
   assert link.sock.recv(4) == b"MARK"
   link.close()
+
+
+@pytest.mark.parametrize("on, arms", [(0., [[math.pi / 2, 14., 3], [-math.pi / 2, 14., 3]]), (None, [[math.pi / 2, 10., 2], [-math.pi / 2, 10., 2]]),
+                                      (0., [[-math.pi / 2, 6.5, 1]])])
+def test_a_road_that_goes_off_is_told_where_the_map_has_it(lib, on, arms):
+  """the crosswalk before it says better than the map where it begins"""
+  far = Road.WALK + 3 + arms[0][1] / 2 + 5
+  said = drive(lib, S20, until=60., answers=True, roads=[(far + 4., arms, on)])  # the map is 4 m off
+  late = [(way, one["sides"]) for way, one in said if way > 35]
+  assert all(told is not None for _, told in late) and all(one["sides"] is None for way, one in said if way < 1)
+  for way, told in late:
+    assert len(told["s"]) == len(arms) and (told["e"] is not None) == (on is None)
+    for one in told["s"]:
+      near, beyond = (np.array(one[name], float).reshape(-1, 2) / 100 for name in ("n", "f"))
+      assert len(near) == len(beyond) <= 16
+      left = near[-1, 1] > near[0, 1]
+      assert any((arm[0] > 0) == left for arm in arms) and abs(near[-1, 1] - near[0, 1]) > 20
+      assert abs((near[-1, 0] + beyond[-1, 0]) / 2 + way - far) < 6.5
+      assert abs(beyond[-1, 0] - near[-1, 0] - arms[0][1]) < 1.5
+      if on is not None:
+        assert near[0, 0] < near[-1, 0] - 2 and beyond[0, 0] > beyond[-1, 0] + 2  # round corners
+  told = {"t": 10., "speed": 10., "turn": 0., "sides": late[-1][1]}
+  a, b = told["sides"], marks_link.packet_sides(told, now=10.2)
+  assert [round(p - q) for p, q in zip(a["s"][0]["n"][::2], b["s"][0]["n"][::2], strict=True)] == [200] * (len(a["s"][0]["n"]) // 2)
+  assert a["s"][0]["n"][1::2] == b["s"][0]["n"][1::2] and marks_link.packet_sides(told, now=11.) is None
+  assert marks_link.packet_sides({**told, "sides": None}, now=10.) is None and marks_link.packet_sides({"t": 10.}, now=10.) is None

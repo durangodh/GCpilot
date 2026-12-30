@@ -29,7 +29,7 @@ import java.util.ArrayList;
  * 젯슨이 있으면 카메라로 찾은 주변 차·트럭·오토바이·사람도 그린다(s20/hud/cars_link.py 의 "cars").
  * 횡단보도·정지선·화살표와 횡단보도 예고 마름모, 빗금 친 안전지대는 젯슨이 노면에서 읽은 것이고(s20/hud/marks_link.py 의
  * "marks"), 분홍·초록 유도선도 그렇다("guides"). 차선이 노란색인지, 두 줄인지도 젯슨이 알려 준다("paint").
- * 선 위에 선 차단봉도 그린다("posts").
+ * 선 위에 선 차단봉도 그린다("posts"). 옆으로 갈라지는 길도 젯슨이 알려 준다("sides").
  * 차 모양(assets/tesla_car.bin, tesla_clay.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
  * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
  * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
@@ -425,12 +425,12 @@ final class TeslaWorldGL {
         String s = stripes[i];
         boolean left = s.isEmpty() ? dashed[i] : s.charAt(0) == 'd', right = s.length() == 2 ? s.charAt(1) == 'd' : left;
         if (two[i] < 0.02f) {
-            ribbon(lanes[i], 0f, -13f, 115f, 0.085f, color, strength, far * 0.97f, left);
+            ribbon(lanes[i], 0f, -13f, 115f, 0.085f, color, strength, far * 0.97f, left, laneGaps[i]);
             return;
         }
         float apart = 0.16f * two[i], half = 0.085f - 0.015f * two[i];
-        ribbon(lanes[i], -apart, -13f, 115f, half, color, strength, far * 0.97f, left);
-        ribbon(lanes[i], apart, -13f, 115f, half, color, strength, far * 0.97f, right);
+        ribbon(lanes[i], -apart, -13f, 115f, half, color, strength, far * 0.97f, left, laneGaps[i]);
+        ribbon(lanes[i], apart, -13f, 115f, half, color, strength, far * 0.97f, right, laneGaps[i]);
     }
 
     private static JSONArray line(JSONArray lines, int i) {
@@ -843,6 +843,7 @@ final class TeslaWorldGL {
         GLES20.glUseProgram(flatProgram);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(flatProgram, "uVp"), 1, false, viewProjection, 0);
 
+        readSides(s.optJSONObject("sides"));
         ground(0);
         ground(1);
         road();
@@ -850,9 +851,10 @@ final class TeslaWorldGL {
             if (edgeSeen[i] > 0.02f && edges[i].n > 0) {
                 shoulder(i);
                 ribbon(edges[i], 0f, -13f, 120f, 0.07f, EDGE,
-                        edgeSeen[i] * 0.75f * Math.max(0.35f, 0.4f + edgeSure[i] * 0.6f), far * 0.95f, false);
+                        edgeSeen[i] * 0.75f * Math.max(0.35f, 0.4f + edgeSure[i] * 0.6f), far * 0.95f, false, gaps[i]);
             }
         }
+        sideRoads();
         for (int i = 0; i < 4; i++) {
             if (lanes[i].n == 0) continue;
             float strength = laneStrength(i);
@@ -860,7 +862,7 @@ final class TeslaWorldGL {
             laneLine(i, strength);
         }
         if (enabled) {
-            ribbon(path, 0f, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false);
+            ribbon(path, 0f, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false, null);
         }
         paintedRoad(s.optJSONArray("marks"));
         int speed = s.optInt("speed", 0);
@@ -1010,7 +1012,7 @@ final class TeslaWorldGL {
         flatCount = 0;
         float out = side == 0 ? -GROUND_OUT[1] : GROUND_OUT[1];
         for (float x = -13f; x <= 120f; x += 1f) {
-            float y = edges[side].at(x), k = (1f - smooth(far * 0.25f, far * 0.95f, x)) * smooth(-13f, -5f, x), under = groundLight(x);
+            float y = edges[side].at(x), k = (1f - smooth(far * 0.25f, far * 0.95f, x)) * smooth(-13f, -5f, x) * (1f - gaps[side].at(x)), under = groundLight(x);
             vertexOver(y, -x, under, 0.13f * edgeSeen[side] * k);
             vertexOver(y + out, -x, under * GROUND_LIGHT[1], 0f);
         }
@@ -1028,8 +1030,8 @@ final class TeslaWorldGL {
         }
     }
 
-    /** shift: 선에서 오른쪽으로 옮겨 그리는 만큼 (m) */
-    private void ribbon(Curve c, float shift, float from, float to, float half, float[] color, float strength, float fade, boolean dashed) {
+    /** shift: 선에서 오른쪽으로 옮겨 그리는 만큼 (m). gap: 교차로라 선이 없는 구간, 없으면 null */
+    private void ribbon(Curve c, float shift, float from, float to, float half, float[] color, float strength, float fade, boolean dashed, Gap gap) {
         flatCount = 0;
         float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f, pr = 0f;
         // 점선 끝이 늘 표본 위에 오게 시작점을 맞춘다. 안 그러면 끝이 0.5 m 씩 떨린다.
@@ -1047,6 +1049,7 @@ final class TeslaWorldGL {
                     float even = smooth(28f, 62f, x);
                     ink = phase < 5d ? 1f - 0.6f * even : 0.4f * even;
                 }
+                if (gap != null) ink *= 1f - gap.at(x - 0.25f);
                 if (ink > 0.01f) {
                     vertexOn(px0, pz0, color, pk, pr, ink);
                     vertexOn(px1, pz1, color, pk, pr, ink);
@@ -1118,11 +1121,7 @@ final class TeslaWorldGL {
     /** 보내는 쪽이 지금 자리로 옮기고 나타남과 사라짐도 정해 보낸다. 여기서는 그대로 칠한다. */
     private void paintedRoad(JSONArray list) {
         if ((list == null || list.length() == 0) && guides.isEmpty()) return;
-        GLES20.glUseProgram(markProgram);
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(markProgram, "uVp"), 1, false, viewProjection, 0);
-        GLES20.glEnable(GLES20.GL_BLEND);
-        GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        flatCount = 0;
+        beginMarks();
         for (int i = 0; i < guides.size() && i < GUIDES_MAX; i++) band(guides.get(i));
         for (int i = 0; list != null && i < list.length() && i < MARKS_MAX; i++) {
             JSONObject mark = list.optJSONObject(i);
@@ -1140,6 +1139,19 @@ final class TeslaWorldGL {
             polygon(n, "y".equals(color) ? MARK_YELLOW : "b".equals(color) ? MARK_BLUE : MARK_WHITE,
                     clamp((float) mark.optDouble("a", 0d), 0f, 1f) * 0.9f);
         }
+        endMarks();
+    }
+
+    /** 노면에 겹쳐 칠하기(x, z, 색, 진하기). flat 을 채우고 endMarks 로 그린다. */
+    private void beginMarks() {
+        GLES20.glUseProgram(markProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(markProgram, "uVp"), 1, false, viewProjection, 0);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        flatCount = 0;
+    }
+
+    private void endMarks() {
         if (flatCount > 0) {
             flatBuffer.clear();
             flatBuffer.put(flat, 0, flatCount);
@@ -1156,6 +1168,228 @@ final class TeslaWorldGL {
         }
         GLES20.glDisable(GLES20.GL_BLEND);
     }
+
+    // ── 교차로 ───────────────────────────────────────────────────────────
+
+    /** 앞으로 from~to m 사이는 비운다. 끝은 1 m 에 걸쳐 흐려진다. */
+    private static final class Gap {
+        static final int MOST = 16;
+        final float[] from = new float[MOST], to = new float[MOST], strength = new float[MOST];
+        int n;
+
+        void add(float a, float b, float k) {
+            if (n >= MOST || !(b > a)) return;
+            from[n] = a;
+            to[n] = b;
+            strength[n++] = k;
+        }
+
+        float at(float x) {
+            float most = 0f;
+            for (int i = 0; i < n; i++) most = Math.max(most, strength[i] * smooth(from[i] - 0.5f, from[i] + 0.5f, x) * (1f - smooth(to[i] - 0.5f, to[i] + 0.5f, x)));
+            return most;
+        }
+    }
+
+    /** 옆으로 갈라지는 길 하나의 두 가장자리. 우리 도로 끝에서 시작해 모퉁이를 돌아 바깥으로 간다. x 는 오른쪽 +, z 는 앞이 -. */
+    private static final class SideRoad {
+        final float[][] x = new float[2][SIDE_SMOOTH], z = new float[2][SIDE_SMOOTH];   // 가까운 쪽, 먼 쪽
+        final float[] fade = new float[SIDE_SMOOTH];
+        int n, side;
+        float strength;
+    }
+
+    private static final int SIDES_MAX = 6, SIDE_POINTS = 16, SIDE_CORNER = 7, SIDE_PARTS = 4, SIDE_SMOOTH = SIDE_POINTS * SIDE_PARTS;
+    private final SideRoad[] sideRoads = new SideRoad[SIDES_MAX];
+    private int sideCount;
+    /** 비는 구간: 왼쪽 도로 끝과 오른쪽 도로 끝, 그리고 차선마다 */
+    private final Gap[] gaps = {new Gap(), new Gap()}, laneGaps = {new Gap(), new Gap(), new Gap(), new Gap()};
+    private float roadEnd, roadEnds;                 // 우리 도로가 끝나는 곳까지 m 와 그 진하기
+    private final float[] lineX = new float[SIDE_SMOOTH], lineZ = new float[SIDE_SMOOTH], lineK = new float[SIDE_SMOOTH];
+
+    /** 보내는 쪽이 지금 자리로 옮기고 나타남과 사라짐도 정해 보낸다. 시작점만 여기서 그리는 도로 끝에 맞춘다. */
+    private void readSides(JSONObject told) {
+        sideCount = 0;
+        roadEnds = 0f;
+        for (Gap gap : gaps) gap.n = 0;
+        for (Gap gap : laneGaps) gap.n = 0;
+        JSONArray list = told == null ? null : told.optJSONArray("s");
+        if (list == null) return;
+        float most = 0f;
+        for (int i = 0; i < list.length() && sideCount < SIDES_MAX; i++) {
+            JSONObject one = list.optJSONObject(i);
+            if (one == null) continue;
+            if (sideRoads[sideCount] == null) sideRoads[sideCount] = new SideRoad();
+            SideRoad road = sideRoads[sideCount];
+            road.strength = clamp((float) one.optDouble("a", 0d), 0f, 1f);
+            road.n = sideLine(one.optJSONArray("n"), road.x[0], road.z[0]);
+            if (road.n < SIDE_CORNER || sideLine(one.optJSONArray("f"), road.x[1], road.z[1]) != road.n) continue;
+            road.side = road.x[0][road.n - 1] < road.x[0][0] ? 0 : 1;
+            float near = edgeAt(road.side, -road.z[0][0]) - road.x[0][0], beyond = edgeAt(road.side, -road.z[1][0]) - road.x[1][0];
+            float all = (near + beyond) / 2f;
+            if (Math.abs(all) > 12f) continue;      // 서로 다른 도로를 보고 있다
+            for (int k = 0; k < road.n; k++) {
+                float first = Math.max(0f, 1f - k / (SIDE_CORNER - 1f));
+                road.x[0][k] += all + (near - all) * first;
+                road.x[1][k] += all + (beyond - all) * first;
+            }
+            rounded(road);
+            gaps[road.side].add(-road.z[0][0], -road.z[1][0], road.strength);
+            for (int k = 0; k < 4; k++) {           // 도로 끝을 따라 그은 선도 옆길 앞에서는 끊긴다
+                float at = -road.z[0][0];
+                if (lanes[k].n > 0 && Math.abs(lanes[k].at(at) - edgeAt(road.side, at)) < 1.6f) laneGaps[k].add(at, -road.z[1][0], road.strength);
+            }
+            most = Math.max(most, road.strength);
+            sideCount++;
+        }
+        if (sideCount == 0) return;
+        JSONArray open = told.optJSONArray("o");
+        for (int i = 0; open != null && i + 1 < open.length(); i += 2) {
+            for (Gap gap : laneGaps) gap.add((float) open.optDouble(i, 0d) / 100f, (float) open.optDouble(i + 1, 0d) / 100f, most);
+        }
+        if (!told.isNull("e")) {
+            roadEnd = (float) told.optDouble("e", 0d) / 100f;
+            roadEnds = most;
+            for (Gap gap : gaps) gap.add(roadEnd, 1000f, most);
+        }
+    }
+
+    /** 모퉁이는 점 일곱 개로 온다. 가까이서 각져 보이지 않게 사이를 부드러운 곡선으로 채운다. */
+    private void rounded(SideRoad r) {
+        int n = r.n, out = 0;
+        for (int line = 0; line < 2; line++) {
+            float[] x = r.x[line], z = r.z[line];
+            System.arraycopy(x, 0, lineX, 0, n);
+            System.arraycopy(z, 0, lineZ, 0, n);
+            out = 0;
+            for (int k = 0; k < n; k++) {
+                int parts = k < SIDE_CORNER - 1 && k < n - 1 ? SIDE_PARTS : 1, a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1), c = Math.min(n - 1, k + 2);
+                for (int i = 0; i < parts; i++) {
+                    float u = i / (float) parts;
+                    x[out] = between(lineX[a], lineX[k], lineX[b], lineX[c], u);
+                    z[out] = between(lineZ[a], lineZ[k], lineZ[b], lineZ[c], u);
+                    r.fade[out++] = 1f - smooth(SIDE_CORNER - 1f, n - 1f, k + u);
+                }
+            }
+        }
+        r.n = out;
+    }
+
+    private static float between(float a, float b, float c, float d, float u) {
+        return b + 0.5f * u * (c - a + u * (2f * a - 5f * b + 4f * c - d + u * (3f * (b - c) + d - a)));
+    }
+
+    private static int sideLine(JSONArray p, float[] x, float[] z) {
+        if (p == null || p.length() % 2 != 0 || p.length() > SIDE_POINTS * 2) return 0;
+        for (int k = 0; k < p.length() / 2; k++) {
+            x[k] = -(float) p.optDouble(k * 2 + 1, Double.NaN) / 100f;
+            z[k] = -(float) p.optDouble(k * 2, Double.NaN) / 100f;
+            if (!(Math.abs(x[k]) < 90f && Math.abs(z[k]) < 200f)) return 0;
+        }
+        return p.length() / 2;
+    }
+
+    /** 옆길의 바닥과 둥근 모퉁이. 우리 도로가 거기서 끝나면 그 너머는 땅이다. */
+    private void sideRoads() {
+        if (sideCount == 0) return;
+        beginMarks();
+        if (roadEnds > 0f) {
+            for (float x = Math.max(-13f, roadEnd); x < 100f && flatCount < flat.length / 3; x += 2f) {
+                quad(edgeAt(0, x), -x, edgeAt(1, x), -x, edgeAt(0, x + 2f), -x - 2f, edgeAt(1, x + 2f), -x - 2f, groundLight(x), groundLight(x + 2f), roadEnds);
+            }
+        }
+        for (int i = 0; i < sideCount; i++) {
+            SideRoad r = sideRoads[i];
+            float in = r.side == 0 ? 1f : -1f;
+            quad(r.x[0][0] + in, r.z[0][0], r.x[1][0] + in, r.z[1][0], r.x[0][0], r.z[0][0], r.x[1][0], r.z[1][0], -1f, -1f, r.strength);
+            for (int k = 1; k < r.n; k++) {
+                float a = r.strength * r.fade[k - 1], b = r.strength * r.fade[k];
+                roadVertex(r.x[0][k - 1], r.z[0][k - 1], a);
+                roadVertex(r.x[1][k - 1], r.z[1][k - 1], a);
+                roadVertex(r.x[0][k], r.z[0][k], b);
+                roadVertex(r.x[1][k - 1], r.z[1][k - 1], a);
+                roadVertex(r.x[1][k], r.z[1][k], b);
+                roadVertex(r.x[0][k], r.z[0][k], b);
+            }
+            endMarks();
+            beginMarks();
+        }
+        for (int i = 0; i < sideCount; i++) {
+            SideRoad r = sideRoads[i];
+            for (int line = 0; line < 2; line++) {
+                for (int k = 0; k < r.n; k++) {
+                    lineX[k] = r.x[line][k];
+                    lineZ[k] = r.z[line][k];
+                    lineK[k] = r.strength * r.fade[k];
+                }
+                kerb(r.n);
+            }
+            endMarks();
+            beginMarks();
+        }
+        if (roadEnds > 0f) {                          // 맞은편 모퉁이에서 모퉁이까지
+            float[] at = {edgeAt(0, roadEnd), -roadEnd, edgeAt(1, roadEnd), -roadEnd};
+            for (int i = 0; i < sideCount; i++) {
+                SideRoad r = sideRoads[i];
+                if (Math.abs(-r.z[1][0] - roadEnd) > 6f) continue;
+                at[r.side * 2] = r.x[1][0];
+                at[r.side * 2 + 1] = r.z[1][0];
+            }
+            lineX[0] = at[0];
+            lineZ[0] = at[1];
+            lineX[1] = at[2];
+            lineZ[1] = at[3];
+            lineK[0] = lineK[1] = roadEnds;
+            kerb(2);
+        }
+        endMarks();
+        GLES20.glUseProgram(flatProgram);
+    }
+
+    /** 도로 끝 선. 굵기와 색은 우리 도로의 것과 같다. */
+    private void kerb(int n) {
+        float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f;
+        for (int k = 0; k < n; k++) {
+            int a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
+            float dx = lineX[b] - lineX[a], dz = lineZ[b] - lineZ[a], d = (float) Math.hypot(dx, dz) + 1e-6f, half = 0.07f;
+            float x0 = lineX[k] - half * dz / d, z0 = lineZ[k] + half * dx / d, x1 = lineX[k] + half * dz / d, z1 = lineZ[k] - half * dx / d;
+            float at = -lineZ[k], s = 0.8f * lineK[k] * (1f - smooth(far * 0.33f, far * 0.95f, at)) * smooth(-13f, -7f, at);
+            if (k > 0 && flatCount + 36 <= flat.length) {
+                bandVertex(px0, pz0, EDGE, pk);
+                bandVertex(px1, pz1, EDGE, pk);
+                bandVertex(x0, z0, EDGE, s);
+                bandVertex(px1, pz1, EDGE, pk);
+                bandVertex(x1, z1, EDGE, s);
+                bandVertex(x0, z0, EDGE, s);
+            }
+            px0 = x0;
+            pz0 = z0;
+            px1 = x1;
+            pz1 = z1;
+            pk = s;
+        }
+    }
+
+    private void roadVertex(float x, float z, float strength) {
+        if (flatCount + 6 <= flat.length) bandVertex(x, z, ROAD, strength);
+    }
+
+    /** 네 점(앞 두 점, 뒤 두 점). ground0, ground1: 앞과 뒤의 땅 밝기, 음수면 도로 */
+    private void quad(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz, float ground0, float ground1, float strength) {
+        if (flatCount + 36 > flat.length) return;
+        for (int i = 0; i < 3; i++) {
+            quad0[i] = ground0 < 0f ? ROAD[i] : BG[i] + (GROUND[i] - BG[i]) * ground0;
+            quad1[i] = ground1 < 0f ? ROAD[i] : BG[i] + (GROUND[i] - BG[i]) * ground1;
+        }
+        bandVertex(ax, az, quad0, strength);
+        bandVertex(bx, bz, quad0, strength);
+        bandVertex(cx, cz, quad1, strength);
+        bandVertex(bx, bz, quad0, strength);
+        bandVertex(dx, dz, quad1, strength);
+        bandVertex(cx, cz, quad1, strength);
+    }
+
+    private final float[] quad0 = new float[3], quad1 = new float[3];
 
     /** 유도선 하나를 내 차로의 선을 따라 칠한다. 주행 경로보다 위에 있어야 내 차로의 것도 보인다. */
     private void band(Guide g) {

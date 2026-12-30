@@ -8,8 +8,10 @@ the part of the picture with the road in it (full size, about 150 KB) at most fi
 while the car stands. The work there is done by one processor core, so nothing has to wait for the driving model; only the
 sending is right after it has finished a picture, as its own pictures come over the same cable.
 
-Reads modelV2, cameraOdometry, liveCalibration and carState. Writes MARKS_FILE: {"t": monotonic s, "speed", "turn": ours
-then, "marks", "guides", "paint" and "border": as marks_server.py tells them}. cars_link.py reads the border
+Tells it too which junctions the road map on the phone has ahead (junctions.py).
+
+Reads modelV2, cameraOdometry, liveCalibration, carState and gpsLocationExternal. Writes MARKS_FILE: {"t": monotonic s, "speed", "turn": ours
+then, "marks", "guides", "paint", "border", "posts" and "sides": as marks_server.py tells them}. cars_link.py reads the border
 """
 import io
 import json
@@ -19,6 +21,8 @@ import time
 from collections import deque
 
 from s20.hud.cars_link import LENGTH, MARKS_FILE, RETRY, RETRY_MAX, Link, jetson_address
+from s20.hud import map_file
+from s20.hud.junctions import Reader
 from s20.util import write_json
 
 PORT = 5596
@@ -71,6 +75,22 @@ def lanes(model):
   told = {"x": np.round(x, 3).tolist(), "lines": left(lines), "edges": left(edges),
           "probs": [round(float(p), 3) for p in model.laneLineProbs], "stds": [round(float(s), 3) for s in model.roadEdgeStds]}
   return told if all(math.isfinite(v) for part in (told["x"], *told["lines"], *told["edges"], told["probs"], told["stds"]) for v in part) else None
+
+
+def place(sm, now=None, wall=None):
+  """(latitude, longitude, bearing, m/s, when) of the phone's GPS, or None: no fix, an old one or a poor one"""
+  try:
+    if not sm.seen["gpsLocationExternal"]:
+      return None
+    g = sm["gpsLocationExternal"]
+    now, wall = time.monotonic() if now is None else now, time.time() if wall is None else wall
+    since, measured = now - sm.logMonoTime["gpsLocationExternal"] * 1e-9, wall - g.unixTimestampMillis * 1e-3
+    age = measured if since <= measured <= since + 2 else since  # as remote_hud.gps_fields: when it was measured, where the clocks agree
+    out = float(g.latitude), float(g.longitude), float(g.bearingDeg), float(g.speed), now - age
+    good = 0 <= age < 3 and 0 < g.horizontalAccuracy <= 20 and all(math.isfinite(v) for v in out)
+    return out if good and 32 < out[0] < 39.5 and 124 < out[1] < 132 else None
+  except (AttributeError, KeyError, TypeError, ValueError):
+    return None
 
 
 class Road:
@@ -148,14 +168,16 @@ def run(address=jetson_address, connect=Link, seconds=None):
   from s20.hud.cars_link import View
   focal = float((_npilot_config() if NPILOT else DEVICE_CAMERAS[("tici", "ar0231")]).fcam.focal_length)
   focal = float(os.environ.get("TEST_FOCAL", focal))
-  sm = messaging.SubMaster(["modelV2", "cameraOdometry", "liveCalibration", "carState"], poll="modelV2")
+  sm = messaging.SubMaster(["modelV2", "cameraOdometry", "liveCalibration", "carState", "gpsLocationExternal"], poll="modelV2")
+  map_ = Reader(map_file.PATH)
   camera, view, road = Camera(), View(), None
   wait, retry_at, said, begun, parent = RETRY, 0.0, None, time.monotonic(), os.getppid()
 
   def written(answer, speed, turn):
     shift = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()  # the camera's clock
     write_json(MARKS_FILE, {"t": answer["t"] - shift, "speed": speed, "turn": turn, "marks": answer["marks"],
-                            "guides": answer.get("guides", []), "paint": answer.get("paint"), "border": answer.get("border"), "posts": answer.get("posts", [])}, separators=(",", ":"))
+                            "guides": answer.get("guides", []), "paint": answer.get("paint"), "border": answer.get("border"), "posts": answer.get("posts", []),
+                            "sides": answer.get("sides")}, separators=(",", ":"))
 
   def picture_of(seen):
     t, buf = seen
@@ -174,6 +196,9 @@ def run(address=jetson_address, connect=Link, seconds=None):
       out["way"] = [[round(v, 2) for v in m.position.x], [round(-v, 2) for v in m.position.y]]
     if str(m.meta.laneChangeState) in ("laneChangeStarting", "laneChangeFinishing"):
       out["changes"] = {"left": 1, "right": -1}.get(str(m.meta.laneChangeDirection), 0)
+    roads = map_.told(place(sm))
+    if roads is not None:
+      out["roads"] = {**roads, "t": roads["t"] + time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()}
     out["cars"] = [[round(lead.x[0], 1), round(-lead.y[0], 1)] for lead in m.leadsV3 if lead.prob > .5 and len(lead.x) and len(lead.y)]
     return out
 
@@ -249,6 +274,23 @@ def packet_posts(told, now=None):
     return out
   except (KeyError, TypeError, ValueError):
     return []
+
+
+def packet_sides(told, now=None):
+  """the roads that go off for the packet, moved on in the same way: {s: [{i, a, n, f}], o, e}, cm, or None"""
+  try:
+    dt, sides = (time.monotonic() if now is None else now) - told["t"], told["sides"]
+    if not 0 <= dt < SHOWN_S or not sides:
+      return None
+    way, turn = told["speed"] * dt, told["turn"] * dt
+    c, s, dx, dy = math.cos(turn), math.sin(turn), 100 * way * math.cos(turn / 2), 100 * way * math.sin(turn / 2)
+
+    def moved(p):
+      return [round(v) for x, y in zip(p[::2], p[1::2], strict=True) for v in (c * (x - dx) + s * (y - dy), c * (y - dy) - s * (x - dx))]
+    return {"s": [{**one, "n": moved(one["n"]), "f": moved(one["f"])} for one in sides["s"]],
+            "o": [round(v - dx) for v in sides["o"]], "e": None if sides["e"] is None else round(sides["e"] - dx)}
+  except (KeyError, TypeError, ValueError):
+    return None
 
 
 def packet_guides(told, now=None):
