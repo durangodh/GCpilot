@@ -890,7 +890,7 @@ final class TeslaWorldGL {
             laneLine(i, strength);
         }
         if (enabled) {
-            ribbon(path, 0f, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false, null);
+drivingPath();
         }
         paintedRoad(s.optJSONArray("marks"));
         blindSpots();
@@ -1096,6 +1096,38 @@ final class TeslaWorldGL {
             pr = road;
         }
         flush(GLES20.GL_TRIANGLES);
+    }
+
+    private static final float PATH_HALF = 0.92f;
+
+    /** 주행 경로: 차 앞에서 가장 진하고, 끝으로 갈수록 연해져 도로로 사라진다. */
+    private void drivingPath() {
+        float from = FRONT_X + 0.3f, step = Math.max(0.5f, (pathEnd - from) / 60f);
+        if (path.n == 0 || pathEnd - from < 1f) return;
+        beginMarks();
+        float px0 = 0f, pz0 = 0f, px1 = 0f, pz1 = 0f, pk = 0f, end = 1f / (pathEnd + distance);   // 화면에서 고르게 연해지게 거리의 역수로
+        for (float x = from; flatCount + 36 <= flat.length; x += step) {
+            x = Math.min(x, pathEnd);
+            float y = path.at(x), slope = path.at(x + 0.5f) - path.at(x - 0.5f), n = (float) (1d / Math.hypot(1d, slope));
+            float left = (1f / (x + distance) - end) / (1f / (from + distance) - end), k = 0.95f * left * (1.2f - 0.2f * left);
+            float x0 = y - PATH_HALF * n, z0 = -x - PATH_HALF * slope * n, x1 = y + PATH_HALF * n, z1 = -x + PATH_HALF * slope * n;
+            if (x > from) {
+                bandVertex(px0, pz0, PATH, pk);
+                bandVertex(px1, pz1, PATH, pk);
+                bandVertex(x0, z0, PATH, k);
+                bandVertex(px1, pz1, PATH, pk);
+                bandVertex(x1, z1, PATH, k);
+                bandVertex(x0, z0, PATH, k);
+            }
+            if (x >= pathEnd) break;
+            px0 = x0;
+            pz0 = z0;
+            px1 = x1;
+            pz1 = z1;
+            pk = k;
+        }
+        endMarks();
+        GLES20.glUseProgram(flatProgram);
     }
 
     /** 도로 위에 ink(0~1) 만큼 덮인 선 색. 도로도 멀수록 바탕색으로 사라진다. */
