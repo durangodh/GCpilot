@@ -211,11 +211,6 @@ final class TeslaWorldGL {
         return project(lead.y, SHAPE_SIZE[lead.kind][1] + 0.3f, leadZ(i), out);
     }
 
-    /** 깜빡이 동그라미 자리: 내 차 옆. */
-    boolean blinkerSpot(boolean left, float[] out) {
-        return project(left ? -2.05f : 2.05f, 0.75f, CAR_LENGTH / 2f - FRONT_X, out);
-    }
-
     float leadDistance(int i) {
         return leads[i].d;
     }

@@ -349,40 +349,26 @@ final class TeslaView {
 
     private static final float TIRE_X = 1262f;
 
-    /** 내 차 옆의 초록 동그라미 화살표. */
-    void blinkerSpot(Canvas c, Paint p, float x, float y, boolean left) {
-        reset(p);
-        int green = Color.rgb(53, 208, 127);
-        p.setColor(Color.argb(205, 6, 30, 18));
-        c.drawCircle(x, y, 31f, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(3f);
-        p.setColor(green);
-        c.drawCircle(x, y, 31f, p);
-        float k = left ? 1f : -1f;
-        shape.rewind();
-        shape.moveTo(x - 18f * k, y);
-        shape.lineTo(x - 1f * k, y - 15f);
-        shape.lineTo(x - 1f * k, y - 6f);
-        shape.lineTo(x + 17f * k, y - 6f);
-        shape.lineTo(x + 17f * k, y + 6f);
-        shape.lineTo(x - 1f * k, y + 6f);
-        shape.lineTo(x - 1f * k, y + 15f);
-        shape.close();
-        p.setStyle(Paint.Style.FILL);
-        c.drawPath(shape, p);
-    }
-
-    /** 3D 가 없을 때의 깜빡이: 회전 안내 옆 세모. */
+    /** 깜빡이: 다음 회전 안내 칸의 왼쪽이나 오른쪽에 초록 화살표. */
     void blinker(Canvas c, Paint p, boolean left) {
         reset(p);
-        p.setColor(Color.rgb(53, 208, 127));
-        float x = left ? 650f : 1270f, w = left ? 39f : -39f;
+        float k = left ? 1f : -1f, x = CENTER_X - 172f * k, y = 156f;
         shape.rewind();
-        shape.moveTo(x, 79f);
-        shape.lineTo(x + w, 54f);
-        shape.lineTo(x + w, 104f);
+        shape.moveTo(x - 29f * k, y);
+        shape.lineTo(x - 3f * k, y - 22f);
+        shape.lineTo(x - 3f * k, y - 9f);
+        shape.lineTo(x + 27f * k, y - 9f);
+        shape.lineTo(x + 27f * k, y + 9f);
+        shape.lineTo(x - 3f * k, y + 9f);
+        shape.lineTo(x - 3f * k, y + 22f);
         shape.close();
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(7f);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(day ? Color.argb(215, 255, 255, 255) : Color.argb(200, 0, 0, 0));
+        c.drawPath(shape, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(day ? Color.rgb(16, 168, 92) : Color.rgb(53, 208, 127));
         c.drawPath(shape, p);
     }
 

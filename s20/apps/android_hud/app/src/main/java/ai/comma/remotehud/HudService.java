@@ -3267,8 +3267,7 @@ public final class HudService extends Service {
         for (int side = 0; live && side < 2; side++) {
             boolean left = side == 0;
             if (!turnLampOn(s, left ? LEFT_BLINK_START : RIGHT_BLINK_START, now)) continue;
-            if (world && teslaWorld.blinkerSpot(left, at)) view.blinkerSpot(c, p, at[0], at[1], left);
-            else view.blinker(c, p, left);
+            view.blinker(c, p, left);
         }
 
         // 젯슨이 카메라로 읽은 앞 신호등(s20/hud/cars_link.py). 여러 번 같게 보였을 때만 온다.
