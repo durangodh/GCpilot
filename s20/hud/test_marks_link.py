@@ -182,6 +182,26 @@ class Hidden(OneLane):
     return data.tobytes()
 
 
+class Night(OneLane):
+  """the yellow line, or a white one, in our headlights. warm: how yellow their light is"""
+  def __init__(self, focal, yellow, ground, warm):
+    super().__init__(focal, two=False)
+    self.yellow, self.ground, self.warm, self.noise = yellow, ground, warm, np.random.default_rng(2)
+
+  def picture(self, way):
+    x, y = self.x + way, self.y
+    light = self.ground * np.clip(1.25 - self.x / 45, .12, 1.) * np.clip(1.15 - np.abs(y) / 14, .3, 1.) * (1 + .05 * np.sin(x * 9.1) * np.sin(y * 7.3))
+    middle = np.abs(y - LANE / 2) < .075
+    light[(np.abs(y + LANE / 2) < .075) | (np.abs(y - 1.5 * LANE) < .075) | middle & (not self.yellow)] *= 3.2
+    light[middle & self.yellow] *= 2.6
+    hue = .6 * (middle & self.yellow)
+    color = np.stack([light, 128 - light * (.6 * self.warm + .265 * hue), 128 + light * (.4 * self.warm + .118 * hue)], 1)
+    full = np.tile(np.array([6., 128., 128.]), (WIDTH * HEIGHT, 1))
+    full[self.at] = color + self.noise.normal(0, 1, color.shape) * (1.5, .8, .8)
+    uv = full[:, 1:].reshape(HEIGHT // 2, 2, WIDTH // 2, 2, 2).mean((1, 3))
+    return np.concatenate([full[:, 0], uv.ravel()]).clip(0, 255).astype(np.uint8).tobytes()
+
+
 class Model:
   def __init__(self):
     x = [192. * (n / 32) ** 2 for n in range(33)]
@@ -221,7 +241,7 @@ def drive(lib, focal, until=52., speed=SPEED, begin=300000., road=None, answers=
       sent.listen()
     now[0] += .05
   link.close()
-  assert 50_000 < picture_of.size < 400_000
+  assert 15_000 < picture_of.size < 400_000
   return [((one["t"] - begin) * speed, one if answers else one["marks"]) for one in said]
 
 
@@ -283,6 +303,15 @@ def test_the_center_line_is_told_as_it_is_painted(lib, two, color, center):
   told = {"t": 10., "paint": said[-1]["paint"]}
   assert marks_link.packet_paint(told, now=10.5)[1] == center and marks_link.packet_paint(told, now=11.5) is None
   assert marks_link.packet_paint({"t": 10., "paint": [None] * 4}, now=10.) is None and marks_link.packet_paint({"t": 10.}, now=10.) is None
+
+
+@pytest.mark.parametrize("yellow, ground, warm", [(True, 14., .06), (True, 20., .15), (False, 20., .15)])
+def test_the_yellow_line_is_told_at_night(lib, yellow, ground, warm):
+  model = Model()
+  model.laneLineProbs = [.6, .95, .95, .1]
+  model.roadEdges = [Line(model.laneLines[0].x, [y] * 33) for y in (-1.5 * LANE - .5, LANE / 2 + .5)]
+  said = [one["paint"][1] for way, one in drive(lib, S20, until=50., road=Night(S20, yellow, ground, warm), answers=True, model=model) if way > 25]
+  assert np.mean([one == ("s:y" if yellow else "s:w") for one in said]) > .95
 
 
 def test_the_lines_of_the_lanes_beside_us_are_told(lib):
