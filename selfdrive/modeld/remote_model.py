@@ -38,7 +38,7 @@ AUTO_ADDRESS = 'auto'
 IPHONE_ADDRESS = ('127.0.0.1', 5598)  # system/npilot/iphone_link.cc, while an iPhone is on a USB cable
 WIRED_INTERFACE = re.compile(r'(eth|usb)\d+')
 WIRED_RULE_PRIORITY = '9000'  # ahead of Android's own rules
-STATE_PERIOD = 1.0  # the server's sensors ride on one answer a second
+STATE_PERIOD = 0.5  # the server's sensors ride on two answers a second; asked less often than once a second it sends none
 STATE_FILE = '/dev/shm/jetlink_state.json'  # temp_c, power_w, gpu_load_pct for the driving screen (glb_hud.cc); fresh by its time
 
 
