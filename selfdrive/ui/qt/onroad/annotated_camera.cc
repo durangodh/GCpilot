@@ -214,6 +214,63 @@ mat4 AnnotatedCameraWidget::calcFrameMatrix() {
 void AnnotatedCameraWidget::paintGL() {
 }
 
+static float smooth(float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
+
+float statusStrength(float at) { return 0.14f + 0.86f * smooth((at - 0.1f) / 0.9f); }
+
+bool isWarningColor(const QColor &color) { return color.red() > 0xb0 && color.blue() < 0x60; }
+
+// GC pilot: the border's status colour goes on a little into the picture from the bottom, and hardly from the top
+void AnnotatedCameraWidget::drawStatusGlow(QPainter &p) {
+  auto glow = [&](int from, int to, float strength) {
+    QLinearGradient g(0, from, 0, to);
+    for (int i = 0; i <= 8; ++i) {
+      const float left = 1 - i / 8.0f;
+      g.setColorAt(i / 8.0, QColor(status_color.red(), status_color.green(), status_color.blue(), (int)(255 * strength * left * left)));
+    }
+    p.fillRect(QRect(0, std::min(from, to), width(), std::abs(to - from)), g);
+  };
+  const bool warning = isWarningColor(status_color);
+  glow(height(), height() - 110, warning ? 0.6f : 0.42f);
+  glow(0, 70, warning ? 0.6f : 0.10f);
+}
+
+QColor blindSpotColor(float at) {
+  return QColor(247, 203, 70, (int)(255 * smooth((at - 0.05f) / 0.9f)));
+}
+
+// GC pilot: a car in the blind spot: a soft yellow light from that side's edge into the picture, strongest at the
+// bottom and gone toward the top; it comes and goes over some frames. The border there (onroad_home.cc) goes with it
+void AnnotatedCameraWidget::drawBlindSpots(QPainter &p) {
+  static const QImage glow = [] {  // from the left edge inward, stretched over the side
+    constexpr int W = 64, H = 64;
+    QImage image(W, H, QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < H; ++y) {
+      for (int x = 0; x < W; ++x) {
+        const float left = 1.0f - (x + 0.5f) / W;
+        const QColor c = blindSpotColor((y + 0.5f) / H);
+        image.setPixel(x, y, qPremultiply(qRgba(c.red(), c.green(), c.blue(), (int)(0.62f * c.alpha() * left * left))));
+      }
+    }
+    return image;
+  }();
+  static const QImage mirrored = glow.mirrored(true, false);
+
+  const auto car_state = (*uiState()->sm)["carState"].getCarState();
+  const bool there[2] = {car_state.getLeftBlindspot(), car_state.getRightBlindspot()};
+  const int wide = std::min(420, width() / 4);
+  for (int side = 0; side < 2; ++side) {
+    float &on = blind_spot[side];
+    on = std::clamp(on + (there[side] ? 0.25f : -0.1f), 0.0f, 1.0f);
+    if (on <= 0.0f) continue;
+    p.save();
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.setOpacity(on);
+    p.drawImage(QRect(side == 0 ? 0 : width() - wide, 0, wide, height()), side == 0 ? glow : mirrored);
+    p.restore();
+  }
+}
+
 void AnnotatedCameraWidget::paintEvent(QPaintEvent *event) {
   UIState *s = uiState();
   SubMaster &sm = *(s->sm);
@@ -254,6 +311,8 @@ void AnnotatedCameraWidget::paintEvent(QPaintEvent *event) {
     model.setGlbStyle(glb_onroad);
     model.draw(p, rect());
     dmon.draw(p, rect());
+    drawStatusGlow(p);
+    drawBlindSpots(p);
     if (glb_onroad) {
       glb_hud.draw(p, rect(), model.glbData());
     } else {

@@ -12,8 +12,23 @@
 // nPilotOS: the S20's screen corners are round and cut the border there, so the border is wider and its inner
 // corners follow the screen's (radius by eye on the phone; Android reports none)
 constexpr int kNpilotBorder = 26, kNpilotScreenRadius = 114;
-// GC pilot (as g_blinker): a car in the left / right blind spot paints that side of the border yellow
-static const QColor kBsdColor(255, 215, 0);
+// GC pilot: the status colour is soft: full at the bottom, faint toward the top. A warning's orange or red is full all around
+static QBrush statusBrush(const QColor &color, int height) {
+  if (isWarningColor(color)) return QColor(color.red(), color.green(), color.blue());
+  QLinearGradient g(0, 0, 0, height);
+  for (int i = 0; i <= 20; ++i) {
+    const float k = statusStrength(i / 20.0f);
+    g.setColorAt(i / 20.0, QColor(color.red() * k, color.green() * k, color.blue() * k));
+  }
+  return g;
+}
+
+// GC pilot (as g_blinker): a car in the left / right blind spot paints that side of the border yellow, in the same way
+static QBrush bsdBrush(int height) {
+  QLinearGradient g(0, 0, 0, height);
+  for (int i = 0; i <= 20; ++i) g.setColorAt(i / 20.0, blindSpotColor(i / 20.0f));
+  return g;
+}
 
 BorderCorners::BorderCorners(QWidget *parent, int border, int radius) : QWidget(parent), border(border), radius(radius) {
   setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -27,18 +42,18 @@ void BorderCorners::paintEvent(QPaintEvent *event) {
   const int r = std::max(radius - border, 0);
   inner.addRoundedRect(QRectF(rect()).adjusted(border, border, -border, -border), r, r);
   const QPainterPath band = ring.subtracted(inner);
-  p.fillPath(band, color);
+  p.fillPath(band, statusBrush(color, height()));
   // the blind spot sides: the side's border and its round inner corners
   const int side = border + r;
   if (left_bsd) {
     QPainterPath s;
     s.addRect(QRectF(0, 0, side, height()));
-    p.fillPath(band.intersected(s), kBsdColor);
+    p.fillPath(band.intersected(s), bsdBrush(height()));
   }
   if (right_bsd) {
     QPainterPath s;
     s.addRect(QRectF(width() - side, 0, side, height()));
-    p.fillPath(band.intersected(s), kBsdColor);
+    p.fillPath(band.intersected(s), bsdBrush(height()));
   }
 }
 
@@ -169,6 +184,7 @@ void OnroadWindow::updateState(const UIState &s) {
   if (bg != bgColor || bsd_changed) {
     // repaint border
     bg = bgColor;
+    nvg->status_color = bg;
     update();
     if (corners) {
       corners->color = bg;
@@ -266,11 +282,11 @@ void OnroadWindow::layoutButtons() {
 
 void OnroadWindow::paintEvent(QPaintEvent *event) {
   QPainter p(this);
-  p.fillRect(rect(), QColor(bg.red(), bg.green(), bg.blue(), 255));
+  p.fillRect(rect(), statusBrush(bg, height()));
   if (left_bsd) {
-    p.fillRect(QRect(0, 0, border, height()), kBsdColor);
+    p.fillRect(QRect(0, 0, border, height()), bsdBrush(height()));
   }
   if (right_bsd) {
-    p.fillRect(QRect(width() - border, 0, border, height()), kBsdColor);
+    p.fillRect(QRect(width() - border, 0, border, height()), bsdBrush(height()));
   }
 }

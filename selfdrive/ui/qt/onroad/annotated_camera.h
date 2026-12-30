@@ -11,6 +11,12 @@
 #include "selfdrive/ui/qt/onroad/custom_hud.h"
 #include "selfdrive/ui/qt/onroad/glb_hud.h"
 
+// GC pilot: the blind spot light's yellow at a height of the screen, 0 top to 1 bottom
+QColor blindSpotColor(float at);
+// how much of the border's status colour there is at a height, and whether it is a warning's
+float statusStrength(float at);
+bool isWarningColor(const QColor &color);
+
 class AnnotatedCameraWidget : public CameraWidget {
   Q_OBJECT
 
@@ -19,6 +25,7 @@ public:
   void updateState(const UIState &s);
   // nPilotOS onroad test: the ultra-wide camera's view (the test has no car, so the speed never picks it)
   bool test_wide_cam = false;
+  QColor status_color = Qt::black;  // the border's
   bool hasWideCam() const { return available_streams.count(VISION_STREAM_WIDE_ROAD) > 0; }
 
 private:
@@ -48,6 +55,9 @@ private:
   // GC pilot: g_blinker's driving screen (S20GlbOnroad 1, the default) or the HUD above (0)
   GlbHudRenderer glb_hud;
   bool glb_onroad = true;
+  void drawBlindSpots(QPainter &p);
+  void drawStatusGlow(QPainter &p);
+  float blind_spot[2] = {};  // left, right: how much of the glow there is
 
   QPoint startPos;
 };
