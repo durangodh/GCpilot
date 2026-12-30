@@ -333,6 +333,22 @@ std::vector<uint8_t> reply(const uint8_t *packet, int size, const Mac &own, std:
   return out;
 }
 
+std::string text(const Mac &m) { return util::string_format("%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]); }
+
+Mac parse_mac(const std::string &s) {
+  Mac m = {};
+  if (sscanf(s.c_str(), "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) != 6) m = {};
+  return m;
+}
+
+std::optional<std::pair<Mac, Mac>> parse_pair(const std::string &s) {
+  const size_t space = s.find(' ');
+  if (space == std::string::npos) return {};
+  const std::pair<Mac, Mac> out = {parse_mac(s.substr(0, space)), parse_mac(s.substr(space + 1))};
+  if (out.first == Mac{} || out.second == Mac{}) return {};
+  return out;
+}
+
 class Address {
  public:
   ~Address() { stop(); }
@@ -343,13 +359,15 @@ class Address {
  private:
   void stop();
   void report(int err);
+  void remember();
 
   std::string name;
   int index = 0;  // another one when the same name comes back
   double since = 0, search_at = 0, claim_at = 0;
   Mac own_mac = {};
   std::optional<Mac> client;
-  std::optional<std::pair<Mac, Mac>> known;  // the MACs of both ends where this one last gave an address
+  Params params;
+  std::optional<std::pair<Mac, Mac>> known = parse_pair(params.get("JetlinkPeer"));  // the MACs of both ends where this one last gave an address
   bool returning = false;  // on that link again: no need to wait, but only the same device is answered
   in_addr_t given = 0;  // the address from the other end
   bool routed = false;  // by this process, for want of a gateway
@@ -359,6 +377,15 @@ class Address {
 void Address::report(int err) {
   if (err != 0 && err != reported) LOGW("wired link: %s: %s", name.c_str(), strerror(err));
   reported = err;
+}
+
+// kept over a restart: a Jetson that starts with the car gets its address without the wait
+void Address::remember() {
+  if (!client || own_mac == Mac{}) return;
+  const std::pair<Mac, Mac> now_known = {own_mac, *client};
+  if (known == now_known) return;
+  known = now_known;
+  params.put("JetlinkPeer", text(own_mac) + " " + text(*client));
 }
 
 void Address::stop() {
@@ -374,15 +401,12 @@ double Address::update() {
   const double t = now();
   const auto [found, found_index] = wired_interface();
   if (found != name || found_index != index) {
-    if (client) known = {own_mac, *client};
     stop();
     name = found;
     index = found_index;
     since = t;
     claim_at = 0;
-    own_mac = {};
-    const std::string mac = name.empty() ? "" : util::read_file(NET + name + "/address");
-    sscanf(mac.c_str(), "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", &own_mac[0], &own_mac[1], &own_mac[2], &own_mac[3], &own_mac[4], &own_mac[5]);
+    own_mac = parse_mac(name.empty() ? "" : util::read_file(NET + name + "/address"));
     if (known && known->first == own_mac) {
       returning = true;
       client = known->second;
@@ -439,6 +463,7 @@ void Address::answer() {
   if (n < 0) return;
   const std::vector<uint8_t> out = reply(packet, n, own_mac, client);
   if (out.empty()) return;
+  remember();
   returning = false;
   const sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(68), .sin_addr = {INADDR_BROADCAST}};
   sendto(server, out.data(), out.size(), MSG_DONTWAIT, (const sockaddr *)&to, sizeof(to));

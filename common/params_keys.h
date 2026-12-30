@@ -154,6 +154,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NpilotLogging", {PERSISTENT, BOOL}},
     {"NpilotRecordVideo", {PERSISTENT, BOOL}},
     {"JetlinkAddress", {PERSISTENT, STRING}},
+    {"JetlinkPeer", {PERSISTENT, STRING}},
     {"JetlinkStatus", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, STRING}},
     // GC pilot: HUD phone link (s20/hud/remote_hud.py) and nav app data (s20/navi/navid.py)
     {"S20Hud", {PERSISTENT, BOOL, "0"}},

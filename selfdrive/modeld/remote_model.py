@@ -31,6 +31,8 @@ HOLD_WINDOW = 10.0
 HOLDS_IN_WINDOW = 20
 RETRY_DELAY = 5.0
 RETRY_DELAY_MAX = 60.0
+FIRST_RETRY_DELAY = 1.0  # until the first connection, for a server that starts with the car, and no longer than this:
+FIRST_RETRY_SECONDS = 120.0
 STABLE_SECONDS = 60.0
 CONNECT_TIMEOUT = 3.0
 LOCAL_ONLY_OUTPUTS = {'hidden_state', 'pad'}
@@ -111,6 +113,7 @@ class RemoteModel:
     # set by the link thread while it is None, taken away by the frame thread only
     self.link: tuple | None = None
     self.retry_at = 0.0
+    self.connect_soon_until = time.monotonic() + FIRST_RETRY_SECONDS
     self.failures = 0
     self.active_since = 0.0
     self.status = ''
@@ -141,10 +144,12 @@ class RemoteModel:
       if self.link is None and time.monotonic() >= self.retry_at:
         try:
           self.link = self.connect()
+          self.connect_soon_until = 0.0
         except Exception as e:
           self.status = 'no model on the server' if isinstance(e, EngineMissing) else \
                         'unsupported model' if isinstance(e, UnsupportedModel) else 'not connected'
-          self.retry_at = time.monotonic() + RETRY_DELAY
+          now = time.monotonic()
+          self.retry_at = now + (FIRST_RETRY_DELAY if now < self.connect_soon_until else RETRY_DELAY)
           cloudlog.warning(f"remote model: {self.host}:{self.port}: {e}")
       status = ('running' if self.active else 'ready') if self.link is not None else self.status
       if status != reported:
