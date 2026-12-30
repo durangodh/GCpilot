@@ -40,6 +40,7 @@ WIRED_INTERFACE = re.compile(r'(eth|usb)\d+')
 WIRED_RULE_PRIORITY = '9000'  # ahead of Android's own rules
 STATE_PERIOD = 0.5  # the server's sensors ride on two answers a second; asked less often than once a second it sends none
 STATE_FILE = '/dev/shm/jetlink_state.json'  # temp_c, power_w, gpu_load_pct for the driving screen (glb_hud.cc); fresh by its time
+LOAD_SAMPLES = 10  # the GPU's load is a moment's, in or between two frames of the model: the screen gets the mean of 5 s
 
 
 class UnsupportedModel(Exception):
@@ -111,6 +112,7 @@ class RemoteModel:
     self.state_asked_at = 0.0
     self.state_ok = True  # until a frame that asked for the sensors failed before any came: then never again
     self.asked = False
+    self.loads: deque[float] = deque(maxlen=LOAD_SAMPLES)
     self.reset_counters()
     self.wake = threading.Event()
     if self.host is None:
@@ -142,17 +144,23 @@ class RemoteModel:
         self.report(status)
         reported = status
       shown = self.show_state(shown)
-      self.wake.wait(1.0)
+      self.wake.wait(STATE_PERIOD)
       self.wake.clear()
 
   def show_state(self, shown: dict | None) -> dict | None:
     """The server's newest sensor values to the screen's file, written by this thread, never by the frame's."""
     link = self.link
     state = link[0].last_state if link is not None else None
+    if link is None:
+      self.loads.clear()
     if state is not None and state is not shown:
+      values = {k: state[k] for k in ('temp_c', 'power_w', 'gpu_load_pct') if isinstance(state.get(k), (int, float))}
+      if 'gpu_load_pct' in values:
+        self.loads.append(values['gpu_load_pct'])
+        values['gpu_load_pct'] = sum(self.loads) / len(self.loads)
       try:
         with open(STATE_FILE + '.tmp', 'w') as f:
-          json.dump({k: state[k] for k in ('temp_c', 'power_w', 'gpu_load_pct') if isinstance(state.get(k), (int, float))}, f)
+          json.dump(values, f)
         os.replace(STATE_FILE + '.tmp', STATE_FILE)
       except OSError:
         pass
