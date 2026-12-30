@@ -248,10 +248,19 @@ final class TeslaView {
         String v = Integer.toString(speed);
         float dw = measure(p, d, 31f, bold), mw = measure(p, "m", 24f, bold), vw = measure(p, v, 19f, bold);
         float left = x - (dw + 5f + mw) / 2f, base = x > 780f && x < 1150f ? Math.max(y - 5f, 213f) : y - 5f;
+        // 밝은 차 위에서도 읽히게 검은 테두리를 먼저 두른다
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(4f);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        int rim = Color.argb(200, 0, 0, 0);
+        text(c, p, d, left, base, 31f, bold, rim, Paint.Align.LEFT);
+        text(c, p, "m", left + dw + 5f, base, 24f, bold, rim, Paint.Align.LEFT);
+        text(c, p, v, left + dw + 5f + mw + 12f, base, 19f, bold, rim, Paint.Align.LEFT);
+        p.setStyle(Paint.Style.FILL);
         p.setShadowLayer(7f, 0f, 1f, Color.BLACK);
         text(c, p, d, left, base, 31f, bold, WHITE, Paint.Align.LEFT);
         text(c, p, "m", left + dw + 5f, base, 24f, bold, WHITE, Paint.Align.LEFT);
-        text(c, p, v, left + dw + 5f + mw + 12f, base, 19f, bold, Color.rgb(169, 178, 192), Paint.Align.LEFT);
+        text(c, p, v, left + dw + 5f + mw + 12f, base, 19f, bold, Color.rgb(214, 220, 229), Paint.Align.LEFT);
         p.clearShadowLayer();
     }
 

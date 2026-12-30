@@ -15,7 +15,7 @@ The settings card "화면 모드" picks what the external HUD shows; it changes 
   camera sees, drawn beside the radar leads, and `k` in a lead (`t` truck, `m` motorcycle), which gives it that shape;
   and `marks`: the outlines of crosswalks, stop lines, arrows and diamonds on the road.
 
-`assets/tesla_car.bin` is the car's mesh, `tesla_others.bin` the truck, motorcycle and person (`tools/make_others.py`),
+`assets/tesla_car.bin` is our car's mesh, `tesla_clay.bin` the clay models of everybody else (`tools/make_clay.py`),
 `tesla_env.bin` the baked light they reflect. `tesla_r.ttf` and `tesla_b.ttf` are renamed subsets of NanumSquare
 (Copyright 2016 NAVER Corporation, designed by Sandoll Communications), under the SIL Open Font License 1.1
 (http://scripts.sil.org/OFL).

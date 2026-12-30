@@ -30,7 +30,7 @@ import java.util.ArrayList;
  * 횡단보도·정지선·화살표와 횡단보도 예고 마름모, 빗금 친 안전지대는 젯슨이 노면에서 읽은 것이고(s20/hud/marks_link.py 의
  * "marks"), 분홍·초록 유도선도 그렇다("guides"). 차선이 노란색인지, 두 줄인지도 젯슨이 알려 준다("paint").
  * 선 위에 선 차단봉도 그린다("posts").
- * 차 모양(assets/tesla_car.bin, tesla_others.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
+ * 차 모양(assets/tesla_car.bin, tesla_clay.bin)과 빛 반사(assets/tesla_env.bin)는 미리 구워 둔 것이고, 도로는 매
  * 프레임 S20 이 보낸 모델 값으로 만든다. 좌표는 오른쪽 +x, 위 +y, 앞 -z (m), 원점은 S20 카메라 아래 바닥.
  * 렌더 스레드에서만 쓴다. 실패하면 draw 가 false 를 돌려주고, 부르는 쪽이 G80모드로 그린다.
  */
@@ -57,10 +57,11 @@ final class TeslaWorldGL {
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
     private EGLContext gl = EGL14.EGL_NO_CONTEXT;
     private EGLSurface surface = EGL14.EGL_NO_SURFACE;
-    private int flatProgram, carProgram, shadowProgram, glowProgram, markProgram;
+    private int flatProgram, carProgram, clayProgram, shadowProgram, glowProgram, markProgram;
     private final int[] envTextures = new int[3];
     private final float[] envRange = new float[3];
     private final Shape[] shapes = new Shape[4];
+    private Shape own;
     private int failures;
     private long retryAt;
 
@@ -90,14 +91,14 @@ final class TeslaWorldGL {
     private final float[] viewProjection = new float[16];
     private final float[] eye = new float[3];
 
-    /** 모양 번호. 뒤의 셋은 tesla_others.bin 의 순서. */
+    /** 모양 번호. tesla_clay.bin 의 순서. */
     private static final int CAR = 0, TRUCK = 1, MOTORCYCLE = 2, PERSON = 3;
     /** 모양마다 길이, 지붕 높이, 그림자의 반너비와 반길이 (m) */
-    private static final float[][] SHAPE_SIZE = {{CAR_LENGTH, 1.45f, 1.5f, 3.2f}, {7.45f, 3.05f, 1.9f, 4.7f},
-            {2f, 1.8f, 0.75f, 1.6f}, {0.5f, 1.74f, 0.55f, 0.55f}};
+    private static final float[][] SHAPE_SIZE = {{4.1f, 1.45f, 1.5f, 2.75f}, {5f, 2.8f, 1.9f, 3.4f},
+            {1.97f, 1.7f, 0.75f, 1.6f}, {0.26f, 1.74f, 0.55f, 0.55f}};
 
     private static final class Shape {
-        int vertices, indices;
+        int vertices, indices, count;
         float unit;
         int[] ranges;
     }
@@ -619,14 +620,12 @@ final class TeslaWorldGL {
     private static final int HEAD_PART = 5, TAIL_PART = 6;
     private static final float[][] PART_COLOR = {linear(0x0B0C0F), linear(0x111216), linear(0x9AA2AD), PAINT_EGO,
             linear(0xC9CED6), linear(0xDFEAFF), TAIL, linear(0x07090D)};
-    /** 금속성, 거칠기, 투명 코팅, 반사 그림(0 선명, 1 흐림, 2 아주 흐림, 3 모형), 코팅 거칠기 */
+    /** 금속성, 거칠기, 투명 코팅, 반사 그림(0 선명, 1 흐림, 2 아주 흐림), 코팅 거칠기 */
     private static final float[][] PART_LOOK = {{0f, 0.8f, 0f, 2f, 0f}, {0f, 0.9f, 0f, 2f, 0f}, {0.9f, 0.3f, 0f, 1f, 0f},
             {0.55f, 0.34f, 1f, 1f, 0.12f}, {0f, 0.6f, 0f, 1f, 0f}, {0f, 1f, 0f, 2f, 0f}, {0f, 1f, 0f, 2f, 0f},
             {0.2f, 0.08f, 1f, 0f, 0.045f}};
-    /** 내 차가 아닌 것은 모두 무광 크림색 모형이다: 등과 번호판은 차체에 묻히고 창과 바퀴만 조금 어둡다. 부품 순서는 위와 같다. */
-    private static final float[][] CLAY_COLOR = {linear(0x6B5F50), linear(0x51473B), linear(0x7A6C5B), linear(0xB7A58D),
-            linear(0xAC9A83), linear(0xA7957E), linear(0x98866F), linear(0x71634F)};
-    private static final float[] CLAY_LOOK = {0f, 0.95f, 0f, 3f, 0f};
+    /** 내 차가 아닌 것은 모두 매끈한 무광 크림색 모형이다. 밝고 어두움은 모형의 꼭짓점마다 구워져 있다. */
+    private static final float[] CLAY = {0xE8 / 255f, 0xDA / 255f, 0xC8 / 255f};
 
     private void render(JSONObject s, boolean enabled) {
         if (!EGL14.eglMakeCurrent(display, surface, surface, gl)) throw new IllegalStateException("eglMakeCurrent");
@@ -677,27 +676,30 @@ final class TeslaWorldGL {
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         posts();
-        beginCars();
+        beginClay();
         for (int i = 1; i >= 0; i--) {
             if (!carShown(i)) continue;
             float x = leads[i].d + FRONT_X;
             float turn = (float) -Math.atan((path.at(x + 3f) - path.at(x + 1f)) / 2f);
-            car(leads[i].kind, leads[i].y, leadZ(i), turn, true, leadBrakes(i), 1f);
+            clay(leads[i].kind, leads[i].y, leadZ(i), turn, 1f);
         }
         double accel = s.optDouble("accel", 0d);
         boolean braking = s.optBoolean("brakeLights") || speed == 0 || accel < -0.6d;
-        if (!egoPicture) car(CAR, 0f, egoZ, 0f, false, braking, 1f);
         others();
+        if (!egoPicture) {
+            beginCars();
+            car(0f, egoZ, 0f, braking);
+        }
 
         // 켜진 브레이크등은 빛이 번진다. 앞차의 빛은 내 차에 가리고(깊이), 서로 더해진다.
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE);
         GLES20.glDepthMask(false);
         for (int i = 1; i >= 0; i--) {
-            if (carShown(i) && leads[i].kind == CAR && leadBrakes(i)) brakeGlow(leads[i].y, leadZ(i));
+            if (carShown(i) && leads[i].kind == CAR && leadBrakes(i)) brakeGlow(leads[i].y, leadZ(i), SHAPE_SIZE[CAR][0]);
         }
-        if (braking && egoPicture) brakeFloor(0f, egoZ);
-        else if (braking) brakeGlow(0f, egoZ);
+        if (braking && egoPicture) brakeFloor(0f, egoZ, CAR_LENGTH);
+        else if (braking) brakeGlow(0f, egoZ, CAR_LENGTH);
         GLES20.glDepthMask(true);
         GLES20.glDisable(GLES20.GL_BLEND);
 
@@ -751,7 +753,7 @@ final class TeslaWorldGL {
             if (one.kind != PERSON && Math.abs(one.heading) % 180f < 1f && one.x > 0f) {
                 turn -= (float) Math.atan((path.at(one.x + 3f) - path.at(one.x + 1f)) / 2f);   // 도로가 굽은 만큼
             }
-            car(one.kind, one.y, otherZ(one), turn, true, false, strength);
+            clay(one.kind, one.y, otherZ(one), turn, strength);
         }
         GLES20.glDisable(GLES20.GL_BLEND);
     }
@@ -1233,16 +1235,16 @@ final class TeslaWorldGL {
         GLES20.glDisableVertexAttribArray(p);
     }
 
-    private void brakeGlow(float x, float z) {
-        float rear = z + CAR_LENGTH / 2f + 0.06f;
+    private void brakeGlow(float x, float z, float length) {
+        float rear = z + length / 2f + 0.06f;
         glow(x - 0.72f, 0.87f, rear, 0.62f, 0.34f, false, 0.85f);
         glow(x + 0.72f, 0.87f, rear, 0.62f, 0.34f, false, 0.85f);
-        brakeFloor(x, z);
+        brakeFloor(x, z, length);
     }
 
     /** 바닥에 비친 브레이크등 빛 */
-    private void brakeFloor(float x, float z) {
-        glow(x, 0.02f, z + CAR_LENGTH / 2f + 0.06f + 0.9f, 1.5f, 1.3f, true, 0.30f);
+    private void brakeFloor(float x, float z, float length) {
+        glow(x, 0.02f, z + length / 2f + 0.06f + 0.9f, 1.5f, 1.3f, true, 0.30f);
     }
 
     /** 가운데가 밝고 가장자리로 사라지는 빛 한 장: 차 뒷면에 세우거나(false) 바닥에 눕힌다(true). */
@@ -1279,12 +1281,37 @@ final class TeslaWorldGL {
         GLES20.glUniform3f(GLES20.glGetUniformLocation(carProgram, "uRange"), envRange[0], envRange[1], envRange[2]);
     }
 
-    private void car(int kind, float x, float z, float turn, boolean clay, boolean brake, float strength) {
+    private void beginClay() {
+        GLES20.glUseProgram(clayProgram);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(clayProgram, "uVp"), 1, false, viewProjection, 0);
+        GLES20.glUniform3f(GLES20.glGetUniformLocation(clayProgram, "uColor"), CLAY[0], CLAY[1], CLAY[2]);
+    }
+
+    private void clay(int kind, float x, float z, float turn, float strength) {
         Shape shape = shapes[kind];
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, shape.vertices);
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, shape.indices);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(clayProgram, "uUnit"), shape.unit);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(clayProgram, "uAlpha"), strength);
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(clayProgram, "uPlace"), x, z, (float) Math.cos(turn), (float) Math.sin(turn));
+        int p = GLES20.glGetAttribLocation(clayProgram, "aP"), l = GLES20.glGetAttribLocation(clayProgram, "aL");
+        GLES20.glVertexAttribPointer(p, 3, GLES20.GL_SHORT, false, 8, 0);
+        GLES20.glVertexAttribPointer(l, 1, GLES20.GL_UNSIGNED_BYTE, true, 8, 6);
+        GLES20.glEnableVertexAttribArray(p);
+        GLES20.glEnableVertexAttribArray(l);
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, shape.count, GLES20.GL_UNSIGNED_SHORT, 0);
+        GLES20.glDisableVertexAttribArray(p);
+        GLES20.glDisableVertexAttribArray(l);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+
+    private void car(float x, float z, float turn, boolean brake) {
+        Shape shape = own;
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, shape.vertices);
+        GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, shape.indices);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(carProgram, "uUnit"), shape.unit);
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(carProgram, "uAlpha"), strength);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(carProgram, "uAlpha"), 1f);
         int p = GLES20.glGetAttribLocation(carProgram, "aP"), n = GLES20.glGetAttribLocation(carProgram, "aN");
         GLES20.glVertexAttribPointer(p, 3, GLES20.GL_SHORT, false, 12, 0);
         GLES20.glVertexAttribPointer(n, 3, GLES20.GL_BYTE, true, 12, 6);
@@ -1296,12 +1323,11 @@ final class TeslaWorldGL {
                 coat = GLES20.glGetUniformLocation(carProgram, "uCoat"), plain = GLES20.glGetUniformLocation(carProgram, "uPlain");
         for (int i = 0; i < PART_COLOR.length; i++) {
             if (shape.ranges[i * 2 + 1] == 0) continue;
-            boolean lit = i == TAIL_PART && brake;
-            float[] c = lit ? TAIL_BRAKE : clay ? CLAY_COLOR[i] : PART_COLOR[i], l = clay ? CLAY_LOOK : PART_LOOK[i];
+            float[] c = i == TAIL_PART && brake ? TAIL_BRAKE : PART_COLOR[i], l = PART_LOOK[i];
             GLES20.glUniform3f(color, c[0], c[1], c[2]);
             GLES20.glUniform4f(look, l[0], l[1], l[2], l[3]);
             GLES20.glUniform1f(coat, l[4]);
-            GLES20.glUniform1f(plain, lit || !clay && (i == HEAD_PART || i == TAIL_PART) ? 1f : 0f);
+            GLES20.glUniform1f(plain, i == HEAD_PART || i == TAIL_PART ? 1f : 0f);
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, shape.ranges[i * 2 + 1], GLES20.GL_UNSIGNED_SHORT, shape.ranges[i * 2] * 2);
         }
         GLES20.glDisableVertexAttribArray(p);
@@ -1387,6 +1413,13 @@ final class TeslaWorldGL {
             "uniform mat4 uVp;attribute vec2 aP;attribute vec4 aC;varying highp vec4 vC;\n"
             + "void main(){vC=aC;gl_Position=uVp*vec4(aP.x,0.0,aP.y,1.0);}";
     private static final String MARK_FS = SRGB + "varying highp vec4 vC;void main(){gl_FragColor=vec4(srgb(vC.rgb),vC.a);}";
+    private static final String CLAY_VS =
+            "uniform mat4 uVp;uniform vec4 uPlace;uniform float uUnit;attribute vec3 aP;attribute float aL;varying mediump float vL;\n"
+            + "void main(){vec3 v=aP*uUnit;vL=aL;\n"
+            + " gl_Position=uVp*vec4(uPlace.z*v.x+uPlace.w*v.z+uPlace.x,v.y,-uPlace.w*v.x+uPlace.z*v.z+uPlace.y,1.0);}";
+    private static final String CLAY_FS =
+            "precision mediump float;uniform vec3 uColor;uniform float uAlpha;varying mediump float vL;\n"
+            + "void main(){gl_FragColor=vec4(uColor*vL,uAlpha);}";
     private static final String CAR_VS =
             "uniform mat4 uVp;uniform vec4 uPlace;uniform float uUnit;attribute vec3 aP;attribute vec3 aN;varying highp vec3 vP;varying highp vec3 vN;\n"
             + "vec3 turn(vec3 v){return vec3(uPlace.z*v.x+uPlace.w*v.z,v.y,-uPlace.w*v.x+uPlace.z*v.z);}\n"
@@ -1423,7 +1456,6 @@ final class TeslaWorldGL {
             + " c+=light*(single+multi)+ggx(f0,uLook.y,n,v,l);\n"
             + " if(uLook.z>0.5){float fc=0.04+0.96*pow(1.0-nv,5.0);vec2 g=dfg(uCoat,nv);\n"
             + "  c=c*(1.0-fc)+sharp(r)*(0.04*g.x+g.y)+ggx(vec3(0.04),max(uCoat,0.045),n,v,l);}\n"
-            + " if(uLook.w>2.5)c*=mix(0.5,1.08,clamp(n.y*0.8+0.3,0.0,1.0));\n"   // 모형: 위는 밝고 옆과 뒤는 그늘지게
             + " gl_FragColor=vec4(srgb(film(c)),uAlpha);}";
 
     private void ensureGl() throws IOException {
@@ -1453,6 +1485,7 @@ final class TeslaWorldGL {
         loadCar();
         loadLight();
         carProgram = program(CAR_VS, CAR_FS);
+        clayProgram = program(CLAY_VS, CLAY_FS);
     }
 
     private EGLConfig config(int samples, int depth) {
@@ -1490,23 +1523,24 @@ final class TeslaWorldGL {
         data.getShort();
         int parts = data.getShort(), vertices = data.getInt(), indices = data.getInt();
         if (parts != PART_COLOR.length) throw new IOException("tesla_car.bin parts");
-        shapes[CAR] = shape(data, 0.0001f, vertices, indices);
-        data = asset("tesla_others.bin");
-        if (data.getInt() != 0x48544F54 || data.getShort() != 1 || data.getShort() != 3) throw new IOException("tesla_others.bin");   // "TOTH"
-        for (int i = TRUCK; i <= PERSON; i++) shapes[i] = shape(data, data.getFloat(), data.getInt(), data.getInt());
+        own = shape(data, 0.0001f, vertices, indices, 12, PART_COLOR.length);
+        data = asset("tesla_clay.bin");
+        if (data.getInt() != 0x594C4354 || data.getShort() != 1 || data.getShort() != 4) throw new IOException("tesla_clay.bin");   // "TCLY"
+        for (int i = CAR; i <= PERSON; i++) shapes[i] = shape(data, data.getFloat(), data.getInt(), data.getInt(), 8, 0);
     }
 
     /** 이어지는 부품 범위, 꼭짓점, 순서를 읽어 GPU 에 올린다. */
-    private static Shape shape(ByteBuffer data, float unit, int vertices, int indices) {
+    private static Shape shape(ByteBuffer data, float unit, int vertices, int indices, int stride, int parts) {
         Shape out = new Shape();
         out.unit = unit;
-        out.ranges = new int[PART_COLOR.length * 2];
+        out.count = indices;
+        out.ranges = new int[parts * 2];
         for (int i = 0; i < out.ranges.length; i++) out.ranges[i] = data.getInt();
         int[] buffers = new int[2];
         GLES20.glGenBuffers(2, buffers, 0);
         out.vertices = buffers[0];
         out.indices = buffers[1];
-        ByteBuffer v = direct(data, vertices * 12), n = direct(data, indices * 2);
+        ByteBuffer v = direct(data, vertices * stride), n = direct(data, indices * 2);
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, out.vertices);
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, v.remaining(), v, GLES20.GL_STATIC_DRAW);
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
@@ -1554,7 +1588,7 @@ final class TeslaWorldGL {
 
     void release() {
         frameReady = false;
-        carProgram = flatProgram = shadowProgram = glowProgram = markProgram = 0;
+        carProgram = clayProgram = flatProgram = shadowProgram = glowProgram = markProgram = 0;
         if (display != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
             if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);
