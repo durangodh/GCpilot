@@ -3372,16 +3372,7 @@ public final class HudService extends Service {
         c.translate(TeslaView.MAP_CX - NAVI_BOX_CX, 0f);
         drawOemWarningPopup(c, p, s);
         c.restoreToCount(save);
-        // 사각지대와 충돌 경고는 다른 표시에 가리지 않게 맨 위에 그린다.
-        if (world) {
-            boolean leftBsd = s.optBoolean("leftBsd"), rightBsd = s.optBoolean("rightBsd");
-            if (leftBsd || rightBsd) {
-                teslaWorld.egoBounds(scratchRect);
-                scratchRect.offset(0f, -62f);   // 차 옆에: 아래에 뜨는 알림 글자를 가리지 않게
-                if (leftBsd) ModelWorldGL.drawMapBsd(c, p, scratchRect, true, 1f, true);
-                if (rightBsd) ModelWorldGL.drawMapBsd(c, p, scratchRect, false, 1f, true);
-            }
-        }
+        // 충돌 경고는 다른 표시에 가리지 않게 맨 위에 그린다. 사각지대는 3D 도로에 있다(TeslaWorldGL.blindSpots).
         if (live) {
             boolean aeb = s.optBoolean("stockAeb");
             if (aeb || s.optBoolean("stockFcw")) {

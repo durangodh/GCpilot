@@ -324,6 +324,10 @@ final class TeslaWorldGL {
         readGuides(s.optJSONArray("guides"), speed, dt, fresh);
         readPaint(s.optJSONArray("paint"), dt, fresh);
         readPosts(s.optJSONArray("posts"), speed, dt, fresh);
+        for (int i = 0; i < 2; i++) {
+            blindSpot[i] = toward(blindSpot[i], s.optBoolean(i == 0 ? "leftBsd" : "rightBsd") ? 1f : 0f, fresh ? 0f : 0.12f, dt);
+            blindUrgent[i] = toward(blindUrgent[i], s.optBoolean(i == 0 ? "leftBlinker" : "rightBlinker") ? 1f : 0f, fresh ? 0f : 0.12f, dt);
+        }
 
         // 카메라: 차선변경은 옆으로 돌아 보고, 커브는 안쪽을 본다.
         long now = SystemClock.elapsedRealtime();
@@ -894,6 +898,7 @@ final class TeslaWorldGL {
             ribbon(path, 0f, FRONT_X + 0.3f, pathEnd, 0.92f, PATH, 0.95f, Math.min(far * 0.95f, Math.max(30f, pathEnd * 1.25f)), false, null);
         }
         paintedRoad(s.optJSONArray("marks"));
+        blindSpots();
         int speed = s.optInt("speed", 0);
 
         // 그림자, 그다음 차(먼 차부터가 아니라 깊이로 가린다)
@@ -1302,6 +1307,54 @@ final class TeslaWorldGL {
             }
         }
         r.n = out;
+    }
+
+    private static final float[] BLIND = linear(0xFFB41E), BLIND_TURNING = linear(0xFF3B30);
+    private static final int BLIND_WAVES = 5, BLIND_STEPS = 19;
+    /** 왼쪽, 오른쪽: 사각지대에 차가 있는 정도와, 그쪽 깜빡이까지 켠 정도 */
+    private final float[] blindSpot = new float[2], blindUrgent = new float[2], blindColor = new float[3];
+
+    /** 사각지대 경고: 내 차 뒤쪽 모서리에서 옆 뒤로 부채꼴 물결이 퍼진다. 그쪽 깜빡이를 켜면 빨간색이 된다. */
+    private void blindSpots() {
+        for (int side = 0; side < 2; side++) {
+            float on = blindSpot[side];
+            if (on < 0.02f) continue;
+            for (int i = 0; i < 3; i++) blindColor[i] = BLIND[i] + (BLIND_TURNING[i] - BLIND[i]) * blindUrgent[side];
+            float dim = 0.52f + 0.22f * blindUrgent[side], way = side == 0 ? -1f : 1f, x = way * 0.8f, z = 1.7f, beat = SystemClock.elapsedRealtime() % 1000L / 1000f;
+            beginMarks();
+            for (int k = 0; k < BLIND_WAVES; k++) {
+                float lit = clamp(1f - Math.abs(beat * (BLIND_WAVES + 1f) - 0.5f - k) / 1.4f, 0f, 1f);   // 밝은 물결이 바깥으로 간다
+                wave(x, z, way, 1.3f + k * 0.74f, 0.078f + 0.015f * k, on * (1f - 0.12f * k) * (dim + (1f - dim) * lit * lit * (3f - 2f * lit)));
+            }
+            endMarks();
+        }
+        GLES20.glUseProgram(flatProgram);
+    }
+
+    private static final float[] WAVE_ACROSS = {-1.7f, -0.75f, 0.75f, 1.7f}, WAVE_LIGHT = {0f, 1f, 1f, 0f};
+
+    /** 물결 하나. 굵기가 고르고 양 끝만 가늘어지며, 둘레는 부드럽게 번진다. half: 가운데 굵기의 반 (m) */
+    private void wave(float x, float z, float way, float radius, float half, float strength) {
+        float px = 0f, pz = 0f, pw = 0f, pk = 0f;
+        for (int i = 0; i <= BLIND_STEPS; i++) {
+            float u = i / (float) BLIND_STEPS, off = 2f * u - 1f, wide = half * (float) Math.sqrt(Math.max(0f, 1f - off * off * off * off)) + 0.004f;
+            double a = Math.toRadians(24d + 52d * off);         // 0 옆, 90 바로 뒤
+            float dx = way * (float) Math.cos(a), dz = (float) Math.sin(a), k = strength * smooth(1f, 0.45f, Math.abs(off));
+            for (int s = 1; i > 0 && s < WAVE_ACROSS.length && flatCount + 36 <= flat.length; s++) {
+                float p0 = radius + WAVE_ACROSS[s - 1] * pw, p1 = radius + WAVE_ACROSS[s] * pw, q0 = radius + WAVE_ACROSS[s - 1] * wide,
+                        q1 = radius + WAVE_ACROSS[s] * wide;
+                bandVertex(x + px * p0, z + pz * p0, blindColor, pk * WAVE_LIGHT[s - 1]);
+                bandVertex(x + px * p1, z + pz * p1, blindColor, pk * WAVE_LIGHT[s]);
+                bandVertex(x + dx * q0, z + dz * q0, blindColor, k * WAVE_LIGHT[s - 1]);
+                bandVertex(x + px * p1, z + pz * p1, blindColor, pk * WAVE_LIGHT[s]);
+                bandVertex(x + dx * q1, z + dz * q1, blindColor, k * WAVE_LIGHT[s]);
+                bandVertex(x + dx * q0, z + dz * q0, blindColor, k * WAVE_LIGHT[s - 1]);
+            }
+            px = dx;
+            pz = dz;
+            pw = wide;
+            pk = k;
+        }
     }
 
     private static float between(float a, float b, float c, float d, float u) {
