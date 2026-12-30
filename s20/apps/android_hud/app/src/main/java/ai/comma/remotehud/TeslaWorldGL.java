@@ -817,7 +817,7 @@ final class TeslaWorldGL {
     private final FloatBuffer flatBuffer = ByteBuffer.allocateDirect(flat.length * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer();
 
-    private static final float[] BG = linear(BACKGROUND), ROAD = linear(0x0B0E14), EDGE = linear(0x8E8A84),
+    private static final float[] BG = linear(BACKGROUND), ROAD = linear(0x0B0E14), GROUND = linear(0x2C313A), EDGE = linear(0x8E8A84),
             LANE = linear(0xF4F0E8), PATH = linear(0x1F7DFF);
     private static final float[] PAINT_EGO = linear(0xE6E9EE), TAIL = linear(0x8C0F12), TAIL_BRAKE = linear(0xFF2A22);
     // tesla_car.bin 의 순서: dark, tire, rim, paint, plate, head, tail, glass
@@ -843,6 +843,8 @@ final class TeslaWorldGL {
         GLES20.glUseProgram(flatProgram);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(flatProgram, "uVp"), 1, false, viewProjection, 0);
 
+        ground(0);
+        ground(1);
         road();
         for (int i = 0; i < 2; i++) {
             if (edgeSeen[i] > 0.02f && edges[i].n > 0) {
@@ -983,16 +985,47 @@ final class TeslaWorldGL {
         flush(GLES20.GL_TRIANGLE_STRIP);
     }
 
-    /** 도로 끝에서 바깥으로 번지며 사라지는 은은한 빛. 바닥은 검고 가장자리만 보인다. */
+    private static final float[] GROUND_OUT = {0f, 2f, 5f, 9f, 14f, 21f, 30f}, GROUND_LIGHT = {1f, 0.88f, 0.66f, 0.42f, 0.22f, 0.08f, 0f};
+
+    /** 도로 바깥의 땅. 도로 끝에서 가장 밝고 멀어질수록 어두워진다. 앞으로는 도로보다 먼저 사라진다. */
+    private void ground(int side) {
+        float way = side == 0 ? -1f : 1f;
+        for (int i = 1; i < GROUND_OUT.length; i++) {
+            flatCount = 0;
+            for (float x = -13f; x <= 130f; x += 1f) {
+                float y = edgeAt(side, x), k = groundLight(x);
+                vertex(y + way * GROUND_OUT[i - 1], -x, GROUND, k * GROUND_LIGHT[i - 1]);
+                vertex(y + way * GROUND_OUT[i], -x, GROUND, k * GROUND_LIGHT[i]);
+            }
+            flush(GLES20.GL_TRIANGLE_STRIP);
+        }
+    }
+
+    private float groundLight(float x) {
+        return (1f - smooth(8f, Math.min(70f, far), x)) * smooth(-13f, -5f, x);
+    }
+
+    /** 도로 끝에서 바깥으로 번지며 땅으로 사라지는 은은한 빛 */
     private void shoulder(int side) {
         flatCount = 0;
-        float out = side == 0 ? -1.9f : 1.9f;
+        float out = side == 0 ? -GROUND_OUT[1] : GROUND_OUT[1];
         for (float x = -13f; x <= 120f; x += 1f) {
-            float y = edges[side].at(x), k = (1f - smooth(far * 0.25f, far * 0.95f, x)) * smooth(-13f, -5f, x);
-            vertex(y, -x, EDGE, 0.17f * edgeSeen[side] * k);
-            vertex(y + out, -x, EDGE, 0f);
+            float y = edges[side].at(x), k = (1f - smooth(far * 0.25f, far * 0.95f, x)) * smooth(-13f, -5f, x), under = groundLight(x);
+            vertexOver(y, -x, under, 0.13f * edgeSeen[side] * k);
+            vertexOver(y + out, -x, under * GROUND_LIGHT[1], 0f);
         }
         flush(GLES20.GL_TRIANGLE_STRIP);
+    }
+
+    /** under 만큼 밝은 땅 위에 EDGE 를 k 만큼 */
+    private void vertexOver(float x, float z, float under, float k) {
+        flat[flatCount++] = x;
+        flat[flatCount++] = 0f;
+        flat[flatCount++] = z;
+        for (int i = 0; i < 3; i++) {
+            float base = BG[i] + (GROUND[i] - BG[i]) * under;
+            flat[flatCount++] = base + (EDGE[i] - base) * k;
+        }
     }
 
     /** shift: 선에서 오른쪽으로 옮겨 그리는 만큼 (m) */
