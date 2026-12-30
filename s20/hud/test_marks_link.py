@@ -148,6 +148,40 @@ class Posts(OneLane):
     return data.tobytes()
 
 
+class Wide(Road):
+  """three lanes our way, we are in the one on the right: dashes between them and a yellow line beyond them"""
+  def picture(self, way):
+    x, y = self.x + way, self.y
+    color = np.stack([88 + 5 * np.sin(x * 9.1) * np.sin(y * 7.3), np.full(len(x), 128.), np.full(len(x), 128.)], 1)
+    for line in (LANE / 2, 1.5 * LANE):
+      color[(np.abs(y - line) < .075) & (x % 8 < 3)] = WHITE, 128, 128
+    color[np.abs(y + LANE / 2) < .075] = WHITE, 128, 128
+    color[np.abs(y - 2.5 * LANE) < .075] = 170, 83, 148
+    full = np.tile(np.array([150., 128., 128.]), (WIDTH * HEIGHT, 1))
+    full[self.at] = color
+    uv = full[:, 1:].reshape(HEIGHT // 2, 2, WIDTH // 2, 2, 2).mean((1, 3))
+    return np.concatenate([full[:, 0], uv.ravel()]).astype(np.uint8).tobytes()
+
+
+class Hidden(OneLane):
+  """the line to the left of us is white until 45 m, then yellow; and the white car of somebody ahead stands over it from there on"""
+  def __init__(self, focal):
+    super().__init__(focal, two=False)
+
+  def picture(self, way):
+    x, y = self.x + way, self.y
+    data = np.frombuffer(super().picture(way), np.uint8).copy()
+    luma, uv = data[:WIDTH * HEIGHT], data[WIDTH * HEIGHT:].reshape(HEIGHT // 2, WIDTH // 2, 2)
+    first, car = np.zeros((2, WIDTH * HEIGHT), bool)
+    first[self.at[(np.abs(y - LANE / 2) < .2) & (x < 45)]] = True
+    luma[self.at[(np.abs(y - LANE / 2) < .075) & (x < 45)]] = WHITE
+    if way > 41:
+      car[self.at[(self.x > 9.) & (np.abs(y - LANE / 2) < 1.)]] = True
+      luma[car] = 200
+    uv[(first | car).reshape(HEIGHT, WIDTH)[::2, ::2]] = 128
+    return data.tobytes()
+
+
 class Model:
   def __init__(self):
     x = [192. * (n / 32) ** 2 for n in range(33)]
@@ -249,6 +283,25 @@ def test_the_center_line_is_told_as_it_is_painted(lib, two, color, center):
   told = {"t": 10., "paint": said[-1]["paint"]}
   assert marks_link.packet_paint(told, now=10.5)[1] == center and marks_link.packet_paint(told, now=11.5) is None
   assert marks_link.packet_paint({"t": 10., "paint": [None] * 4}, now=10.) is None and marks_link.packet_paint({"t": 10.}, now=10.) is None
+
+
+def test_the_lines_of_the_lanes_beside_us_are_told(lib):
+  """the driving model is not sure of the line beyond the next lane"""
+  model = Model()
+  model.laneLines = [Line(model.laneLines[0].x, [y] * 33) for y in (-1.5 * LANE, -LANE / 2, LANE / 2, 1.5 * LANE)]
+  model.laneLineProbs = [.35, .95, .95, .1]
+  model.roadEdges = [Line(model.laneLines[0].x, [y] * 33) for y in (-2.5 * LANE - .5, LANE / 2 + .5)]
+  said = [one["paint"] for way, one in drive(lib, S20, until=70., road=Wide(S20), answers=True, model=model) if way > 35]
+  assert np.mean([one[:3] == ["d:w", "d:w", "s:w"] for one in said]) > .95
+
+
+def test_a_yellow_line_stays_one_while_somebody_hides_it(lib):
+  """nor is the driving model sure of the line then"""
+  model = Model()
+  model.laneLineProbs = [.6, .3, .95, .1]
+  model.roadEdges = [Line(model.laneLines[0].x, [y] * 33) for y in (-1.5 * LANE - .5, LANE / 2 + .5)]
+  said = [one["paint"][1] for way, one in drive(lib, S20, until=75., road=Hidden(S20), answers=True, model=model) if way > 55]
+  assert np.mean([one == "s:y" for one in said]) > .95
 
 
 def test_the_posts_are_told_where_they_stand(lib):

@@ -72,7 +72,7 @@ main() {
   new=$(mktemp -d)
   mkdir "$new/cars" "$new/road_marks"
   for file in cars_server.py places.py lights.py marks_server.py LICENSE cars/LICENSE cars/lamps.npz cars/part{1,2,3,4}.onnx \
-      road_marks/{__init__,calm,colors,crossroads,dashes,edges,margins,marks,posts,road,shapes,tidy,ways}.py road_marks/core.cc; do
+      road_marks/{__init__,beside,calm,colors,crossroads,dashes,edges,margins,marks,posts,road,shapes,tidy,ways}.py road_marks/core.cc; do
     curl -fsSL --retry 3 -o "$new/$file" "$FROM/$file"
   done
   g++ -std=c++17 -O3 -ffast-math -fno-finite-math-only -mcpu=native -fPIC -c "$new/road_marks/core.cc" -o "$new/core.o" ||

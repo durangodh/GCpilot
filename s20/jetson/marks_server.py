@@ -157,10 +157,11 @@ STYLES = {"solid": "s", "dashed": "d", "doubleSolid": "ss", "solidDashed": "sd",
 
 
 def paint(message):
-  """how the driving model's four lines are painted: stripes from left to right and color, None where that was not seen lately"""
-  out = [None] * 4
+  """how the driving model's four lines are painted: stripes from left to right and color, None where that was not seen lately. Once it is
+  sure how many lanes there are on both sides, it is known of all of them"""
+  out, counted = [None] * 4, message["laneCount"] > 0
   for line in message["lines"]:
-    if line["seen"] and line["alpha"] > .3 and -1 <= line["place"] <= 2 and line["style"] in STYLES:
+    if (line["seen"] or counted) and line["alpha"] > .3 and -1 <= line["place"] <= 2 and line["style"] in STYLES:
       out[line["place"] + 1] = STYLES[line["style"]] + ":" + line["color"][0]
   return out
 
