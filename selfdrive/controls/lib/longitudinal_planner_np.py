@@ -26,6 +26,7 @@ Adaptations:
   and the speed swung around the set speed. On a hill the prediction stays off for as long as the hill lasts, which
   made the car slower uphill; that lasting part is taken out and half of the hill's accel added (CruiseSpeed).
 - Behind a radar lead that pulls away while the model only holds its speed, a light acceleration (lead_catchup.py).
+- In SPORT the following time is shorter while the car drives off behind a lead (launch_gap.py).
 - In a tunnel (tunnel.py, from plannerd) the following distance is longer by the driver's choice (TunnelGapPercent).
 - With the Autospeed option off the model is no candidate, and nothing here goes by it: the plan is the lead MPC and the set
   speed only (speed_controller.py then lowers the set speed for curves).
@@ -43,6 +44,7 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_display import CurveDisplay
 from openpilot.selfdrive.controls.lib.curve_speed import MAX_ACCEL_OFFSET, CurveSpeed
+from openpilot.selfdrive.controls.lib.launch_gap import LaunchGap
 from openpilot.selfdrive.controls.lib.lead_catchup import LeadCatchup
 from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartCap, read_lead_start
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
@@ -156,6 +158,7 @@ class LongitudinalPlannerNp:
     self.lead_start_cap = LeadStartCap()
     self.model_stop = ModelStop(dt)
     self.lead_catchup = LeadCatchup(dt)
+    self.launch_gap = LaunchGap(dt)
     self.autospeed = True
     self.curve_display = CurveDisplay(dt)
     self.curve_kph = 0.0  # shown over the set speed, the cluster's km/h; 0 none
@@ -231,7 +234,8 @@ class LongitudinalPlannerNp:
     # of the whole distance, the stop distance too; slowly, so that it neither brakes nor pulls
     extra = self.tunnel_gap * (self.t_follow_gap + ntune_scc_get('stopDistance') / max(v_ego, 10.)) if tunnel else 0.0
     self.t_follow_extra += float(np.clip(extra - self.t_follow_extra, -T_FOLLOW_RATE * self.dt, T_FOLLOW_RATE * self.dt))
-    t_follow = self.t_follow_gap + self.t_follow_extra
+    t_follow = self.launch_gap.update(self.t_follow_gap + self.t_follow_extra, v_ego, sm['carState'].standstill,
+                                      sm['radarState'].leadOne, personality, reset_state)
 
     self.mpc.set_weights(prev_accel_constraint, personality=personality)
     # start from the measured speed so the plan reacts to how the car actually follows it,
