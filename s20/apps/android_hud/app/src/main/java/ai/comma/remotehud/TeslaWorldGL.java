@@ -312,6 +312,7 @@ final class TeslaWorldGL {
         readOthers(s.optJSONArray("cars"), speed, dt, fresh);
         readGuides(s.optJSONArray("guides"), speed, dt, fresh);
         readPaint(s.optJSONArray("paint"), dt, fresh);
+        readPosts(s.optJSONArray("posts"), speed, dt, fresh);
 
         // 카메라: 차선변경은 옆으로 돌아 보고, 커브는 안쪽을 본다.
         long now = SystemClock.elapsedRealtime();
@@ -366,6 +367,15 @@ final class TeslaWorldGL {
             paintSeen[to] = paintSeen[from];
             paintYellow[to] = paintYellow[from];
         }
+        PostRow last = postRows[by > 0 ? 3 : 0];
+        for (int n = 0; n < 3; n++) {
+            int to = by > 0 ? 3 - n : n;
+            postRows[to] = postRows[to - by];
+        }
+        last.clear();
+        postRows[by > 0 ? 0 : 3] = last;
+        postRows[4].clear();
+        postRows[5].clear();
         int empty = by > 0 ? 0 : 3;
         laneSeen[empty] = 0f;
         laneDash[empty] = 0f;
@@ -604,17 +614,19 @@ final class TeslaWorldGL {
 
     private static final float[] BG = linear(BACKGROUND), ROAD = linear(0x0B0E14), EDGE = linear(0x8E8A84),
             LANE = linear(0xF4F0E8), PATH = linear(0x1F7DFF);
-    private static final float[] PAINT_EGO = linear(0xE6E9EE), PAINT_LEAD = linear(0x7D8794),
-            PAINT_OTHER = linear(0x69727E), PAINT_PERSON = linear(0xB4BECB),
-            TAIL = linear(0x8C0F12), TAIL_BRAKE = linear(0xFF2A22);
+    private static final float[] PAINT_EGO = linear(0xE6E9EE), TAIL = linear(0x8C0F12), TAIL_BRAKE = linear(0xFF2A22);
     // tesla_car.bin 의 순서: dark, tire, rim, paint, plate, head, tail, glass
-    private static final int PAINT_PART = 3, HEAD_PART = 5, TAIL_PART = 6;
+    private static final int HEAD_PART = 5, TAIL_PART = 6;
     private static final float[][] PART_COLOR = {linear(0x0B0C0F), linear(0x111216), linear(0x9AA2AD), PAINT_EGO,
             linear(0xC9CED6), linear(0xDFEAFF), TAIL, linear(0x07090D)};
-    /** 금속성, 거칠기, 투명 코팅, 반사 그림(0 선명, 1 흐림, 2 아주 흐림), 코팅 거칠기 */
+    /** 금속성, 거칠기, 투명 코팅, 반사 그림(0 선명, 1 흐림, 2 아주 흐림, 3 모형), 코팅 거칠기 */
     private static final float[][] PART_LOOK = {{0f, 0.8f, 0f, 2f, 0f}, {0f, 0.9f, 0f, 2f, 0f}, {0.9f, 0.3f, 0f, 1f, 0f},
             {0.55f, 0.34f, 1f, 1f, 0.12f}, {0f, 0.6f, 0f, 1f, 0f}, {0f, 1f, 0f, 2f, 0f}, {0f, 1f, 0f, 2f, 0f},
             {0.2f, 0.08f, 1f, 0f, 0.045f}};
+    /** 내 차가 아닌 것은 모두 무광 크림색 모형이다: 등과 번호판은 차체에 묻히고 창과 바퀴만 조금 어둡다. 부품 순서는 위와 같다. */
+    private static final float[][] CLAY_COLOR = {linear(0x6B5F50), linear(0x51473B), linear(0x7A6C5B), linear(0xB7A58D),
+            linear(0xAC9A83), linear(0xA7957E), linear(0x98866F), linear(0x71634F)};
+    private static final float[] CLAY_LOOK = {0f, 0.95f, 0f, 3f, 0f};
 
     private void render(JSONObject s, boolean enabled) {
         if (!EGL14.eglMakeCurrent(display, surface, surface, gl)) throw new IllegalStateException("eglMakeCurrent");
@@ -664,17 +676,17 @@ final class TeslaWorldGL {
         shadow(0f, egoZ, 1.5f, 3.2f, 1f);
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-        posts(s.optJSONArray("posts"));
+        posts();
         beginCars();
         for (int i = 1; i >= 0; i--) {
             if (!carShown(i)) continue;
             float x = leads[i].d + FRONT_X;
             float turn = (float) -Math.atan((path.at(x + 3f) - path.at(x + 1f)) / 2f);
-            car(leads[i].kind, leads[i].y, leadZ(i), turn, PAINT_LEAD, leads[i].accel < -0.6f || leads[i].speed == 0, 1f);
+            car(leads[i].kind, leads[i].y, leadZ(i), turn, true, leadBrakes(i), 1f);
         }
         double accel = s.optDouble("accel", 0d);
         boolean braking = s.optBoolean("brakeLights") || speed == 0 || accel < -0.6d;
-        if (!egoPicture) car(CAR, 0f, egoZ, 0f, PAINT_EGO, braking, 1f);
+        if (!egoPicture) car(CAR, 0f, egoZ, 0f, false, braking, 1f);
         others();
 
         // 켜진 브레이크등은 빛이 번진다. 앞차의 빛은 내 차에 가리고(깊이), 서로 더해진다.
@@ -682,7 +694,7 @@ final class TeslaWorldGL {
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE);
         GLES20.glDepthMask(false);
         for (int i = 1; i >= 0; i--) {
-            if (carShown(i) && leads[i].kind == CAR && (leads[i].accel < -0.6f || leads[i].speed == 0)) brakeGlow(leads[i].y, leadZ(i));
+            if (carShown(i) && leads[i].kind == CAR && leadBrakes(i)) brakeGlow(leads[i].y, leadZ(i));
         }
         if (braking && egoPicture) brakeFloor(0f, egoZ);
         else if (braking) brakeGlow(0f, egoZ);
@@ -704,6 +716,11 @@ final class TeslaWorldGL {
 
     private boolean carShown(int i) {
         return leads[i].shown && leads[i].d < 110f;
+    }
+
+    /** 달리다가 줄이는 동안만. 서 있는 차는 모형 그대로 둔다. */
+    private boolean leadBrakes(int i) {
+        return leads[i].accel < -0.6f && leads[i].speed > 0;
     }
 
     private float leadZ(int i) {
@@ -734,7 +751,7 @@ final class TeslaWorldGL {
             if (one.kind != PERSON && Math.abs(one.heading) % 180f < 1f && one.x > 0f) {
                 turn -= (float) Math.atan((path.at(one.x + 3f) - path.at(one.x + 1f)) / 2f);   // 도로가 굽은 만큼
             }
-            car(one.kind, one.y, otherZ(one), turn, one.kind == PERSON ? PAINT_PERSON : PAINT_OTHER, false, strength);
+            car(one.kind, one.y, otherZ(one), turn, true, false, strength);
         }
         GLES20.glDisable(GLES20.GL_BLEND);
     }
@@ -943,27 +960,197 @@ final class TeslaWorldGL {
     /** 둥글게 보이게 세로로 나눈 띠의 밝기 */
     private static final float[] POST_SHADE = {0.45f, 0.8f, 1f, 0.8f, 0.45f};
 
+    /**
+     * 차단봉 한 줄. 찾은 자리는 하나하나 옆으로도 앞뒤로도 흔들리므로 그대로 세우지 않고,
+     * 줄마다 옆 자리 하나와 간격 하나로 고르게 세운다. 있다고 본 구간 밖에는 세우지 않는다.
+     */
+    private static final class PostRow {
+        static final int KEPT = 64;
+        final float[] strength = new float[KEPT];   // 봉마다. 차례 번호를 KEPT 로 나눈 나머지에 둔다
+        boolean known, orange;
+        float side, gap, at, high, odd;             // at: base 번째 봉까지의 거리. odd: 간격이 크게 다르게 보인 시간
+        int base;
+
+        void clear() {
+            known = false;
+            java.util.Arrays.fill(strength, 0f);
+        }
+
+        int slot(int n) {
+            return Math.floorMod(base + n, KEPT);
+        }
+    }
+
+    private static final float POST_ON_LINE = 1.3f, POST_GAP = 5f, POST_BEHIND = -13f;
+    /** 앞의 넷은 차선마다, 뒤의 둘은 어느 선에서도 먼 왼쪽 줄과 오른쪽 줄 */
+    private final PostRow[] postRows = {new PostRow(), new PostRow(), new PostRow(), new PostRow(), new PostRow(), new PostRow()};
+    private final float[][] postFound = new float[6][POSTS_MAX], postSide = new float[6][POSTS_MAX];
+    private final float[] postSorted = new float[POSTS_MAX];
+    private final int[] postCount = new int[6], postOrange = new int[6];
+    private final float[] postHigh = new float[6];
+
+    private void readPosts(JSONArray list, int speed, float dt, boolean fresh) {
+        java.util.Arrays.fill(postCount, 0);
+        java.util.Arrays.fill(postOrange, 0);
+        java.util.Arrays.fill(postHigh, 0f);
+        for (int i = 0; list != null && i < list.length() && i < POSTS_MAX; i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null || o.optDouble("a", 0d) < 0.1d) continue;
+            float x = (float) o.optDouble("x", Double.NaN) / 100f, y = -(float) o.optDouble("y", Double.NaN) / 100f;
+            if (!(Math.abs(y) < 20f && x > POST_BEHIND && x < POST_FAR + 5f)) continue;
+            int row = -1;
+            float off = POST_ON_LINE;
+            for (int n = 0; n < 4; n++) {
+                if (lanes[n].n == 0 || laneSeen[n] < 0.05f) continue;
+                float d = y - lanes[n].at(x);
+                if (Math.abs(d) >= Math.abs(off)) continue;
+                off = d;
+                row = n;
+            }
+            if (row < 0) {
+                row = y < path.at(x) ? 4 : 5;
+                off = y - path.at(x);
+            }
+            int n = postCount[row]++;
+            postFound[row][n] = x;
+            postSide[row][n] = off;
+            postHigh[row] += clamp((float) o.optDouble("h", 75d) / 100f, 0.4f, 1.2f);
+            if (o.optInt("o") == 1) postOrange[row]++;
+        }
+        for (int i = 0; i < postRows.length; i++) alignRow(postRows[i], i, speed / 3.6f * dt, dt, fresh);
+    }
+
+    private void alignRow(PostRow row, int i, float moved, float dt, boolean fresh) {
+        if (fresh) row.clear();
+        float[] x = postFound[i];
+        int told = postCount[i], n = told;
+        float side = 0f;
+        if (i >= 4 && n > 0) {
+            // 선에서 멀리 떨어진 것은 셋 넘게 나란할 때만 줄로 본다
+            System.arraycopy(postSide[i], 0, postSorted, 0, n);
+            java.util.Arrays.sort(postSorted, 0, n);
+            side = postSorted[n / 2];
+            int kept = 0;
+            for (int q = 0; q < n; q++) if (Math.abs(postSide[i][q] - side) < 1f) x[kept++] = x[q];
+            n = kept < 3 ? 0 : kept;
+        }
+        java.util.Arrays.sort(x, 0, n);
+        int apart = 0;
+        for (int q = 0; q < n; q++) if (apart == 0 || x[q] - x[apart - 1] > 1.2f) x[apart++] = x[q];
+        n = apart;
+        row.at -= moved;
+        if (n > 0) {
+            float gap = postGap(x, n, row.known ? row.gap : POST_GAP);
+            boolean begin = !row.known;
+            if (!begin) {
+                row.odd = Math.abs(gap - row.gap) > row.gap * 0.3f ? row.odd + dt : 0f;
+                if (row.odd > 0.5f) begin = true;   // 빠진 봉이 채워져 간격이 달라졌다
+            }
+            if (begin) {
+                row.clear();
+                row.known = true;
+                row.side = side;
+                row.gap = gap;
+                row.at = x[0];
+                row.base = 0;
+                row.odd = 0f;
+                row.high = postHigh[i] / told;
+                row.orange = postOrange[i] * 2 >= told;
+            } else {
+                row.side = toward(row.side, side, 0.8f, dt);
+                if (row.odd == 0f) row.gap = toward(row.gap, gap, 1f, dt);
+                row.high = toward(row.high, postHigh[i] / told, 0.8f, dt);
+                if (postOrange[i] * 4 > told * 3) row.orange = true;
+                else if (postOrange[i] * 4 < told) row.orange = false;
+            }
+            float c = 0f, s = 0f;
+            for (int q = 0; q < n; q++) {
+                double turn = 2d * Math.PI * (x[q] - row.at) / row.gap;
+                c += (float) Math.cos(turn);
+                s += (float) Math.sin(turn);
+            }
+            float late = (float) (Math.atan2(s, c) / (2d * Math.PI)) * row.gap;
+            row.at += begin ? late : clamp(late * dt / (0.4f + dt), -1.5f * dt, 1.5f * dt);
+        }
+        if (!row.known) return;
+        // 간격이 바뀔 때 가까운 봉이 밀리지 않게 세는 자리를 차 바로 앞에 둔다
+        while (row.at < 6f) {
+            row.at += row.gap;
+            row.base++;
+        }
+        while (row.at >= 6f + row.gap) {
+            row.at -= row.gap;
+            row.base--;
+        }
+        int first = (int) Math.ceil((POST_BEHIND - row.at) / row.gap), last = first + PostRow.KEPT - 1;
+        boolean any = false;
+        for (int q = first; q <= last; q++) {
+            int slot = row.slot(q);
+            float to = row.at + q * row.gap < POST_FAR && postThere(x, n, row.at + q * row.gap, row.gap) ? 1f : 0f;
+            row.strength[slot] = toward(row.strength[slot], to, fresh ? 0f : to > 0f ? 0.2f : 0.35f, dt);
+            any |= row.strength[slot] > 0.02f;
+        }
+        if (!any && n == 0) row.clear();
+    }
+
+    /** 이 자리에 봉이 있다고 볼 수 있나: 찾은 봉이 바로 곁에 있거나, 앞뒤로 찾은 봉 사이의 두세 칸 빈 곳. */
+    private static boolean postThere(float[] x, int n, float at, float gap) {
+        for (int q = 0; q < n; q++) {
+            if (Math.abs(x[q] - at) <= gap * 0.5f) return true;
+            if (q > 0 && x[q - 1] < at && at < x[q] && x[q] - x[q - 1] < gap * 3.5f) return true;
+        }
+        return false;
+    }
+
+    /** 줄의 간격: 이웃한 거리의 가운데 값으로 빠진 칸을 세고, 줄 전체 길이를 칸 수로 나눈다. */
+    private float postGap(float[] x, int n, float before) {
+        if (n < 2) return before;
+        for (int q = 1; q < n; q++) postSorted[q - 1] = x[q] - x[q - 1];
+        java.util.Arrays.sort(postSorted, 0, n - 1);
+        float usual = clamp(postSorted[(n - 2) / 2], 2f, 12f), length = 0f;
+        int steps = 0;
+        for (int q = 1; q < n; q++) {
+            float d = x[q] - x[q - 1];
+            int holes = Math.max(1, Math.round(d / usual));
+            if (holes > 3) continue;
+            length += d;
+            steps += holes;
+        }
+        return steps == 0 ? before : clamp(length / steps, 2f, 12f);
+    }
+
     /** 차단봉. 카메라를 보는 얇은 판을 둥근 봉처럼 칠해 세운다. 차에 가려지게 깊이를 켠 채로 부른다. */
-    private void posts(JSONArray list) {
-        if (list == null || list.length() == 0) return;
+    private void posts() {
         GLES20.glUseProgram(flatProgram);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(flatProgram, "uVp"), 1, false, viewProjection, 0);
         flatCount = 0;
-        for (int i = 0; i < list.length() && i < POSTS_MAX; i++) {
-            JSONObject o = list.optJSONObject(i);
-            if (o == null) continue;
-            float x = -(float) o.optDouble("y", Double.NaN) / 100f, z = -(float) o.optDouble("x", Double.NaN) / 100f;
-            float high = clamp((float) o.optDouble("h", 75d) / 100f, 0.4f, 1.2f);
-            float k = clamp((float) o.optDouble("a", 0d), 0f, 1f) * (1f - smooth(POST_FAR * 0.45f, POST_FAR, -z)) * smooth(-12f, -7f, -z);
-            if (!(Math.abs(x) < 20f && Math.abs(z) < 100f) || k < 0.02f) continue;
+        for (int i = 0; i < postRows.length; i++) {
+            if (postRows[i].known) postRow(postRows[i], i < 4 ? lanes[i] : path);
+        }
+        flush(GLES20.GL_TRIANGLES);
+    }
+
+    private void postRow(PostRow row, Curve line) {
+        if (line.n == 0) return;
+        boolean orange = row.orange;
+        int first = (int) Math.ceil((POST_BEHIND - row.at) / row.gap);
+        for (int i = first; i < first + PostRow.KEPT; i++) {
+            float ahead = row.at + i * row.gap;
+            if (ahead > POST_FAR) break;
+            float x = line.at(ahead) + row.side, z = -ahead, high = row.high;
+            float k = row.strength[row.slot(i)] * (1f - smooth(POST_FAR * 0.45f, POST_FAR, ahead)) * smooth(-12f, -7f, ahead);
+            if (k < 0.02f) continue;
             // 나타나고 사라질 때는 길어지고 짧아진다: 뒤가 비치지 않으므로 색을 흐리게 할 수 없다
             high *= Math.min(1f, 0.25f + k);
-            boolean orange = o.optInt("o") == 1;
             float dx = eye[2] - z, dz = x - eye[0], n = (float) Math.hypot(dx, dz) + 1e-6f;   // 카메라에서 본 옆 방향
             dx *= POST_HALF / n;
             dz *= POST_HALF / n;
             int bands = orange ? 5 : 1;
-            for (int b = 0; b < bands && flatCount + POST_SHADE.length * 36 <= flat.length; b++) {
+            for (int b = 0; b < bands; b++) {
+                if (flatCount + POST_SHADE.length * 36 > flat.length) {
+                    flush(GLES20.GL_TRIANGLES);
+                    flatCount = 0;
+                }
                 float[] color = orange && b % 2 == 0 ? POST_ORANGE : POST_WHITE;
                 float y0 = high * b / bands, y1 = high * (b + 1) / bands;
                 for (int q = 0; q < POST_SHADE.length; q++) {
@@ -977,7 +1164,6 @@ final class TeslaWorldGL {
                 }
             }
         }
-        flush(GLES20.GL_TRIANGLES);
     }
 
     private void postVertex(float x, float y, float z, float[] color, float light) {
@@ -1093,7 +1279,7 @@ final class TeslaWorldGL {
         GLES20.glUniform3f(GLES20.glGetUniformLocation(carProgram, "uRange"), envRange[0], envRange[1], envRange[2]);
     }
 
-    private void car(int kind, float x, float z, float turn, float[] paint, boolean brake, float strength) {
+    private void car(int kind, float x, float z, float turn, boolean clay, boolean brake, float strength) {
         Shape shape = shapes[kind];
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, shape.vertices);
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, shape.indices);
@@ -1110,11 +1296,12 @@ final class TeslaWorldGL {
                 coat = GLES20.glGetUniformLocation(carProgram, "uCoat"), plain = GLES20.glGetUniformLocation(carProgram, "uPlain");
         for (int i = 0; i < PART_COLOR.length; i++) {
             if (shape.ranges[i * 2 + 1] == 0) continue;
-            float[] c = i == PAINT_PART ? paint : i == TAIL_PART && brake ? TAIL_BRAKE : PART_COLOR[i];
+            boolean lit = i == TAIL_PART && brake;
+            float[] c = lit ? TAIL_BRAKE : clay ? CLAY_COLOR[i] : PART_COLOR[i], l = clay ? CLAY_LOOK : PART_LOOK[i];
             GLES20.glUniform3f(color, c[0], c[1], c[2]);
-            GLES20.glUniform4f(look, PART_LOOK[i][0], PART_LOOK[i][1], PART_LOOK[i][2], PART_LOOK[i][3]);
-            GLES20.glUniform1f(coat, PART_LOOK[i][4]);
-            GLES20.glUniform1f(plain, i == HEAD_PART || i == TAIL_PART ? 1f : 0f);
+            GLES20.glUniform4f(look, l[0], l[1], l[2], l[3]);
+            GLES20.glUniform1f(coat, l[4]);
+            GLES20.glUniform1f(plain, lit || !clay && (i == HEAD_PART || i == TAIL_PART) ? 1f : 0f);
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, shape.ranges[i * 2 + 1], GLES20.GL_UNSIGNED_SHORT, shape.ranges[i * 2] * 2);
         }
         GLES20.glDisableVertexAttribArray(p);
@@ -1236,6 +1423,7 @@ final class TeslaWorldGL {
             + " c+=light*(single+multi)+ggx(f0,uLook.y,n,v,l);\n"
             + " if(uLook.z>0.5){float fc=0.04+0.96*pow(1.0-nv,5.0);vec2 g=dfg(uCoat,nv);\n"
             + "  c=c*(1.0-fc)+sharp(r)*(0.04*g.x+g.y)+ggx(vec3(0.04),max(uCoat,0.045),n,v,l);}\n"
+            + " if(uLook.w>2.5)c*=mix(0.5,1.08,clamp(n.y*0.8+0.3,0.0,1.0));\n"   // 모형: 위는 밝고 옆과 뒤는 그늘지게
             + " gl_FragColor=vec4(srgb(film(c)),uAlpha);}";
 
     private void ensureGl() throws IOException {
