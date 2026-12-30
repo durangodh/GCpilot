@@ -1391,7 +1391,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
 
     // the speed applied now and why, as the reference HUD: the lowest of the nav limiter's apply_kph / apply_source
     // (cameras, bumps, sections, route curve), the auto turn control's speed, the speed the model slows to for a curve
-    // (longitudinalPlan.curveSpeedKph) and, on stock longitudinal, carState.exState.applyMaxSpeed.
+    // (longitudinalPlan.curveSpeedKph) and carState.exState.applyMaxSpeed (lowered behind a slower lead).
     // The reason in a small label over the number, in the box over the set speed
     struct Slow { float kph; QString source; };
     std::vector<Slow> slows;
@@ -1406,8 +1406,11 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     }
     const float curve_kph = sm["longitudinalPlan"].getLongitudinalPlan().getCurveSpeedKph();
     if (curve_kph > 0.5f) slows.push_back({curve_kph, "curve"});
+    // a stop for a light: down to 0, while the planner makes it (the "신호감지 정지" alert)
+    if (sm.alive("longitudinalPlan") && sm["longitudinalPlan"].getLongitudinalPlan().getSignalStopGo() == 1) slows.push_back({0.f, "signal"});
     const float apply_max = ex_state.getApplyMaxSpeed();
-    if (apply_max > 0.5f) slows.push_back({apply_max, ex_state.getCurveLimited() ? "curve" : "apply"});
+    const bool lead = sm.alive("radarState") && sm["radarState"].getRadarState().getLeadOne().getStatus();
+    if (apply_max > 0.5f) slows.push_back({apply_max, ex_state.getCurveLimited() ? "curve" : lead ? "LEAD" : "apply"});
     const Slow *slow = nullptr;
     for (const Slow &c : slows) {
       if (is_cruise_set && c.kph < cruise_max - 0.5f && (slow == nullptr || c.kph < slow->kph)) slow = &c;
@@ -1415,7 +1418,7 @@ void GlbHudRenderer::drawMainHud(QPainter &p) {
     if (slow != nullptr) {
       static const QMap<QString, QString> REASONS = {
         {"curve", "커브"}, {"route", "커브"}, {"cam", "카메라"}, {"section", "구간단속"}, {"bump", "방지턱"},
-        {"noo", "회전"}, {"atc", "회전"},
+        {"noo", "회전"}, {"atc", "회전"}, {"signal", "신호"},
       };
       const QColor color(255, 165, 0);
       textAt(p, box_x, box_mid - 64, REASONS.value(slow->source, slow->source.left(8)), 26, "Bold", color, Qt::AlignHCenter, true);
