@@ -14,6 +14,7 @@ import openpilot.system.sentry as sentry
 from openpilot.common.params import Params, ParamKeyFlag
 from openpilot.common.text_window import TextWindow
 from openpilot.system.hardware import HARDWARE, NPILOT
+from openpilot.system.loggerd.boot_cleanup import clear_recording_locks
 from openpilot.system.manager.helpers import unblock_stdout, write_onroad_params, save_bootlog
 from openpilot.system.manager.process import ensure_running
 from openpilot.system.manager.process_config import managed_processes
@@ -87,6 +88,9 @@ def manager_init() -> None:
     pass
   except PermissionError:
     print(f"WARNING: failed to make {Paths.shm_path()}")
+
+  # recordings a power cut left marked as being written: the deleter would keep them for good
+  clear_recording_locks()
 
   # set params
   serial = HARDWARE.get_serial()
