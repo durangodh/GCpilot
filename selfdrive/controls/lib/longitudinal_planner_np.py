@@ -29,6 +29,7 @@ Adaptations:
 - In a tunnel (tunnel.py, from plannerd) the following distance is longer by the driver's choice (TunnelGapPercent).
 - Speeding up in a curve or a turn is held to what the tires' grip leaves beside the sideways pull (turn_accel.py), with the wheel
   as it is and as the model turns it soon.
+- The small network beside the big model (selfdrive/modeld/parallax), by choice: it may only slow the car down further.
 - With the Autospeed option off the model is no candidate, and nothing here goes by it: the plan is the lead MPC and the set
   speed only (speed_controller.py then lowers the set speed for curves).
 """
@@ -73,6 +74,8 @@ CRUISE_HILL_MAX = 0.6     # m/s^2, a 6% hill
 START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
 LEAD_OFF_V_EGO = 1 / 3.6     # m/s, the wheels turn: the end of the level's start accel behind a lead
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
+PARALLAX_A_MIN = -2.0  # m/s^2, the most the small network may brake by itself; harder is the lead's and the model's
+PARALLAX_V_MIN = 1.5   # m/s, below it neither holds the car nor keeps it from driving off
 A_LAT_MAX = 3.0  # m/s^2, of which turn_accel.py uses 70 %
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
 T_FOLLOW_RATE = 0.05  # s per s, how the following time goes to a tunnel's and back
@@ -181,7 +184,7 @@ class LongitudinalPlannerNp:
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0):
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0, parallax_accel=None):
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -308,6 +311,10 @@ class LongitudinalPlannerNp:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
+    if parallax_accel is not None and self.autospeed and v_ego > PARALLAX_V_MIN and not reset_state:
+      parallax_accel = max(parallax_accel, PARALLAX_A_MIN)
+      if parallax_accel < output_a_target:
+        output_a_target, self.mpc.source = parallax_accel, LongitudinalPlanSource.e2e
     if output_a_target > 0. and not reset_state:
       output_a_target = min(output_a_target, limit_accel_in_turns(
         v_ego, get_future_curvature(sm['modelV2'], sm['controlsState'].desiredCurvature), [ACCEL_MIN, ACCEL_MAX], A_LAT_MAX,

@@ -1,0 +1,135 @@
+"""the big model chosen on the phone (selfdrive/modeld/remote_model.py ModelChoice), against a server over a real socket"""
+import json
+import threading
+import time
+
+import pytest
+
+from jetlink import protocol as P
+from jetlink.transport.tcp import TcpTransport
+from openpilot.selfdrive.modeld import remote_model
+from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
+
+IMPALA, OTHER = 'a' * 64, 'b' * 64
+SHAPES = {'new_img': ((2, 6, 128, 256), 'uint8'), 'desire': ((8,), 'float'), 'traffic_convention': ((1, 2), 'float'), 'action_t': ((1, 2), 'float')}
+
+
+class FakeParams(dict):
+  put = dict.__setitem__
+
+  def remove(self, key):
+    self.pop(key, None)
+
+
+class Server:
+  """its choice as Jetlink's PickStore for one phone: the later of the two"""
+  def __init__(self, ready=(IMPALA, OTHER), files=(), pick=IMPALA, pick_at=1000.0):
+    self.ready, self.files, self.pick, self.pick_at = list(ready), list(files), pick, pick_at
+    self.names = {IMPALA: 'Impala Model v1.3 (December 17, 2026)', PARALLAX_SHA: 'Springbok Parallax'}
+    self.asked = []
+    self.sock = TcpTransport.listen('127.0.0.1', 0)
+    self.port = self.sock.getsockname()[1]
+    threading.Thread(target=self.run, daemon=True).start()
+
+  def spec(self, sha256):
+    return {'sha256': sha256, 'nbytes': 1, 'frame_skip': 4, 'checkpoint': None, 'input_shapes': {k: list(v[0]) for k, v in SHAPES.items()},
+            'output_shapes': {'outputs': [1, 10]}, 'output_slices': {'plan': [0, 10]}, 'extra_inputs': []}
+
+  def run(self):
+    while True:
+      t = TcpTransport.accept(self.sock)[0] if hasattr(TcpTransport, 'accept') else TcpTransport(self.sock.accept()[0])
+      try:
+        while True:
+          message = t.recv()
+          body = json.loads(bytes(message.payload)) if message.msg_type in (P.Msg.HELLO_REQ, P.Msg.ENGINE_REQ) else {}
+          if message.msg_type == P.Msg.HELLO_REQ:
+            theirs = body['client'].get('pick')
+            if theirs and theirs['at'] > self.pick_at:
+              self.pick, self.pick_at = theirs['sha256'], theirs['at']
+            t.send_json(P.Msg.HELLO_RESP, message.seq, {
+              'device': 'test', 'loaded': IMPALA, 'cached_models': self.ready,
+              'pick': {'sha256': self.pick, 'nbytes': 1, 'name': self.names.get(self.pick)} if self.pick else None})
+          elif message.msg_type == P.Msg.ENGINE_REQ:
+            sha256 = body['sha256']
+            self.asked.append(sha256)
+            if sha256 not in self.ready and sha256 in self.files:
+              t.send_json(P.Msg.ENGINE_RESP, message.seq, {'state': 'building', 'sha256': sha256})
+              t.send_json(P.Msg.ENGINE_STATE if hasattr(P.Msg, 'ENGINE_STATE') else P.Msg.PROGRESS, 0,
+                          {'state': 'building', 'sha256': sha256, 'stage': 'build', 'frac': .5, 'msg': ''})
+              time.sleep(.3)
+              self.ready.append(sha256)
+            there = sha256 in self.ready
+            t.send_json(P.Msg.ENGINE_RESP, message.seq, {'state': 'ready', 'sha256': sha256, 'spec': self.spec(sha256)} if there else
+                        {'state': 'need_upload', 'sha256': sha256})
+      except Exception:
+        pass
+
+
+@pytest.fixture
+def connect(monkeypatch):
+  monkeypatch.setattr(remote_model, 'check_spec', lambda *a: None)
+  monkeypatch.setattr(remote_model, 'wired_route', lambda: None)
+
+  def f(server, params, wait=lambda link, said: link.link is not None):
+    said = []
+    link = remote_model.RemoteModel(f'127.0.0.1:{server.port}', {}, {}, said.append, params)
+    end = time.monotonic() + 4
+    while not wait(link, said) and time.monotonic() < end:
+      time.sleep(.01)
+    assert wait(link, said), said
+    time.sleep(.1)
+    link.retry_at = 1e12
+    return link, said
+  return f
+
+
+def pick(sha256, at=2000.0):
+  return json.dumps({'sha256': sha256, 'name': 'x', 'at': at})
+
+
+def test_without_a_choice_the_servers_model(connect):
+  params, server = FakeParams(), Server()
+  link, _ = connect(server, params)
+  assert server.asked == [IMPALA] and link.model_name == 'Impala v1.3'
+  known = json.loads(params['JetlinkModels'])
+  assert known == {'ready': [IMPALA, OTHER], 'names': {IMPALA: server.names[IMPALA]}, 'now': IMPALA}
+
+
+def test_the_phones_choice_drives_and_stays(connect):
+  params, server = FakeParams(JetlinkPick=pick(OTHER)), Server()
+  for _ in range(2):
+    link, _ = connect(server, params)
+    assert link.link[1].sha256 == OTHER
+    link.link[0].close()
+  assert 'JetlinkPick' in params
+
+
+def test_a_later_choice_on_the_server_ends_the_phones(connect):
+  params, server = FakeParams(JetlinkPick=pick(OTHER)), Server(pick_at=3000.0)
+  assert connect(server, params)[0].link[1].sha256 == IMPALA
+  assert 'JetlinkPick' not in params
+
+
+def test_a_server_that_knows_no_choices(connect):
+  params, server = FakeParams(JetlinkPick=pick(OTHER)), Server(pick=None)
+  server.pick_at = 1e18
+  assert connect(server, params)[0].link[1].sha256 == OTHER
+
+
+def test_one_not_ready_is_prepared_first(connect):
+  params, server = FakeParams(JetlinkPick=pick(PARALLAX_SHA)), Server(files=[PARALLAX_SHA])
+  link, said = connect(server, params)
+  assert said[-1] == 'ready' and 'preparing' in said and link.model_name == 'Springbok Parallax'
+  assert link.link[0].want_hidden  # its features are asked for
+
+
+def test_one_the_server_has_not(connect):
+  params, server = FakeParams(JetlinkPick=pick(PARALLAX_SHA)), Server()
+  link, said = connect(server, params, lambda link, said: 'no model on the server' in said)
+  assert link.link is None
+
+
+@pytest.mark.parametrize('bad', ['', 'x', '[]', '{"sha256": 5, "at": 1}', '{"sha256": "abc", "at": 1}', json.dumps({'sha256': OTHER})])
+def test_a_broken_choice_is_none(connect, bad):
+  params, server = FakeParams(JetlinkPick=bad, JetlinkModels='{"names": 3}'), Server()
+  assert connect(server, params)[0].link[1].sha256 == IMPALA

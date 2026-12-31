@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 
+#include <QJsonObject>
 #include <QButtonGroup>
 #include <QFrame>
 #include <QGraphicsOpacityEffect>
@@ -174,9 +175,11 @@ protected:
 private:
   void refresh();
   void selectServer();
+  void selectModel();
+  QString modelName(const QString &sha256, const QJsonObject &models) const;
 
   Params params;
-  ButtonControl *server;
+  ButtonControl *server, *model;
   JetlinkHub *hub;
   QTimer *timer;
 };

@@ -2808,7 +2808,7 @@ struct Event {
     # DON'T change which struct it points to
     gcMan @107 :Custom.GcMan;
     s20Noo @108 :Custom.S20Noo;
-    customReserved2 @109 :Custom.CustomReserved2;
+    s20Parallax @109 :Custom.S20Parallax;
     customReserved3 @110 :Custom.CustomReserved3;
     customReserved4 @111 :Custom.CustomReserved4;
     customReserved5 @112 :Custom.CustomReserved5;

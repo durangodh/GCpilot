@@ -84,7 +84,14 @@ struct S20Noo @0xaedffd8f31e7b55d {
   gapSeekKph @21 :Float32;            # unused (the gap seek was removed)
 }
 
-struct CustomReserved2 @0xf35cc4560bbf6ec2 {
+# GC pilot: the small network beside the big model (selfdrive/modeld/parallax), modeld -> plannerd
+struct S20Parallax @0xf35cc4560bbf6ec2 {
+  mode @0 :UInt8;            # ParallaxMode: 1 recorded only, 2 slows down too
+  frameId @1 :UInt32;
+  accel @2 :Float32;         # m/s^2, what it would do
+  curvature @3 :Float32;     # 1/m, right positive; recorded only
+  shouldStop @4 :Bool;
+  executionTime @5 :Float32; # s
 }
 
 struct CustomReserved3 @0xda96579883444c35 {

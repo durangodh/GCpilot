@@ -155,6 +155,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NpilotRecordVideo", {PERSISTENT, BOOL}},
     {"JetlinkAddress", {PERSISTENT, STRING}},
     {"JetlinkPeer", {PERSISTENT, STRING}},
+    {"JetlinkPick", {PERSISTENT, STRING}},    // JSON {sha256, name, at}: the big model chosen on the phone (selfdrive/modeld/remote_model.py ModelChoice)
+    {"JetlinkModels", {PERSISTENT, STRING}},  // JSON {ready, names, now}: the big models that the server had last
     {"JetlinkStatus", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, STRING}},
     // GC pilot: HUD phone link (s20/hud/remote_hud.py) and nav app data (s20/navi/navid.py)
     {"S20Hud", {PERSISTENT, BOOL, "0"}},
@@ -290,6 +292,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"CurveCenter", {PERSISTENT, BOOL, "1"}},  // a light push to the lane's middle in curves (curve_center.py)
     {"Autospeed", {PERSISTENT, BOOL, "1"}},  // the driving model sets the speed too; off: the car ahead and the set speed only
+    {"ParallaxMode", {PERSISTENT, INT, "0"}},  // selfdrive/modeld/parallax with its model on the Jetson: 0 off, 1 recorded only, 2 slows down too
     {"LeadCatchup", {PERSISTENT, BOOL, "1"}},  // follow a radar lead that pulls away while the model holds its speed
     {"TunnelGapPercent", {PERSISTENT, INT, "20"}},  // % more following distance in a tunnel, 0 none
     {"CurveExtraBrake", {PERSISTENT, INT, "50"}},  // 0.01 m/s^2 more braking for a sharp curve (nTune, Curve), the phone ROM's 0.5

@@ -1815,6 +1815,7 @@ void GlbHudRenderer::drawExternalModel(QPainter &p, const QRect &box) {
     if (status == "ready" || status == "running") return {uiState()->engaged() ? "READY 해제 시 전환" : "READY 준비 완료", good};
     if (status == "reconnecting") return {"RETRY 재연결 중", warn};
     if (status == "not connected" || status.empty()) return {"연결 대기 중", warn};
+    if (status == "preparing") return {"모델 준비 중", warn};
     if (status == "no model on the server") return {"ERROR 모델 없음", bad};
     if (status == "unsupported model") return {"ERROR 안 맞는 모델", bad};
     if (status == "invalid address") return {"ERROR 주소 오류", bad};

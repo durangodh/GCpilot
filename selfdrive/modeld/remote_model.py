@@ -20,6 +20,7 @@ from jetlink.protocol import NotFinite
 from jetlink.transport.priority import background_thread
 from jetlink.transport.tcp import DEFAULT_PORT, TcpTransport
 from openpilot.common.swaglog import cloudlog
+from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
 
 FRAME_DEADLINE = 0.046  # from the start of the frame; a later answer is not waited for
 SEND_TIMEOUT = 0.02
@@ -35,6 +36,7 @@ FIRST_RETRY_DELAY = 1.0  # until the first connection, for a server that starts 
 FIRST_RETRY_SECONDS = 120.0
 STABLE_SECONDS = 60.0
 CONNECT_TIMEOUT = 3.0
+SHA256 = re.compile(r'[0-9a-f]{64}')
 LOCAL_ONLY_OUTPUTS = {'hidden_state', 'pad'}
 AUTO_ADDRESS = 'auto'
 IPHONE_ADDRESS = ('127.0.0.1', 5598)  # system/npilot/iphone_link.cc, while an iPhone is on a USB cable
@@ -65,6 +67,49 @@ def short_name(name) -> str:
   """'Impala Model v1.3 (December 17, 2026)' and '#39613 Impala model' as the screen has room for: 'Impala v1.3', 'Impala'"""
   name = re.sub(r'\(.*?\)|#\d+|\bmodel\b', ' ', name if isinstance(name, str) else '', flags=re.IGNORECASE)
   return ' '.join(name.split())[:24].strip()
+
+
+class ModelChoice:
+  """The model chosen on the phone (JetlinkPick, settings > Jetlink) and the ones the server has (JetlinkModels, for that list).
+  The server settles between it and its own page's choice: the later one drives, and one made there since ends the phone's."""
+  def __init__(self, params):
+    self.params = params
+
+  def read(self, key) -> dict:
+    try:
+      value = json.loads(self.params.get(key) or '{}')
+    except (TypeError, ValueError):
+      return {}
+    return value if isinstance(value, dict) else {}
+
+  def pick(self) -> dict | None:
+    """as the hello carries it"""
+    value = self.read('JetlinkPick')
+    sha256, at = value.get('sha256'), value.get('at')
+    if not (isinstance(sha256, str) and SHA256.fullmatch(sha256) and isinstance(at, (int, float))):
+      return None
+    return {'sha256': sha256, 'name': str(value.get('name') or ''), 'at': at, 'age_s': max(0.0, time.time() - at)}
+
+  def settle(self, hello: dict) -> tuple[str | None, int, str]:
+    """the model that is to drive: its sha256, size (0 not known) and name"""
+    mine, theirs = self.pick(), hello.get('pick') or {}
+    if theirs.get('sha256') and mine is not None and mine['sha256'] != theirs['sha256']:
+      self.params.remove('JetlinkPick')
+      mine = None
+    pick = theirs if theirs.get('sha256') else mine or {}
+    sha256 = pick.get('sha256') or hello.get('loaded')
+    self.remember(hello, sha256, pick.get('name'))
+    return sha256, pick.get('nbytes') or 0, pick.get('name') or ''
+
+  def remember(self, hello, sha256, name) -> None:
+    old = self.read('JetlinkModels')
+    names = {k: v for k, v in (old.get('names') or {}).items() if isinstance(v, str)} if isinstance(old.get('names'), dict) else {}
+    if sha256 and name:
+      names[sha256] = name
+    ready = [s for s in hello.get('cached_models') or [] if isinstance(s, str) and SHA256.fullmatch(s)]
+    new = {'ready': ready, 'names': {k: names[k] for k in names if k in ready or k == sha256}, 'now': sha256}
+    if new != old:
+      self.params.put('JetlinkModels', json.dumps(new))
 
 
 def wired_route() -> dict | None:
@@ -103,10 +148,11 @@ def check_spec(spec, input_shapes: dict, output_slices: dict) -> None:
 
 
 class RemoteModel:
-  def __init__(self, address: str, input_shapes: dict, output_slices: dict, report=None):
+  def __init__(self, address: str, input_shapes: dict, output_slices: dict, report=None, params=None):
     self.host, self.port = parse_address(address) or (None, None)
     self.input_shapes, self.output_slices = input_shapes, output_slices
     self.report = report or (lambda status: None)
+    self.choice = ModelChoice(params) if params is not None else None
     self.active = False
     self.model_name = ''
     self.history_valid = False
@@ -117,6 +163,7 @@ class RemoteModel:
     self.failures = 0
     self.active_since = 0.0
     self.status = ''
+    self.reported = None
     self.sent: tuple | None = None
     self.frame_id = 0
     self.state_asked_at = 0.0
@@ -139,7 +186,7 @@ class RemoteModel:
 
   def link_loop(self) -> None:
     background_thread()
-    reported = shown = None
+    shown = None
     while True:
       if self.link is None and time.monotonic() >= self.retry_at:
         try:
@@ -152,9 +199,7 @@ class RemoteModel:
           self.retry_at = now + (FIRST_RETRY_DELAY if now < self.connect_soon_until else RETRY_DELAY)
           cloudlog.warning(f"remote model: {self.host}:{self.port}: {e}")
       status = ('running' if self.active else 'ready') if self.link is not None else self.status
-      if status != reported:
-        self.report(status)
-        reported = status
+      self.tell(status)
       shown = self.show_state(shown)
       self.wake.wait(STATE_PERIOD)
       self.wake.clear()
@@ -199,20 +244,33 @@ class RemoteModel:
   def open(self, host: str, port: int, transport=TcpTransport) -> tuple:
     client = JetlinkClient(transport.connect(host, port, timeout=CONNECT_TIMEOUT), name='modeld')
     try:
-      hello = client.hello()
-      # the server's choice of model, or without one the model it has loaded
+      hello = client.hello(pick=self.choice.pick() if self.choice is not None else None)
+      # the model chosen last, on the server or here, or without a choice the one it has loaded
       pick = hello.get('pick') or {}
-      sha256, nbytes = (pick['sha256'], pick.get('nbytes') or 0) if pick.get('sha256') else (hello.get('loaded'), 0)
+      sha256, nbytes, name = (pick['sha256'], pick.get('nbytes') or 0, pick.get('name')) if pick.get('sha256') else (hello.get('loaded'), 0, '')
+      if self.choice is not None:
+        sha256, nbytes, name = self.choice.settle(hello)
       if not sha256:
         raise EngineMissing('no model is selected or loaded on the server')
-      spec = client.ensure_engine(sha256, nbytes)
+      # one the server has not made ready yet takes it some minutes; the phone's own model drives
+      spec = client.ensure_engine(sha256, nbytes, progress=lambda stage, *_: self.preparing(stage))
       check_spec(spec, self.input_shapes, self.output_slices)
-      self.model_name = short_name(pick.get('name')) if pick.get('sha256') else ''
+      client.want_hidden = spec.sha256 == PARALLAX_SHA  # it reads the features that stay on the server else (selfdrive/modeld/parallax)
+      self.model_name = short_name(name)
     except BaseException:
       client.close()
       raise
     cloudlog.event("remoteModelConnected", host=host, device=hello.get('device'), sha256=sha256, checkpoint=spec.checkpoint)
     return client, spec, np.zeros(spec.packed_nelem, dtype=np.float32)
+
+  def preparing(self, stage: str) -> None:
+    if stage in ('patch', 'parse', 'build'):
+      self.tell('preparing')
+
+  def tell(self, status: str) -> None:
+    if status != self.reported:
+      self.report(status)
+      self.reported = status
 
   # frame thread
 

@@ -7,7 +7,10 @@
 #include <thread>
 #include <cstdlib>
 
+#include <QDateTime>
 #include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
 
 #include "common/watchdog.h"
 #include "common/util.h"
@@ -955,12 +958,25 @@ void CommunityPanel::restartOnChange(ParamControl *toggle, const QString &param)
   });
 }
 
+// the model of s20/jetson/parallax_model.py, which selfdrive/modeld/parallax needs (PARALLAX_SHA)
+static const QString PARALLAX_MODEL = "74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9";
+
+static QJsonObject readJson(Params &params, const std::string &key) {
+  return QJsonDocument::fromJson(QByteArray::fromStdString(params.get(key))).object();
+}
+
 JetlinkPanel::JetlinkPanel(QWidget *parent) : ListWidget(parent) {
   server = new ButtonControl(tr("External model server"), tr("CHANGE"),
                              tr("Runs a larger driving model on an inference device with Jetlink. If it is connected before you engage, it drives. "
                                 "If the connection is lost, the built-in model takes over until you disengage."), this);
   connect(server, &ButtonControl::clicked, this, &JetlinkPanel::selectServer);
   addItem(server);
+
+  model = new ButtonControl(tr("Big model"), tr("CHANGE"),
+                            tr("The driving model that the inference device runs. Changed only while the car stands still. It lists the models of the last connection; one that is not ready yet is prepared once, for some minutes, and the built-in model drives meanwhile."), this);
+  connect(model, &ButtonControl::clicked, this, &JetlinkPanel::selectModel);
+  addItem(model);
+  addItem(new HudChoice("ParallaxMode", tr("Parallax"), tr("A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. Record: it is only recorded. Slow down: it may also slow the car down more, never speed up or steer. It can brake for nothing and it can miss people and red lights: watch the road. Default Off"), {tr("Off"), tr("Record"), tr("Slow down")}, {0, 1, 2}));
 
   hub = new JetlinkHub(this);
   addItem(hub);
@@ -983,8 +999,48 @@ void JetlinkPanel::refresh() {
   const QString address = QString::fromStdString(params.get("JetlinkAddress"));
   const std::string state = params.get("JetlinkStatus");
   server->setValue(address.isEmpty() ? tr("Off") : address.toLower() == "auto" ? tr("Automatic (USB or Ethernet)") : address);
+  const QJsonObject models = readJson(params, "JetlinkModels"), pick = readJson(params, "JetlinkPick");
+  const QString chosen = pick["sha256"].toString(), now = models["now"].toString();
+  model->setValue(modelName(chosen.isEmpty() ? now : chosen, models));
+  model->setVisible(!address.isEmpty());
   hub->refresh(uiState()->scene.pandaType != cereal::PandaState::PandaType::UNKNOWN,
                uiState()->scene.started && (state == "running" || state == "ready"));
+}
+
+QString JetlinkPanel::modelName(const QString &sha256, const QJsonObject &models) const {
+  if (sha256.isEmpty()) return tr("As on the device");
+  if (sha256 == PARALLAX_MODEL) return "Springbok Parallax";
+  const QString name = models["names"].toObject()[sha256].toString();
+  return name.isEmpty() ? tr("Model") + " " + sha256.left(8) : name.section(" (", 0, 0);
+}
+
+// the choice goes to the server at the next connection (selfdrive/modeld/remote_model.py ModelChoice)
+void JetlinkPanel::selectModel() {
+  if (uiState()->scene.started && (*uiState()->sm)["carState"].getCarState().getVEgo() > 0.3) {
+    ConfirmationDialog::alert(tr("Stop the car first, then change the model."), this);
+    return;
+  }
+  const QJsonObject models = readJson(params, "JetlinkModels"), pick = readJson(params, "JetlinkPick");
+  QStringList ids, options;
+  for (const auto &id : models["ready"].toArray()) ids << id.toString();
+  const QString now = pick.contains("sha256") ? pick["sha256"].toString() : models["now"].toString();
+  if (!now.isEmpty() && !ids.contains(now)) ids << now;
+  const bool parallax_ready = ids.contains(PARALLAX_MODEL);
+  if (!parallax_ready) ids << PARALLAX_MODEL;
+  for (const QString &id : ids) {
+    options << modelName(id, models) + (id == PARALLAX_MODEL && !parallax_ready ? " " + tr("(not ready yet)") : "");
+  }
+  const QString selection = MultiOptionDialog::getSelection(tr("Big model"), options, options.value(ids.indexOf(now)), this);
+  const int index = options.indexOf(selection);
+  if (selection.isEmpty() || index < 0 || ids[index] == now) return;
+  if (uiState()->engaged() &&
+      !RestartWarningDialog(tr("openpilot will disengage"), tr("Applying this restarts openpilot. Apply now?"),
+                            tr("Cancel"), tr("Restart"), this).exec()) return;
+  const QJsonObject made{{"sha256", ids[index]}, {"name", modelName(ids[index], models)}, {"at", QDateTime::currentMSecsSinceEpoch() / 1000.0}};
+  params.put("JetlinkPick", QJsonDocument(made).toJson(QJsonDocument::Compact).toStdString());
+  params.remove("JetlinkStatus");
+  if (uiState()->scene.started) params.putBool("OnroadCycleRequested", true);
+  refresh();
 }
 
 void JetlinkPanel::selectServer() {

@@ -29,6 +29,9 @@ from openpilot.selfdrive.controls.lib.tunnel import Tunnel
 import cereal.messaging as messaging
 from openpilot.selfdrive.gc.gc_functions import GcPlanner, TrafficState
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
+from openpilot.selfdrive.modeld.parallax import SLOW_DOWN
+
+PARALLAX_MAX_FRAMES = 2  # so old its forecast may be
 
 
 class RadarStateOverride:
@@ -58,6 +61,14 @@ def get_gps_age(sm):
 
 PUBLISHED = ('output_a_target', 'output_should_stop', 'v_desired_trajectory', 'a_desired_trajectory',
              'j_desired_trajectory', 'fcw', 'output_v_target_now', 'output_j_target_now', 'v_cruise_kph')
+
+
+def parallax_accel(sm):
+  """what the small network beside the big model would do (selfdrive/modeld/parallax), None when it is not to slow the car down.
+  It comes after the frame's modelV2, so this is the last frame's"""
+  p = sm['s20Parallax']
+  fresh = sm.valid['s20Parallax'] and sm.alive['s20Parallax'] and 0 <= sm['modelV2'].frameId - p.frameId <= PARALLAX_MAX_FRAMES
+  return float(p.accel) if fresh and p.mode == SLOW_DOWN and sm['modelV2'].big else None
 
 
 def publish_rom_plan(ref, rom, sm, pm, gc, planner_execution_time, v_cruise_kph):
@@ -103,7 +114,7 @@ def main():
 
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'gcMan'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
-                            'livePose', 'roadCameraState', 'gpsLocationExternal'],
+                            'livePose', 'roadCameraState', 'gpsLocationExternal', 's20Parallax'],
                            poll='modelV2', ignore_avg_freq=['radarState'])
   gc = GcPlanner()
   model_frame = 0
@@ -140,7 +151,7 @@ def main():
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
       planner_np.update(sm, v_cruise_kph, gc.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
                         tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo),
-                        longitudinal_planner.nav_a_min)
+                        longitudinal_planner.nav_a_min, parallax_accel(sm))
       planner_execution_time = time.monotonic() - planner_start
       publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, gc, planner_execution_time, v_cruise_kph)
       gc_man = messaging.new_message('gcMan')

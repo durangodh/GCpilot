@@ -4,6 +4,46 @@
 <context>
     <name>JetlinkPanel</name>
     <message>
+        <source>Parallax</source>
+        <translation>패럴랙스</translation>
+    </message>
+    <message>
+        <source>A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. Record: it is only recorded. Slow down: it may also slow the car down more, never speed up or steer. It can brake for nothing and it can miss people and red lights: watch the road. Default Off</source>
+        <translation>젯슨의 빅모델 옆에서 함께 보는 작은 모델이에요. 위에서 Springbok Parallax를 골랐을 때만 동작해요. 기록: 기록만 하고 운전에는 안 써요. 감속: 필요하면 속도를 더 줄여요. 속도를 올리거나 핸들을 돌리지는 않아요. 이유 없이 줄이거나 사람과 빨간불을 놓칠 수 있으니 앞을 꼭 보세요. 기본값 끔</translation>
+    </message>
+    <message>
+        <source>Record</source>
+        <translation>기록</translation>
+    </message>
+    <message>
+        <source>Slow down</source>
+        <translation>감속</translation>
+    </message>
+    <message>
+        <source>Big model</source>
+        <translation>빅모델 선택</translation>
+    </message>
+    <message>
+        <source>The driving model that the inference device runs. Changed only while the car stands still. It lists the models of the last connection; one that is not ready yet is prepared once, for some minutes, and the built-in model drives meanwhile.</source>
+        <translation>추론기기에서 돌릴 주행 모델이에요. 정차 중에만 바꿀 수 있어요. 마지막에 연결했을 때 있던 모델이 나와요. 처음 쓰는 모델은 몇 분 동안 준비하고, 그동안은 기본 모델로 달려요.</translation>
+    </message>
+    <message>
+        <source>As on the device</source>
+        <translation>추론기기에서 고른 모델</translation>
+    </message>
+    <message>
+        <source>Model</source>
+        <translation>모델</translation>
+    </message>
+    <message>
+        <source>Stop the car first, then change the model.</source>
+        <translation>차를 세운 뒤에 바꿔 주세요.</translation>
+    </message>
+    <message>
+        <source>(not ready yet)</source>
+        <translation>(처음엔 준비 필요)</translation>
+    </message>
+    <message>
         <source>External model server</source>
         <translation>외부 모델 서버</translation>
     </message>
