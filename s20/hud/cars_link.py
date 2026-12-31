@@ -3,11 +3,11 @@
 cars_server.py) in the road camera's picture. For drawing only: nothing that drives reads it.
 
 remote_hud.py runs this as a program of its own (Helper), onroad with a Jetson set (JetlinkAddress) and the HUD on, so a
-fault here ends here. A small picture (640 wide, about 40 KB) goes to the Jetson four or five times a second. The driving
+fault here ends here. A small picture (640 wide, about 40 KB) goes to the Jetson up to six or seven times a second. The driving
 model may be running on the same Jetson, and must not wait: everything is timed by modelV2, which comes when that model
 has just finished a picture. Only then, and only while enough of the 50 ms until its next one is left, the Jetson is told
-that its GPU is free for one part of the work (GO_1). Too little time left: that turn is given up, never the driving
-model's. Without a server on the Jetson it asks again once in a while and does nothing else.
+that its GPU is free for a part of the work (GO_1), or for as many as fit by what they took before. Too little time left:
+that turn is given up, never the driving model's. Without a server on the Jetson it asks again once in a while and does nothing else.
 
 Reads modelV2 and liveCalibration only (carState has many readers already): speed and turn are the model's own.
 Writes CARS_FILE: {"t": monotonic s of the picture, "cars": [{id, kind, x, y (right), speed, across, faces}], "light":
@@ -34,6 +34,10 @@ HEAD, LENGTH = struct.Struct(">4sI"), struct.Struct(">I")
 FRAME = 0.050           # s from one picture of the driving model to the next
 LEFT = 0.002            # s that must be left of it for one part (about 4 ms; the next picture reaches the Jetson later still)
 ROOMY = 0.018           # s left: the picture and the first part in one go
+OPEN = 0.010            # s that the Jetson takes to open the picture, at most
+SPREAD = 1.3            # times as long as it lately took a part may take
+SLOW = 0.1              # how much of a shorter time goes in at each look: a longer one counts at once
+EVERY = 0.14            # s from one picture to the next at least: every third one of the camera's, for which places.py was tuned
 CONNECT_TIMEOUT, SEND_TIMEOUT, ANSWER_TIMEOUT = 1.0, 0.2, 3.0
 RETRY, RETRY_MAX = 5.0, 60.0
 HEIGHT = 1.22           # m, of the camera until the calibration tells
@@ -161,11 +165,15 @@ class Looks:
   def __init__(self, link, camera, write, clock=time.monotonic):
     self.link, self.camera, self.write, self.clock = link, camera, write, clock
     self.left, self.asked, self.given_up, self.answers = 0, None, 0, 0  # parts to run; when the last picture went
+    self.last, self.took = -EVERY, None  # when the last picture went, answered or not; s that each part took lately
 
   def turn(self, spare, told):
     """the driving model has just finished a picture; spare: s until it begins the next; told(t): the JSON beside a picture"""
     self.listen()
+    begin = self.clock()
     if self.left == 0 and self.asked is None:
+      if 0 <= begin - self.last < EVERY:
+        return
       seen = self.camera()
       if seen is None:
         return
@@ -173,14 +181,23 @@ class Looks:
       text = json.dumps({**told(t), "k": k, "above": above}, separators=(",", ":")).encode()
       self.link.send(b"PIC1", LENGTH.pack(len(text)) + text + jpeg)
       self.asked, self.at, self.left = self.clock(), at, PARTS
+      self.last = begin
       if spare < ROOMY:
         return
+      if self.took is not None:  # (this one took its time as well)
+        spare -= self.asked - begin + OPEN
     if self.left > 0:
       if spare < LEFT:
         self.given_up += 1
         return
-      self.link.send(b"GO_1")
-      self.left -= 1
+      while self.left > 0:
+        self.link.send(b"GO_1")
+        self.left -= 1
+        if self.took is None or self.left == 0:  # nothing is known yet: one at a time
+          return
+        spare -= SPREAD * self.took[PARTS - self.left - 1]
+        if spare < LEFT + SPREAD * self.took[PARTS - self.left]:
+          return
 
   def listen(self):
     while (heard := self.link.answer()) is not None:
@@ -191,6 +208,9 @@ class Looks:
         answer = json.loads(payload)
         self.write({"t": self.at, "cars": answer["cars"], "light": answer.get("light"), "ms": answer["ms"]})
         self.asked, self.answers = None, self.answers + 1
+        took = [ms / 1000 for ms in answer["ms"]]
+        if len(took) == PARTS:
+          self.took = took if self.took is None else [max(new, old + SLOW * (new - old)) for new, old in zip(took, self.took, strict=True)]
     if self.asked is not None and self.left == 0 and self.clock() - self.asked > ANSWER_TIMEOUT:
       raise ConnectionError("no answer")
 

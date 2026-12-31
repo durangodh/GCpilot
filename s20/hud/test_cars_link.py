@@ -102,14 +102,56 @@ def test_a_look_over_the_wire_and_the_driving_model_first():
     assert looks.left == left
   assert wait_for(looks)
   assert written[0]["t"] == 5. and len(written[0]["ms"]) == 4 and written[0]["cars"] == []  # one look is not enough to tell
-  looks.turn(.030, told)  # much is left: picture and first part at once
-  assert looks.left == 3
-  for _ in range(3):
-    looks.turn(.030, told)
+  assert len(looks.took) == 4
+  looks.last, looks.took = looks.clock(), [.002] * 4
+  looks.turn(.030, told)  # the next picture not before its time
+  assert looks.asked is None and looks.left == 0
+  looks.last -= cars_link.EVERY
+  looks.turn(.010, told)
+  assert looks.left == 4
+  looks.turn(.014, told)  # what they take is known now: all that fit at once
+  assert looks.left == 0
   assert wait_for(looks)
   car, = written[1]["cars"]
   assert car["kind"] == "car" and 28 < car["x"] < 32 and abs(car["y"]) < 1
   link.close()
+
+
+class Wire:
+  def __init__(self):
+    self.sent, self.heard = [], []
+
+  def send(self, tag, payload=b""):
+    self.sent.append(tag)
+
+  def answer(self):
+    return self.heard.pop(0) if self.heard else None
+
+
+def parts_at_once(spare, took, left=4):
+  looks = cars_link.Looks(Wire(), None, None, clock=lambda: 9.)
+  looks.left, looks.asked, looks.took = left, 8.9, took
+  looks.turn(spare, None)
+  assert looks.left == left - len(looks.link.sent)
+  return len(looks.link.sent)
+
+
+def test_as_many_parts_as_the_driving_model_leaves_time_for():
+  took = [.0027, .0012, .0008, .0009]  # an Orin Nano's
+  assert [parts_at_once(spare, took) for spare in (.001, .003, .008, .015)] == [0, 1, 2, 4]
+  assert parts_at_once(.015, None) == 1                          # nothing is known of them yet
+  assert parts_at_once(.015, [.010, .010, .010, .010]) == 1      # slow ones as before, one at a time
+  assert parts_at_once(.015, took, left=2) == 2
+
+
+def test_a_part_that_was_slow_once_is_not_forgotten_at_once():
+  told_ms = []
+  looks = cars_link.Looks(Wire(), None, told_ms.append, clock=lambda: 9.)
+  for ms in ([3., 1., 1., 1.], [9., 1., 1., 1.], [3., 1., 1., 1.]):
+    looks.asked, looks.at = 8.9, 8.8
+    looks.link.heard.append((b"CAR1", json.dumps({"cars": [], "ms": ms}).encode()))
+    looks.listen()
+  assert looks.took == pytest.approx([.0084, .001, .001, .001]) and len(told_ms) == 3
 
 
 def test_no_network_is_told():
