@@ -141,6 +141,19 @@ class TestRemoteHud(unittest.TestCase):
     for gone in ("hudScreenMode", "hudOutputMode", "hudLayoutMode"):
       self.assertNotIn(gone, pkt)
 
+  def test_auto_keeps_the_app_used_last(self):
+    nav = rh.NavSelectionSync()
+    params_extra.put_int("S20NaviApp", 2)
+    self.assertEqual(nav.selected(None), 2)
+    params_extra.put_int("S20NaviApp", 4)
+    self.assertEqual([nav.selected(None), nav.selected("naver"), nav.selected(None)], [2, 2, 2])
+    self.assertEqual(rh.NavSelectionSync().selected(None), 2)  # also after a restart
+    self.assertEqual([nav.selected("tmap"), nav.selected(None)], [1, 1])  # another one sends
+    params_extra.put_int("S20NaviApp", 0)
+    self.assertEqual(nav.selected("naver"), 0)
+    params_extra.put_int("S20NaviApp", 4)
+    self.assertEqual(nav.selected(None), 1)
+
   def test_link_with_fake_app(self):
     params_extra.put_int("S20Hud", 1)
     app = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

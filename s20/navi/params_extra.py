@@ -5,6 +5,7 @@ import os
 
 DEFAULTS = {
   "S20NaviApp": 4,                   # nav app accepted: 0 none, 1 TMAP, 2 NAVER, 3 Kakao, 4 any (the one sending)
+  "S20NaviAppLast": 1,               # the one used last (1..3): stays on the HUD with 4 while none is sending (remote_hud.py)
   "S20NaviSpeedCtrl": 1,             # slow down for speed cameras / bumps / section enforcement (openpilot long only)
   "AutoNaviSpeedCtrlEnd": 6,         # s before a camera to be at its limit (3..20), the reference's; 7 until 2026-12-12, 5 until 2026-12-19
   "AutoNaviSpeedBumpTime": 1,        # s before a speed bump to be at the bump speed (the reference's)
@@ -56,7 +57,7 @@ HUD_DEFAULTS = {
   "EonClusterHudPathFlip": (0, 0, 1), "EonClusterHudLanguage": (0, 0, 1), "EonClusterHudRadarInfo": (4, 0, 4),
   "EonClusterHudNavRoute": (1, 0, 1),
 }
-RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEnd": (3, 20), "AutoNaviSpeedBumpTime": (1, 10),
+RANGES = {"S20NaviApp": (0, 4), "S20NaviAppLast": (1, 3), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEnd": (3, 20), "AutoNaviSpeedBumpTime": (1, 10),
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "AutoNaviRearCameraHoldDistance": (0, 300), "S20Hud": (0, 1),
           "McanHudTbt": (0, 1), "McanHudClock": (0, 1),

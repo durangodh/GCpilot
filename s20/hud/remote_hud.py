@@ -626,13 +626,20 @@ class NavSelectionSync:
   """the HUD app's nav buttons ("HUDNAV1 <session> <request> <app>") -> S20NaviApp; g_blinker nav_selection.py"""
   def __init__(self):
     self.session, self.ack, self.applied = uuid.uuid4().hex, "", {}
+    self.last = params_extra.get_int("S20NaviAppLast")
 
-  @staticmethod
-  def selected(guide_source):
+  def selected(self, guide_source):
+    """4 (any): the app that is sending; while none is, the one used last: the HUD app opens what it is told and closes the others"""
     v = params_extra.get_int("S20NaviApp")
-    if 0 <= v <= 3:
-      return v
-    return {"tmap": 1, "naver": 2, "kakao": 3}.get(guide_source or "", 1)  # 4 (any): the app that is sending
+    if v == 4:
+      v = {"tmap": 1, "naver": 2, "kakao": 3}.get(guide_source or "", self.last)
+    if v != 0 and v != self.last:
+      self.last = v
+      try:
+        params_extra.put_int("S20NaviAppLast", v)
+      except OSError:
+        pass
+    return v
 
   def receive(self, data, address):
     if address[1] != PORT or len(data) > 128:

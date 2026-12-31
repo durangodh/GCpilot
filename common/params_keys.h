@@ -162,6 +162,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"HudJetsonLights", {PERSISTENT, BOOL, "0"}}, // the lamps of the traffic light ahead, seen by the same program as the cars
     {"HudJetsonMarks", {PERSISTENT, BOOL, "0"}},  // crosswalks, stop lines and arrows, read by it (s20/hud/marks_link.py)
     {"S20NaviApp", {PERSISTENT, INT, "4"}},
+    {"S20NaviAppLast", {PERSISTENT, INT, "1"}},   // the nav app used last, kept while S20NaviApp is 4 (Auto) and none sends
     {"S20BrightnessAuto", {PERSISTENT, BOOL, "0"}},
     {"S20Brightness", {PERSISTENT, INT, "100"}},
     // GC pilot: the stock HUD's turn-by-turn on the M-CAN (s20/hud/mcan_hud.py, as g_blinker)
