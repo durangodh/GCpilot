@@ -354,6 +354,29 @@ def test_the_packet_moves_the_posts_on():
   assert marks_link.packet_posts(told, now=11.5) == marks_link.packet_posts({"t": 10.}, now=10.1) == marks_link.packet_posts(None) == []
 
 
+NOON, DUSK = 1798686000., 1798706280.  # 2026-12-31, 12:00 and 17:38 in Korea
+
+
+def test_posts_only_while_the_sun_is_up():
+  assert 28 < marks_link.sun_height(NOON) < 31 and -6 < marks_link.sun_height(DUSK) < 0
+  posts = [[{"i": 1, "x": x, "y": 165, "h": 75, "o": 1, "a": 1.}] for x in (2000, 1800)]
+  day, night = marks_link.RealPosts(), marks_link.RealPosts()
+  assert [day(p, [], now=n, wall=NOON) for n, p in enumerate(posts)] == [[], posts[1]]
+  assert [night(p, [], now=n, wall=DUSK) for n, p in enumerate(posts)] == [[], []]
+
+
+def test_a_cars_lamps_and_what_does_not_come_nearer_are_no_posts():
+  def shown(where, cars, real=None):
+    real = real or marks_link.RealPosts()
+    return [len(real([{"i": 1, "x": x, "y": y}], cars, now=n * .1, wall=NOON)) for n, (x, y) in enumerate(where)]
+  car = [(7., -3.3)]
+  assert shown([(1500 - 50 * n, round((1500 - 50 * n) * -.40)) for n in range(12)], car) == [0] * 12  # seems farther off than he is
+  assert shown([(1200, 165)] * 9, []) == [0] * 9
+  assert shown([(1500 - 50 * n, 165) for n in range(6)], car) == [0, 0, 0, 1, 1, 1]
+  real = marks_link.RealPosts()  # and a post that is known stays one when a car comes before it
+  assert shown([(2000, 165), (1800, 165)], [], real) == [0, 1] and shown([(1700, 165)], [(8., .8)], real) == [1]
+
+
 def test_what_is_no_band_is_none(lib):
   assert not any(one["guides"] or one["posts"] or any(m["k"] == "h" for m in one["marks"]) for _, one in drive(lib, S20, answers=True))
 

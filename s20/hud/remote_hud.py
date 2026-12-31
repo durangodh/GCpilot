@@ -343,10 +343,14 @@ def add_cars(pkt, cars, marks, onroad, v_ego):
       if light is not None:
         pkt["light"] = light
     if want_marks:
-      from s20.hud.marks_link import packet_guides, packet_marks, packet_paint, packet_posts, packet_sides
+      from s20.hud.cars_link import BUMPER, packet_fields
+      from s20.hud.marks_link import REAL_POSTS, packet_guides, packet_marks, packet_paint, packet_posts, packet_sides
       told = marks.latest()
       pkt["marks"], pkt["guides"] = packet_marks(told), packet_guides(told)
-      pkt["posts"] = packet_posts(told)
+      others = pkt["cars"] if want_cars else packet_fields(cars.latest(), [], v_ego)[0]
+      there = [(one["x"], one["y"]) for one in others if one["k"] != "p"]
+      there += [(lead["d"] + BUMPER, lead["y"]) for lead in (pkt.get("lead"), pkt.get("lead2")) if lead]
+      pkt["posts"] = REAL_POSTS(packet_posts(told), there)
       sides = packet_sides(told)
       if sides is not None:
         pkt["sides"] = sides

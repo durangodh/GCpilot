@@ -276,6 +276,53 @@ def packet_posts(told, now=None):
     return []
 
 
+SUN_LOW = 2.0           # degrees: brake lamps are brighter than what the sky lights from here down
+CAR_HALF, CAR_DEEP = 1.3, 1.5   # m: half as wide as a car with the guess where it is; so much nearer than its middle its back may be
+POST_NEARER = 150       # cm a post has to have come nearer
+
+
+def sun_height(wall):
+  """degrees of the sun over the horizon in the middle of Korea at the time wall (s), as the HUD app's SunTimes.java"""
+  d = wall / 86400 + 2440587.5 - 2451545.0
+  g = math.radians(357.529 + .98560028 * d)
+  q = 280.459 + .98564736 * d
+  way = math.radians(q + 1.915 * math.sin(g) + .020 * math.sin(2 * g))
+  tilt = math.radians(23.439 - .00000036 * d)
+  east = math.atan2(math.cos(tilt) * math.sin(way), math.cos(way))
+  north = math.asin(math.sin(tilt) * math.sin(way))
+  hour = math.radians((18.697374558 + 24.06570982441908 * d) * 15 + 127.8) - east
+  lat = math.radians(36.5)
+  return math.degrees(math.asin(math.sin(lat) * math.sin(north) + math.cos(lat) * math.cos(north) * math.cos(hour)))
+
+
+class RealPosts:
+  """which of the posts are shown. In the dark none: what brake lamps light red (the feet of a guard rail) looks like orange posts,
+  and by the picture alone they are not told apart. By day not those first seen where a car is (its upright tail lamps), nor
+  those that have not come nearer yet"""
+  def __init__(self):
+    self.known = {}  # id: [how far off it was at first, clear of the cars once, when told last]
+
+  def __call__(self, posts, cars, now=None, wall=None):
+    """posts: packet_posts(); cars: (m ahead of the camera, m to the left) of everybody known"""
+    now, out = time.monotonic() if now is None else now, []
+    if sun_height(time.time() if wall is None else wall) < SUN_LOW:
+      self.known.clear()
+      return out
+    for one in posts:
+      x, y = one["x"] / 100, one["y"] / 100
+      # a lamp is higher than a foot, so it seems to stand farther off in the same direction
+      at_car = any(cx > 1 and x > cx - CAR_DEEP and abs(y - cy * x / cx) < CAR_HALF * x / cx for cx, cy in cars)
+      seen = self.known.setdefault(one["i"], [one["x"], False, now])
+      seen[0], seen[1], seen[2] = max(seen[0], one["x"]), seen[1] or not at_car, now
+      if seen[1] and seen[0] - one["x"] >= POST_NEARER:
+        out.append(one)
+    self.known = {i: seen for i, seen in self.known.items() if now - seen[2] < 5}
+    return out
+
+
+REAL_POSTS = RealPosts()
+
+
 def packet_sides(told, now=None):
   """the roads that go off for the packet, moved on in the same way: {s: [{i, a, n, f}], o, e}, cm, or None"""
   try:
