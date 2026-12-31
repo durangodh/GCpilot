@@ -260,6 +260,28 @@ def test_a_car_whose_distance_is_guessed_badly_is_drawn_once():
   assert told_apart([seen(1, "car", 63.), seen(2, "car", 95.)], lead, {"d": 66., "y": 0., "v": 0.}) == ([2], [None, "c"])
 
 
+def test_who_is_half_hidden_stays_on_the_road():
+  def edges(right, sure=.7):
+    return [{"p": [[0, 2.], [100, 2.]], "c": sure}, {"p": [[0, -right], [100, -right]], "c": sure}]
+
+  def places(cars, *leads, edge):
+    out, _kinds = cars_link.packet_fields({"t": 10., "cars": cars}, list(leads), 0., now=10., edges=edge)
+    return {one["i"]: (one["x"], one["y"]) for one in out}
+  lead = {"d": 4.2, "y": 0., "v": 0.}
+  # a wet evening, 2026-12-31: a pickup in the next lane, and between it and our lead a car that stood 20 m ahead and 4 m to the right
+  pickup, hidden = seen(2, "car", 7., y=-2.6, speed=0.), seen(3, "car", 32.8, y=-7.04, speed=0.)
+  there = places([pickup, hidden], lead, edge=edges(5.4))
+  assert there[2] == (7., -2.6) and 18 < there[3][0] < 21 and -4.4 < there[3][1] < -4.
+  assert abs(there[3][1] / there[3][0] - 7.04 / -32.8) < .005                                    # the direction is what was seen
+  for edge in (None, [], edges(5.4, sure=.1), edges(9.)):                                        # not known, or he is on the road
+    assert places([pickup, hidden], lead, edge=edge)[3] == (32.8, -7.04)
+  assert places([seen(3, "car", 32.8, y=-7.04, speed=0.)], edge=edges(5.4))[3] == (32.8, -7.04)  # seen as a whole: he is parked there
+  assert places([{**hidden, "faces": -1}, pickup], lead, edge=edges(5.4))[3] == (32.8, -7.04)    # who comes toward us is beyond our edge
+  # cut off at the side of the picture, and its own cab behind it
+  there = places([seen(2, "car", 12.8, y=-5., speed=0.), seen(3, "car", 23.8, y=-7.02, speed=0.)], lead, edge=edges(5.4))
+  assert set(there) == {2} and 10 < there[2][0] < 11.5 and -4.4 < there[2][1] < -4.
+
+
 def test_a_part_of_a_motorcycle_is_no_car():
   bike = seen(1, "moto", 20., y=.8)
   assert told_apart([bike, seen(2, "car", 33., y=1.3)], None, None)[0] == [1]

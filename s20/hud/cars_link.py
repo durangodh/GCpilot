@@ -359,11 +359,56 @@ def part_of_motorcycle(x, y, bikes):
   return x > 0 and any(bx > 2 and PART_FAR[0] < x / bx < PART_FAR[1] and abs(y / x * bx - by) < PART_ASIDE for bx, by in bikes)
 
 
-def packet_fields(told, leads, ego, now=None):
+# who is half hidden behind another one, or cut off at the side of the picture, seems smaller and so farther off than he is, and in the same
+# direction that is farther to the side: off the road. There he is taken to be as far off as the road is wide enough for him
+SIDE_VIEW = .46         # of the way ahead to the side: from there on he may be cut off (the S20's main camera sees to .50)
+HALF_CAR, OUT = 1.1, .3  # m: half of one; so far beyond the edge he may seem to be before anything is done
+NEARER, BEHIND = .45, 4.0  # of the distance he is told at, the least; m behind the one who hides him
+CLOSE = 15.0            # m: of one so near the network takes parts for others
+EDGE_KNOWN = .4         # how sure the driving model is of the road's edge (1 - its deviation)
+
+
+def edge_of(edges, side):
+  """the packet's "edges": where the road ends on that side (1 left, -1 right), as a function of m ahead -> m to that side, or None"""
+  try:
+    edge = edges[0 if side > 0 else 1]
+    p = [(float(x), side * float(y)) for x, y in edge["p"]]
+    if edge["c"] < EDGE_KNOWN or len(p) < 2:
+      return None
+  except (IndexError, KeyError, TypeError, ValueError):
+    return None
+
+  def at(x):
+    for (x0, y0), (x1, y1) in zip(p, p[1:], strict=False):
+      if x <= x1:
+        return y0 + (y1 - y0) * min(1., max(0., (x - x0) / max(.1, x1 - x0)))
+    return p[-1][1]
+  return at
+
+
+def on_the_road(x, y, others, edges):
+  """x, y (m to the left) of one who goes our way: nearer in the same direction where that is more likely. others: (x, y) of
+  everybody. None: he would have to stand where the one before him does, so he is a part of that one (its cab, seen from the side)"""
+  side = 1 if y > 0 else -1
+  if x < 5 or (at := edge_of(edges, side)) is None or abs(y) + HALF_CAR < at(x) + OUT:
+    return x, y
+  before = [ox for ox, oy in others if 1 < ox < x - 2 and abs(oy / ox - y / x) < HALF_CAR / ox + HALF_CAR / x]
+  if not before and (abs(y) + HALF_CAR) / x < SIDE_VIEW:
+    return x, y                          # seen as a whole: he does stand beside the road
+  least = max(NEARER * x, min(before) + BEHIND if before else 0.)
+  far = x
+  while far > least:
+    if abs(y) * far / x + HALF_CAR <= at(far):
+      return far, y * far / x
+    far -= .25
+  return None if before and min(before) < CLOSE and least > NEARER * x else (x, y)
+
+
+def packet_fields(told, leads, ego, now=None, edges=None):
   """told: CARS_FILE; leads: remote_hud's lead / lead2 (or None); ego: our speed, m/s. Returns ([cars], [each lead's kind or
   None]) for the packet: i id, k kind (c car, t truck or bus, m motorcycle or bicycle, p person), x m ahead of the camera and
   y m to the left as they are now, v km/h over the ground along our way, h which way it
-  faces in degrees (0 ours, 180 toward us, 90 to the right, -90 to the left)"""
+  faces in degrees (0 ours, 180 toward us, 90 to the right, -90 to the left). edges: the packet's, see on_the_road()"""
   kinds, out = [None] * len(leads), []
   now = time.monotonic() if now is None else now
   try:
@@ -389,7 +434,15 @@ def packet_fields(told, leads, ego, now=None):
         he = min(near)[1]
         kinds[i] = next(KIND[one["kind"]] for one, _x, _y in rest if one["id"] == he)
         rest = [who for who in rest if who[0]["id"] != he]
-    for one, x, y in rest:
+    everybody = [(lead["d"] + BUMPER, lead["y"]) for lead in leads if lead is not None]
+    for one, x, y in sorted(rest, key=lambda who: who[1]):  # the nearest first: where he is tells of those behind him
+      if one["kind"] in ("car", "truck") and heading(one) == 0:
+        place = on_the_road(x, y, everybody, edges)
+        if place is None:
+          continue
+        x, y = place
+      if one["kind"] != "ped":
+        everybody.append((x, y))
       if x > -4 and not (one["kind"] in ("car", "truck") and part_of_motorcycle(x, y, bikes)):
         out.append({"i": int(one["id"]), "k": KIND[one["kind"]], "x": round(x, 1), "y": round(y, 2), "v": round(one["speed"] * 3.6),
                     "h": heading(one)})

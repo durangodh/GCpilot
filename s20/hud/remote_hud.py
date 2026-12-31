@@ -333,7 +333,7 @@ def add_cars(pkt, cars, marks, onroad, v_ego):
     if want_cars:
       from s20.hud.cars_link import packet_fields
       leads = [pkt.get("lead"), pkt.get("lead2")]
-      pkt["cars"], kinds = packet_fields(cars.latest(), leads, v_ego)
+      pkt["cars"], kinds = packet_fields(cars.latest(), leads, v_ego, edges=pkt.get("edges"))
       for one, kind in zip(leads, kinds, strict=True):
         if one is not None and kind is not None:
           one["k"] = kind
