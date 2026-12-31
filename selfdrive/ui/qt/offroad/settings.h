@@ -177,7 +177,6 @@ private:
 
   Params params;
   ButtonControl *server;
-  ParamControl *cars, *lights, *marks;
   JetlinkHub *hub;
   QTimer *timer;
 };

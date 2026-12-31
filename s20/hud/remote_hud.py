@@ -17,7 +17,7 @@ the navigation guide / limiter files of s20navid / planner_hook, and s20tpmsd. F
 not have are sent with the app's "unknown" values (-1 / -1000 / null). Every field is read defensively: a renamed
 field shows as unknown instead of stopping the link. On only with S20Hud (settings -> 내비, default off).
 """
-import base64, json, math, os, re, socket, struct, threading, time, uuid
+import base64, json, math, os, re, shutil, socket, struct, threading, time, uuid
 
 from s20.navi import params_extra
 from s20.util import write_json
@@ -63,21 +63,6 @@ def raw_int(key, default, lo, hi):
   except (OSError, ValueError):
     v = default
   v = max(lo, min(hi, v))
-  _raw_cache[key] = (now, v)
-  return v
-
-
-def raw_text(key):
-  """a plain param file as text, cached for 1 s; "" when it is not there"""
-  now = time.monotonic()
-  c = _raw_cache.get(key)
-  if c and now - c[0] < 1.0:
-    return c[1]
-  try:
-    with open(os.path.join(params_extra.params_dir(), key)) as fh:
-      v = fh.read().strip()
-  except (OSError, ValueError):
-    v = ""
   _raw_cache[key] = (now, v)
   return v
 
@@ -317,48 +302,6 @@ def add_blinker(pkt):
   if voice is not None:
     pkt["voiceReq"], pkt["voiceMode"] = voice
     pkt["voiceCall"] = voice_is_call()
-
-
-def add_cars(pkt, cars, marks, onroad, v_ego):
-  """for 테슬라모드, who else is on the road (s20/hud/cars_link.py): "cars", and "k" (c car, t truck, m motorcycle) in the
-  leads the camera knows too; "light", the lamps of the traffic light ahead, from the same program; and what is painted
-  on the road (s20/hud/marks_link.py): "marks", "guides", "posts", "paint" and "sides". Each only with a Jetson set in 설정 > Jetlink and its switch
-  there on (off by default); with nothing of a program wanted it ends within a second or two and the Jetson gets nothing to do."""
-  try:
-    jetson = onroad and bool(raw_text("JetlinkAddress"))
-    want_cars, want_light, want_marks = (jetson and raw_int(key, 0, 0, 1) == 1 for key in
-                                         ("HudJetsonCars", "HudJetsonLights", "HudJetsonMarks"))
-    cars.keep(want_cars or want_light)
-    marks.keep(want_marks)
-    if want_cars:
-      from s20.hud.cars_link import packet_fields
-      leads = [pkt.get("lead"), pkt.get("lead2")]
-      pkt["cars"], kinds = packet_fields(cars.latest(), leads, v_ego, edges=pkt.get("edges"))
-      for one, kind in zip(leads, kinds, strict=True):
-        if one is not None and kind is not None:
-          one["k"] = kind
-    if want_light:
-      from s20.hud.cars_link import packet_light
-      light = packet_light(cars.latest(), v_ego)
-      if light is not None:
-        pkt["light"] = light
-    if want_marks:
-      from s20.hud.cars_link import BUMPER, packet_fields
-      from s20.hud.marks_link import REAL_POSTS, packet_guides, packet_marks, packet_paint, packet_posts, packet_sides
-      told = marks.latest()
-      pkt["marks"], pkt["guides"] = packet_marks(told), packet_guides(told)
-      others = pkt["cars"] if want_cars else packet_fields(cars.latest(), [], v_ego)[0]
-      there = [(one["x"], one["y"]) for one in others if one["k"] != "p"]
-      there += [(lead["d"] + BUMPER, lead["y"]) for lead in (pkt.get("lead"), pkt.get("lead2")) if lead]
-      pkt["posts"] = REAL_POSTS(packet_posts(told), there)
-      sides = packet_sides(told)
-      if sides is not None:
-        pkt["sides"] = sides
-      paint = packet_paint(told)
-      if paint is not None:
-        pkt["paint"] = paint
-  except Exception as e:  # noqa: BLE001  the HUD keeps going without them
-    print(f"remote_hud: cars: {e}", flush=True)
 
 
 def battery_voltage(sm) -> float:
@@ -772,6 +715,7 @@ class MapFrameServer:
 
 GPS_REPORT = re.compile(rb"GPSLsrc=(-?\d{1,2}) pred=[01] acc=(-?\d{1,5}\.\d) ")
 GPS_REPORT_FILE = os.path.join(SHM, "s20hud_gps.json")
+OLD_MAP_DIR = "/data/s20_map"  # 78 MB that a screen of the HUD app needed until 2026-12-31
 
 
 def gps_report(data):
@@ -809,21 +753,13 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
   nav, trip = NavSelectionSync(), TripReport()
   from s20.hud.hud_voice import HudVoice
   hud_voice = HudVoice()  # the HUD app's voice assistant asks about settings (s20/hud/hud_voice.py)
-  from s20.hud.cars_link import Helper
-  from s20.hud.marks_link import MARKS_FILE
-  # by a Jetson when there is one: the cars and people around (s20/hud/cars_link.py), what is painted on the road (marks_link.py)
-  cars, marks = Helper(), Helper("s20.hud.marks_link", MARKS_FILE)
-  from s20.hud.map_file import Keeper
-  roads = Keeper()  # and the road map that tells it where other roads go off, fetched once
+  shutil.rmtree(OLD_MAP_DIR, ignore_errors=True)
   last_ack, hud_ip, next_probe, last_status, loops = 0.0, None, 0.0, 0.0, 0
   send_error = None  # last send error printed: the same one (no hotspot: 'Network is unreachable') once, not 10/s
   while running[0]:
     start = time.monotonic()
     if not params_extra.get_int("S20Hud"):
       active[0] = False
-      cars.keep(False)
-      marks.keep(False)
-      roads.keep(False)
       with lock:
         maps.drop()
       last_ack, hud_ip = 0.0, None
@@ -849,8 +785,6 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
           print(f"remote_hud: cluster CAN error ({e})", flush=True)
           cluster = None
       add_blinker(pkt)
-      add_cars(pkt, cars, marks, bool(f(sm["deviceState"], "started", default=False)), fin(f(sm["carState"], "vEgo")))
-      roads.keep(bool(raw_text("JetlinkAddress")) and raw_int("HudJetsonMarks", 0, 0, 1) == 1)
       pkt.update(nav.telemetry((guide or {}).get("source")))
       since = time.monotonic() - last_ack
       unicast = hud_ip is not None and since < HUD_UNICAST_HOLD_S
@@ -898,9 +832,6 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
     remaining = 1.0 / fps - (time.monotonic() - start)
     if remaining > 0:
       time.sleep(remaining)
-  cars.keep(False)
-  marks.keep(False)
-  roads.keep(False)
   maps.drop()
   maps.listener.close()
   sock.close()

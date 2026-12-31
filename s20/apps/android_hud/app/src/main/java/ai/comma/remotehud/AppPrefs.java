@@ -26,7 +26,6 @@ public final class AppPrefs {
     private static final String NAV_MIRROR_DISPLAY_ID = "hud_nav_mirror_display_id";
     private static final String USB_HOST_RECOVERY = "usb_host_recovery";
     private static final String S20_GPS = "s20_gps_to_nav";
-    private static final String TESLA_MODE = "hud_tesla_mode";
 
     private AppPrefs() {
     }
@@ -62,15 +61,6 @@ public final class AppPrefs {
 
     public static void setS20GpsEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(S20_GPS, enabled).apply();
-    }
-
-    /** 외부 HUD 화면: 꺼짐 = G80모드(지도 위 계기판), 켜짐 = 테슬라모드(3D 도로). 처음에는 G80모드. */
-    public static boolean isTeslaMode(Context context) {
-        return prefs(context).getBoolean(TESLA_MODE, false);
-    }
-
-    public static void setTeslaMode(Context context, boolean tesla) {
-        prefs(context).edit().putBoolean(TESLA_MODE, tesla).apply();
     }
 
     /** 공공데이터포털 기상청 인증키. 공개 소스나 APK 빌드 설정에는 넣지 않는다. */

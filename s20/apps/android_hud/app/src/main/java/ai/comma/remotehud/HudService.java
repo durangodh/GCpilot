@@ -379,8 +379,6 @@ public final class HudService extends Service {
     // 다른 네비 모듈의 -1 이 덮어쓰지 않게 한다.
     private final long[] naverCarElapsedByApp = new long[4];
     private final int[] naverCarPlacementByApp = {-1, -1, -1, -1};
-    /** 내비 앱의 원래 표시가 있는 자리(테슬라모드 지도에서 색을 지킬 곳). */
-    private final int[] markerPlacementByApp = {-1, -1, -1, -1};
     private final int[] naverCarBearingByApp = new int[4];
     private int usbErrorStreak;
     private long lastUsbErrorElapsed;
@@ -755,9 +753,6 @@ public final class HudService extends Service {
             }));
     /** Lazy-created on the render thread. */
     private ModelWorldGL modelWorldGl;
-    private TeslaWorldGL teslaWorld;      // 테슬라모드(렌더 스레드 전용)
-    private TeslaView teslaView;
-    private boolean teslaFrame;           // 지금 그리는 프레임이 테슬라모드인가
     private final ByteArrayOutputStream jpegOut = new ByteArrayOutputStream(180000);
     private final ByteArrayOutputStream jpegOut123 = new ByteArrayOutputStream(260000);
 
@@ -2305,9 +2300,6 @@ public final class HudService extends Service {
                 int bearing = in.readInt();
                 boolean draws = placement > 0 && placement < 1000
                         && state.get().optInt("hudNavApp", 2) == app;
-                markerPlacementByApp[app] = draws ? placement : -1;
-                // 테슬라모드 지도에는 내비 앱의 원래 내 차 표시를 둔다: 안 그린다고 답하면 모듈이 자기 표시를 켠다.
-                draws &= !AppPrefs.isTeslaMode(this);
                 naverCarPlacementByApp[app] = draws ? placement : -1;
                 naverCarBearingByApp[app] = Math.max(-1800, Math.min(1800, bearing));
                 naverCarElapsedByApp[app] = SystemClock.elapsedRealtime();
@@ -2317,7 +2309,6 @@ public final class HudService extends Service {
             } while (running.get() && tagEquals(tag, withApp ? "CAR3" : "CAR2"));
         } finally {
             naverCarPlacementByApp[app] = -1;
-            markerPlacementByApp[app] = -1;
         }
     }
 
@@ -2451,10 +2442,6 @@ public final class HudService extends Service {
         if (modelWorldGl != null) {
             modelWorldGl.release();
             modelWorldGl = null;
-        }
-        if (teslaWorld != null) {
-            teslaWorld.release();
-            teslaWorld = null;
         }
     }
 
@@ -3151,8 +3138,7 @@ public final class HudService extends Service {
         Canvas c = beginPhoneFrame();
         // 주/야 테마가 바뀌는 순간 직전 프레임(아직 phoneFrame 에 남아 있음)을
         // 보관해 두고, 새 프레임 위에 THEME_FADE_MS 동안 점점 투명하게 겹친다.
-        teslaFrame = AppPrefs.isTeslaMode(this) && (teslaWorld == null || !teslaWorld.failed());
-        int dark = (teslaFrame ? 2 : 0) + (darkTheme() ? 1 : 0);   // 화면 모드를 바꿀 때도 같은 방법으로 겹친다
+        int dark = darkTheme() ? 1 : 0;
         long now = SystemClock.elapsedRealtime();
         if (lastRenderedDark >= 0 && dark != lastRenderedDark) {
             if (themeFadeFrame == null || themeFadeFrame.isRecycled()) {
@@ -3163,7 +3149,7 @@ public final class HudService extends Service {
             themeFadeStartElapsed = now;
         }
         drawFrame(c, s, map, tbtCurrent, tbtNext, lane, trafficSignal);
-        lastRenderedDark = dark;
+        lastRenderedDark = frameDark ? 1 : 0;
         if (themeFadeStartElapsed != 0L) {
             long age = now - themeFadeStartElapsed;
             if (age >= THEME_FADE_MS || themeFadeFrame == null || themeFadeFrame.isRecycled()) {
@@ -3182,10 +3168,6 @@ public final class HudService extends Service {
         Paint p = paint;
         p.reset();
         p.setAntiAlias(true);
-        if (teslaFrame) {
-            drawTeslaFrame(c, p, s, map, lane, trafficSignal);
-            return;
-        }
         frameDark = darkTheme();
         c.drawColor(Color.rgb(5, 8, 12));
 
@@ -3205,307 +3187,6 @@ public final class HudService extends Service {
         applyThemeOverlay(c, p);
         drawGearPopup(c, p, NAVI_MAP_RIGHT / 2f);
         drawOemWarningPopup(c, p, s);
-    }
-
-    /**
-     * 테슬라모드(앱 설정에서 고른다). 왼쪽 속도, 가운데 3D 도로와 회전 안내·도착정보, 오른쪽 지도.
-     * 낮에는 밝은 화면, 밤에는 어두운 화면이다(G80모드와 같은 주야간 판단을 쓴다). 지도·경고 팝업·음성
-     * 카드·차로 안내는 G80모드의 그림을 자리만 옮겨 쓴다.
-     */
-    private void drawTeslaFrame(Canvas c, Paint p, JSONObject s, Bitmap map, Bitmap lane, Bitmap trafficSignal) {
-        if (teslaView == null) teslaView = new TeslaView(this);
-        if (teslaWorld == null) teslaWorld = new TeslaWorldGL(this);
-        final TeslaView view = teslaView;
-        frameDark = darkTheme();
-        view.setDay(!frameDark);
-        teslaWorld.setDay(!frameDark);
-        boolean linkStale = eonStale();
-        boolean live = !linkStale && s.optBoolean("drivingValid", true);
-        boolean enabled = live && s.optBoolean("enabled", false);
-        boolean speedLive = !linkStale && s.optBoolean("speedValid", live);
-        long now = SystemClock.elapsedRealtime();
-        c.drawColor(view.background());
-
-        teslaWorld.egoPicture = egoCar != null && !egoCar.isRecycled();
-        boolean world = live && s.optBoolean("worldValid", true) && teslaWorld.draw(s, enabled);
-        if (world) {
-            view.world(c, p, teslaWorld.frame());
-            if (teslaWorld.egoPicture) drawTeslaEgo(c, p, s);
-        }
-        drawSkyBand(c, p);      // G80모드와 같은 날씨 하늘. 지평선까지 내려오며 바탕으로 사라진다
-        skyBand = false;        // 이 화면의 글자색은 TeslaView 가 정한다
-
-        // 지도: G80모드 지도(1536x720)에서 내 차가 있는 가운데를 오른쪽 칸 크기로 줄여 보인다.
-        p.reset();
-        p.setAntiAlias(true);
-        int mapLayer = view.beginMap(c);
-        int save = c.save();
-        c.clipRect(TeslaView.MAP_LEFT, TeslaView.MAP_TOP, TeslaView.MAP_RIGHT, TeslaView.MAP_BOTTOM);
-        float scale = (TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP) / HEIGHT;
-        boolean toned = drawTeslaMap(c, p, mapForLayout(map), NAVI_MAP_RIGHT * scale, now, s.optInt("hudNavApp", 0));
-        c.translate(TeslaView.MAP_CX - NAVI_MAP_RIGHT / 2f * scale, TeslaView.MAP_TOP);
-        c.scale(scale, scale);
-        if (!toned) drawMapImage(c, p, s, null);
-        drawNaverMapCar(c, p, s, mapForLayout(map));
-        c.restoreToCount(save);
-        view.endMap(c, p, mapLayer);
-        drawTeslaRain(c, p);
-        if (enabled) view.glow(c, p);
-
-        view.left(c, p, s, speedLive, live, enabled, cameraWarningOn(s, speedLive, SystemClock.uptimeMillis()));
-        if (!Float.isNaN(view.wheelX)) {      // G80모드의 핸들 그림: 조향각만큼 돌고, 꺼져 있으면 회색
-            save = c.save();
-            c.translate(view.wheelX, TeslaView.WHEEL_Y);
-            c.scale(TeslaView.WHEEL_R / WHEEL_R, TeslaView.WHEEL_R / WHEEL_R);
-            drawSteeringWheel(c, p, 0f, 0f, (float) s.optDouble("steer", 0d), enabled,
-                    s.optBoolean("steerFaultPermanent", false) ? 2 : s.optBoolean("steerFaultTemporary", false) ? 1 : 0);
-            c.restoreToCount(save);
-        }
-        view.fuel(c, p, linkStale ? -1d : s.optDouble("distanceToEmpty", -1d), linkStale ? 0 : fuelCells(s), GAUGE_SEGMENTS);
-        drawFuelIcon(c, p, TeslaView.BAR_LEFT + 2f, TeslaView.FUEL_Y, 26f);
-        boolean tireLow = false;
-        float[] at = scratchPoint;
-        if (world && teslaWorld.leadLabel(0, at)) {
-            view.leadLabel(c, p, at[0], at[1], teslaWorld.leadDistance(0), teslaWorld.leadSpeed(0));
-        }
-        for (int side = 0; live && side < 2; side++) {
-            boolean left = side == 0;
-            if (!turnLampOn(s, left ? LEFT_BLINK_START : RIGHT_BLINK_START, now)) continue;
-            view.blinker(c, p, left);
-        }
-
-        // 젯슨이 카메라로 읽은 앞 신호등(s20/hud/cars_link.py). 여러 번 같게 보였을 때만 온다.
-        JSONObject light = live ? s.optJSONObject("light") : null;
-        if (light != null && light.optInt("l") > 0) {
-            float ahead = (float) Math.max(18d, Math.min(70d, light.optDouble("x", 40d)));
-            float labelX = Float.NaN, labelY = Float.NaN;
-            if (world && teslaWorld.leadLabel(0, at)) {
-                labelX = at[0];
-                labelY = Math.max(at[1] - 5f, 213f);
-            }
-            if (world && teslaWorld.overRoad(ahead, 5.5f, at)) {
-                view.trafficLight(c, p, light.optInt("l"), at[0], at[1], ahead, labelX, labelY);
-            } else {
-                view.trafficLight(c, p, light.optInt("l"));
-            }
-        }
-        drawTeslaNavigation(c, p, s, view);
-        feedWeather(s);
-        WeatherService.Detail weatherNow = weather == null ? null : weather.detail();
-        double outside = s.optDouble("outsideTemp", -1000d);   // 차 온도계가 먼저, 없으면 기상청
-        view.top(c, p, outside > -100d ? outside : weatherNow == null ? Double.NaN : weatherNow.temp,
-                new SimpleDateFormat("HH:mm", Locale.KOREA).format(new Date()));
-
-        p.reset();
-        p.setAntiAlias(true);
-        if (!linkStale) {
-            Bitmap laneShown = trimmedLane(lane);
-            if (laneShown != null) {
-                float top = 604f, cx = TeslaView.MAP_CX, half = 260f;
-                float[] box = s.optInt("hudNavApp", 1) == 2 ? naverLaneBox(laneShown) : null;
-                if (box != null && (box[0] <= 0.3f || box[0] >= 0.85f)) {
-                    // 네이버는 4차로까지 거리가 상자 옆에 있어 그림 높이가 곧 상자 높이다. 거리가 상자 위에 있는 5차로
-                    // 이상과 상자 크기가 같게(그때가 네이버 화면과 같은 비율이다) 줄이고, 상자를 내 차 표시 밑에 맞춘다.
-                    top = 684f - TESLA_LANE_BOX;
-                    half = TESLA_LANE_BOX * laneShown.getWidth() / (float) laneShown.getHeight() / 2f;
-                    cx = Math.min(TeslaView.MAP_RIGHT - 12f - half, cx + (1f - box[1]) * half);
-                }
-                drawNativeOverlay(c, p, laneShown, cx - half, top, cx + half, 684f, Paint.Align.CENTER);
-            }
-            drawNativeOverlay(c, p, trafficSignal, 1360f, 20f, 1540f, 92f, Paint.Align.LEFT);
-            // 라이트·와이퍼·안전벨트·에어백 등 표시등: G80모드처럼 왼쪽 위(기어와 속도 사이), 켜졌을 때만.
-            // 많이 켜지면 제한속도 표지(x 408)에 닿지 않게 줄 전체를 줄인다.
-            lightsOnBadge = true;
-            Picture lights = new Picture();
-            float lightsEnd = drawLights(lights.beginRecording(WIDTH, HEIGHT), p, s);
-            lights.endRecording();
-            lightsOnBadge = false;
-            if (lightsEnd > 21f) {
-                save = c.save();
-                float size = Math.min(1.15f, 312f / (lightsEnd - 21f));
-                c.translate(76f, 114f);
-                c.scale(size, size);
-                c.translate(-21f, -36f);
-                c.drawPicture(lights);
-                c.restoreToCount(save);
-            }
-            JSONObject tpms = s.optJSONObject("tpms");
-            StringBuilder low = new StringBuilder();
-            for (int i = 0; i < 4; i++) {
-                float value = tpmsValue(tpms, TIRES[i]);
-                tireText[i] = tpmsText(value);
-                tireLowNow[i] = tpmsLow(value);
-            }
-            view.tires(c, p, tireText, tireLowNow);
-            for (String wheel : TIRES) {
-                if (tpmsLow(tpmsValue(tpms, wheel))) {
-                    low.append(' ').append(wheel.toUpperCase(Locale.US)).append(' ').append(tpmsText(tpmsValue(tpms, wheel)));
-                }
-            }
-            tireLow = low.length() > 0;
-            if (tireLow) view.warning(c, p, lang("공기압 낮음", "LOW TIRE") + low, 260f, 680f, false);
-        }
-        // 이 폰의 CPU: 공기압 경고가 뜨면 그 자리를 내준다.
-        if (!tireLow) {
-            view.phone(c, p, PHONE_NAME, freshStat(s9TempC, s9TempSampleElapsed, now), freshStat(s9CpuPercent, s9CpuSampleElapsed, now));
-        }
-        // 곡 이름: 지도 칸 맨 아래. 음성 카드: 지도 위.
-        save = c.save();
-        c.translate(TeslaView.MAP_CX - NAVI_DRIVE_CX, 6f);
-        drawMusicStatus(c, p);
-        c.restoreToCount(save);
-        VoiceAssistant assistant = voice;
-        if (assistant != null && assistant.isActive()) {
-            save = c.save();
-            c.translate(TeslaView.MAP_CX - NAVI_BOX_CX, 0f);
-            beginNaviBox(c);
-            c.translate(EON_BOX_LEFT, EON_BOX_TOP);
-            c.scale(EON_BOX_SCALE, EON_BOX_SCALE);
-            assistant.drawInBox(c, 475f, EON_BOX_H);
-            c.restoreToCount(save);
-        }
-        save = c.save();
-        c.translate(TeslaView.MAP_CX - NAVI_BOX_CX, 0f);
-        drawNaviJunctionPopup(c, p, s);
-        c.restoreToCount(save);
-
-        if (!live) {
-            view.waiting(c, p, linkStale ? lang("S20 연결 끊김", "S20 LINK LOST")
-                    : lang("차량 데이터 대기", "WAITING FOR VEHICLE"), lastEonAddress);
-            resetCountdown();
-        } else {
-            JSONObject alert = s.optJSONObject("alert");
-            if (alert == null) alert = turnCountdownAlert(s);
-            save = c.save();
-            c.translate(TeslaView.MAP_CX, 158f);   // 지도 위쪽: 내 차와 도로를 가리지 않게
-            c.scale(1.25f, 1.25f);
-            c.translate(-NAVI_ALERT_BOX_CX, -NAVI_ALERT_BOX_CY);
-            drawNaviAlert(c, p, alert);
-            c.restoreToCount(save);
-        }
-        save = c.save();
-        c.translate(TeslaView.MAP_CX - NAVI_BOX_CX, 0f);
-        drawOemWarningPopup(c, p, s);
-        c.restoreToCount(save);
-        // 충돌 경고는 다른 표시에 가리지 않게 맨 위에 그린다. 사각지대는 3D 도로에 있다(TeslaWorldGL.blindSpots).
-        if (live) {
-            boolean aeb = s.optBoolean("stockAeb");
-            if (aeb || s.optBoolean("stockFcw")) {
-                view.warning(c, p, aeb ? lang("긴급 제동", "EMERGENCY BRAKING") : lang("전방 충돌 주의", "FORWARD COLLISION"),
-                        TeslaView.CENTER_X, 236f, true);
-            }
-        }
-        p.reset();
-        p.setAntiAlias(true);
-    }
-
-    private final float[] scratchPoint = new float[2];
-    private static final String[] TIRES = {"fl", "fr", "rl", "rr"};
-    private final String[] tireText = new String[4];
-    private final boolean[] tireLowNow = new boolean[4];
-
-    /** 테슬라모드의 회전 안내 1·2행과 도착정보. */
-    private final float[] teslaEgo = new float[3];
-    /** hud_ego_car.png 에서 바퀴 바깥 폭 / 그림 폭, 바퀴가 바닥에 닿는 줄 / 그림 높이 */
-    private static final float EGO_TYRES = 0.85f, EGO_TYRE_LINE = 0.926f;
-
-    /** 테슬라모드 도로 위의 내 차: G80모드와 같은 그림과 등, 지도 위의 차처럼 흰색. 그림의 바퀴 폭과 바퀴 줄을 3D 도로의 내 차 자리에 맞춘다. */
-    private void drawTeslaEgo(Canvas c, Paint p, JSONObject s) {
-        if (!teslaWorld.egoRear(teslaEgo)) return;
-        float width = teslaEgo[2] / EGO_TYRES, height = egoCar.getHeight() * width / egoCar.getWidth();
-        float bottom = teslaEgo[1] + height * (1f - EGO_TYRE_LINE);
-        scratchRect.set(teslaEgo[0] - width / 2f, bottom - height, teslaEgo[0] + width / 2f, bottom);
-        p.reset();
-        p.setAntiAlias(true);
-        p.setFilterBitmap(true);
-        p.setColorFilter(NAVER_MAP_CAR_WHITE);
-        c.drawBitmap(egoCar, null, scratchRect, p);
-        p.setColorFilter(null);
-        drawEgoBrakeLamps(c, p, scratchRect, s);
-        drawEgoTurnLamps(c, p, scratchRect, s);
-    }
-
-    private static final float TESLA_LANE_BOX = 40f;
-    private TeslaMap teslaMap;
-    private long teslaMapSince, teslaMapGoneSince;
-
-    /** 어둡게 바꾼 지도. 새로 나타날 때와 사라질 때는 서서히. false: 보여 줄 지도가 없다. */
-    private boolean drawTeslaMap(Canvas c, Paint p, Bitmap map, float fullWidth, long now, int app) {
-        if (teslaMap == null) {
-            teslaMap = new TeslaMap(Math.round(TeslaView.MAP_RIGHT - TeslaView.MAP_LEFT), Math.round(TeslaView.MAP_BOTTOM - TeslaView.MAP_TOP));
-        }
-        teslaMap.setDay(!frameDark);
-        Rect source = map == null || map.isRecycled() ? null : mapSource(map);
-        Bitmap shown;
-        float strength;
-        if (source != null) {
-            if (teslaMapSince == 0L) teslaMapSince = now;
-            teslaMapGoneSince = 0L;
-            shown = teslaMap.toned(map, source, fullWidth, lastMapAcceptedElapsed, app == 1 || app == 2 ? markerPlacementByApp[app] / 1000f : -1f);
-            strength = Math.min(1f, (now - teslaMapSince) / (float) MAP_FADE_MS);
-        } else {
-            if (teslaMapGoneSince == 0L) teslaMapGoneSince = now;
-            teslaMapSince = 0L;
-            shown = teslaMap.last();
-            strength = 1f - (now - teslaMapGoneSince) / (float) MAP_FADE_MS;
-            if (shown == null || strength <= 0f) return false;
-        }
-        p.setShader(null);
-        p.setAlpha(Math.round(255f * strength));
-        c.drawBitmap(shown, TeslaView.MAP_LEFT, TeslaView.MAP_TOP, p);
-        p.setAlpha(255);
-        return true;
-    }
-
-    private void drawTeslaNavigation(Canvas c, Paint p, JSONObject s, TeslaView view) {
-        JSONObject navi = s.optJSONObject("navi");
-        boolean active = navi != null && navi.optBoolean("active", false);
-        int remainTime = navi == null ? 0 : navi.optInt("remainTime", 0);
-        long arrival = navigationEtaClock.update(active, remainTime, s.optInt("hudNavApp", configuredNavApp),
-                System.currentTimeMillis());
-        if (!active || eonStale()) return;
-        int dist = navi.optInt("turnDist", -1);
-        if (dist >= 0) {
-            JSONObject next = navi.optJSONObject("next");
-            if (next != null && next.optInt("turnDist", -1) >= 0) {
-                int type = next.optInt("turnType", 0);
-                String title = next.optString("title", "");
-                int direction = turnDirection(type, title);
-                view.next(c, p, next.optInt("turnDist"), turnSide(direction), turnIcon(type, title, false));
-            }
-            int type = navi.optInt("turnType", 0);
-            String title = collapse(navi.optString("title", ""));
-            int direction = turnDirection(type, title);
-            // 자동 회전 제어가 켜져 있으면 회전 종류 자리에 그 상태를 보인다.
-            int nooMode = s.optInt("nooMode", s.optInt("atcMode", 0));
-            boolean guidance = navi.optBoolean("guidanceLive", false) && navi.optInt("remainDist", 0) > 0;
-            String kind = nooMode >= 1 && guidance ? nooEventText(s, nooMode, true, dist) : turnName(direction);
-            view.turn(c, p, dist, title, kind, turnSide(direction), turnIcon(type, title, true));
-        }
-        int remainDist = navi.optInt("remainDist", 0);
-        if (remainTime > 0 || remainDist > 0) {
-            view.arrival(c, p, arrival > 0L ? new SimpleDateFormat("HH:mm", Locale.KOREA).format(new Date(arrival)) : "--:--",
-                    (remainTime + 59) / 60, remainDist, navi.optString("congestion", ""),
-                    (float) navi.optDouble("congestionProgress", 0d) / 100f);
-        }
-    }
-
-    /** 좌·우회전만 화살표를 직접 그린다. 나머지(0)는 회전 그림을 쓴다. */
-    private static int turnSide(int direction) {
-        return direction == TURN_LEFT ? -1 : direction == TURN_RIGHT ? 1 : 0;
-    }
-
-    private String turnName(int direction) {
-        switch (direction) {
-            case TURN_LEFT: return lang("좌회전", "LEFT");
-            case TURN_RIGHT: return lang("우회전", "RIGHT");
-            case TURN_UTURN: return lang("유턴", "U-TURN");
-            case TURN_SLIGHT_LEFT: return lang("왼쪽 방향", "KEEP LEFT");
-            case TURN_SLIGHT_RIGHT: return lang("오른쪽 방향", "KEEP RIGHT");
-            case TURN_ARRIVE: return lang("도착", "ARRIVE");
-            case TURN_STRAIGHT: return lang("직진", "STRAIGHT");
-            default: return "";
-        }
     }
 
     /**
@@ -7909,7 +7590,6 @@ public final class HudService extends Service {
 
     /** 네비모드 지도 칸 바탕색(양옆 연하게 덮는 색과 같다). */
     private int naviBaseColor() {
-        if (teslaFrame) return teslaView.background();
         return frameDark ? Color.rgb(22, 28, 36) : Color.rgb(226, 229, 231);
     }
 
@@ -8172,20 +7852,6 @@ public final class HudService extends Service {
         drawRainDrops(c, p, 0f, NAVI_MAP_RIGHT, NAVI_RAIN_MAP_TOP, NAVI_RAIN_MAP_BOTTOM,
                 NAVI_RAIN_MAP_DROPS, phase, rgb, 140, 1f);
         p.setStyle(Paint.Style.FILL);
-        p.setAlpha(255);
-    }
-
-    /** 테슬라모드의 비: G80모드와 같은 빗줄기를 하늘과 도로 위에. 숫자와 안내 칸은 그 위에 그린다. */
-    private void drawTeslaRain(Canvas c, Paint p) {
-        if (weather == null || eonStale()) return;
-        int icon = weather.icon();
-        if (icon != WeatherService.ICON_RAIN && icon != WeatherService.ICON_THUNDER) return;
-        float phase = (SystemClock.uptimeMillis() % NAVI_RAIN_FALL_MS) / (float) NAVI_RAIN_FALL_MS;
-        int rgb = frameDark ? Color.rgb(184, 206, 232) : Color.rgb(96, 118, 150);   // 낮 바탕이 밝아 흰 줄은 안 보인다
-        p.reset();
-        p.setAntiAlias(true);
-        drawRainDrops(c, p, 0f, WIDTH, 0f, NAVI_RAIN_MAP_BOTTOM, NAVI_RAIN_MAP_DROPS, phase, rgb, 120, 1f);
-        drawRainDrops(c, p, 500f, TeslaView.MAP_LEFT + 60f, 0f, 420f, NAVI_RAIN_DRIVE_DROPS, phase, rgb, 170, 1f);
         p.setAlpha(255);
     }
 
