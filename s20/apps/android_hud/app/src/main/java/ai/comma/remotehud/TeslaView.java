@@ -13,6 +13,7 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 
@@ -298,7 +299,34 @@ final class TeslaView {
         p.clearShadowLayer();
     }
 
-    /** 회전 안내 왼쪽의 신호등. 한국 신호등 순서: 빨강, 노랑, 왼쪽 화살표, 초록. 비트 1, 2, 4, 8. */
+    private float lightX = Float.NaN, lightY, lightAside;
+    private long lightAt;
+
+    /**
+     * 앞 신호등을 길 위에. x, y: 그 자리의 화면 좌표, ahead: 몇 m 앞, labelY: 앞차 거리 글자의 밑줄(없으면 NaN). 가까울수록
+     * 크고, 위로는 "다음" 칸에 닿지 않는다. 앞차 거리 글자와 겹치면 그 왼쪽으로 비켜난다.
+     */
+    void trafficLight(Canvas c, Paint p, int lamps, float x, float y, float ahead, float labelX, float labelY) {
+        long now = SystemClock.elapsedRealtime();
+        float size = LIGHT_SMALL + (LIGHT_LARGE - LIGHT_SMALL) * Math.max(0f, Math.min(1f, (60f - ahead) / 45f));
+        float high = 27f * size;
+        y = Math.max(LIGHT_TOP + high, Math.min(LIGHT_LOW, y));
+        boolean meets = !Float.isNaN(labelY) && labelY - 30f < y + high && Math.abs(labelX - x) < 75f + 98f * size;
+        float aside = meets ? labelX - x - 85f - 98f * size : 0f;
+        float k = Float.isNaN(lightX) || now - lightAt > 700L ? 1f : 1f - (float) Math.exp(-(now - lightAt) / 250f);
+        if (k == 1f) lightX = x;
+        lightX += (x - lightX) * k;
+        lightY = k == 1f ? y : lightY + (y - lightY) * k;
+        lightAside = k == 1f ? aside : lightAside + (aside - lightAside) * k;
+        lightAt = now;
+        int save = c.save();
+        c.translate(lightX + lightAside - (LIGHT_LEFT + 98f) * size, lightY - 71f * size);
+        c.scale(size, size);
+        trafficLight(c, p, lamps);
+        c.restoreToCount(save);
+    }
+
+    /** 신호등. 한국 신호등 순서: 빨강, 노랑, 왼쪽 화살표, 초록. 비트 1, 2, 4, 8. 3D 도로가 없을 때는 회전 안내 왼쪽에. */
     void trafficLight(Canvas c, Paint p, int lamps) {
         reset(p);
         box(c, p, LIGHT_LEFT, 44f, LIGHT_LEFT + 196f, 98f, 27f, NIGHT[12], NIGHT[13]);   // 신호등 통은 낮에도 어둡다
@@ -331,6 +359,8 @@ final class TeslaView {
     }
 
     private static final float LIGHT_LEFT = 532f;
+    /** 길 위 신호등: 멀 때와 가까울 때의 크기, "다음" 칸 바로 밑과 가장 낮은 자리(가운데) */
+    private static final float LIGHT_SMALL = 0.62f, LIGHT_LARGE = 0.95f, LIGHT_TOP = 188f, LIGHT_LOW = 236f;
 
     /** 타이어 공기압: 위에서 본 차 그림과 바퀴 넷의 값. 왼쪽 앞, 오른쪽 앞, 왼쪽 뒤, 오른쪽 뒤 차례. */
     void tires(Canvas c, Paint p, String[] value, boolean[] low) {

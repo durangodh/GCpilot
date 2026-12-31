@@ -204,6 +204,12 @@ final class TeslaWorldGL {
         return frame;
     }
 
+    /** x m 앞 신호등이 걸린 자리(우리 길 가운데 위). 화면에 없으면 false */
+    boolean overRoad(float x, float height, float[] out) {
+        float middle = laneMiddle(x);
+        return project(Float.isNaN(middle) ? path.at(x) : middle, height, -x, out);
+    }
+
     /** 앞차 거리 자리: 차 지붕 바로 위 가운데(화면 좌표). 안 보이면 false. */
     boolean leadLabel(int i, float[] out) {
         Lead lead = leads[i];
