@@ -408,15 +408,22 @@ void GlbHudRenderer::readParams() {
 
   // the server's sensors, once a second from modeld (selfdrive/modeld/remote_model.py STATE_FILE)
   external_fresh = false;
-  external_temp = external_power = external_load = -1;
+  external_temp = external_power = -1;
   QFile state("/dev/shm/jetlink_state.json");
   if (external_model && state.open(QIODevice::ReadOnly)) {
     external_fresh = std::abs(QFileInfo(state).lastModified().msecsTo(QDateTime::currentDateTime())) < 3000;
     const QJsonObject o = QJsonDocument::fromJson(state.readAll()).object();
     external_temp = o.value("temp_c").toDouble(-1);
     external_power = o.value("power_w").toDouble(-1);
-    external_load = o.value("gpu_load_pct").toDouble(-1);
     if (external_fresh) external_name = o.value("name").toString();
+  }
+
+  // the vehicle's GPS as the HUD phone's nav app is given it, once a second (s20/hud/remote_hud.py GPS_REPORT_FILE; src 1)
+  vehicle_gps_acc = -1.f;
+  QFile gps("/dev/shm/s20hud_gps.json");
+  if (std::abs(QFileInfo(gps).lastModified().msecsTo(QDateTime::currentDateTime())) < 3500 && gps.open(QIODevice::ReadOnly)) {
+    const QJsonObject o = QJsonDocument::fromJson(gps.readAll()).object();
+    if (o.value("src").toInt() == 1) vehicle_gps_acc = o.value("acc").toDouble(-1);
   }
 }
 
@@ -1723,7 +1730,7 @@ void GlbHudRenderer::drawInfoLine(QPainter &p) {
   }
 }
 
-// top line: CPU / GPU load, the battery's V / A and the S20's GPS accuracy on the left (on request), the steering
+// top line: CPU / GPU load, the battery's V / A and the vehicle's GPS accuracy on the left (on request), the steering
 // tune on the right
 void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.save();
@@ -1770,46 +1777,49 @@ void GlbHudRenderer::drawInfoLineContent(QPainter &p) {
   p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, amp);
   tx += fm.horizontalAdvance(amp) + fm.horizontalAdvance("   ");
 
-  // then the S20's own GPS as the phone ROM's HUD shows it (on request): the GPS icon, "GPS" and the accuracy, only
-  // while it is 0.01..20 m (and the fix came in the last 3 s), else nothing
-  const float acc = sm["gpsLocationExternal"].getGpsLocationExternal().getHorizontalAccuracy();
-  const bool gps_fresh = sm.rcv_frame("gpsLocationExternal") > 0 &&
-                         nanos_since_boot() - sm.rcv_time("gpsLocationExternal") < 3e9;
-  if (gps_fresh && acc >= 0.01f && acc <= 20.f) {
+  // then the vehicle's GPS, which the HUD phone's nav app uses (on request, the S20's own before): the GPS icon and the
+  // accuracy, nothing when it does not come
+  if (vehicle_gps_acc > 0.f && vehicle_gps_acc < 100.f) {
     static const QPixmap gps_icon = infoIcon("gps");
     p.drawPixmap(tx, 19, gps_icon);
     tx += 34 + 8;
     p.setPen(QColor(0xff, 0xff, 0xff, 200));
-    p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, "GPS " + QString::number(acc, 'f', 1) + "m");
+    p.drawText(QRect(tx, 12, 300, 48), Qt::AlignLeft | Qt::AlignVCenter, "GPS " + QString::number(vehicle_gps_acc, 'f', 1) + "m");
   }
 
   p.restore();
 }
 
-// the external model's box under the brand badge (on request), as the left panels: its state (JetlinkStatus,
-// selfdrive/modeld/remote_model.py), the time of a frame while it drives, and the server's temperature, power and
-// graphics load. "--" for what is not there. Not drawn when no server is set
+// the external model's box under the brand badge (on request), as the left panels: the time of a frame while it drives,
+// the server's temperature and power ("--" for what is not there), and in words how it is (JetlinkStatus,
+// selfdrive/modeld/remote_model.py). Not drawn when no server is set
 void GlbHudRenderer::drawExternalModel(QPainter &p, const QRect &box) {
   const SubMaster &sm = *(uiState()->sm);
   const auto model = sm["modelV2"].getModelV2();
   const bool alive = sm.alive("modelV2");
   const bool driving = alive && model.getBig();
+  const double ms = model.getModelExecutionTime() * 1000;
+  const bool hot = external_fresh && external_temp >= 80, too_hot = external_fresh && external_temp >= 95;
   const QColor good(74, 222, 128), warn(244, 172, 54), bad(255, 90, 90), ink(255, 255, 255, 200);
 
-  QString state = "-";
-  QColor state_color = ink;
-  if (driving) {
-    state = QString::fromUtf8("주행 중");
-    state_color = good;
-  } else if (alive && (external_model_status == "ready" || external_model_status == "running")) {
-    state = QString::fromUtf8("준비됨");
-  } else if (alive && (external_model_status == "reconnecting" || external_model_status == "not connected")) {
-    state = QString::fromUtf8("끊김");
-    state_color = warn;
-  } else if (alive && !external_model_status.empty()) {
-    state = QString::fromUtf8("오류");
-    state_color = bad;
-  }
+  const auto says = [&]() -> std::pair<const char *, QColor> {
+    const std::string &status = external_model_status;
+    if (!alive) return {"-", ink};
+    if (driving) {
+      if (too_hot) return {"HOT 너무 뜨거움", bad};
+      if (ms > 50) return {"SLOW 응답 느림", warn};
+      if (hot) return {"HOT 뜨거움", warn};
+      return {"빅모델 주행 중", good};
+    }
+    // it takes over only while nothing is in control
+    if (status == "ready" || status == "running") return {uiState()->engaged() ? "READY 해제 시 전환" : "READY 준비 완료", good};
+    if (status == "reconnecting") return {"RETRY 재연결 중", warn};
+    if (status == "not connected" || status.empty()) return {"연결 대기 중", warn};
+    if (status == "no model on the server") return {"ERROR 모델 없음", bad};
+    if (status == "unsupported model") return {"ERROR 안 맞는 모델", bad};
+    if (status == "invalid address") return {"ERROR 주소 오류", bad};
+    return {"ERROR", bad};
+  }();
 
   p.setPen(QPen(QColor(255, 255, 255, 230), 3));
   p.setBrush(QColor(0, 0, 0, 110));
@@ -1819,25 +1829,22 @@ void GlbHudRenderer::drawExternalModel(QPainter &p, const QRect &box) {
   p.drawPixmap(box.x() + 20, box.y() + 17, icon);
   glbFont(p, 34, "Bold");
   p.setPen(CT_WHITE);
-  p.drawText(QRect(box.x() + 62, box.y() + 8, 150, 52), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("젯슨"));
-  glbFont(p, 30, "Bold");
-  p.setPen(state_color);
-  p.drawText(QRect(box.x(), box.y() + 8, box.width() - 22, 52), Qt::AlignRight | Qt::AlignVCenter, state);
+  p.drawText(QRect(box.x() + 62, box.y() + 8, 180, 52), Qt::AlignLeft | Qt::AlignVCenter, "Jetson");
+  p.setPen(Qt::NoPen);
+  p.setBrush(says.second);
+  p.drawEllipse(QPointF(box.right() - 34, box.y() + 34), 9, 9);
   p.setPen(QPen(QColor(255, 255, 255, 90), 2));
   p.drawLine(box.x() + 20, box.y() + 64, box.right() - 20, box.y() + 64);
 
   const auto number = [](bool there, double v, const QString &unit) {
     return there && v >= 0 ? QString::number(std::lround(v)) + unit : QString("--");
   };
-  const double ms = model.getModelExecutionTime() * 1000;
-  const bool hot = external_fresh && external_temp >= 80, too_hot = external_fresh && external_temp >= 95;
   const struct { QString name, value; QColor color; } rows[] = {
     {QString::fromUtf8("속도"), number(driving, ms, "ms"), !driving ? ink : ms > 50 ? warn : good},
     {QString::fromUtf8("온도"), number(external_fresh, external_temp, QString::fromUtf8("°")), too_hot ? bad : hot ? warn : CT_WHITE},
     {QString::fromUtf8("전력"), number(external_fresh, external_power, "W"), CT_WHITE},
-    {"GPU", number(external_fresh, external_load, "%"), CT_WHITE},
   };
-  int y = box.y() + 70;
+  int y = box.y() + 68;
   for (const auto &row : rows) {
     glbFont(p, 32, "Regular");
     p.setPen(ink);
@@ -1845,8 +1852,13 @@ void GlbHudRenderer::drawExternalModel(QPainter &p, const QRect &box) {
     glbFont(p, 38, "Bold");
     p.setPen(row.color);
     p.drawText(QRect(box.x(), y, box.width() - 24, 50), Qt::AlignRight | Qt::AlignVCenter, row.value);
-    y += 50;
+    y += 48;
   }
+  p.setPen(QPen(QColor(255, 255, 255, 90), 2));
+  p.drawLine(box.x() + 20, y + 5, box.right() - 20, y + 5);
+  glbFont(p, 28, "Bold");
+  p.setPen(says.second);
+  p.drawText(QRect(box.x(), y + 6, box.width(), box.bottom() - y - 8), Qt::AlignCenter, QString::fromUtf8(says.first));
 }
 
 // GC pilot: the screen recorder's message (still saving / failed) for 2.5 s, right of the left panel

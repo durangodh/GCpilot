@@ -42,7 +42,7 @@ class TestRemoteHud(unittest.TestCase):
     self.tmp = tempfile.TemporaryDirectory()
     params_extra._dir = self.tmp.name
     rh._raw_cache.clear()
-    for k in ("GUIDE_FILE", "CTRL_FILE", "TPMS_FILE", "STATUS_FILE"):
+    for k in ("GUIDE_FILE", "CTRL_FILE", "TPMS_FILE", "STATUS_FILE", "GPS_REPORT_FILE"):
       setattr(rh, k, os.path.join(self.tmp.name, k.lower()))
     rh.ASSET_DIR = self.tmp.name
 
@@ -158,6 +158,7 @@ class TestRemoteHud(unittest.TestCase):
           return
         got.append(json.loads(data))
         app.sendto(b"HUD1", addr)
+        app.sendto(b"GPSLsrc=1 pred=0 acc=3.0 lag_ms=812 med_ms=800 gps_v=16.7", addr)
     t = threading.Thread(target=app_loop, daemon=True); t.start()
     map_port = 17211
 
@@ -179,6 +180,13 @@ class TestRemoteHud(unittest.TestCase):
     st = json.load(open(rh.STATUS_FILE))
     self.assertTrue(st["connected"])
     self.assertEqual(st["ip"], "127.0.0.1")
+    self.assertEqual(json.load(open(rh.GPS_REPORT_FILE)), {"src": 1, "acc": 3.0})  # the vehicle's GPS, for the S20's screen
+
+  def test_gps_report(self):  # GpsSourceMonitor.reportLine
+    self.assertEqual(rh.gps_report(b"GPSLsrc=5 pred=1 acc=12.4 lag_ms=-3 med_ms=-1 gps_v=-1.0"), {"src": 5, "acc": 12.4})
+    self.assertEqual(rh.gps_report(b"GPSLsrc=-1 pred=0 acc=-1.0 lag_ms=0 med_ms=0 gps_v=0.0"), {"src": -1, "acc": -1.0})
+    for bad in (b"GPSL", b"GPSLsrc=1", b"GPSLsrc=1 pred=0 acc=nan ", b"HUD1"):
+      self.assertIsNone(rh.gps_report(bad))
 
   def test_voice_question_from_the_app(self):
     params_extra.put_int("S20Hud", 1)

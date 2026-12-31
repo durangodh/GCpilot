@@ -86,7 +86,8 @@ private:
   bool external_model = false;        // JetlinkAddress is set
   std::string external_model_status;  // JetlinkStatus
   bool external_fresh = false;        // the server's sensors below came in the last 3 s
-  double external_temp = -1, external_power = -1, external_load = -1;  // C, W, %; -1: not sent
+  double external_temp = -1, external_power = -1;  // C, W; -1: not sent
+  float vehicle_gps_acc = -1.f;       // m, of the vehicle GPS the HUD phone's nav app uses; -1: it does not come
   QString external_name;               // the model, by the server; empty: not said
 
 

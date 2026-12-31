@@ -17,7 +17,7 @@ the navigation guide / limiter files of s20navid / planner_hook, and s20tpmsd. F
 not have are sent with the app's "unknown" values (-1 / -1000 / null). Every field is read defensively: a renamed
 field shows as unknown instead of stopping the link. On only with S20Hud (settings -> 내비, default off).
 """
-import base64, json, math, os, socket, struct, threading, time, uuid
+import base64, json, math, os, re, socket, struct, threading, time, uuid
 
 from s20.navi import params_extra
 from s20.util import write_json
@@ -759,6 +759,17 @@ class MapFrameServer:
       time.sleep(0.01)
 
 
+GPS_REPORT = re.compile(rb"GPSLsrc=(-?\d{1,2}) pred=[01] acc=(-?\d{1,5}\.\d) ")
+GPS_REPORT_FILE = os.path.join(SHM, "s20hud_gps.json")
+
+
+def gps_report(data):
+  """the HUD app's line, once a second, on the GPS its nav app is given: {"src", "acc" (m)}, None for anything else.
+  The S20's screen shows the vehicle's (glb_hud.cc)"""
+  m = GPS_REPORT.match(data)
+  return {"src": int(m[1]), "acc": float(m[2])} if m else None
+
+
 def write_status(connected, ip):
   write_json(STATUS_FILE, {"t": time.time(), "connected": connected, "ip": ip or ""})
 
@@ -851,6 +862,10 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None, cluster=None):
           last_ack, hud_ip = time.monotonic(), addr[0]
         elif nav.receive(reply, addr):
           last_ack = time.monotonic()
+        elif reply.startswith(b"GPSL"):
+          report = gps_report(reply) if hud_ip is not None and addr[0] == hud_ip else None
+          if report is not None:
+            write_json(GPS_REPORT_FILE, report)
         elif reply.startswith(b"HUDPRM1 "):
           answer = hud_voice.answer(reply, hud_ip is not None and addr[0] == hud_ip)
           if answer is not None:
