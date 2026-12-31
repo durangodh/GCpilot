@@ -28,6 +28,7 @@ public class S9StatsCheck {
   long cpuLastTotal, cpuLastIdle, cpuLastSampleElapsed, s9CpuSampleElapsed, s9TempSampleElapsed;
   float s9TempC = -1, s9CpuPercent = -1;
   volatile String lastThermalDump;
+  static final long STAT_KEEP_MS = 75000;
   static int checks;
   static void check(boolean ok) { checks++; if (!ok) throw new AssertionError("check " + checks); }
   METHODS
@@ -41,26 +42,30 @@ public class S9StatsCheck {
     S9StatsCheck s = new S9StatsCheck();
     s.applyThermal("BIG:32000\nLITTLE:30000\nbattery:-20000");
     check(s.s9TempC == 32 && s.s9TempSampleElapsed == 1000);
-    s.applyThermal(null); check(s.s9TempC == -1 && s.s9TempSampleElapsed == 0);
-    s.applyThermal("BIG:NaN\nCPU:Infinity\nbattery:-20000"); check(s.s9TempC == -1);
-    s.applyThermal("BIG:33000"); check(s.s9TempC == 33);
-    s.applyThermal("broken"); check(s.s9TempC == -1);
-    check(freshStat(32, 1000, 9999) == 32);
-    check(freshStat(32, 1000, 10000) == -1);
+    // a reading that fails leaves the last value and its time
+    SystemClock.now = 2000;
+    s.applyThermal(null); check(s.s9TempC == 32 && s.s9TempSampleElapsed == 1000);
+    s.applyThermal("BIG:NaN\nCPU:Infinity\nbattery:-20000"); check(s.s9TempC == 32 && s.s9TempSampleElapsed == 1000);
+    s.applyThermal("BIG:33000"); check(s.s9TempC == 33 && s.s9TempSampleElapsed == 2000);
+    s.applyThermal("broken"); check(s.s9TempC == 33 && s.s9TempSampleElapsed == 2000);
+    check(freshStat(32, 1000, 75999) == 32);
+    check(freshStat(32, 1000, 76000) == -1);
     check(freshStat(32, 1000, 999) == -1);
     check(freshStat(32, 0, 1000) == -1);
     s.applyCpu("cpu 100 0 0 100 0 0 0 0"); check(s.s9CpuPercent == -1);
     s.applyCpu("cpu 150 0 0 150 0 0 0 0"); check(s.s9CpuPercent == 50);
-    s.applyCpu(null); check(s.s9CpuPercent == -1 && s.cpuLastTotal == 0);
-    s.applyCpu("cpu 200 0 0 200 0 0 0 0"); check(s.s9CpuPercent == -1);
-    s.applyCpu("cpu 250 0 0 250 0 0 0 0"); check(s.s9CpuPercent == 50);
-    SystemClock.now += 10000;
-    s.applyCpu("cpu 300 0 0 300 0 0 0 0"); check(s.s9CpuPercent == -1);
+    s.applyCpu(null); check(s.s9CpuPercent == 50 && s.cpuLastTotal == 300);
+    SystemClock.now += 30000;  // the root shell failed and was tried again: the mean since the last reading
+    s.applyCpu("cpu 180 0 0 240 0 0 0 0"); check(s.s9CpuPercent == 25 && s.s9CpuSampleElapsed == SystemClock.now);
+    long at = SystemClock.now;
+    SystemClock.now += 75000;  // too long ago for a difference: this one is only the start
+    s.applyCpu("cpu 300 0 0 300 0 0 0 0"); check(s.s9CpuPercent == 25 && s.s9CpuSampleElapsed == at);
+    check(freshStat(s.s9CpuPercent, s.s9CpuSampleElapsed, SystemClock.now) == -1);
     s.applyCpu("cpu 350 0 0 350 0 0 0 0"); check(s.s9CpuPercent == 50);
-    s.applyCpu("cpu 260"); check(s.s9CpuPercent == -1 && s.cpuLastTotal == 0);
+    s.applyCpu("cpu 260"); check(s.s9CpuPercent == 50 && s.cpuLastTotal == 0);
     s.applyCpu("cpu 100 0 0 100 0 0 0 0");
-    s.applyCpu("cpu 200 0 0 90 0 0 0 0"); check(s.s9CpuPercent == -1);
-    s.applyCpu("cpu 200 0 0 90 0 0 0 0"); check(s.s9CpuPercent == -1);
+    s.applyCpu("cpu 200 0 0 90 0 0 0 0"); check(s.s9CpuPercent == 50);
+    s.applyCpu("cpu 200 0 0 90 0 0 0 0"); check(s.s9CpuPercent == 50);
     s.applyCpu("cpu -1 0 0 0 0 0 0 0"); check(s.cpuLastTotal == 0);
     s.applyCpu("cpu 9223372036854775807 1 0 0 0 0 0 0"); check(s.cpuLastTotal == 0);
     String javaBin = System.getProperty("java.home") + "/bin/java";

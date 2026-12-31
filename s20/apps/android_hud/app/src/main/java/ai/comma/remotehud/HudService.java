@@ -694,8 +694,11 @@ public final class HudService extends Service {
     private volatile long s9CpuSampleElapsed = 0L;
     private volatile long s9TempSampleElapsed = 0L;
 
+    /** 한 번 못 읽었다고 "--" 로 바꾸지 않고 마지막 값을 이만큼 둔다: su 가 실패하면 30초 뒤에야 다시 읽는다. */
+    private static final long STAT_KEEP_MS = 75000L;
+
     private static float freshStat(float value, long sampledAt, long now) {
-        return sampledAt > 0L && now >= sampledAt && now - sampledAt < 9000L ? value : -1f;
+        return sampledAt > 0L && now >= sampledAt && now - sampledAt < STAT_KEEP_MS ? value : -1f;
     }
     /** 부팅 직후 Magisk가 아직 준비되지 않았을 때의 다음 재시도 시각. */
     private volatile long nextSuStatsRetryElapsed = 0L;
@@ -7561,8 +7564,6 @@ public final class HudService extends Service {
     /** cpu/big/soc 존을 우선하고, 없으면 가장 높은 온도를 쓴다. */
     private void applyThermal(String dump) {
         lastThermalDump = dump;
-        s9TempC = -1f;
-        s9TempSampleElapsed = 0L;
         if (dump == null) {
             return;
         }
@@ -7592,22 +7593,19 @@ public final class HudService extends Service {
             }
             hottest = Math.max(hottest, value);
         }
-        s9TempC = best > 0f ? best : hottest;
-        if (s9TempC > 0f) s9TempSampleElapsed = SystemClock.elapsedRealtime();
+        float found = best > 0f ? best : hottest;
+        if (found <= 0f) return;
+        s9TempC = found;
+        s9TempSampleElapsed = SystemClock.elapsedRealtime();
     }
 
     private void applyCpu(String line) {
         long now = SystemClock.elapsedRealtime();
-        if (now < cpuLastSampleElapsed || now - cpuLastSampleElapsed >= 9000L) {
+        if (line == null) return;   // 다음에 읽힌 값과의 차이로 그 사이의 평균을 낸다
+        if (now < cpuLastSampleElapsed || now - cpuLastSampleElapsed >= STAT_KEEP_MS) {
             cpuLastTotal = cpuLastIdle = 0L;
         }
         cpuLastSampleElapsed = now;
-        s9CpuPercent = -1f;
-        s9CpuSampleElapsed = 0L;
-        if (line == null) {
-            cpuLastTotal = cpuLastIdle = 0L;
-            return;
-        }
         String[] parts = line.trim().split("\\s+");
         if (parts.length < 9 || !"cpu".equals(parts[0])) {
             cpuLastTotal = cpuLastIdle = 0L;

@@ -229,8 +229,9 @@ final class TeslaView {
         reset(p);
         int value = day ? inkSoft : Color.rgb(200, 206, 216);
         String label = name + " CPU", heat = temp < 0f ? "--" : Math.round(temp) + "°C", use = cpu < 0f ? "--" : Math.round(cpu) + "%";
-        float a = measure(p, label, 20f, bold) + 16f, b = measure(p, heat, 26f, bold) + 18f;
-        float x = LEFT_X - (a + b + measure(p, use, 26f, bold)) / 2f;
+        // 자리는 두 자리 숫자로 잡아 둔다: 값의 폭이 바뀔 때마다 줄 전체가 움직이면 깜박이는 것처럼 보인다.
+        float a = measure(p, label, 20f, bold) + 16f, b = measure(p, "88°C", 26f, bold) + 18f;
+        float x = LEFT_X - (a + b + measure(p, "88%", 26f, bold)) / 2f;
         text(c, p, label, x, 684f, 20f, bold, soft, Paint.Align.LEFT);
         text(c, p, heat, x + a, 684f, 26f, bold, temp >= 70f ? red : value, Paint.Align.LEFT);
         text(c, p, use, x + a + b, 684f, 26f, bold, cpu >= 90f ? red : value, Paint.Align.LEFT);
