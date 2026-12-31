@@ -26,6 +26,31 @@ class TestNaviSpeed(unittest.TestCase):
     v = calculate_navi_speed(500, 63, 7, 0.8)
     self.assertAlmostEqual(v, (((63 / 3.6) ** 2 + 2 * 0.8 * (500 - 63 / 3.6 * 7)) ** 0.5) * 3.6, places=3)
 
+  def approach(self, speed_reads=1.0, wrong_at=None, late_s=1.0, v_kph=50, start=1000.0, settings=DEFAULTS, kind="camera"):
+    """to a 50 camera at its speed, the app's distance once a second and late_s old -> m before it where the limit ended (< 0 after)"""
+    ns, d, t, i, told, v = NaviSpeed(settings), start, 100.0, 0, start, v_kph / 3.6
+    while d > -100:
+      if i % 20 == 0:
+        told = round(d + v * late_s)
+        if wrong_at is not None and abs(d - wrong_at) < v:
+          told -= 80  # one wrong value
+      ev = {"camera": {"type": 1, "distance": told, "limit": 50, "rear": False} if told > 0 and kind == "camera" else None,
+            "section": {"distance": told, "limit": 50, "average": 0.0} if told > 0 and kind == "section" else None, "motorway": False}
+      if ns.cap(ev, v * speed_reads, t)[0] is None:
+        return d
+      d, t, i = d - v * 0.05, t + 0.05, i + 1
+    return d
+
+  def test_the_limit_lasts_until_the_camera(self):
+    for kind in ("camera", "section"):
+      self.assertLess(abs(self.approach(kind=kind)), 20)
+      self.assertLess(self.approach(speed_reads=1.05, kind=kind), 20)  # ran out 50 m before
+      self.assertLess(self.approach(wrong_at=400, kind=kind), 20)  # ran out 80 m before
+      self.assertGreater(self.approach(late_s=2.0, kind=kind), -30)  # and not long after it
+
+  def test_a_release_before_the_camera_by_choice_stays(self):
+    self.assertAlmostEqual(self.approach(settings=dict(DEFAULTS, AutoNaviSpeedReleaseDist=50), late_s=0.0), 50, delta=8)
+
   def test_camera_approach(self):
     ns = NaviSpeed(DEFAULTS)
     cam = lambda d: {"road_limit_kph": 60, "sdi": {"type": 1, "distance_m": d, "speed_limit_kph": 60}}

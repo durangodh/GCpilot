@@ -139,7 +139,8 @@ def main():
       green = (gc.trafficState == TrafficState.green and not gc.gc_stay_stop
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
       planner_np.update(sm, v_cruise_kph, gc.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
-                        tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo))
+                        tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo),
+                        longitudinal_planner.nav_a_min)
       planner_execution_time = time.monotonic() - planner_start
       publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, gc, planner_execution_time, v_cruise_kph)
       gc_man = messaging.new_message('gcMan')

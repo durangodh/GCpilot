@@ -18,6 +18,7 @@ KPH_TO_MS, MS_TO_KPH = 1 / 3.6, 3.6
 STALE_TIMEOUT = 3.0               # s, speed stream older than this is ignored
 NAVI_DISTANCE_HOLD_TIME = 1.0     # s, keep a camera through a short dropout
 NAVI_DISTANCE_MAX_DT = 0.2        # s, clamp of the countdown step
+NAVI_DISTANCE_LAG_S = 2.0         # s, the app's distance is at most so old: a countdown further ahead of a new one is wrong
 BUMP_PASS_HOLD_DIST = 12.0        # m, keep the bump speed after it (rear wheels)
 BUMP_LOST_ARM_DIST = 30.0         # m, guidance lost this close to a bump: treat as passing it
 REAR_CAMERA_HOLD_DIST = 100.0     # m, rear cameras photograph from behind: keep the limit after passing (default of
@@ -210,6 +211,13 @@ class RearCameraHold:
     return self.remaining > 0.0
 
 
+def count_down(estimate, raw, last_raw, v_ego):
+  """The countdown with the app's distance: the smaller, as that one lags. But the countdown runs ahead over a long way (the
+  car's speed reads high) or after one wrong value, and the limit would end before the camera: a new value holds it back"""
+  estimate = raw if estimate <= 0.0 else min(estimate, raw)
+  return max(estimate, raw - max(v_ego, 0.0) * NAVI_DISTANCE_LAG_S) if raw != last_raw else estimate
+
+
 class NaviSpeed:
   """cap(...) -> (cap_kph or None, decel m/s^2, info). Call at the planner rate (20 Hz)."""
   def __init__(self, settings: dict):
@@ -234,6 +242,11 @@ class NaviSpeed:
     self.rear_hold_dist = float(s.get("AutoNaviRearCameraHoldDistance", REAR_CAMERA_HOLD_DIST))
     if hasattr(self, "rear"):
       self.rear.hold_dist = self.rear_hold_dist
+
+  @staticmethod
+  def _not_there_yet(raw, last_raw, v_ego):
+    """a new distance that is more than the app's lag: counted down to 0 too early"""
+    return raw < last_raw and raw > NAVI_DISTANCE_LAG_S * max(v_ego, 5.0)
 
   def cap(self, ev: dict, v_ego: float, now: float):
     dt = 0.0 if self.last_t is None else min(max(now - self.last_t, 0.0), NAVI_DISTANCE_MAX_DT)
@@ -268,8 +281,11 @@ class NaviSpeed:
              cam_dist > self.cam_raw_dist + 100.0)
       if new:
         self.cam_dist_est, self.cam_passed = cam_dist, False
-      elif not self.cam_passed:
-        self.cam_dist_est = cam_dist if self.cam_dist_est <= 0.0 else min(self.cam_dist_est, cam_dist)
+      else:
+        ahead = count_down(self.cam_dist_est, cam_dist, self.cam_raw_dist, v_ego)
+        released = 0.0 if cam_type == 22 or cam_rear else self.release_dist  # by choice before the camera
+        if not self.cam_passed or cam_dist > released and self._not_there_yet(cam_dist, self.cam_raw_dist, v_ego):
+          self.cam_dist_est, self.cam_passed = ahead, False
       self.cam_raw_dist, self.cam_limit_est, self.cam_type_est, self.cam_rear_est = cam_dist, cam_limit, cam_type, cam_rear
       self.cam_last_valid = now
       cam_dist = 0.0 if self.cam_passed else self.cam_dist_est
@@ -291,8 +307,10 @@ class NaviSpeed:
     if sec_dist > 0.0 and sec_limit > 0.0:
       if self.sec_limit_est <= 0.0 or abs(sec_limit - self.sec_limit_est) > 0.1 or sec_dist > self.sec_raw_dist + 100.0:
         self.sec_dist_est, self.sec_passed = sec_dist, False
-      elif not self.sec_passed:
-        self.sec_dist_est = sec_dist if self.sec_dist_est <= 0.0 else min(self.sec_dist_est, sec_dist)
+      else:
+        ahead = count_down(self.sec_dist_est, sec_dist, self.sec_raw_dist, v_ego)
+        if not self.sec_passed or self._not_there_yet(sec_dist, self.sec_raw_dist, v_ego):
+          self.sec_dist_est, self.sec_passed = ahead, False
       self.sec_raw_dist, self.sec_limit_est, self.sec_last_valid = sec_dist, sec_limit, now
       sec_dist = 0.0 if self.sec_passed else self.sec_dist_est
     elif self.sec_limit_est > 0.0 and now - self.sec_last_valid <= NAVI_DISTANCE_HOLD_TIME:

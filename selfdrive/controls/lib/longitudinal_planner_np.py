@@ -181,7 +181,7 @@ class LongitudinalPlannerNp:
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False):
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0):
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -192,7 +192,8 @@ class LongitudinalPlannerNp:
       v_cruise *= vCluRatio
       v_cruise = int(v_cruise * CV.MS_TO_KPH + 0.25) * CV.KPH_TO_MS
 
-    a_cruise_min = A_ATC_MIN if atc_slowdown else A_CRUISE_MIN
+    # a slowdown for the nav app may brake as hard as it was planned with, else the car is still too fast at the camera
+    a_cruise_min = min(A_ATC_MIN if atc_slowdown else A_CRUISE_MIN, nav_a_min)
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
       a_cruise_min = A_FORCE_DECEL_MIN

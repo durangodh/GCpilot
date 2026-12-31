@@ -104,11 +104,12 @@ def test_only_the_auto_turn_slowdown_brakes_harder():
 def test_whose_slowdown_it_is(atc_kph, nav_kph, set_kph, expected):
   planner = LongitudinalPlanner(car.CarParams.new_message(openpilotLongitudinalControl=True))
   planner.signal_display = None
-  planner.s20_navi = SimpleNamespace(apply=lambda set_ms, *args: (min(set_ms, nav_kph / 3.6), None))
+  planner.s20_navi = SimpleNamespace(apply=lambda set_ms, *args: (min(set_ms, nav_kph / 3.6), -1.4))
   planner.atc = SimpleNamespace(update=lambda cs, highway, model: atc_kph, atcType='none', xDistToTurn=0., xTurnInfo=-1, active=False)
   sm = messaging.SubMaster(['carState', 'modelV2'])
   planner.update_nav(sm, SimpleNamespace(), set_kph)
   assert planner.atc_slowdown is expected
+  assert planner.nav_a_min == (-1.4 if nav_kph < set_kph else 0.0)
   assert planner.nav_cap_kph == pytest.approx(min(atc_kph, nav_kph)) or not expected
 
 
@@ -328,3 +329,30 @@ def test_speeding_up_is_held_back_in_a_turn():
       planner.update(sm)
     out.append(planner.output_a_target)
   assert 0. <= out[1] < 0.3 < out[0]
+
+
+def drive_to_camera(v0, limit, decel, cap_brakes=True):
+  """km/h at a camera, and the hardest braking: the camera cap, the planner and a car that follows it 0.35 s late"""
+  from s20.navi import params_extra
+  from s20.navi.speed import NaviSpeed
+  nav = NaviSpeed(dict(params_extra.DEFAULTS, AutoNaviSpeedDecelRate=decel))
+  planner, v, a, left, hardest, t = make_planner(), v0 / 3.6, 0., 500., 0., 100.
+  while left > 0.:
+    camera = {"type": 1, "distance": left, "limit": limit, "rear": False}
+    cap, plan_decel, _ = nav.cap({"camera": camera, "section": None, "motorway": False}, v, t)
+    sm = moving_sm(False, v)
+    sm['radarState'].leadOne.status = False
+    sm['carState'].vCruise = float(v0)
+    a_min = -(plan_decel + 0.2) if cap_brakes and cap < v0 else 0.0
+    planner.update(sm, min(v0, cap), nav_a_min=min(-1.2, a_min) if a_min else 0.0)
+    a += (planner.output_a_target - a) * 0.05 / 0.35
+    v, left, t, hardest = v + a * 0.05, left - v * 0.05, t + 0.05, min(hardest, a)
+  return v * 3.6, hardest
+
+
+@pytest.mark.parametrize('v0, limit', [(70, 50), (50, 30), (60, 30)])
+def test_slow_enough_at_a_camera(v0, limit):
+  for decel in (120, 45):
+    at, hardest = drive_to_camera(v0, limit, decel)
+    assert at < limit * 1.05 + 1.5 and hardest > -1.5, (decel, at, hardest)
+  assert drive_to_camera(v0, limit, 120, cap_brakes=False)[0] > limit * 1.05 + 1.5  # as it was
