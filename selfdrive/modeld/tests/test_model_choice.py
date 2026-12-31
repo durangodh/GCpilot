@@ -1,14 +1,16 @@
 """the big model chosen on the phone (selfdrive/modeld/remote_model.py ModelChoice), against a server over a real socket"""
 import json
+import zlib
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
 from jetlink import protocol as P
 from jetlink.transport.tcp import TcpTransport
 from openpilot.selfdrive.modeld import remote_model
-from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
+from openpilot.selfdrive.modeld.parallax import PARALLAX_BYTES, PARALLAX_SHA
 
 IMPALA, OTHER = 'a' * 64, 'b' * 64
 SHAPES = {'new_img': ((2, 6, 128, 256), 'uint8'), 'desire': ((8,), 'float'), 'traffic_convention': ((1, 2), 'float'), 'action_t': ((1, 2), 'float')}
@@ -24,9 +26,10 @@ class FakeParams(dict):
 class Server:
   """its choice as Jetlink's PickStore for one phone: the later of the two"""
   def __init__(self, ready=(IMPALA, OTHER), files=(), pick=IMPALA, pick_at=1000.0):
-    self.ready, self.files, self.pick, self.pick_at = list(ready), list(files), pick, pick_at
+    self.ready, self.files, self.pick, self.pick_at = list(ready), dict(files), pick, pick_at
     self.names = {IMPALA: 'Impala Model v1.3 (December 17, 2026)', PARALLAX_SHA: 'Springbok Parallax'}
     self.asked = []
+    self.nbytes = None
     self.sock = TcpTransport.listen('127.0.0.1', 0)
     self.port = self.sock.getsockname()[1]
     threading.Thread(target=self.run, daemon=True).start()
@@ -45,14 +48,15 @@ class Server:
           if message.msg_type == P.Msg.HELLO_REQ:
             theirs = body['client'].get('pick')
             if theirs and theirs['at'] > self.pick_at:
-              self.pick, self.pick_at = theirs['sha256'], theirs['at']
+              self.pick, self.pick_at, self.nbytes = theirs['sha256'], theirs['at'], theirs.get('nbytes')
             t.send_json(P.Msg.HELLO_RESP, message.seq, {
               'device': 'test', 'loaded': IMPALA, 'cached_models': self.ready,
-              'pick': {'sha256': self.pick, 'nbytes': 1, 'name': self.names.get(self.pick)} if self.pick else None})
+              'pick': {'sha256': self.pick, 'nbytes': self.nbytes, 'name': self.names.get(self.pick)} if self.pick else None})
           elif message.msg_type == P.Msg.ENGINE_REQ:
             sha256 = body['sha256']
             self.asked.append(sha256)
-            if sha256 not in self.ready and sha256 in self.files:
+            # as Jetlink: a file counts only with its size
+            if sha256 not in self.ready and self.files.get(sha256) == body['nbytes']:
               t.send_json(P.Msg.ENGINE_RESP, message.seq, {'state': 'building', 'sha256': sha256})
               t.send_json(P.Msg.ENGINE_STATE if hasattr(P.Msg, 'ENGINE_STATE') else P.Msg.PROGRESS, 0,
                           {'state': 'building', 'sha256': sha256, 'stage': 'build', 'frac': .5, 'msg': ''})
@@ -117,10 +121,31 @@ def test_a_server_that_knows_no_choices(connect):
 
 
 def test_one_not_ready_is_prepared_first(connect):
-  params, server = FakeParams(JetlinkPick=pick(PARALLAX_SHA)), Server(files=[PARALLAX_SHA])
+  params, server = FakeParams(JetlinkPick=pick(PARALLAX_SHA)), Server(files={PARALLAX_SHA: PARALLAX_BYTES})
   link, said = connect(server, params)
   assert said[-1] == 'ready' and 'preparing' in said and link.model_name == 'Springbok Parallax'
   assert link.link[0].want_hidden  # its features are asked for
+
+
+def test_its_size_is_sent_whoever_chose_it(connect):
+  server = Server(files={PARALLAX_SHA: PARALLAX_BYTES}, pick=PARALLAX_SHA, pick_at=3000.0)  # kept by the server without its size
+  assert connect(server, FakeParams(JetlinkPick=pick(PARALLAX_SHA)))[0].link[1].sha256 == PARALLAX_SHA
+
+
+def test_a_name_and_not_a_digest(connect):
+  server = Server(ready=[PARALLAX_SHA, IMPALA], pick=PARALLAX_SHA)
+  server.names = {PARALLAX_SHA: PARALLAX_SHA[:16], IMPALA: IMPALA[:16]}  # made ready there by hand
+  params = FakeParams(JetlinkModels=json.dumps({'names': {IMPALA: 'Impala Model v1.3'}}))
+  link, _ = connect(server, params)
+  assert link.model_name == 'Springbok Parallax'
+  link.link[0].close()
+  server.pick = IMPALA
+  assert connect(server, params)[0].model_name == 'Impala v1.3'
+
+
+def test_the_size_is_that_of_the_file():
+  data = (Path(__file__).parents[3] / 's20/jetson/parallax_model.patch').read_bytes()
+  assert json.loads(zlib.decompress(data).split(b'\n', 1)[0])['result_size'] == PARALLAX_BYTES
 
 
 def test_one_the_server_has_not(connect):

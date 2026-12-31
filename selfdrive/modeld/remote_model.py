@@ -20,7 +20,7 @@ from jetlink.protocol import NotFinite
 from jetlink.transport.priority import background_thread
 from jetlink.transport.tcp import DEFAULT_PORT, TcpTransport
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
+from openpilot.selfdrive.modeld.parallax import PARALLAX_BYTES, PARALLAX_NAME, PARALLAX_SHA
 
 FRAME_DEADLINE = 0.046  # from the start of the frame; a later answer is not waited for
 SEND_TIMEOUT = 0.02
@@ -88,7 +88,10 @@ class ModelChoice:
     sha256, at = value.get('sha256'), value.get('at')
     if not (isinstance(sha256, str) and SHA256.fullmatch(sha256) and isinstance(at, (int, float))):
       return None
-    return {'sha256': sha256, 'name': str(value.get('name') or ''), 'at': at, 'age_s': max(0.0, time.time() - at)}
+    made = {'sha256': sha256, 'name': str(value.get('name') or ''), 'at': at, 'age_s': max(0.0, time.time() - at)}
+    if sha256 == PARALLAX_SHA:
+      made['nbytes'] = PARALLAX_BYTES  # the only one offered here before the server has made it ready
+    return made
 
   def settle(self, hello: dict) -> tuple[str | None, int, str]:
     """the model that is to drive: its sha256, size (0 not known) and name"""
@@ -98,8 +101,14 @@ class ModelChoice:
       mine = None
     pick = theirs if theirs.get('sha256') else mine or {}
     sha256 = pick.get('sha256') or hello.get('loaded')
-    self.remember(hello, sha256, pick.get('name'))
-    return sha256, pick.get('nbytes') or 0, pick.get('name') or ''
+    name = pick.get('name') or ''
+    if sha256 == PARALLAX_SHA:
+      name = PARALLAX_NAME
+    elif sha256 and sha256.startswith(name):
+      # chosen there without a name, it is called by its digest: the one it had before
+      name = (self.read('JetlinkModels').get('names') or {}).get(sha256) or ''
+    self.remember(hello, sha256, name)
+    return sha256, pick.get('nbytes') or (PARALLAX_BYTES if sha256 == PARALLAX_SHA else 0), name
 
   def remember(self, hello, sha256, name) -> None:
     old = self.read('JetlinkModels')
