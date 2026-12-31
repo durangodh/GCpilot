@@ -30,7 +30,7 @@ def settle(v_ego, a_model, model, leads=()):
 
 def test_more_braking_than_the_stop_takes_is_let_up():
   a = settle(8., -1., plan(70.))  # 0.6 m/s^2 takes it there
-  assert -1. + RELIEF_MAX[0] - 1e-6 <= a + 1e-6 and a < -.45
+  assert -1. + RELIEF_MAX[0] - 1e-6 <= a + 1e-6 and a < -.5
 
 
 @pytest.mark.parametrize("a_model", [.8, .1, -.3])
@@ -63,7 +63,7 @@ def test_the_brake_is_back_at_once_when_something_is_near():
   for _ in range(40):
     stop.update(8., -1., plan(70.), (), STOP_DISTANCE)
   assert stop.relief > .3
-  for _ in range(6):  # 0.3 s
+  for _ in range(5):  # 0.25 s
     a = stop.update(8., -3., plan(15.), (), STOP_DISTANCE)
   assert a == pytest.approx(-3.)
 
@@ -105,7 +105,7 @@ def test_in_the_planner():
       planner.update(sm, 60.)
     return planner, planner.output_a_target
   planner, a = end(70.)
-  assert -.65 < a < -.45
+  assert -.75 < a < -.5
   assert end(30.)[1] == pytest.approx(-1.)
   sm = no_lead(moving_sm(False, v_ego=8.))
   sm['carState'].brakePressed = True
