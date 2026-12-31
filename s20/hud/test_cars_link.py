@@ -195,6 +195,42 @@ def test_packet_leaves_the_radars_car_to_the_radar():
   assert cars_link.packet_fields({"t": 10., "cars": [{"id": 1}]}, [None, None], 20., now=10.1) == ([], [None, None])
 
 
+def seen(n, kind, x, y=0., speed=20.):
+  return dict(id=n, kind=kind, x=x, y=-y, speed=speed, across=0., faces=1)  # y: to the left, as in the packet
+
+
+def told_apart(cars, *leads, ego=20.):
+  out, kinds = cars_link.packet_fields({"t": 10., "cars": cars}, list(leads), ego, now=10.)
+  return sorted(one["i"] for one in out), kinds
+
+
+def test_a_car_whose_distance_is_guessed_badly_is_drawn_once():
+  lead = {"d": 48., "y": 0., "v": 0.}
+  for x in (38., 45., 62., 69.):
+    assert told_apart([seen(1, "car", x)], lead, None) == ([], ["c", None]), x
+  assert told_apart([seen(1, "car", 80.)], lead, None) == ([1], [None, None])               # too far off
+  assert told_apart([seen(1, "car", 66., y=3.5)], lead, None) == ([1], [None, None])        # in the next lane
+  assert told_apart([seen(1, "car", 66., speed=8.)], lead, None) == ([1], [None, None])     # much slower
+  assert told_apart([seen(1, "ped", 63.)], lead, None) == ([1], [None, None])
+  # the camera knows the radar's car at its place: the other one is another one. And of two it is the likelier one
+  assert told_apart([seen(1, "car", 66.), seen(2, "truck", 50.)], lead, None) == ([1], ["t", None])
+  assert told_apart([seen(1, "car", 69.), seen(2, "car", 65.)], lead, None) == ([1], ["c", None])
+  assert told_apart([seen(1, "car", 63.), seen(2, "car", 95.)], lead, {"d": 66., "y": 0., "v": 0.}) == ([2], [None, "c"])
+
+
+def test_a_part_of_a_motorcycle_is_no_car():
+  bike = seen(1, "moto", 20., y=.8)
+  assert told_apart([bike, seen(2, "car", 33., y=1.3)], None, None)[0] == [1]
+  assert told_apart([seen(2, "truck", 16., y=.5), bike], None, None)[0] == [1]
+  assert told_apart([bike, seen(2, "car", 33., y=-3.2)], None, None)[0] == [1, 2]            # beside it
+  assert told_apart([bike, seen(2, "car", 45., y=1.8)], None, None)[0] == [1, 2]            # far ahead of it
+  assert told_apart([bike, seen(2, "ped", 21., y=.8)], None, None)[0] == [1, 2]
+  # whom the radar measures stays, and a motorcycle that it measures is one
+  assert told_apart([bike, seen(2, "car", 33., y=1.3)], {"d": 31.5, "y": 1.3, "v": 0.}, None) == ([1], ["c", None])
+  for cars in ([bike, seen(2, "car", 21., y=.8)], [seen(2, "car", 21., y=.8), bike]):
+    assert told_apart(cars, {"d": 18.5, "y": .8, "v": 0.}, None) == ([], ["m", None])
+
+
 def test_jpeg_is_what_the_jetson_opens():
   jpeg, _, _ = cars_link.shrink(*nv12())
   assert Image.open(io.BytesIO(jpeg)).size == (640, 384)

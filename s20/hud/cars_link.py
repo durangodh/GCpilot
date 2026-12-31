@@ -305,6 +305,10 @@ class Helper:
 BUMPER = 1.6            # m from the camera to the front bumper (the HUD app's FRONT_X), where the radar's distances begin
 DRIVES = 6.0            # m/s: nobody drives backwards that fast, so whoever does faces the way he goes
 KIND = {"car": "c", "truck": "t", "moto": "m", "ped": "p"}
+# the camera only guesses how far off he is, the radar measures it: of the distance, so far off the guess may be, nearer and farther; m aside; m/s
+GUESS, GUESS_ASIDE, GUESS_SPEED = (.25, .30), 1.5, 5.0
+# "a car" in the direction of a motorcycle, within m to either side of it and so many times as far off: a part of it, or who rides it
+PART_ASIDE, PART_FAR = .7, (.7, 1.9)
 
 
 def heading(one):
@@ -313,6 +317,26 @@ def heading(one):
   if faces and one["kind"] != "ped" and abs(one["speed"]) > DRIVES:
     faces = 1 if one["speed"] > 0 else -1  # the Jetson is slow to take back what it said first
   return 0 if faces > 0 else 180 if faces < 0 else 90 if one["across"] >= 0 else -90
+
+
+def close_to(x, y, lead):
+  """whether one who is there is the radar's car, as far as the places tell"""
+  return abs(x - lead["d"] - BUMPER) < 2.5 + .18 * x and abs(y - lead["y"]) < 1.3 + .012 * x
+
+
+def guessed(x, y, speed, lead, ego):
+  """and whether he may be it where the camera's guess is far off: how far, as a part of the most it may be, or None. speed, ego: m/s"""
+  far = lead["d"] + BUMPER
+  if x < 5 or far < 5 or abs(y / x - lead["y"] / far) * min(x, far) > GUESS_ASIDE:
+    return None
+  off = (x - far) / max(x, far) / GUESS[x > far]
+  if abs(off) > 1 or "v" in lead and abs(speed - ego - lead["v"] / 3.6) > GUESS_SPEED:
+    return None
+  return abs(off)
+
+
+def part_of_motorcycle(x, y, bikes):
+  return x > 0 and any(bx > 2 and PART_FAR[0] < x / bx < PART_FAR[1] and abs(y / x * bx - by) < PART_ASIDE for bx, by in bikes)
 
 
 def packet_fields(told, leads, ego, now=None):
@@ -326,17 +350,27 @@ def packet_fields(told, leads, ego, now=None):
     age = now - told["t"]
     if not 0 <= age < SHOWN_S:
       return [], kinds
-    for one in told["cars"]:
-      x, y = one["x"] + (one["speed"] - ego) * age, -(one["y"] + one["across"] * age)
+    there = [(one, one["x"] + (one["speed"] - ego) * age, -(one["y"] + one["across"] * age)) for one in told["cars"]]
+    bikes, rest = [(x, y) for one, x, y in there if one["kind"] == "moto"], []
+    for one, x, y in there:
       same = None
       for i, lead in enumerate(leads):
-        if lead is not None and one["kind"] != "ped" and abs(x - lead["d"] - BUMPER) < 2.5 + .18 * x and abs(y - lead["y"]) < 1.3 + .012 * x:
+        if lead is not None and one["kind"] != "ped" and close_to(x, y, lead):
           same = i
-      if same is not None:
-        if kinds[same] is None:
-          kinds[same] = KIND[one["kind"]]
+      if same is None:
+        rest.append((one, x, y))
+      elif kinds[same] is None or one["kind"] == "moto":  # (a car as well where a motorcycle is: a part of it)
+        kinds[same] = KIND[one["kind"]]
+    for i, lead in enumerate(leads):  # a car of the radar's that nobody is close to: the one whose distance is guessed badly. One at most
+      if lead is None or kinds[i] is not None:
         continue
-      if x > -4:
+      near = [(off, one["id"]) for one, x, y in rest if one["kind"] != "ped" and (off := guessed(x, y, one["speed"], lead, ego)) is not None]
+      if near:
+        he = min(near)[1]
+        kinds[i] = next(KIND[one["kind"]] for one, _x, _y in rest if one["id"] == he)
+        rest = [who for who in rest if who[0]["id"] != he]
+    for one, x, y in rest:
+      if x > -4 and not (one["kind"] in ("car", "truck") and part_of_motorcycle(x, y, bikes)):
         out.append({"i": int(one["id"]), "k": KIND[one["kind"]], "x": round(x, 1), "y": round(y, 2), "v": round(one["speed"] * 3.6),
                     "h": heading(one)})
   except (KeyError, TypeError, ValueError):
