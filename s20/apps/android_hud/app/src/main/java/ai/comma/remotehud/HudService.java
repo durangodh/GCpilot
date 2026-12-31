@@ -3249,6 +3249,7 @@ public final class HudService extends Service {
         drawNaverMapCar(c, p, s, mapForLayout(map));
         c.restoreToCount(save);
         view.endMap(c, p, mapLayer);
+        drawTeslaRain(c, p);
         if (enabled) view.glow(c, p);
 
         view.left(c, p, s, speedLive, live, enabled, cameraWarningOn(s, speedLive, SystemClock.uptimeMillis()));
@@ -8171,6 +8172,20 @@ public final class HudService extends Service {
         drawRainDrops(c, p, 0f, NAVI_MAP_RIGHT, NAVI_RAIN_MAP_TOP, NAVI_RAIN_MAP_BOTTOM,
                 NAVI_RAIN_MAP_DROPS, phase, rgb, 140, 1f);
         p.setStyle(Paint.Style.FILL);
+        p.setAlpha(255);
+    }
+
+    /** 테슬라모드의 비: G80모드와 같은 빗줄기를 하늘과 도로 위에. 숫자와 안내 칸은 그 위에 그린다. */
+    private void drawTeslaRain(Canvas c, Paint p) {
+        if (weather == null || eonStale()) return;
+        int icon = weather.icon();
+        if (icon != WeatherService.ICON_RAIN && icon != WeatherService.ICON_THUNDER) return;
+        float phase = (SystemClock.uptimeMillis() % NAVI_RAIN_FALL_MS) / (float) NAVI_RAIN_FALL_MS;
+        int rgb = frameDark ? Color.rgb(184, 206, 232) : Color.rgb(96, 118, 150);   // 낮 바탕이 밝아 흰 줄은 안 보인다
+        p.reset();
+        p.setAntiAlias(true);
+        drawRainDrops(c, p, 0f, WIDTH, 0f, NAVI_RAIN_MAP_BOTTOM, NAVI_RAIN_MAP_DROPS, phase, rgb, 120, 1f);
+        drawRainDrops(c, p, 500f, TeslaView.MAP_LEFT + 60f, 0f, 420f, NAVI_RAIN_DRIVE_DROPS, phase, rgb, 170, 1f);
         p.setAlpha(255);
     }
 
