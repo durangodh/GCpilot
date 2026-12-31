@@ -182,6 +182,13 @@ class TestDiscovery(unittest.TestCase):
 41: wlan1    inet 192.168.43.1/24 brd 192.168.43.255 scope global wlan1"""
     self.assertEqual(navid.broadcast_targets(out), [("192.168.1.7", "192.168.1.255"), ("192.168.43.1", "192.168.43.255")])
 
+  def test_the_cable_to_a_jetson_is_not_announced_over_the_wifi(self):
+    wifi = "33: wlan0    inet 192.168.1.7/24 brd 192.168.1.255 scope global wlan0"
+    cable = "20: eth0    inet 192.168.60.1/24 scope global eth0"
+    self.assertEqual(navid.broadcast_targets(f"{cable}\n{wifi}"), [("192.168.1.7", "192.168.1.255")])
+    self.assertEqual(navid.broadcast_targets(f"{wifi}\n{cable}"), [("192.168.1.7", "192.168.1.255")])
+    self.assertEqual(navid.broadcast_targets(cable), [("192.168.60.1", "255.255.255.255")])  # the only network
+
 
 if __name__ == "__main__":
   unittest.main()

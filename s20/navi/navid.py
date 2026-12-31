@@ -12,7 +12,7 @@ nav server so the same LSPosed modules on the main phone work unchanged:
 The map picture and the guidance pictures are subscribed only for the S20 HUD (S20Hud).
 The accepted app is S20NaviApp (s20/navi/params_extra.py): 1 TMAP, 2 NAVER, 3 Kakao, 4 any (default), 0 none.
 """
-import base64, hashlib, json, os, socket, struct, threading, time, uuid
+import base64, hashlib, json, os, re, socket, struct, threading, time, uuid
 
 try:
   from s20.navi import params_extra
@@ -430,11 +430,15 @@ def handle_client(conn, state):
       pass
 
 
+WIRED_INTERFACE = re.compile(r'(eth|usb)\d+')  # as selfdrive/modeld/remote_model.py
+
+
 def broadcast_targets(ip_addr_output: str):
   """(own ip, broadcast address) per IPv4 network from `ip -o -4 addr show`: Wi-Fi client and this phone's own
   hotspot alike, so the nav module on the S20 HUD (or the main phone) finds us whichever phone hosts the network.
-  Loopback and mobile data (rmnet / ccmni) are skipped."""
-  out = []
+  Loopback and mobile data (rmnet / ccmni) are skipped, and next to a Wi-Fi network the cable to a Jetson too: sent to
+  255.255.255.255 its address goes out over the Wi-Fi, and a nav module that takes it can not reach us there."""
+  out, wired = [], []
   for line in ip_addr_output.splitlines():
     f = line.split()
     if "inet" not in f:
@@ -444,8 +448,8 @@ def broadcast_targets(ip_addr_output: str):
       continue
     ip = f[f.index("inet") + 1].split("/")[0]
     brd = f[f.index("brd") + 1] if "brd" in f else "255.255.255.255"
-    out.append((ip, brd))
-  return out
+    (wired if WIRED_INTERFACE.fullmatch(ifname) else out).append((ip, brd))
+  return out or wired
 
 
 MAP_SCALES = (("EonClusterHudMapScaleTmap", "hud_map_scale_tmap"), ("EonClusterHudMapScaleKakao", "hud_map_scale_kakao"),
