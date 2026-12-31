@@ -313,3 +313,18 @@ def test_the_extra_braking_for_a_sharp_curve_is_ntunes():
     assert curve_accel(-.1, .3, extra) == pytest.approx(-.1 - brake, abs=1e-3)
   assert curve_accel(.1, .3, 0) == pytest.approx(.1, abs=1e-3)  # the model's own, no accel boost in a sharp curve
   assert curve_accel(.1, 0., 0) > .15  # straight on: the boost as before
+
+
+def test_speeding_up_is_held_back_in_a_turn():
+  # the model asks for more in the middle of a turn: what the sideways pull leaves, and all of it on a straight road
+  out = []
+  for curvature in (0., 1 / 15.):
+    planner = LongitudinalPlannerNp(car.CarParams.new_message(openpilotLongitudinalControl=True, startAccel=1.0))
+    for _ in range(40):
+      sm = make_sm(False)
+      sm['carState'].vEgo, sm['carState'].standstill, sm['carState'].vCruise = 5.5, False, 50.
+      sm['radarState'].leadOne.status = False
+      sm['controlsState'].curvature = sm['controlsState'].desiredCurvature = curvature
+      planner.update(sm)
+    out.append(planner.output_a_target)
+  assert 0. <= out[1] < 0.3 < out[0]

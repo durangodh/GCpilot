@@ -126,13 +126,12 @@ class AutoTurn:
     self.autoTurnControl = 0
     self.autoTurnControlSpeedTurn = 20
     self.autoTurnControlTurnEnd = 6
-    self.autoTurnMapChange = 0
-    self.autoTurnControlHighwaySpeed = 0
     # GC pilot: the reference's AutoNaviSpeedDecelRate default (1.2 m/s^2), fixed: our AutoNaviSpeedDecelRate is the
     # camera slowdown (0.4) and too soft for turns
     self.autoNaviSpeedDecelRate = 1.2
 
     self.nRoadLimitSpeed = 30
+    self.road_limit_known = False
     self.nTBTNextRoadWidth = 0
     self.xTurnInfo = self.xTurnInfoNext = -1
     self.xDistToTurn = self.xDistToTurnNext = 0.0
@@ -146,11 +145,7 @@ class AutoTurn:
     self.atcDist = 0
     self.atc_desired = 250.0
     self.atc_paused = False
-    self.atc_activate_count = 0
     self.atc_approach = None
-    self.gcCmdIndex = 0
-    self.gcCmd = ""
-    self.gcArg = ""
 
   def _read_params(self, now):
     if now < self.next_params:
@@ -164,7 +159,6 @@ class AutoTurn:
       self.autoTurnControl = atc_mode(p.get_int("AutoTurnControl"), p.get_int("AutoTurnControlMode"))
       self.autoTurnControlSpeedTurn = p.get_int("AutoTurnControlSpeedTurn")
       self.autoTurnControlTurnEnd = p.get_int("AutoTurnControlTurnEnd")
-      self.autoTurnMapChange = p.get_int("AutoTurnMapChange")
     except Exception:
       pass
 
@@ -182,6 +176,7 @@ class AutoTurn:
       self.app_key = None
     else:
       road_limit = float(state.get("road_limit_kph") or 0.0) if state.get("speed_fresh") else 0.0
+      self.road_limit_known = road_limit > 0
       self.nRoadLimitSpeed = int(road_limit) if road_limit > 0 else 30
       turn_type = int(state.get("turn_type", -1))
       distance = float(state.get("distance", -1.0))
@@ -228,18 +223,12 @@ class AutoTurn:
         prev[3] = max(prev[3], road)
     return self.atc_approach[2], self.atc_approach[3]
 
-  def update_auto_turn(self, v_ego_kph, carstate, x_turn_info, x_dist_to_turn, check_steer=False, *, highway=False,
-                       controlled_access=None):
+  def update_auto_turn(self, v_ego_kph, carstate, x_turn_info, x_dist_to_turn, check_steer=False, *, highway=False):
     turn_speed = self.autoTurnControlSpeedTurn
     turn_end = self.autoTurnControlTurnEnd
-    map_change = self.autoTurnMapChange
     road_speed = self.nRoadLimitSpeed
     fork_speed = road_speed
-    controlled_access = highway if controlled_access is None else (controlled_access or highway)
-    highway_speed = self.autoTurnControlHighwaySpeed
-    if highway and highway_speed > 0:
-      turn_speed = fork_speed = highway_speed
-    elif controlled_access and x_turn_info in (1, 2, 3, 4):
+    if highway and x_turn_info in (1, 2, 3, 4):
       approach, main_limit = self._atc_approach_speed(x_turn_info, x_dist_to_turn, v_ego_kph, check_steer)
       floor = max(ATC_ADAPTIVE_MIN_KPH, ATC_ADAPTIVE_MAIN_LIMIT_RATIO * main_limit)
       adaptive = max(floor, ATC_ADAPTIVE_KEEP_RATIO * approach)
@@ -273,23 +262,9 @@ class AutoTurn:
 
     if x_dist_to_turn > atc_start_dist:
       atc_type += " prepare"
-      if check_steer:
-        self.atc_activate_count = min(0, self.atc_activate_count - 1)
     else:
-      if check_steer:
-        self.atc_activate_count = max(0, self.atc_activate_count + 1)
       if atc_type in ["turn left", "turn right"] and x_dist_to_turn > start_turn_dist:
         atc_type = "atc left" if atc_type == "turn left" else "atc right"
-
-    if map_change > 0 and check_steer:
-      if self.atc_activate_count == 2:
-        self.gcCmdIndex += 100
-        self.gcCmd = "DISPLAY"
-        self.gcArg = "MAP"
-      elif self.atc_activate_count == -50:
-        self.gcCmdIndex += 100
-        self.gcCmd = "DISPLAY"
-        self.gcArg = "ROAD"
 
     if check_steer:
       if 0 <= x_dist_to_turn < atc_start_dist and atc_type in ["fork left", "fork right"]:
@@ -307,6 +282,9 @@ class AutoTurn:
         atc_type += " canceled"
 
     atc_desired = 250
+    # a fork or a tollgate is taken at the road's limit: not known, the car does not slow down to a guess of 30 km/h
+    if x_turn_info in (3, 4, 6) and not self.road_limit_known and not (highway and x_turn_info != 6):
+      atc_speed = 0
     if atc_speed > 0 and x_dist_to_turn > 0 and not (check_steer and self.atc_paused):
       decel = self.autoNaviSpeedDecelRate
       safe_sec = 2.0
@@ -351,7 +329,4 @@ class AutoTurn:
     msg.atcType = self.atcType
     msg.desiredSpeed = int(self.atc_desired)
     msg.desiredSource = "atc" if self.atc_desired < 250 else ""
-    msg.gcCmdIndex = int(self.gcCmdIndex)
-    msg.gcCmd = self.gcCmd
-    msg.gcArg = self.gcArg
     msg.externalRouteActive = self.active

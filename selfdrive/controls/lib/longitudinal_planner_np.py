@@ -27,6 +27,8 @@ Adaptations:
   made the car slower uphill; that lasting part is taken out and half of the hill's accel added (CruiseSpeed).
 - Behind a radar lead that pulls away while the model only holds its speed, a light acceleration (lead_catchup.py).
 - In a tunnel (tunnel.py, from plannerd) the following distance is longer by the driver's choice (TunnelGapPercent).
+- Speeding up in a curve or a turn is held to what the tires' grip leaves beside the sideways pull (turn_accel.py), with the wheel
+  as it is and as the model turns it soon.
 - With the Autospeed option off the model is no candidate, and nothing here goes by it: the plan is the lead MPC and the set
   speed only (speed_controller.py then lowers the set speed for curves).
 """
@@ -47,6 +49,7 @@ from openpilot.selfdrive.controls.lib.lead_catchup import LeadCatchup
 from openpilot.selfdrive.controls.lib.lead_start import LEAD_START_V, LeadStartCap, read_lead_start
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.model_stop import ModelStop
+from openpilot.selfdrive.controls.lib.turn_accel import get_future_curvature, limit_accel_in_turns
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import LongitudinalMpc, LongitudinalPlanSource, \
   get_T_FOLLOW_by_gap
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc_np import T_IDXS as T_IDXS_MPC
@@ -70,6 +73,7 @@ CRUISE_HILL_MAX = 0.6     # m/s^2, a 6% hill
 START_HOLD_V_EGO = 5 / 3.6  # m/s, the car is off (the reference's start zone)
 LEAD_OFF_V_EGO = 1 / 3.6     # m/s, the wheels turn: the end of the level's start accel behind a lead
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
+A_LAT_MAX = 3.0  # m/s^2, of which turn_accel.py uses 70 %
 T_FOLLOW_MIN, T_FOLLOW_MAX = 0.4, 3.0  # nTune's range, s
 T_FOLLOW_RATE = 0.05  # s per s, how the following time goes to a tunnel's and back
 TUNNEL_PERCENT_MAX = 50
@@ -303,6 +307,10 @@ class LongitudinalPlannerNp:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
+    if output_a_target > 0. and not reset_state:
+      output_a_target = min(output_a_target, limit_accel_in_turns(
+        v_ego, get_future_curvature(sm['modelV2'], sm['controlsState'].desiredCurvature), [ACCEL_MIN, ACCEL_MAX], A_LAT_MAX,
+        model_msg=sm['modelV2'], v_cruise=v_cruise, current_curvature=sm['controlsState'].curvature)[1])
     self.output_should_stop = any(stop for _, _, stop in candidates)
     # crawling up close to a stopped lead -> stop now,
     # the car barely follows small decel requests below ~2 km/h and the plan keeps re-solving from the crawl

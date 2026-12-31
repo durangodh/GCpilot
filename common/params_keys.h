@@ -210,20 +210,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LaneChangeBsd", {PERSISTENT, INT, "0"}},
     {"LaneChangeSpeedMin", {PERSISTENT, INT, "30"}},  // km/h, the driver's lane change (lever, remote, voice)
     {"AtcLaneChangeSpeedMin", {PERSISTENT, INT, "30"}},  // km/h, the auto turn control's lane change
-    {"LaneLineCheck", {PERSISTENT, INT, "0"}},
-    {"BlinkerLatchedTurn", {PERSISTENT, INT, "0"}},
-    {"LaneChangeLeverWait", {PERSISTENT, BOOL, "0"}},
-    {"AutoBlinkerControl", {PERSISTENT, INT, "0"}},
-    {"CanfdBlinkerControl", {PERSISTENT, BOOL, "0"}},
-    {"CanfdBlinkerKick", {PERSISTENT, BOOL, "0"}},
-    {"ManualLaneChangeIndicator", {PERSISTENT, BOOL, "0"}},
-    {"ManualTurnIndicator", {PERSISTENT, BOOL, "0"}},
-    {"ModelPathIndicator", {PERSISTENT, BOOL, "0"}},
     {"AutoTurnControl", {PERSISTENT, INT, "0"}},  // ATC on (1) / off (0); 0-3 until 2026-12-19 (S20AtcOnOff1)
     {"AutoTurnControlMode", {PERSISTENT, INT, "2"}},  // with ATC on: 0 steering, 1 speed, 2 steering and speed
     {"AutoTurnControlSpeedTurn", {PERSISTENT, INT, "20"}},
     {"AutoTurnControlTurnEnd", {PERSISTENT, INT, "6"}},
-    {"AutoTurnMapChange", {PERSISTENT, INT, "0"}},
     // g_blinker Bluetooth remote (s20/glb/bt_remote.py)
     {"BtRemoteEnabled", {PERSISTENT, INT, "0"}},
     {"BtRemoteDevice", {PERSISTENT, STRING}},

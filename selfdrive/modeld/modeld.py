@@ -17,7 +17,6 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS, npilot_road_
 from openpilot.common.transformations.model import get_warp_matrix, get_road_shift
 from openpilot.system.hardware import NPILOT
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.controls.lib.desire_lib.boundary_observer import BoundaryObserver
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, get_accel_from_plan_rom, should_stop, smooth_value, \
   get_curvature_from_plan
 from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
@@ -32,6 +31,7 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 LAT_SMOOTH_SECONDS = 0.0
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
+ATC_MAX_AGE = 0.35  # s, of what the auto turn control goes by
 
 
 # the phone ROM's: the action curvature (lateral accel / v^2) wobbles more at low speed than the older models did;
@@ -125,7 +125,7 @@ def main(demo=False):
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry", "s20Noo"])
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "wideRoadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
-                  "controlsState", "liveDelay", "gcMan", "radarState", "livePose"])
+                  "controlsState", "liveDelay", "gcMan", "radarState"])
 
   publish_state = PublishState()
 
@@ -157,16 +157,11 @@ def main(demo=False):
   ref_params = RefParams()
   v_ego_stopping = get_stopping_speed(ref_params)
 
-  # the reference's lane change helper (auto turn control, remote lane change); the HUD / Bluetooth remote's lane
-  # press comes in as its remote command, and its ATC lamp goes out on s20Noo for the ESP32 blinker
+  # lane changes and turns by the blinker, the HUD / Bluetooth remote's lane button and the auto turn control, whose lamp
+  # goes out on s20Noo for the ESP32 blinker
   from s20.glb.modeld_hook import RemoteLaneReader, fill_blinker_bridge
 
-  def make_desire_helper():
-    dh = DesireHelper(fingerprint=CP.carFingerprint, boundary_indicator_supported=not CP.passive)
-    dh.bluetooth_commands = RemoteLaneReader()
-    return dh
-  DH = make_desire_helper()
-  boundary_observer = BoundaryObserver(cloudlog.event) if DH.boundary_indicator_supported else None
+  DH = DesireHelper(RemoteLaneReader())
 
   # nPilotOS: where the S20 main camera sits, from nTune cameraOffset (cm left of the car's centre line, 0: no shift).
   # nTune reloads its file when it changes (SIGIO), so a new value reaches the next frame's warp
@@ -181,7 +176,7 @@ def main(demo=False):
         time.sleep(.1)
       model.reset()
       publish_state = PublishState()
-      DH = make_desire_helper()
+      DH = DesireHelper(RemoteLaneReader())
       prev_action = log.ModelDataV2.Action()
       last_vipc_frame_id = 0
       run_count = 0
@@ -273,7 +268,7 @@ def main(demo=False):
     if last_vipc_frame_id and meta_main.frame_id <= last_vipc_frame_id:
       model.reset()
       publish_state = PublishState()
-      DH = make_desire_helper()
+      DH = DesireHelper(RemoteLaneReader())
       prev_action = log.ModelDataV2.Action()
       vipc_dropped_frames = 0
       frame_drop_ratio = 0.
@@ -324,64 +319,16 @@ def main(demo=False):
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]
       r_lane_change_prob = desire_state[log.Desire.laneChangeRight]
       lane_change_prob = l_lane_change_prob + r_lane_change_prob
-      indicator_now = time.monotonic()
-      indicator_valid = modelv2_send.valid and all(
-        sm.valid[k] and sm.alive[k] and 0 <= indicator_now-sm.recv_time[k] < .35
-        for k in ('carState', 'carControl'))
-      turn_hold_allowed, turn_pose = False, None
-      pose = sm['livePose']
-      indicator_yaw_rate = (pose.angularVelocityDevice.z if sm.valid['livePose'] and sm.alive['livePose'] and
-                            0 <= indicator_now-sm.recv_time['livePose'] < .2 and pose.inputsOK and pose.sensorsOK and
-                            0 <= time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)) -
-                            sm.logMonoTime['livePose'] < 200_000_000 and
-                            pose.posenetOK and pose.angularVelocityDevice.valid else None)
+      now = time.monotonic()
+      atc_valid = all(sm.valid[k] and sm.alive[k] and now - sm.recv_time[k] < ATC_MAX_AGE for k in ('carState', 'gcMan', 'radarState'))
       DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['gcMan'], sm['radarState'],
-                indicator_valid=indicator_valid, indicator_curvature=sm['carControl'].actuators.curvature,
-                indicator_yaw_rate=indicator_yaw_rate,
-                assistant_valid=indicator_valid and sm.valid['radarState'] and sm.alive['radarState'] and
-                0 <= indicator_now-sm.recv_time['radarState'] < .35,
-                atc_valid=indicator_valid and all(sm.valid[k] and sm.alive[k] and
-                  0 <= indicator_now-sm.recv_time[k] < .35 for k in ('gcMan', 'radarState')),
-                turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose)
+                atc_valid=atc_valid)
       modelv2_send.modelV2.big = model.remote_active
       meta = modelv2_send.modelV2.meta
       meta.laneChangeState = DH.lane_change_state
       meta.laneChangeDirection = DH.lane_change_direction
       meta.atcLaneChange = DH.atc_lane_change
       meta.desireLog = DH.desireLog
-      meta.laneChangeBlinkerHold = DH.blinker_hold_direction
-      meta.leverTurn = DH.lever_turn
-      meta.autoTurnSignal = DH.auto_turn_signal
-      meta.autoTurnSignalLaneChange = DH.auto_turn_signal_lane_change
-      meta.assistantLaneSignalId = DH.assistant_lane.signal_id
-      meta.assistantLaneSignalRoute = DH.assistant_lane.signal_route
-      meta.autoTurnSignalDirection = DH.auto_signal_direction
-      meta.autoTurnSignalRequestId = DH.auto_signal_request_id
-      meta.manualLaneIndicator = DH.boundary_indicator.request_direction
-      meta.manualLaneIndicatorMonoTime = int(DH.boundary_indicator.request_time * 1e9)
-      observation = DH.model_indicator.active
-      meta.observedIndicator = observation.direction if observation else 0
-      meta.observedIndicatorMonoTime = int(DH.model_indicator.request_time * 1e9)
-      meta.observedIndicatorSource = DH.model_indicator.reason
-      meta.indicatorIsolationMask = DH.boundary_indicator.blocked
-      meta.indicatorJournalMonoTime = int(DH.indicator_journal_time * 1e9)
-      preparation = DH.model_indicator.candidate
-      if preparation and not (DH.model_path_indicator_enabled if preparation[1] == 'model_path' else DH.model_desire_indicator_enabled):
-        preparation = None
-      if DH.boundary_indicator_enabled and DH.boundary_indicator.episode:
-        preparation = (DH.boundary_indicator.episode['direction'], 'manual')
-      if DH.manual_turn_indicator_enabled and DH.model_indicator.manual_turn.candidate:
-        preparation = DH.model_indicator.manual_turn.candidate
-      meta.indicatorPrepareDirection = preparation[0] if preparation and not observation else 0
-      meta.indicatorPrepareSource = preparation[1] if preparation and not observation else ''
-      if boundary_observer is not None:
-        # Read-only experiment: independent of navigation freshness, no request/desire assignment.
-        boundary_observer.observe(indicator_now, sm['carState'], modelv2_send.modelV2,
-          enabled=DH.boundary_indicator_enabled,
-          valid=modelv2_send.valid and sm.valid['carState'] and sm.alive['carState'] and
-                0 <= indicator_now-sm.recv_time['carState'] < .35,
-          busy=DH.lane_change_state in (log.LaneChangeState.laneChangeStarting, log.LaneChangeState.laneChangeFinishing),
-          legacy_direction=DH.boundary_indicator.request_direction)
 
       drivingdata_send.drivingModelData.meta.laneChangeState = DH.lane_change_state
       drivingdata_send.drivingModelData.meta.laneChangeDirection = DH.lane_change_direction

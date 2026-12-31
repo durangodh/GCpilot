@@ -21,7 +21,7 @@ class FakeRoute:
 class FakeParams:
   def __init__(self, **values):
     self.values = {"AutoTurnControl": 1, "AutoTurnControlMode": 2, "AutoTurnControlSpeedTurn": 20, "AutoTurnControlTurnEnd": 6,
-                   "AutoTurnMapChange": 0, "AutoNaviSpeedDecelRate": 120}
+                   "AutoNaviSpeedDecelRate": 120}
     self.values.update(values)
 
   def get_int(self, key):
@@ -82,6 +82,17 @@ def test_modes():
     desired = atc.update(car(60), now=0.0)
     assert (atc.atcType != "none") == steer, (on, mode)
     assert (desired < 250) == speed, (on, mode)
+
+
+@pytest.mark.parametrize("turn_type", [101, 153])
+def test_unknown_road_limit_slows_down_for_no_fork_or_tollgate(turn_type):
+  atc, route = make()
+  route.set(turn_type, 100, road_limit=0)
+  assert atc.update(car(80), now=0.0) == 250
+  route.set(turn_type, 99, road_limit=50)
+  assert atc.update(car(80), now=0.05) < 80
+  route.set(13, 98, road_limit=0)  # a turn has its own speed
+  assert atc.update(car(80), now=0.1) < 80
 
 
 def test_distance_counts_down_between_app_updates():

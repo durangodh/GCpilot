@@ -58,15 +58,12 @@ class TestS20Wiring(unittest.TestCase):
     self.tmp.cleanup()
 
   def helper(self):
-    dh = DesireHelper(fingerprint="HYUNDAI_GENESIS", boundary_indicator_supported=True)
-    dh.bluetooth_commands = RemoteLaneReader(RemoteLaneChangeSource(self.lane_file))
-    return dh
+    return DesireHelper(RemoteLaneReader(RemoteLaneChangeSource(self.lane_file)))
 
-  def run_frames(self, dh, n, cs=None, cm=None, md=None):
+  def run_frames(self, dh, n, cs=None, cm=None, md=None, atc_valid=True):
     states = []
     for _ in range(n):
-      dh.update(cs or carstate(), md or model(), True, 0.0, cm or gc_man(), RADAR, indicator_valid=True,
-                assistant_valid=True, atc_valid=True)
+      dh.update(cs or carstate(), md or model(), True, 0.0, cm or gc_man(), RADAR, atc_valid=atc_valid)
       states.append(dh.lane_change_state)
     return states
 
@@ -95,6 +92,7 @@ class TestS20Wiring(unittest.TestCase):
 
   def test_atc_turn_lamp(self):
     dh = self.helper()
+    self.run_frames(dh, 10, cs=carstate(20))  # nobody beside us is known 0.3 s after the start
     cm = gc_man("turn left", 40, 1)
     self.run_frames(dh, 3, cs=carstate(20), cm=cm)
     self.assertEqual(dh.desire, D.turnLeft)
@@ -165,6 +163,76 @@ class TestS20Wiring(unittest.TestCase):
     self.assertFalse(msg.active)
     self.assertTrue(msg.nooDriverCancel)
     self.assertEqual((msg.nooTurnDirection, msg.nooLaneChangeDirection), (0, 0))
+
+  def test_turn_comes_before_a_late_lane_change(self):
+    dh = self.helper()
+    self.run_frames(dh, 3, cs=carstate(45), cm=gc_man("atc right", 60, 2))
+    self.assertEqual(dh.lane_change_state, LCS.preLaneChange)
+    dh.auto_lane_change_enable = True  # a lane that opens beside us now would start it
+    late = gc_man("turn right", 38, 2)
+    dh.right.lane_appeared = True
+    states = self.run_frames(dh, 20, cs=carstate(45), cm=late)
+    self.assertNotIn(LCS.laneChangeStarting, states)
+    self.run_frames(dh, 3, cs=carstate(20), cm=late)
+    self.assertEqual(dh.desire, D.turnRight)
+
+  def test_turn_waits_for_who_is_beside_us(self):
+    dh = self.helper()
+    cs, cm = carstate(20), gc_man("turn right", 25, 2)
+    cs.rightBlindspot = True
+    self.run_frames(dh, 20, cs=cs, cm=cm)
+    self.assertEqual(dh.desire, D.none)
+    self.assertEqual(atc_lamp(dh), (0, 0))
+    self.run_frames(dh, 45, cs=carstate(20), cm=cm)  # gone for 2 s
+    self.assertEqual(dh.desire, D.turnRight)
+
+  def test_steering_against_ends_the_turn(self):
+    dh = self.helper()
+    self.run_frames(dh, 10, cs=carstate(20))
+    cm = gc_man("turn right", 25, 2)
+    self.run_frames(dh, 3, cs=carstate(20), cm=cm)
+    self.assertEqual(dh.desire, D.turnRight)
+    cs = carstate(20)
+    cs.steeringPressed, cs.steeringTorque = True, 150.0  # to the left
+    self.run_frames(dh, 1, cs=cs, cm=cm)
+    self.assertEqual(dh.desire, D.none)
+    self.run_frames(dh, 40, cs=carstate(20), cm=cm)  # hands off again: not again for this turn
+    self.assertEqual(dh.desire, D.none)
+    self.run_frames(dh, 3, cs=carstate(20), cm=gc_man("none"))
+    self.run_frames(dh, 3, cs=carstate(20), cm=cm)  # the next one
+    self.assertEqual(dh.desire, D.turnRight)
+
+  def test_own_lamp_is_not_the_drivers(self):
+    # right, then left at once: the right lamp goes on for a moment after the first turn and is not against the second
+    dh = self.helper()
+    self.run_frames(dh, 10, cs=carstate(20))
+    lamp = carstate(20)
+    lamp.rightBlinker = True
+    self.run_frames(dh, 3, cs=carstate(20), cm=gc_man("turn right", 5, 2))
+    self.run_frames(dh, 20, cs=lamp, cm=gc_man("turn right", 0, 2))
+    self.assertEqual(dh.desire, D.turnRight)
+    self.run_frames(dh, 10, cs=lamp, cm=gc_man("none"))
+    self.assertEqual(dh.desire, D.none)
+    self.run_frames(dh, 3, cs=lamp, cm=gc_man("turn left", 20, 1))
+    self.assertEqual(dh.desire, D.turnLeft)
+    self.assertEqual(dh.atc_active, 1)
+
+  def test_a_lamp_left_on_is_the_drivers(self):
+    dh = self.helper()
+    self.run_frames(dh, 10, cs=carstate(20))
+    lamp = carstate(20)
+    lamp.rightBlinker = True
+    self.run_frames(dh, 3, cs=carstate(20), cm=gc_man("turn right", 5, 2))
+    self.run_frames(dh, 20, cs=lamp, cm=gc_man("none"))
+    self.assertEqual(dh.driver_blinker_state, 0)
+    self.run_frames(dh, 70, cs=lamp, cm=gc_man("none"))
+    self.assertEqual(dh.driver_blinker_state, 2)
+
+  def test_old_auto_turn_data_asks_for_nothing(self):
+    dh = self.helper()
+    self.run_frames(dh, 20, cs=carstate(20), cm=gc_man("turn right", 25, 2), atc_valid=False)
+    self.assertEqual(dh.desire, D.none)
+    self.assertEqual(dh.atc_active, 0)
 
   def test_no_atc_no_lamp(self):
     dh = self.helper()

@@ -1,12 +1,11 @@
-"""Shared front-gap admission for ATC lane changes."""
+"""Whether nobody is, or is about to be, close ahead on the side the auto turn control turns to."""
 import math
 
 FRONT_GAP_MIN_M = 5.0
 FRONT_PREDICT_SEC = 3.0
 
 
-def target_front_clear(radar, *, left=False):
-  """Include nearby vehicles omitted by the single-lead selection."""
+def front_clear(radar, *, left=False):
   try:
     errors = radar.radarErrors
     if any((errors.canError, errors.radarFault, errors.wrongConfig, errors.radarUnavailableTemporary)):
@@ -19,7 +18,7 @@ def target_front_clear(radar, *, left=False):
       if not math.isfinite(distance):
         return False
       if distance < 0:
-        continue  # Rear admission is OEM BSD; do not reintroduce rear distance.
+        continue  # behind: the blind spot warning
       relative_speed = lead.vRel
       if not math.isfinite(relative_speed):
         return False
@@ -28,7 +27,3 @@ def target_front_clear(radar, *, left=False):
     return True
   except (AttributeError, TypeError, ValueError):
     return False
-
-
-def right_front_clear(radar):
-  return target_front_clear(radar)

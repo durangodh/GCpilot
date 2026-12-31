@@ -54,15 +54,7 @@ class SideState:
   # smoothing
   lane_width_queue: deque = field(default_factory=lambda: deque(maxlen=int(1.0 / DT_MDL)))
 
-  # lane line info
-  lane_line_info_raw: int = 0
-  lane_line_info_mod: int = 0
-  last_lane_line_mod: int = 0
-  lane_line_info_edge_detect: bool = False
-
   # transitions
-  lane_available_last: bool = False
-  edge_available_last: bool = False
   lane_available_trigger: bool = False
   lane_appeared: bool = False
 
@@ -118,14 +110,6 @@ class SideState:
 
     self.cur_prob = float(cur_prob)
     self.current_lane_missing = self.cur_prob < 0.3
-
-  def update_lane_line_info(self, lane_line_info_raw: int):
-    self.lane_line_info_raw = int(lane_line_info_raw)
-    mod = self.lane_line_info_raw % 10
-    # edge_detect: true on the transition into an allowed 0/5 lane-line type.
-    self.lane_line_info_edge_detect = (mod in (0, 5)) and (self.last_lane_line_mod not in (0, 5))
-    self.last_lane_line_mod = mod
-    self.lane_line_info_mod = mod
 
   def update_obstacles(self,
                        v_ego: float,
@@ -280,9 +264,9 @@ class SideState:
     # Same-speed adjacent vehicles still need a basic speed-scaled gap.
     return d_rel < min_gap and v_rel < 1.0
 
-  def compute_lane_change_available(self, lane_line_info_lt_20: bool, ignore_bsd: bool):
+  def compute_lane_change_available(self, ignore_bsd: bool):
     # geometric availability
-    self.lane_change_available_geom = (self.lane_available or self.edge_available) and lane_line_info_lt_20
+    self.lane_change_available_geom = self.lane_available or self.edge_available
 
     # Include BSD/object checks in final lane-change availability.
     bsd_active = (self.bsd_hold_counter > 0) and (not ignore_bsd)
@@ -301,6 +285,4 @@ class SideState:
     self.lane_appeared = (self.lane_appeared or appeared_now) and (self.dist_to_edge < 4.0)
 
   def commit_last(self):
-    self.lane_available_last = self.lane_available
-    self.edge_available_last = self.edge_available
     self.lane_change_available_last = self.lane_change_available
