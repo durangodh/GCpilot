@@ -157,6 +157,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     audioLaneChange @118;  # the reference's ATC voice cues (selfdrived update_atc_events)
     audioTurn @119;
     externalModelLost @120;
+    s20TurnOffRoute @121;  # the driving model's path in an auto turn is not the nav app's route (s20/navi/route_check.py)
 
     soundsUnavailableDEPRECATED @47;
   }

@@ -14,6 +14,7 @@ class FakeSM(dict):
     self.alive = {'modelV2': True, 'gcMan': True}
     self.valid = {'modelV2': True, 'gcMan': True}
     self.updated = {'modelV2': True}
+    self.frame = 0
 
   def set(self, state=LCS.off, direction=log.LaneChangeDirection.none, atc=False, atc_type=""):
     mv2 = log.Event.new_message().init('modelV2')
@@ -32,12 +33,13 @@ class FakeEvents:
 
 
 def make():
-  sd = SimpleNamespace(sm=FakeSM(), events=FakeEvents(), atc_type_last="", atc_lane_change_state_last=None)
+  sd = SimpleNamespace(sm=FakeSM(), events=FakeEvents(), atc_type_last="", atc_lane_change_state_last=None, off_route_until=0, enabled=True)
   return sd
 
 
 def step(sd, **kw):
   sd.sm.set(**kw)
+  sd.sm.frame += 1
   sd.events.names = []
   SelfdriveD.update_atc_events(sd)
   return sd.events.names
@@ -65,3 +67,22 @@ def test_turn_start():
   assert step(sd, atc_type="turn right") == []
   assert step(sd, atc_type="none") == []
   assert step(sd, atc_type="turn left prepare") == []
+
+
+def test_turn_taken_back_off_the_route():
+  sd = make()
+  step(sd, atc_type="atc right")
+  assert step(sd, atc_type="turn right") == [EventName.audioTurn]
+  assert step(sd, atc_type="turn right canceled") == [EventName.s20TurnOffRoute]
+  shown = [step(sd, atc_type="turn right canceled") for _ in range(500)]
+  assert 390 <= sum(EventName.s20TurnOffRoute in names for names in shown) <= 400  # 4 s, once
+  assert step(sd, atc_type="turn right") == []  # asked for again without the voice
+  sd.enabled = False
+  step(sd, atc_type="none")
+  assert step(sd, atc_type="turn right canceled") == []
+
+
+def test_fork_canceled_by_the_driver_has_no_route_alert():
+  sd = make()
+  step(sd, atc_type="fork right")
+  assert step(sd, atc_type="fork right canceled") == []

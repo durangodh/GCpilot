@@ -119,7 +119,7 @@ class DesireHelper:
         self.atc_active = 1
         if atc_type in ATC_TURNS:
           self.blinker_ignore = False
-    else:
+    elif not (self.atc_active == 2 and atc_type.endswith(" canceled")):  # what the driver took back stays so when it is asked for again
       self.atc_active = 0
 
     self.atc_lamp_conflict = BLINKER_NONE

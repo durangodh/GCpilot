@@ -105,7 +105,7 @@ def test_whose_slowdown_it_is(atc_kph, nav_kph, set_kph, expected):
   planner = LongitudinalPlanner(car.CarParams.new_message(openpilotLongitudinalControl=True))
   planner.signal_display = None
   planner.s20_navi = SimpleNamespace(apply=lambda set_ms, *args: (min(set_ms, nav_kph / 3.6), None))
-  planner.atc = SimpleNamespace(update=lambda cs, highway: atc_kph, atcType='none', xDistToTurn=0., xTurnInfo=-1, active=False)
+  planner.atc = SimpleNamespace(update=lambda cs, highway, model: atc_kph, atcType='none', xDistToTurn=0., xTurnInfo=-1, active=False)
   sm = messaging.SubMaster(['carState', 'modelV2'])
   planner.update_nav(sm, SimpleNamespace(), set_kph)
   assert planner.atc_slowdown is expected

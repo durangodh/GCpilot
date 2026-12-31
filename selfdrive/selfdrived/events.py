@@ -1089,6 +1089,12 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: s20_noo_turn_alert,
   },
 
+  # an auto turn was taken back: the model goes another way than the nav app's route (s20/navi/route_check.py)
+  EventName.s20TurnOffRoute: {
+    ET.PERMANENT: Alert("내비 경로와 다른 길", "핸들을 잡고 직접 운전하세요", AlertStatus.userPrompt, AlertSize.mid,
+                        Priority.MID, VisualAlert.none, AudibleAlert.prompt, .1),
+  },
+
   # the reference's ATC voice cues
   EventName.audioLaneChange: {
     ET.WARNING: EngagementAlert(AudibleAlert.laneChange),

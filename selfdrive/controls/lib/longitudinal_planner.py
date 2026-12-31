@@ -479,7 +479,7 @@ class LongitudinalPlanner:
     atc_type, x_dist, x_info, active = "", 0.0, -1, 0
     if self.atc is not None:
       try:
-        atc_kph = self.atc.update(cs, highway=suspended)
+        atc_kph = self.atc.update(cs, highway=suspended, model=sm['modelV2'] if turn_ok else None)
         cap_kph = min(cap_kph, atc_kph)
         self.atc_slowdown = atc_kph < min(self.nav_cap_kph, v_cruise_kph)
         self.nav_cap_kph = min(self.nav_cap_kph, atc_kph)  # and the auto turn control's slowdown

@@ -374,7 +374,10 @@ def noo_fields(sm, noo_on=None, set_kph=0.0):
       return out
     n = sm["s20Noo"]
     out["nooMode"] = 1
-    out["noo"] = {"dir": 0, "cur": 0, "tgt": 0, "cam": 0, "map": 0, "reason": str(n.nooLaneChangeReason)[:24],
+    reason = str(n.nooLaneChangeReason)
+    if reason.startswith("turn ") and reason.endswith(" canceled"):
+      reason = ""  # the app reads "canceled" as a fork's; the driver gets the alert
+    out["noo"] = {"dir": 0, "cur": 0, "tgt": 0, "cam": 0, "map": 0, "reason": reason[:24],
                   "cancel": bool(n.nooDriverCancel)}
     if n.active:
       out["atcMode"] = 1

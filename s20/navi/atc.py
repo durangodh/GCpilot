@@ -7,6 +7,7 @@ Each planner cycle AutoTurn.update gives the reference's gcMan turn fields:
   xDistToTurn m to the maneuver point, carried on by ego's speed between the app's updates (the reference counts it
               down by the distance travelled and takes the app's value whenever one comes)
   atcType     "turn left/right", "atc left/right", "fork left/right" (+ " prepare" / " canceled"), "straight", "none"
+              a fork is canceled by the driver's wheel, a turn while the model's path is not the route's (route_check.py)
   atc_desired km/h, the speed for the current and the next maneuver (250 none)
 The reference's AutoTurnControl (0 off, 1 steering (lane change / turn), 2 steering and speed, 3 speed only) from the
 switch AutoTurnControl (on / off) and AutoTurnControlMode (0 steering, 1 speed, 2 steering and speed), on request.
@@ -21,6 +22,7 @@ import time
 import numpy as np
 
 from s20.navi.params_extra import atc_mode
+from s20.navi.route_check import RouteCheck
 
 # the reference's _update_tbt table (TMAP turn types)
 TURN_TYPE_MAPPING = {
@@ -85,6 +87,8 @@ ATC_ADAPTIVE_KEEP_RATIO = 0.8        # keep at least 80% of the approach speed t
 ATC_ADAPTIVE_MIN_KPH = 50.0          # never target below this on controlled-access roads
 ATC_ADAPTIVE_MAIN_LIMIT_RATIO = 0.6
 ATC_APPROACH_LATCH_DIST_M = 400.0    # approach speed is frozen inside this distance (before ATC braking starts)
+NEXT_TURN_JUMP_M = 40.0              # the app's distance grows by more than this: the next turn
+ROUTE_READ_S = 0.2                   # how often the route line is looked at
 DIST_TRAVEL_MAX_S = 1.0              # one cycle's distance travelled is counted for at most this long
 
 
@@ -147,6 +151,11 @@ class AutoTurn:
     self.atc_paused = False
     self.atc_approach = None
 
+    self.route_check = RouteCheck()
+    self.turn_id = 0  # counts the turns
+    self.next_route_read = 0.0
+    self.check_t = None
+
   def _read_params(self, now):
     if now < self.next_params:
       return
@@ -186,10 +195,13 @@ class AutoTurn:
       key = (turn_type, distance, next_type, next_dist)
       if key != self.app_key:  # a new value from the app (they resend an unchanged one)
         self.app_key = key
+        last_info = self.xTurnInfo
         self.nTBTNextRoadWidth = float(state.get("next_road_width") or 0.0)
         _, _, self.xTurnInfo = turn_info(turn_type, bool(state.get("tollgate")))
         _, _, self.xTurnInfoNext = turn_info(next_type, bool(nxt.get("tollgate"))) if nxt else ("", "", -1)
         if distance > 0 and self.xTurnInfo > 0:
+          if self.xTurnInfo != last_info or distance > self.xDistToTurn + NEXT_TURN_JUMP_M:
+            self.turn_id += 1
           self.xDistToTurn = distance
         if next_dist > 0 and self.xTurnInfoNext > 0:
           self.xDistToTurnNext = next_dist + distance
@@ -293,8 +305,22 @@ class AutoTurn:
 
     return atc_desired, atc_type, atc_speed, atc_dist
 
-  def update(self, carstate, highway=False, now=None):
-    """-> atc_desired km/h (250 none); fills xTurnInfo, xDistToTurn, atcType"""
+  def _check_route(self, state, carstate, model, now):
+    """-> what is wrong with the way the model takes in the turn ahead, "" nothing or not known (route_check.py)"""
+    dt = 0.0 if self.check_t is None else max(0.0, min(0.2, now - self.check_t))
+    self.check_t = now
+    if model is None or self.xTurnInfo not in (1, 2) or not self.atcType.startswith(("turn ", "atc ")) or not len(model.orientationRate.z):
+      self.route_check.reset()
+      return ""
+    window = None
+    if now >= self.next_route_read and state.get("route_fresh"):
+      self.next_route_read = now + ROUTE_READ_S
+      window = self.route._route_window(state)
+    return self.route_check.update(-1 if self.xTurnInfo == 1 else 1, self.turn_id, self.xDistToTurn, window, float(carstate.vEgo),
+                                   float(model.orientationRate.z[0]), model.position.x, model.position.y, dt, bool(carstate.steeringPressed))
+
+  def update(self, carstate, highway=False, now=None, model=None):
+    """-> atc_desired km/h (250 none); fills xTurnInfo, xDistToTurn, atcType; model: modelV2, None if there is no fresh one"""
     now = time.monotonic() if now is None else now
     self._read_params(now)
     v_ego = float(carstate.vEgo)
@@ -316,6 +342,13 @@ class AutoTurn:
 
     if atc_mode not in [1, 2]:    # auto turn control
       self.atcType = "none"
+    try:
+      off_route = self._check_route(state, carstate, model, now)
+    except Exception:
+      self.route_check.reset()
+      off_route = ""
+    if off_route and self.atcType.startswith("turn "):
+      self.atcType += " canceled"  # nobody asks the model for this turn; the car stays slow, the driver is told (selfdrived)
 
     self.atc_desired = float(min(atc_desired, atc_desired_next))
     return self.atc_desired

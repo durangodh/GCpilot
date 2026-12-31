@@ -57,6 +57,7 @@ IGNORED_SAFETY_MODES = (SafetyModel.silent, SafetyModel.noOutput)
 
 # nPilotOS: warn when the phone's battery is at this level or below and not charging
 PHONE_BATTERY_LOW_PERCENT = 10
+OFF_ROUTE_ALERT_S = 4.0  # s, an auto turn was taken back: the model goes another way than the route
 
 
 def read_power_supply_int(name: str) -> int | None:
@@ -141,6 +142,7 @@ class SelfdriveD:
     self.active = False
     self.mismatch_counter = 0
     self.atc_type_last = ""  # the reference's ATC voice cues (update_atc_events)
+    self.off_route_until = 0  # frame, the auto turn was taken back: not the nav app's route
     self.atc_lane_change_state_last = None
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
@@ -582,12 +584,17 @@ class SelfdriveD:
       self.atc_lane_change_state_last = meta.laneChangeState
     if self.sm.alive['gcMan']:
       atc_type = self.sm['gcMan'].atcType
+      if atc_type.startswith("turn ") and atc_type.endswith(" canceled"):  # by s20/navi/route_check.py
+        if not self.atc_type_last.endswith(" canceled"):
+          self.off_route_until = self.sm.frame + int(OFF_ROUTE_ALERT_S / DT_CTRL)
+      if self.enabled and self.sm.frame < self.off_route_until:
+        self.events.add(EventName.s20TurnOffRoute)
       if atc_type != self.atc_type_last:
         if "prepare" not in atc_type and "prepare" in self.atc_type_last: # fork left/right prepare -> fork left/right
           pass
         elif "prepare" in atc_type:
           pass
-        elif "turn" in atc_type and "turn" not in self.atc_type_last:   # fork left/right -> turn left/right
+        elif "turn" in atc_type and not atc_type.endswith("canceled") and "turn" not in self.atc_type_last:   # fork left/right -> turn left/right
           self.events.add(EventName.audioTurn)
         self.atc_type_last = atc_type
 

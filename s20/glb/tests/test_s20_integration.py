@@ -202,6 +202,25 @@ class TestS20Wiring(unittest.TestCase):
     self.run_frames(dh, 3, cs=carstate(20), cm=cm)  # the next one
     self.assertEqual(dh.desire, D.turnRight)
 
+  def test_taken_back_by_the_driver_stays_so_through_a_route_check(self):
+    dh = self.helper()
+    self.run_frames(dh, 10, cs=carstate(20))
+    self.run_frames(dh, 3, cs=carstate(20), cm=gc_man("turn right", 25, 2))
+    cs = carstate(20)
+    cs.steeringPressed, cs.steeringTorque = True, 150.0
+    self.run_frames(dh, 1, cs=cs, cm=gc_man("turn right", 25, 2))
+    self.run_frames(dh, 10, cs=carstate(20), cm=gc_man("turn right canceled", 20, 2))
+    self.run_frames(dh, 10, cs=carstate(20), cm=gc_man("turn right", 15, 2))
+    self.assertEqual(dh.desire, D.none)
+
+  def test_the_route_check_ends_the_turn(self):
+    dh = self.helper()
+    self.run_frames(dh, 10, cs=carstate(20))
+    self.run_frames(dh, 3, cs=carstate(20), cm=gc_man("turn right", 25, 2))
+    self.assertEqual(dh.desire, D.turnRight)
+    self.run_frames(dh, 1, cs=carstate(20), cm=gc_man("turn right canceled", 20, 2))
+    self.assertEqual((dh.desire, atc_lamp(dh)), (D.none, (0, 0)))
+
   def test_own_lamp_is_not_the_drivers(self):
     # right, then left at once: the right lamp goes on for a moment after the first turn and is not against the second
     dh = self.helper()
