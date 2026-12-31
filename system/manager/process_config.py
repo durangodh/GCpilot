@@ -57,9 +57,12 @@ def not_long_maneuver(started: bool, params: Params, CP: car.CarParams) -> bool:
 def qcomgps(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and not ublox_available()
 
+def parallax(params: Params) -> bool:
+  return params.get("ParallaxMode", return_default=True) > 0 and bool(params.get("JetlinkAddress"))
+
 def microphone(started: bool, params: Params, CP: car.CarParams) -> bool:
-  # without CABIN_NOISE_VOLUME only audio recording (loggerd, feedbackd) needs micd
-  return iscar(started, params, CP) and (CABIN_NOISE_VOLUME or params.get_bool("RecordAudio") or params.get_bool("RecordAudioFeedback"))
+  # without CABIN_NOISE_VOLUME only audio recording (loggerd, feedbackd) and Parallax (selfdrive/modeld/parallax, nothing kept) need micd
+  return iscar(started, params, CP) and (CABIN_NOISE_VOLUME or parallax(params) or params.get_bool("RecordAudio") or params.get_bool("RecordAudioFeedback"))
 
 def always_run(started: bool, params: Params, CP: car.CarParams) -> bool:
   return True

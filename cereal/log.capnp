@@ -1354,6 +1354,12 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   tFollow @56 :Float32;
   desiredDistance @57 :Float32;
   myDrivingMode @58 :UInt8;           # 1 eco, 2 safe, 3 normal, 4 high
+  # GC pilot: the small network beside the big model (selfdrive/controls/lib/parallax_pilot.py)
+  parallaxState @59 :UInt8;           # parallax_auto.py NONE ..: 0 not used, 1 off, 2 ready, 3 .. 7 drives, 8 no forecast
+  parallaxLower @60 :Bool;            # it holds the plan down now
+  parallaxSteer @61 :Bool;            # its curvature is to be steered (controlsd)
+  parallaxLaneCurvature @62 :Float32; # 1/m, + right: added to it toward the lane's middle
+  parallaxJetson @63 :Bool;           # the Jetson works it out, else the phone
 
 
   solverExecutionTime @35 :Float32;

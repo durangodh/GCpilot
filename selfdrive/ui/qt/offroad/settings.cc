@@ -976,7 +976,7 @@ JetlinkPanel::JetlinkPanel(QWidget *parent) : ListWidget(parent) {
                             tr("The driving model that the inference device runs. Changed only while the car stands still. It lists the models of the last connection; one that is not ready yet is prepared once, for some minutes, and the built-in model drives meanwhile."), this);
   connect(model, &ButtonControl::clicked, this, &JetlinkPanel::selectModel);
   addItem(model);
-  addItem(new HudChoice("ParallaxMode", tr("Parallax"), tr("A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. Record: it is only recorded. Slow down: it may also slow the car down more, never speed up or steer. It can brake for nothing and it can miss people and red lights: watch the road. Default Off"), {tr("Off"), tr("Record"), tr("Slow down")}, {0, 1, 2}));
+  addItem(new HudChoice("ParallaxMode", tr("Parallax"), tr("A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. From Speed on it drives only after a tap on its button on the driving screen, off at every start. Record: only recorded. Speed: it slows down and stops more, never faster than the plan. Steering: speed and steering, all the time. Auto: both only at red lights, turns, forks and right after a red light, and a little more braking in the city for curves and standing cars. It listens to the microphone too; the sound is not kept. It can brake or turn wrongly and miss people and red lights: watch the road and keep your hands on the wheel. Default Off"), {tr("Off"), tr("Record"), tr("Speed"), tr("Steering"), tr("Auto")}, {0, 1, 2, 3, 4}));
 
   hub = new JetlinkHub(this);
   addItem(hub);

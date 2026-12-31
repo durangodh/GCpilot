@@ -292,7 +292,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"CurveCenter", {PERSISTENT, BOOL, "1"}},  // a light push to the lane's middle in curves (curve_center.py)
     {"Autospeed", {PERSISTENT, BOOL, "1"}},  // the driving model sets the speed too; off: the car ahead and the set speed only
-    {"ParallaxMode", {PERSISTENT, INT, "0"}},  // selfdrive/modeld/parallax with its model on the Jetson: 0 off, 1 recorded only, 2 slows down too
+    {"ParallaxMode", {PERSISTENT, INT, "0"}},  // selfdrive/modeld/parallax with its model on the Jetson: 0 off, 1 recorded only, 2 slows down and stops, 3 steers too, 4 by itself where it helps
+    {"ParallaxOn", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BOOL, "0"}},  // the button on the driving screen (2 .. 4), off at every start
     {"LeadCatchup", {PERSISTENT, BOOL, "1"}},  // follow a radar lead that pulls away while the model holds its speed
     {"TunnelGapPercent", {PERSISTENT, INT, "20"}},  // % more following distance in a tunnel, 0 none
     {"CurveExtraBrake", {PERSISTENT, INT, "50"}},  // 0.01 m/s^2 more braking for a sharp curve (nTune, Curve), the phone ROM's 0.5

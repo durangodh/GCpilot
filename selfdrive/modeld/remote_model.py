@@ -155,6 +155,7 @@ class RemoteModel:
     self.choice = ModelChoice(params) if params is not None else None
     self.active = False
     self.model_name = ''
+    self.server: str | None = None  # the connected server's address
     self.history_valid = False
     # set by the link thread while it is None, taken away by the frame thread only
     self.link: tuple | None = None
@@ -257,6 +258,7 @@ class RemoteModel:
       check_spec(spec, self.input_shapes, self.output_slices)
       client.want_hidden = spec.sha256 == PARALLAX_SHA  # it reads the features that stay on the server else (selfdrive/modeld/parallax)
       self.model_name = short_name(name)
+      self.server = host if transport is TcpTransport else None
     except BaseException:
       client.close()
       raise

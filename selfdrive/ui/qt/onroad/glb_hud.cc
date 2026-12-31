@@ -405,6 +405,8 @@ void GlbHudRenderer::readParams() {
   show_path_status_color = paramInt(params, "ShowPathStatusColor", 1);
   external_model = !params.get("JetlinkAddress").empty();
   external_model_status = params.get("JetlinkStatus");
+  parallax_mode = paramInt(params, "ParallaxMode", 0);
+  parallax_on = params.getBool("ParallaxOn");
 
   // the server's sensors, once a second from modeld (selfdrive/modeld/remote_model.py STATE_FILE)
   external_fresh = false;
@@ -1235,6 +1237,9 @@ const BatteryText &batteryText() {
 }
 
 QRect record_button_rect;  // the car between the tyre pressures, in the camera view's pixels
+QRect parallax_button_rect;  // the Parallax button under the Jetson box, a little larger than drawn
+bool parallax_shown_on = false;  // what it shows now: the next tap turns it over
+uint64_t parallax_tapped_at = 0;
 QRect personality_button_rect;  // the driving personality button, a little larger than drawn, in the camera view's pixels
 // the personality a tap set, used for the next tap for a second (selfdrived reads the setting every 0.1 s)
 int personality_tapped = -1;
@@ -1256,6 +1261,16 @@ QColor GlbHudRenderer::statusColor(const UIState &s) {
 QRect GlbHudRenderer::recordButtonRect() { return record_button_rect; }
 
 QRect GlbHudRenderer::personalityButtonRect() { return personality_button_rect; }
+
+QRect GlbHudRenderer::parallaxButtonRect() { return parallax_button_rect; }
+
+// GC pilot: a tap lets the small network beside the big model drive with it, or stops it at once (ParallaxOn, read by plannerd
+// four times a second; off again at every start)
+void GlbHudRenderer::toggleParallax() {
+  parallax_shown_on = !parallax_shown_on;
+  parallax_tapped_at = millis_since_boot();
+  Params().putBoolNonBlocking("ParallaxOn", parallax_shown_on);
+}
 
 // GC pilot: a tap on the driving personality button steps it SPORT (aggressive) -> NORMAL (standard) -> ECO (relaxed)
 // -> SPORT into the setting (LongitudinalPersonality), which selfdrived reads every 0.1 s
@@ -1728,6 +1743,7 @@ void GlbHudRenderer::drawInfoLine(QPainter &p) {
     const QRect box(width() - 20 - 300, 204, 300, 282);
     drawCached(p, external_cache, external_last_render, box.adjusted(-4, -4, 4, 4), [&](QPainter &cp) { drawExternalModel(cp, box); });
   }
+  drawParallax(p);
 }
 
 // top line: CPU / GPU load, the battery's V / A and the vehicle's GPS accuracy on the left (on request), the steering
@@ -1860,6 +1876,43 @@ void GlbHudRenderer::drawExternalModel(QPainter &p, const QRect &box) {
   glbFont(p, 28, "Bold");
   p.setPen(says.second);
   p.drawText(QRect(box.x(), y + 6, box.width(), box.bottom() - y - 8), Qt::AlignCenter, QString::fromUtf8(says.first));
+}
+
+// the button of the small network beside the big model (selfdrive/controls/lib/parallax_pilot.py), only while its setting lets it
+// drive: what it does now in a word. States: parallax_auto.py
+void GlbHudRenderer::drawParallax(QPainter &p) {
+  parallax_button_rect = QRect();
+  if (!external_model || parallax_mode < 2) return;
+  const uint64_t now = millis_since_boot();
+  const bool tapped = parallax_tapped_at != 0 && now - parallax_tapped_at < 1200;  // a tap shows at once
+  if (!tapped) parallax_shown_on = parallax_on;
+  const SubMaster &sm = *(uiState()->sm);
+  const auto plan = sm["longitudinalPlan"].getLongitudinalPlan();
+  int state = sm.alive("longitudinalPlan") ? plan.getParallaxState() : 8;
+  if (!parallax_shown_on) state = 1;
+  else if (state <= 1) state = 2;
+
+  static const char *const names[] = {"", "꺼짐", "대기", "켜짐", "교차로", "출발", "커브", "앞차", "준비 중"};
+  const bool active = state >= 3 && state <= 7;
+  const QColor good(74, 222, 128), warn(244, 172, 54), off(170, 170, 170);
+  const QColor c = state == 1 ? off : state == 8 ? warn : active ? good : NEON_CYAN;
+  QString text = QString::fromUtf8(names[std::clamp(state, 0, 8)]);
+  if (active) text += plan.getParallaxLower() ? QString::fromUtf8(" 감속") : plan.getParallaxSteer() ? QString::fromUtf8(" 핸들") : QString();
+
+  const QRect box(width() - 20 - 300, 504, 300, 112);
+  parallax_button_rect = box.adjusted(-16, -10, 16, 16);
+  p.save();
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setPen(QPen(c, 4));
+  p.setBrush(active ? QColor(20, 90, 50, 190) : QColor(0, 0, 0, 130));
+  p.drawRoundedRect(box, 30, 30);
+  glbFont(p, 28, "Regular");
+  p.setPen(QColor(255, 255, 255, 210));
+  p.drawText(QRect(box.x(), box.y() + 8, box.width(), 38), Qt::AlignCenter, QString::fromUtf8("패럴랙스 · ") + (plan.getParallaxJetson() ? QString::fromUtf8("젯슨") : QString("S20")));
+  glbFont(p, 42, "Bold");
+  p.setPen(active ? CT_WHITE : c);
+  p.drawText(QRect(box.x(), box.y() + 46, box.width(), 56), Qt::AlignCenter, text);
+  p.restore();
 }
 
 // GC pilot: the screen recorder's message (still saving / failed) for 2.5 s, right of the left panel

@@ -25,13 +25,13 @@ from openpilot.selfdrive.controls.lib.longitudinal_planner_np import Longitudina
 from openpilot.selfdrive.controls.ntune import ntune_scc_get
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
+from openpilot.selfdrive.controls.lib.parallax_auto import GREEN, RED, YELLOW, Plan
+from openpilot.selfdrive.controls.lib.parallax_pilot import ParallaxPilot
 from openpilot.selfdrive.controls.lib.tunnel import Tunnel
 import cereal.messaging as messaging
 from openpilot.selfdrive.gc.gc_functions import GcPlanner, TrafficState
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
-from openpilot.selfdrive.modeld.parallax import SLOW_DOWN
-
-PARALLAX_MAX_FRAMES = 2  # so old its forecast may be
+PARALLAX_READ_FRAMES = 5  # how often its setting and button are read
 
 
 class RadarStateOverride:
@@ -63,21 +63,25 @@ PUBLISHED = ('output_a_target', 'output_should_stop', 'v_desired_trajectory', 'a
              'j_desired_trajectory', 'fcw', 'output_v_target_now', 'output_j_target_now', 'v_cruise_kph')
 
 
-def parallax_accel(sm):
-  """what the small network beside the big model would do (selfdrive/modeld/parallax), None when it is not to slow the car down.
-  It comes after the frame's modelV2, so this is the last frame's"""
-  p = sm['s20Parallax']
-  fresh = sm.valid['s20Parallax'] and sm.alive['s20Parallax'] and 0 <= sm['modelV2'].frameId - p.frameId <= PARALLAX_MAX_FRAMES
-  return float(p.accel) if fresh and p.mode == SLOW_DOWN and sm['modelV2'].big else None
+def parallax_plan(ref, rom, sm, gc):
+  """this cycle's plan, light and route for the small network beside the big model"""
+  traffic = {TrafficState.red: RED, TrafficState.green: GREEN}.get(gc.trafficState, 0)
+  atc = ref.atc
+  return Plan(a_target=float(rom.output_a_target), should_stop=bool(rom.output_should_stop), fcw=bool(rom.fcw),
+              has_lead=bool(sm['radarState'].leadOne.status), x_state=gc.xState.value, traffic=traffic,
+              color={1: RED, 2: YELLOW, 3: GREEN}.get(ref.nav_signal, traffic), signal_off=bool(gc.signal_suspended),
+              route=atc is not None and atc.active, turn_info=atc.xTurnInfo if atc is not None else -1,
+              turn_dist=float(atc.xDistToTurn) if atc is not None else 0., atc_type=atc.atcType if atc is not None else "none",
+              turn_speed=ref.v_turn_speed)
 
 
-def publish_rom_plan(ref, rom, sm, pm, gc, planner_execution_time, v_cruise_kph):
+def publish_rom_plan(ref, rom, sm, pm, gc, planner_execution_time, v_cruise_kph, accel=None, should_stop=None):
   """the phone ROM's plan, published with the reference planner's message (its set speed, nav and signal fields);
-  the reference planner starts its next plan from what was sent"""
+  the reference planner starts its next plan from what was sent. accel, should_stop: in place of the plan's"""
   kept = {k: getattr(ref, k) for k in PUBLISHED}
   action_t = ntune_scc_get('longActuatorDelay') + DT_MDL
-  ref.output_a_target = float(rom.output_a_target)
-  ref.output_should_stop = bool(rom.output_should_stop)
+  ref.output_a_target = float(rom.output_a_target if accel is None else accel)
+  ref.output_should_stop = bool(rom.output_should_stop if should_stop is None else should_stop)
   ref.v_desired_trajectory = rom.v_desired_trajectory
   ref.a_desired_trajectory = rom.a_desired_trajectory
   ref.j_desired_trajectory = rom.j_desired_trajectory
@@ -109,6 +113,8 @@ def main():
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP)
   planner_np = LongitudinalPlannerNp(CP)
+  longitudinal_planner.parallax = parallax = ParallaxPilot()
+  parallax_mode, parallax_on = 0, False
   stopping_lead_filter = StoppingLeadFilter()
   tunnel = Tunnel(DT_MDL)
 
@@ -151,9 +157,14 @@ def main():
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
       planner_np.update(sm, v_cruise_kph, gc.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
                         tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo),
-                        longitudinal_planner.nav_a_min, parallax_accel(sm))
+                        longitudinal_planner.nav_a_min)
+      if model_frame % PARALLAX_READ_FRAMES == 0:
+        parallax_mode, parallax_on = params.get("ParallaxMode", return_default=True), params.get_bool("ParallaxOn")
+      # after the plan, which does not go on from it
+      accel, should_stop = parallax.update(sm, time.monotonic(), parallax_mode, parallax_on, planner_np.autospeed,
+                                           parallax_plan(longitudinal_planner, planner_np, sm, gc))
       planner_execution_time = time.monotonic() - planner_start
-      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, gc, planner_execution_time, v_cruise_kph)
+      publish_rom_plan(longitudinal_planner, planner_np, planner_sm, pm, gc, planner_execution_time, v_cruise_kph, accel, should_stop)
       gc_man = messaging.new_message('gcMan')
       gc_man.valid = True
       longitudinal_planner.fill_gc_man(gc_man.gcMan)

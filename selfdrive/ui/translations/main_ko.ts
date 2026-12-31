@@ -8,16 +8,24 @@
         <translation>패럴랙스</translation>
     </message>
     <message>
-        <source>A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. Record: it is only recorded. Slow down: it may also slow the car down more, never speed up or steer. It can brake for nothing and it can miss people and red lights: watch the road. Default Off</source>
-        <translation>젯슨의 빅모델 옆에서 함께 보는 작은 모델이에요. 위에서 Springbok Parallax를 골랐을 때만 동작해요. 기록: 기록만 하고 운전에는 안 써요. 감속: 필요하면 속도를 더 줄여요. 속도를 올리거나 핸들을 돌리지는 않아요. 이유 없이 줄이거나 사람과 빨간불을 놓칠 수 있으니 앞을 꼭 보세요. 기본값 끔</translation>
+        <source>A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. From Speed on it drives only after a tap on its button on the driving screen, off at every start. Record: only recorded. Speed: it slows down and stops more, never faster than the plan. Steering: speed and steering, all the time. Auto: both only at red lights, turns, forks and right after a red light, and a little more braking in the city for curves and standing cars. It listens to the microphone too; the sound is not kept. It can brake or turn wrongly and miss people and red lights: watch the road and keep your hands on the wheel. Default Off</source>
+        <translation>젯슨의 빅모델 옆에서 함께 보는 작은 모델이에요. 위에서 Springbok Parallax를 골랐을 때만 동작해요. 속도, 핸들, 자동은 주행 화면의 패럴랙스 버튼을 눌러야 켜지고, 시동을 걸 때마다 꺼져 있어요. 기록: 기록만 해요. 속도: 더 줄이고 멈춰요. 더 빨리 가지는 않아요. 핸들: 속도와 핸들을 계속 맡아요. 자동: 빨간불, 회전, 갈림길, 빨간불 뒤 출발에서만 맡고, 시내 커브와 멈춘 앞차에서는 조금 더 줄여요. 마이크로 주변 소리도 듣지만 저장하지 않아요. 잘못 줄이거나 잘못 돌 수 있고, 사람과 빨간불을 놓칠 수 있어요. 앞을 꼭 보고 핸들을 잡으세요. 기본값 끔</translation>
     </message>
     <message>
         <source>Record</source>
         <translation>기록</translation>
     </message>
     <message>
-        <source>Slow down</source>
-        <translation>감속</translation>
+        <source>Speed</source>
+        <translation>속도</translation>
+    </message>
+    <message>
+        <source>Steering</source>
+        <translation>핸들</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
     </message>
     <message>
         <source>Big model</source>

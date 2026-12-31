@@ -140,6 +140,7 @@ class LongitudinalPlanner:
     self.signal_stop_go = 0
     self.go_left = 0.0
     self.nav_signal = 0
+    self.parallax = None  # plannerd's ParallaxPilot, for the message
     self.s20_navi = None
     self.signal_display = None
     self.atc = None  # the reference's auto turn control from the nav app's guide (s20/navi/atc.py)
@@ -586,5 +587,11 @@ class LongitudinalPlanner:
     longitudinalPlan.trafficState = {1: TrafficState.red.value, 2: TrafficState.green.value}.get(self.signal_stop_go, 0)
     longitudinalPlan.navSignal = self.nav_signal
     longitudinalPlan.signalStopGo = self.signal_stop_go
+    if self.parallax is not None:
+      longitudinalPlan.parallaxState = self.parallax.state
+      longitudinalPlan.parallaxLower = bool(self.parallax.lower)
+      longitudinalPlan.parallaxSteer = bool(self.parallax.steer)
+      longitudinalPlan.parallaxJetson = bool(self.parallax.jetson)
+      longitudinalPlan.parallaxLaneCurvature = float(self.parallax.lane_curvature)
 
     pm.send('longitudinalPlan', plan_send)

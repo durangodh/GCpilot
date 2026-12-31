@@ -1,16 +1,12 @@
-"""selfdrive/modeld/parallax: its forecast on the phone, and what may come of it in the plan"""
+"""selfdrive/modeld/parallax: its forecast on the phone, and what it sees and hears"""
 import json
 import zlib
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
-import pytest
-
-from openpilot.selfdrive.controls import plannerd
-from openpilot.selfdrive.controls.tests.test_planner_np_rom import make_planner, moving_sm
-from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA, RECORD, SLOW_DOWN, WIDTH
-from openpilot.selfdrive.modeld.parallax.drive import ParallaxDrive
+from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA, WIDTH
+from openpilot.selfdrive.modeld.parallax.drive import SideView
+from openpilot.selfdrive.modeld.parallax.network import Frame, ParallaxDrive
 
 rng = np.random.default_rng(3)
 
@@ -19,11 +15,12 @@ def row():
   return rng.normal(0., .5, WIDTH).astype(np.float32)
 
 
-def drive(px, frames, first=10, **kw):
-  out = []
-  for i in range(frames):
-    out.append(px.update(row(), first + i, 10 ** 9 + (first + i) * 50_000_000, 10., 0., False, False, **kw))
-  return out
+def frame(output, frame_id, strips=None):
+  return Frame(output, frame_id, 10 ** 9 + frame_id * 50_000_000, 10., 0., strips=strips)
+
+
+def drive(px, frames, first=10, strips=None, audio=None):
+  return [px.update(frame(row(), first + i, strips), audio) for i in range(frames)]
 
 
 def test_a_forecast_after_its_first_frames():
@@ -36,17 +33,17 @@ def test_a_forecast_after_its_first_frames():
 def test_a_late_answer_or_one_missing_frame_goes_on():
   px, last = ParallaxDrive(), row()
   drive(px, 60)
-  assert px.update(last, 70, 10 ** 9 + 70 * 50_000_000, 10., 0., False, False) is not None
-  assert px.update(last, 71, 10 ** 9 + 71 * 50_000_000, 10., 0., False, False) is not None  # the same row again
-  assert px.update(row(), 73, 10 ** 9 + 73 * 50_000_000, 10., 0., False, False) is not None
+  assert px.update(frame(last, 70)) is not None
+  assert px.update(frame(last, 71)) is not None  # the same row again
+  assert px.update(frame(row(), 73)) is not None
 
 
 def test_starts_over_without_the_big_model():
   px = ParallaxDrive()
   drive(px, 60)
-  assert px.update(None, 70, 0, 10., 0., False, False) is None
+  assert px.update(frame(None, 70)) is None
   assert drive(px, 20, first=71) == [None] * 20
-  assert px.update(row()[:18452], 91, 0, 10., 0., False, False) is None  # another model on the server
+  assert px.update(frame(row()[:18452], 91)) is None  # another model on the server
 
 
 def test_an_error_does_not_reach_the_driving_model():
@@ -54,7 +51,7 @@ def test_an_error_does_not_reach_the_driving_model():
   drive(px, 60)
   bad = row()
   bad[5000] = np.nan
-  assert px.update(bad, 70, 10 ** 9 + 70 * 50_000_000, 10., 0., False, False) is None
+  assert px.update(frame(bad, 70)) is None
   assert px.retry_at > 0
 
 
@@ -63,33 +60,35 @@ def test_the_jetson_script_makes_the_model_that_is_expected():
   assert json.loads(head)['result'] == PARALLAX_SHA
 
 
-def plan(parallax_accel, v_ego=10., autospeed=True):
-  planner = make_planner()
-  planner.gap_read_t, planner.autospeed = 1e9, autospeed
-  for _ in range(40):
-    sm = moving_sm(False, v_ego)
-    sm['radarState'].leadOne.status = False
-    planner.update(sm, parallax_accel=parallax_accel)
-  return planner.output_a_target
+def same_drive(**kw):
+  """the forecasts of one drive"""
+  global rng
+  rng = np.random.default_rng(3)
+  return [f.accel for f in drive(ParallaxDrive(), 60, **kw)[35:]]
 
 
-def test_it_only_slows_down():
-  assert plan(-1.) == pytest.approx(-1.) and plan(None) > 0.
-  assert plan(1.9) == plan(None)  # never more than the plan
-  assert plan(-3.5) == pytest.approx(-2.)  # not harder than this by itself
+def test_the_sides_and_the_sound_count():
+  plain = same_drive()
+  assert same_drive() == plain
+  strips = rng.integers(0, 255, (2, 80, 80), np.uint8)
+  assert same_drive(strips=strips) != plain
+  sound = rng.normal(-5., 2., (16, 128)).astype(np.float32), np.ones(16, bool)
+  assert same_drive(audio=sound) != plain
+  assert same_drive(audio=(sound[0], np.zeros(16, bool))) == plain  # nothing heard
 
 
-def test_it_does_not_hold_the_car_or_drive_without_autospeed():
-  assert plan(-1., v_ego=1.) == plan(None, v_ego=1.)
-  assert plan(-1., autospeed=False) == plan(None, autospeed=False)
+def test_the_side_views():
+  class Buf:
+    width, height, stride = 1920, 1440, 1984
+    data = np.full(1984 * 1440 * 3 // 2, 128, np.uint8)
+  luma = Buf.data[:1984 * 1440].reshape(1440, 1984)
+  luma[:, :960], luma[:, 960:] = 60, 200
+  strips = SideView().read(Buf, np.array([[716., 0., 956.], [0., 716., 749.], [0., 0., 1.]]), np.zeros(3))
+  assert strips.shape == (2, 80, 80) and strips.dtype == np.uint8
+  assert strips[0, 40, -1] < 70 < 190 < strips[1, 40, 0]
+  assert strips[0, 40, 0] == strips[1, 40, -1] == 0  # past the picture's edge
 
 
-@pytest.mark.parametrize('mode, frame, valid, big, used', [
-  (SLOW_DOWN, 99, True, True, True), (RECORD, 99, True, True, False), (SLOW_DOWN, 90, True, True, False),
-  (SLOW_DOWN, 99, False, True, False), (SLOW_DOWN, 99, True, False, False)])
-def test_what_reaches_the_plan(mode, frame, valid, big, used):
-  class SM(dict):
-    pass
-  sm = SM(s20Parallax=SimpleNamespace(mode=mode, frameId=frame, accel=-1.), modelV2=SimpleNamespace(frameId=100, big=big))
-  sm.valid = sm.alive = {'s20Parallax': valid}
-  assert plannerd.parallax_accel(sm) == (-1. if used else None)
+def test_a_side_view_that_fails_is_left_out():
+  side = SideView()
+  assert side.read(None, np.eye(3), np.zeros(3)) is None and side.retry_at > 0
