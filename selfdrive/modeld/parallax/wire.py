@@ -8,7 +8,7 @@ from openpilot.selfdrive.modeld.parallax import WIDTH
 from openpilot.selfdrive.modeld.parallax.network import Forecast, Frame
 
 PORT = 5601
-VERSION = 2  # another one whenever the messages or the network change
+VERSION = 3  # another one whenever the messages or the network change
 HELLO = struct.pack('<4sI', b'NPLX', VERSION)
 REQUEST = struct.Struct('<B7xqqdd4?4x')  # what follows, frame, time, speed, curvature, blinkers, blind spots
 ANSWER = struct.Struct('<q??6xddd')      # frame, there is a forecast, stop, accel, curvature, s
