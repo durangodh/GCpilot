@@ -157,6 +157,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     audioLaneChange @118;  # the reference's ATC voice cues (selfdrived update_atc_events)
     audioTurn @119;
     externalModelLost @120;
+    s20SignalReady @122;  # the light lets the car go and the driver is to press the gas (SignalStart 1)
     s20TurnOffRoute @121;  # the driving model's path in an auto turn is not the nav app's route (s20/navi/route_check.py)
 
     soundsUnavailableDEPRECATED @47;
@@ -1338,7 +1339,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   # GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
   xState @42 :UInt8;        # the reference planner's XState: 0 lead, 1 cruise, 2 e2eCruise, 3 e2eStop, 4 e2ePrepare, 5 e2eStopped, 6 e2eStopPrepare
   trafficState @43 :UInt8;  # the model's plan: 0 off, 1 red, 2 green
-  signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s)
+  signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s), 3 a green: the driver's gas starts
   navSignal @45 :UInt8;     # the nav app's signal for ego's way (straight, or left turning left): 0 none, 1 red, 2 yellow, 3 green
   autoGap @46 :UInt8;       # GC pilot: the distance button's gap 1..4 (s20/controls/cruise_gap.py)
   personalityStep @47 :UInt8;  # GC pilot: the driving personality 1..4 (cruise_gap.py GAP_NAMES)

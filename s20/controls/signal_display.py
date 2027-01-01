@@ -99,6 +99,7 @@ class SignalDisplay:
     self.red_latched = False
     self.clear_count = 0
     self.left_turn = False
+    self.nav_distance = -1.0
     self.motorway = False
 
   # ---- reference check_model_stopping ----
@@ -171,7 +172,15 @@ class SignalDisplay:
     way, left turning, and the motorway road category (no model light there)"""
     self.left_turn = bool(self._left_turn_guidance())
     self.nav_phase = nav_phase(self.route, self.left_turn or CS.leftBlinker)
+    self.nav_distance = self._nav_distance()
     self.motorway = on_motorway(self.route)
+
+  def _nav_distance(self):
+    """m to the nav app's signal, -1 without one"""
+    try:
+      return float(self.route.state["signal"]["distance"]) if self.nav_phase is not None else -1.0
+    except Exception:
+      return -1.0
 
   @property
   def nav_signal(self) -> int:

@@ -3634,6 +3634,26 @@ This may take up to a minute.</source>
 <context>
     <name>CruisePanel</name>
     <message>
+        <source>Traffic light</source>
+        <translation>신호등</translation>
+    </message>
+    <message>
+        <source>Start at a light</source>
+        <translation>신호 출발</translation>
+    </message>
+    <message>
+        <source>Notice only</source>
+        <translation>알림만</translation>
+    </message>
+    <message>
+        <source>Standing first in line at a light, no car ahead. Auto: starts once the driving model wants to go for a second without a break, and never while the nav app says red for your way. Notice only: a sound at the green, the gas pedal starts. The model looks at the whole picture and can take a pedestrian light for its own: watch the light yourself. Default Auto</source>
+        <translation>신호에서 맨 앞에 섰을 때(앞차 없음)예요. 자동: 주행 모델이 1초 넘게 계속 가려고 할 때 출발하고, 내비가 내 방향을 빨간불이라고 하면 출발하지 않아요. 알림만: 초록불이면 소리로 알려주고, 가속 페달을 밟아야 출발해요. 주행 모델은 화면 전체를 보고 판단해서 횡단보도 신호등을 내 신호로 착각할 수 있어요. 신호등은 꼭 직접 보세요. 기본값 자동</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>자동</translation>
+    </message>
+    <message>
         <source>Auto resume</source>
         <translation>자동 재개</translation>
     </message>

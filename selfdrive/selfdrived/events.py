@@ -1085,6 +1085,11 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
                         Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1),
   },
 
+  EventName.s20SignalReady: {
+    ET.PERMANENT: Alert("초록불 · 가속 페달을 밟으세요", "", AlertStatus.normal, AlertSize.small,
+                        Priority.LOW, VisualAlert.none, AudibleAlert.prompt, .1),
+  },
+
   EventName.s20NooTurn: {
     ET.PERMANENT: s20_noo_turn_alert,
   },

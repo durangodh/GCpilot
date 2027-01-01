@@ -232,6 +232,8 @@ class SelfdriveD:
         self.events.add(EventName.s20SignalStop)
       elif signal == 2:
         self.events.add(EventName.s20SignalGo)
+      elif signal == 3:
+        self.events.add(EventName.s20SignalReady)
 
     noo = self.sm['s20Noo']
     noo_fresh = self.sm.recv_frame['s20Noo'] > 0 and (self.sm.frame - self.sm.recv_frame['s20Noo']) * DT_CTRL < 0.5

@@ -181,7 +181,8 @@ class LongitudinalPlannerNp:
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0):
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0, hold=False):
+    """hold: the car stands at a light and may not start yet (signal_start.py)"""
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -231,7 +232,7 @@ class LongitudinalPlannerNp:
       self.t_follow_gap = read_t_follow(self.params, self.gap)
       self.curve_speed.max_offset = read_curve_brake(self.params)
       self.lead_start_part = read_lead_start(self.params)[1]
-    self.update_early_start(sm, lead_follow, green, reset_state)
+    self.update_early_start(sm, lead_follow and not hold, green and not hold, reset_state)
     personality = sm['selfdriveState'].personality
     # of the whole distance, the stop distance too; slowly, so that it neither brakes nor pulls
     extra = self.tunnel_gap * (self.t_follow_gap + ntune_scc_get('stopDistance') / max(v_ego, 10.)) if tunnel else 0.0
@@ -323,6 +324,9 @@ class LongitudinalPlannerNp:
       vel, acc = sm['modelV2'].velocity.x, sm['modelV2'].acceleration.x
       if len(vel) and get_accel_from_plan(vel, acc, ModelConstants.T_IDXS, action_t=action_t, vEgoStopping=STOP_V_EGO)[1]:
         self.output_should_stop = True
+    if hold and not reset_state:
+      self.output_should_stop = True
+      output_a_target = min(output_a_target, 0.)
     a_prev = self.output_a_target
     self.output_a_target = float(np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX))
     self.cruise_speed.follow(a_prev, self.output_a_target)

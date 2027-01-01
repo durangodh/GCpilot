@@ -292,6 +292,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"CurveCenter", {PERSISTENT, BOOL, "1"}},  // a light push to the lane's middle in curves (curve_center.py)
     {"Autospeed", {PERSISTENT, BOOL, "1"}},  // the driving model sets the speed too; off: the car ahead and the set speed only
+    {"SignalStart", {PERSISTENT, INT, "0"}},  // the start from a stop for a light: 0 by itself, 1 a notice only, the gas starts (selfdrive/controls/lib/signal_start.py)
     {"ParallaxMode", {PERSISTENT, INT, "0"}},  // selfdrive/modeld/parallax with its model on the Jetson: 0 off, 1 recorded only, 2 slows down and stops, 3 steers too, 4 by itself where it helps
     {"ParallaxOn", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BOOL, "0"}},  // the button on the driving screen (2 .. 4), not set at every start, which is on
     {"LeadCatchup", {PERSISTENT, BOOL, "1"}},  // follow a radar lead that pulls away while the model holds its speed
