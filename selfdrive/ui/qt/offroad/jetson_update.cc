@@ -36,7 +36,7 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
   layout->setSpacing(26);
 
   QHBoxLayout *top = new QHBoxLayout;
-  QLabel *title = new QLabel(tr("Jetson update"));
+  QLabel *title = new QLabel(tr("Jetson"));
   title->setObjectName("title");
   top->addWidget(title);
   top->addStretch();
@@ -50,6 +50,7 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
   grid->setHorizontalSpacing(60);
   parallax = addPart(grid, 0, tr("Parallax"));
   jetlink = addPart(grid, 1, tr("Jetlink (big model)"));
+  rest = addPart(grid, 2, tr("When the car is off"));
   layout->addLayout(grid);
 
   log = new QLabel;
@@ -67,9 +68,10 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
   buttons->setSpacing(30);
   QPushButton *close_btn = new QPushButton(tr("Close"));
   reboot_btn = new QPushButton(tr("Restart the Jetson"));
+  rest_btn = new QPushButton(tr("When the car is off"));
   update_btn = new QPushButton(tr("Update all"));
   update_btn->setObjectName("go");
-  for (auto *b : {close_btn, reboot_btn, update_btn}) buttons->addWidget(b, 1);
+  for (auto *b : {close_btn, reboot_btn, rest_btn, update_btn}) buttons->addWidget(b, 1);
   layout->addLayout(buttons);
   connect(close_btn, &QPushButton::clicked, this, &QDialog::accept);
   connect(reboot_btn, &QPushButton::clicked, [=]() {
@@ -78,8 +80,8 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
   connect(update_btn, &QPushButton::clicked, [=]() {
     ask("update", tr("Update Parallax and Jetlink on the Jetson? Keep the car parked and the Jetson powered until it is done."), tr("Update"));
   });
-  reboot_btn->setEnabled(false);
-  update_btn->setEnabled(false);
+  connect(rest_btn, &QPushButton::clicked, this, &JetsonUpdateDialog::chooseRest);
+  for (auto *b : {reboot_btn, rest_btn, update_btn}) b->setEnabled(false);
   setText(headline, tr("Looking for the Jetson"), MUTED);
 
   proc = new QProcess(this);
@@ -114,9 +116,42 @@ void JetsonUpdateDialog::ask(const QString &what, const QString &question, const
   }
   if (!ConfirmationDialog::confirm(question, yes, this)) return;
   if (!mayDisturb()) return;  // the question can stay open for long
-  reboot_btn->setEnabled(false);
-  update_btn->setEnabled(false);
+  for (auto *b : {reboot_btn, rest_btn, update_btn}) b->setEnabled(false);
   proc->write((what + "\n").toUtf8());
+}
+
+// the relay cuts a minute later (s20/jetson/jetson_rest.py MINUTES)
+void JetsonUpdateDialog::chooseRest() {
+  const int minutes[] = {0, 4, 9, 14, 19, 29};
+  QStringList options;
+  QString now;
+  for (int m : minutes) {
+    options << (m == 0 ? tr("Off") : tr("After %1 minutes (relay set to %2 minutes)").arg(m).arg(m + 1));
+    if (m == rest_minutes) now = options.last();
+  }
+  const int index = options.indexOf(MultiOptionDialog::getSelection(tr("When the car is off"), options, now, this));
+  if (index < 0 || minutes[index] == rest_minutes) return;
+  ask("rest " + QString::number(minutes[index]),
+      minutes[index] == 0 ? tr("Turn it off? Then the Jetson keeps writing until its power is cut.")
+                          : tr("Is the off-delay relay in the car and set to %1 minutes? The Jetson finishes writing %2 minutes after the car is off, and the relay then cuts the power.")
+                                .arg(minutes[index] + 1).arg(minutes[index]),
+      tr("Set"));
+}
+
+void JetsonUpdateDialog::showRest(const QJsonObject &o) {
+  rest_minutes = o["minutes"].toInt(-1);
+  if (rest_minutes < 0) {
+    setText(rest.version, "", MUTED);
+    setText(rest.state, tr("needs the update"), YELLOW);
+  } else if (rest_minutes == 0) {
+    setText(rest.version, tr("for the off-delay relay"), MUTED);
+    setText(rest.state, tr("off"), MUTED);
+  } else {
+    setText(rest.version, tr("ready for the cut after %1 minutes, relay %2 minutes").arg(rest_minutes).arg(rest_minutes + 1), MUTED);
+    if (o["closed"].isNull()) setText(rest.state, tr("on"), GREEN);
+    else if (o["closed"].toBool()) setText(rest.state, tr("on, last time safely"), GREEN);
+    else setText(rest.state, tr("on, last time cut too early"), YELLOW);
+  }
 }
 
 void JetsonUpdateDialog::readLines() {
@@ -141,8 +176,7 @@ void JetsonUpdateDialog::showPart(const Part &part, const QJsonObject &o, const 
 void JetsonUpdateDialog::show(const QJsonObject &o) {
   const QString link = o["link"].toString(), error = o["error"].toString();
   if (link != "ok") {
-    reboot_btn->setEnabled(false);
-    update_btn->setEnabled(false);
+    for (auto *b : {reboot_btn, rest_btn, update_btn}) b->setEnabled(false);
     if (was_ok && link != "none") {  // while it starts, its services are not there yet
       setText(headline, tr("Waiting for the Jetson"), YELLOW);
     } else if (link == "old") {
@@ -168,6 +202,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   const bool updating = state == "running";
   showPart(parallax, o["parallax"].toObject(), parts["parallax"].toString(), updating);
   showPart(jetlink, o["jetlink"].toObject(), parts["jetlink"].toString(), updating);
+  showRest(o["rest"].toObject());
 
   const int s = o["seconds"].toInt();
   const QString took = s < 60 ? tr("%1 s").arg(s) : tr("%1 min %2 s").arg(s / 60).arg(s % 60);
@@ -190,4 +225,5 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   was_ok = true;
   reboot_btn->setEnabled(!updating);
   update_btn->setEnabled(!updating);
+  rest_btn->setEnabled(!updating && rest_minutes >= 0);
 }

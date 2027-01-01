@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The phone's side of Settings > Jetlink > Jetson update: asks the service on the Jetson (s20/jetson/jetson_updater.py).
 
-It runs while that screen is open: one line of JSON a second to the screen, "update" and "reboot" come from it. The update itself runs on
-the Jetson and goes on without it."""
+It runs while that screen is open: one line of JSON a second to the screen; "update", "reboot" and "rest 4" (jetson_rest.py) come
+from it. The update itself runs on the Jetson and goes on without it."""
 import hashlib
 import json
 import select
@@ -40,10 +40,10 @@ def jetson_address(params):
   return host
 
 
-def ask(host, what, port=PORT):
+def ask(host, what, port=PORT, **more):
   with socket.create_connection((host, port), CONNECT_S) as sock:
     sock.settimeout(ANSWER_S)
-    sock.sendall(json.dumps({'do': what}).encode() + b'\n')
+    sock.sendall(json.dumps({'do': what, **more}).encode() + b'\n')
     with sock.makefile('rb') as f:
       return json.loads(f.readline())
 
@@ -71,13 +71,13 @@ class Watch:
     self.wanted = (JETSON / 'jetlink_version').read_text().strip()
     self.same = {}  # the last answer's files, and what came of it
 
-  def look(self, what='status'):
+  def look(self, what='status', **more):
     """-> what the screen shows. link: "ok", "off" (no Jetson there), "old" (one without the service), "none" (not set)"""
     try:
       host = jetson_address(self.params)
       if host is None:
         return {'link': 'none'}
-      told = ask(host, what)
+      told = ask(host, what, **more)
     except ConnectionRefusedError:
       return {'link': 'old'}
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -94,17 +94,20 @@ class Watch:
 
 
 def main():
-  watch, what = Watch(), 'status'
+  watch, what, more = Watch(), 'status', {}
   while True:
     started = time.monotonic()
-    print(json.dumps({**watch.look(what), 'asked': what}, ensure_ascii=False), flush=True)
-    what = 'status'
+    print(json.dumps({**watch.look(what, **more), 'asked': what}, ensure_ascii=False), flush=True)
+    what, more = 'status', {}
     if select.select([sys.stdin], [], [], max(0., EVERY_S - (time.monotonic() - started)))[0]:
       line = sys.stdin.readline()
       if not line:
         return  # the screen is closed
-      if line.strip() in ('update', 'reboot'):
-        what = line.strip()
+      word, _, number = line.strip().partition(' ')
+      if word in ('update', 'reboot'):
+        what = word
+      elif word == 'rest' and number.isdigit():
+        what, more = word, {'minutes': int(number)}
 
 
 if __name__ == '__main__':

@@ -2,9 +2,10 @@
 """Runs on the Jetson as root (install_parallax.sh sets it up): updates Parallax and Jetlink when the phone asks (Settings > Jetlink >
 Jetson update, system/npilot/jetson_update.py).
 
-One line of JSON comes, one goes back: {"do": "status" | "update" | "reboot"}. Nothing of what comes is run or stored: an update takes this
-project's g_jetson branch and the Jetlink release that its jetlink_version names, from their own addresses. While phones use the big model
-only they may ask. Ubuntu and JetPack are not touched. Needs Python 3 only.
+One line of JSON comes, one goes back: {"do": "status" | "update" | "reboot" | "rest", "minutes": of rest}
+(jetson_rest.py). Nothing else of what comes is used: an update takes this project's g_jetson branch and the Jetlink release that its
+jetlink_version names, from their own addresses. While phones use the big model only they may ask. Ubuntu and JetPack are
+not touched. Needs Python 3 only.
 
 An update is a unit of its own (UNIT), so that it goes on while this service and the others are replaced; its state is in RUN."""
 import functools
@@ -12,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -20,6 +22,11 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+try:
+  from jetson_rest import MINUTES, RestGuard  # beside this file on the Jetson
+except ImportError:
+  from s20.jetson.jetson_rest import MINUTES, RestGuard
 
 PORT = 5602
 BRANCH = 'g_jetson'
@@ -31,9 +38,10 @@ JETLINK = Path('/usr/local/bin/jetlink')
 JETLINK_CONF = Path('/etc/jetlink/install.conf')
 JETLINK_PORT = 5599
 RUN = Path('/run/npilot-update')
+REST = Path('/opt/npilot-update/rest.json')
 UNIT = 'npilot-update-run'
 RELEASE = re.compile(r'v\d+\.\d+\.\d+')
-LINES, LINE_LENGTH = 8, 160  # as the phone has room for
+LINES, LINE_LENGTH = 6, 160  # as the phone has room for
 STARTING_S = 15.  # until systemd shows a new unit
 
 
@@ -141,6 +149,8 @@ def run_update():
 
 # the service
 
+guard = None  # RestGuard
+
 def running():
   """the update's unit is there"""
   return subprocess.run(['systemctl', 'is-active', '--quiet', UNIT]).returncode == 0
@@ -165,6 +175,7 @@ def status():
   if now == 'running' and seconds > STARTING_S and not running():
     now = 'failed'  # it was ended from outside
   return {'state': now, 'seconds': int(seconds), 'parts': state.get('parts', {}), 'lines': last_lines(),
+          'rest': guard.status() if guard else None,
           'parallax': {'version': parallax_version(), 'files': parallax_files()}, 'jetlink': {'version': jetlink_version()}}
 
 
@@ -188,13 +199,15 @@ def driving_phones():
 
 def answer(request, peer):
   do = request.get('do')
-  if do not in ('status', 'update', 'reboot'):
+  if do not in ('status', 'update', 'reboot', 'rest') or (do == 'rest' and (guard is None or request.get('minutes') not in MINUTES)):
     return {'error': 'unknown'}
   if do != 'status':
     phones = driving_phones()
     if phones and peer not in phones:
       return {**status(), 'error': 'in use'}
-    if do == 'update':
+    if do == 'rest':
+      guard.set(request['minutes'])
+    elif do == 'update':
       start_update()
     elif status()['state'] == 'running':
       return {**status(), 'error': 'updating'}
@@ -227,6 +240,10 @@ def serve(sock, address):
 def main():
   if '--run' in sys.argv:
     sys.exit(run_update())
+  global guard
+  guard = RestGuard(REST, running)
+  signal.signal(signal.SIGTERM, lambda *_: (guard.close(), os._exit(0)))
+  threading.Thread(target=guard.run, daemon=True).start()
   server = socket.create_server(('', PORT))
   print('ready on port', PORT, flush=True)
   while True:

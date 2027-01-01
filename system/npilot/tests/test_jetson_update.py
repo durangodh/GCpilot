@@ -119,6 +119,15 @@ def test_only_the_phone_that_drives_may_ask(box):
   assert 'error' not in box.phone.look('reboot') and ['systemctl', '--no-block', 'reboot'] in box.ran
 
 
+def test_what_it_does_when_the_car_is_off(box, tmp_path, monkeypatch):
+  assert box.phone.look()['rest'] is None and box.phone.look('rest', minutes=4) == {'link': 'ok', 'error': 'unknown'}
+  monkeypatch.setattr(jetson, 'guard', jetson.RestGuard(tmp_path / 'rest.json', lambda: False))
+  assert box.phone.look()['rest']['minutes'] == 0
+  assert box.phone.look('rest', minutes=4)['rest']['minutes'] == 4
+  assert box.phone.look('rest', minutes=5)['error'] == 'unknown' and box.phone.look()['rest']['minutes'] == 4
+  assert json.loads((tmp_path / 'rest.json').read_text())['minutes'] == 4
+
+
 @pytest.mark.parametrize('sent', [b'POST /update HTTP/1.1\r\n\r\n', b'[1]\n', b'x' * 5000, b'\n'])
 def test_what_is_not_the_phone(box, sent):
   with socket.create_connection(('127.0.0.1', jetson_update.PORT)) as sock:

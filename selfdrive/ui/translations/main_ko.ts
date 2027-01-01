@@ -4,8 +4,56 @@
 <context>
     <name>JetsonUpdateDialog</name>
     <message>
-        <source>Jetson update</source>
-        <translation>젯슨 업데이트</translation>
+        <source>When the car is off</source>
+        <translation>시동 끈 뒤 보호</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>끄기</translation>
+    </message>
+    <message>
+        <source>After %1 minutes (relay set to %2 minutes)</source>
+        <translation>%1분 뒤 마무리 (릴레이 %2분)</translation>
+    </message>
+    <message>
+        <source>Turn it off? Then the Jetson keeps writing until its power is cut.</source>
+        <translation>보호를 끌까요? 그러면 전기가 끊길 때까지 젯슨이 계속 저장해요.</translation>
+    </message>
+    <message>
+        <source>Is the off-delay relay in the car and set to %1 minutes? The Jetson finishes writing %2 minutes after the car is off, and the relay then cuts the power.</source>
+        <translation>차에 지연 릴레이를 달고 %1분으로 맞췄나요? 시동을 끄고 %2분 뒤에 젯슨이 저장을 마치고, 그다음 릴레이가 전기를 끊어요.</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>정하기</translation>
+    </message>
+    <message>
+        <source>for the off-delay relay</source>
+        <translation>지연 릴레이를 단 차에서 써요</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>꺼짐</translation>
+    </message>
+    <message>
+        <source>ready for the cut after %1 minutes, relay %2 minutes</source>
+        <translation>%1분 뒤 마무리 · 릴레이 %2분</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>켜짐</translation>
+    </message>
+    <message>
+        <source>on, last time safely</source>
+        <translation>켜짐 · 지난번 안전하게 끝남</translation>
+    </message>
+    <message>
+        <source>on, last time cut too early</source>
+        <translation>켜짐 · 지난번 먼저 끊김</translation>
+    </message>
+    <message>
+        <source>Jetson</source>
+        <translation>젯슨 관리</translation>
     </message>
     <message>
         <source>Parallax</source>
@@ -159,16 +207,16 @@
 <context>
     <name>JetlinkPanel</name>
     <message>
-        <source>Jetson update</source>
-        <translation>젯슨 업데이트</translation>
+        <source>Jetson</source>
+        <translation>젯슨 관리</translation>
     </message>
     <message>
         <source>OPEN</source>
         <translation>열기</translation>
     </message>
     <message>
-        <source>Updates Parallax and Jetlink on the Jetson from here and shows how it goes on. The Jetson needs the internet. Ubuntu and JetPack are not updated.</source>
-        <translation>젯슨의 패럴랙스와 Jetlink를 여기서 업데이트하고 진행을 보여줘요. 젯슨이 인터넷에 연결돼 있어야 해요. 우분투와 JetPack은 업데이트하지 않아요.</translation>
+        <source>Updates Parallax and Jetlink on the Jetson and shows how it goes on, and sets what the Jetson does when the car is off. An update needs the internet on the Jetson. Ubuntu and JetPack are not updated.</source>
+        <translation>젯슨의 패럴랙스와 Jetlink를 업데이트하고, 시동을 끈 뒤 젯슨이 안전하게 마무리하도록 정해요. 업데이트하려면 젯슨이 인터넷에 연결돼 있어야 해요. 우분투와 JetPack은 업데이트하지 않아요.</translation>
     </message>
     <message>
         <source>Parallax</source>

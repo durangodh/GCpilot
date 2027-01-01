@@ -61,7 +61,7 @@ main() {
   for file in $FILES; do
     curl -fsSL --retry 3 -o "$new/openpilot/$PX/$file" "$FROM/$PX/$file"
   done
-  for file in parallax_server.py parallax_model.py parallax_model.patch jetson_updater.py; do
+  for file in parallax_server.py parallax_model.py parallax_model.patch jetson_updater.py jetson_rest.py; do
     curl -fsSL --retry 3 -o "$new/$file" "$FROM/s20/jetson/$file"
   done
 
@@ -83,8 +83,10 @@ main() {
   if [ -d "$TO" ]; then sudo mv "$TO" "$TO.old"; fi
   sudo mv "$TO.new" "$TO"
   sudo mkdir -p "$UPDATER"
-  sudo install -m 755 "$new/jetson_updater.py" "$UPDATER/jetson_updater.py.new"
-  sudo mv "$UPDATER/jetson_updater.py.new" "$UPDATER/jetson_updater.py"
+  for file in jetson_rest.py jetson_updater.py; do
+    sudo install -m 755 "$new/$file" "$UPDATER/$file.new"
+    sudo mv "$UPDATER/$file.new" "$UPDATER/$file"
+  done
   rm -rf "$new"
   # Nice: 빅모델에 먼저 양보한다
   sudo tee "$UNIT" >/dev/null <<EOF

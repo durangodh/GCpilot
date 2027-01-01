@@ -1,6 +1,7 @@
 #pragma once
 
-// Settings > Jetlink > Jetson update: the versions on the Jetson, and its update as it goes on (system/npilot/jetson_update.py).
+// Settings > Jetlink > Jetson: its versions, its update as it goes on, and what it does when the car is off
+// (system/npilot/jetson_update.py).
 
 #include <QJsonObject>
 #include <QLabel>
@@ -25,10 +26,13 @@ private:
   void show(const QJsonObject &o);
   void showPart(const Part &part, const QJsonObject &o, const QString &state, bool updating);
   void ask(const QString &what, const QString &question, const QString &yes);
+  void showRest(const QJsonObject &rest);
+  void chooseRest();
 
   QProcess *proc;
-  Part parallax, jetlink;
+  Part parallax, jetlink, rest;
   QLabel *headline, *log, *hint;
-  QPushButton *reboot_btn, *update_btn;
+  QPushButton *reboot_btn, *rest_btn, *update_btn;
+  int rest_minutes = -1;  // as set on the Jetson, -1: it does not know it yet
   bool was_ok = false;  // the Jetson has answered since this opened
 };

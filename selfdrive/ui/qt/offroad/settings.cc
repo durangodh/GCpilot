@@ -1062,8 +1062,8 @@ JetlinkPanel::JetlinkPanel(QWidget *parent) : ListWidget(parent) {
   connect(model, &ButtonControl::clicked, this, &JetlinkPanel::selectModel);
   addItem(model);
 
-  update = new ButtonControl(tr("Jetson update"), tr("OPEN"),
-                             tr("Updates Parallax and Jetlink on the Jetson from here and shows how it goes on. The Jetson needs the internet. Ubuntu and JetPack are not updated."), this);
+  update = new ButtonControl(tr("Jetson"), tr("OPEN"),
+                             tr("Updates Parallax and Jetlink on the Jetson and shows how it goes on, and sets what the Jetson does when the car is off. An update needs the internet on the Jetson. Ubuntu and JetPack are not updated."), this);
   connect(update, &ButtonControl::clicked, [=]() { JetsonUpdateDialog(this).exec(); });
   addItem(update);
 
