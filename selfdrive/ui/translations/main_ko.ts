@@ -2,7 +2,174 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ko_KR">
 <context>
+    <name>JetsonUpdateDialog</name>
+    <message>
+        <source>Jetson update</source>
+        <translation>젯슨 업데이트</translation>
+    </message>
+    <message>
+        <source>Parallax</source>
+        <translation>패럴랙스</translation>
+    </message>
+    <message>
+        <source>Jetlink (big model)</source>
+        <translation>Jetlink (빅모델)</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Restart the Jetson</source>
+        <translation>젯슨 다시 켜기</translation>
+    </message>
+    <message>
+        <source>Update all</source>
+        <translation>모두 업데이트</translation>
+    </message>
+    <message>
+        <source>Restart the Jetson? The phone&apos;s own model drives until it is back, about a minute.</source>
+        <translation>젯슨을 다시 켤까요? 켜질 때까지 1분쯤은 폰의 기본 모델이 운전해요.</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>다시 켜기</translation>
+    </message>
+    <message>
+        <source>Update Parallax and Jetlink on the Jetson? Keep the car parked and the Jetson powered until it is done.</source>
+        <translation>젯슨의 패럴랙스와 Jetlink를 업데이트할까요? 끝날 때까지 차를 세워 두고 젯슨 전원을 끄지 마세요.</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>업데이트</translation>
+    </message>
+    <message>
+        <source>Looking for the Jetson</source>
+        <translation>젯슨 찾는 중</translation>
+    </message>
+    <message>
+        <source>Park the car and disengage first.</source>
+        <translation>먼저 차를 P에 세우고 인게이지를 해제하세요.</translation>
+    </message>
+    <message>
+        <source>older</source>
+        <translation>예전 버전</translation>
+    </message>
+    <message>
+        <source>waiting</source>
+        <translation>기다리는 중</translation>
+    </message>
+    <message>
+        <source>updating</source>
+        <translation>업데이트 중</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>실패</translation>
+    </message>
+    <message>
+        <source>done</source>
+        <translation>완료</translation>
+    </message>
+    <message>
+        <source>newest</source>
+        <translation>최신</translation>
+    </message>
+    <message>
+        <source>not the phone&apos;s</source>
+        <translation>폰과 다름</translation>
+    </message>
+    <message>
+        <source>needs the update</source>
+        <translation>업데이트 필요</translation>
+    </message>
+    <message>
+        <source>Waiting for the Jetson</source>
+        <translation>젯슨 기다리는 중</translation>
+    </message>
+    <message>
+        <source>Not installed yet</source>
+        <translation>아직 설치 안 됨</translation>
+    </message>
+    <message>
+        <source>Run the Parallax install command on the Jetson once. After that it is updated from here.</source>
+        <translation>젯슨에서 패럴랙스 설치 명령을 한 번 실행하세요. 그다음부터는 여기서 업데이트해요.</translation>
+    </message>
+    <message>
+        <source>The Jetson is not connected</source>
+        <translation>젯슨이 연결 안 됨</translation>
+    </message>
+    <message>
+        <source>Look at its power and its network.</source>
+        <translation>젯슨의 전원과 네트워크를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Another phone is driving with this Jetson.</source>
+        <translation>다른 폰이 이 젯슨으로 운전 중이에요.</translation>
+    </message>
+    <message>
+        <source>The Jetson could not do it. Try again.</source>
+        <translation>젯슨이 하지 못했어요. 다시 해보세요.</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1초</translation>
+    </message>
+    <message>
+        <source>%1 min %2 s</source>
+        <translation>%1분 %2초</translation>
+    </message>
+    <message>
+        <source>Updating</source>
+        <translation>업데이트 중</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>업데이트 완료</translation>
+    </message>
+    <message>
+        <source>The update failed</source>
+        <translation>업데이트 실패</translation>
+    </message>
+    <message>
+        <source>connected</source>
+        <translation>연결됨</translation>
+    </message>
+    <message>
+        <source>Do not turn the Jetson off. It goes on when this screen is closed.</source>
+        <translation>젯슨 전원을 끄지 마세요. 이 화면을 닫아도 계속돼요.</translation>
+    </message>
+    <message>
+        <source>Check that the Jetson has the internet and try again. If it fails again, take a picture of this screen.</source>
+        <translation>젯슨이 인터넷에 연결됐는지 보고 다시 해보세요. 또 실패하면 이 화면을 사진으로 찍어 두세요.</translation>
+    </message>
+    <message>
+        <source>The Jetson is newer than this phone: update the phone too (Settings &gt; Software).</source>
+        <translation>젯슨이 이 폰보다 새 버전이에요. 폰도 업데이트하세요 (설정 &gt; 소프트웨어).</translation>
+    </message>
+    <message>
+        <source>Everything is up to date.</source>
+        <translation>모두 최신이에요.</translation>
+    </message>
+    <message>
+        <source>The Jetson needs the internet for the update.</source>
+        <translation>업데이트하려면 젯슨이 인터넷에 연결돼 있어야 해요.</translation>
+    </message>
+</context>
+<context>
     <name>JetlinkPanel</name>
+    <message>
+        <source>Jetson update</source>
+        <translation>젯슨 업데이트</translation>
+    </message>
+    <message>
+        <source>OPEN</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Updates Parallax and Jetlink on the Jetson from here and shows how it goes on. The Jetson needs the internet. Ubuntu and JetPack are not updated.</source>
+        <translation>젯슨의 패럴랙스와 Jetlink를 여기서 업데이트하고 진행을 보여줘요. 젯슨이 인터넷에 연결돼 있어야 해요. 우분투와 JetPack은 업데이트하지 않아요.</translation>
+    </message>
     <message>
         <source>Parallax</source>
         <translation>패럴랙스</translation>

@@ -185,7 +185,7 @@ private:
   QString modelName(const QString &sha256, const QJsonObject &models) const;
 
   Params params;
-  ButtonControl *server, *model;
+  ButtonControl *server, *model, *update;
   JetlinkHub *hub;
   QTimer *timer;
 };
