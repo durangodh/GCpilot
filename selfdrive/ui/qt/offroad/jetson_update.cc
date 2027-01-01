@@ -12,6 +12,7 @@
 static const QString GREEN = "#5fd38a", YELLOW = "#f4c21b", RED = "#ff6b5e", MUTED = "#9aa4b0";
 
 static const int ERROR_MS = 8000;  // it stays so long, a status comes every second
+static const int KEEP_OPEN_S = 60;
 
 static void setText(QLabel *label, const QString &text, const QString &color) {
   label->setText(text);
@@ -185,9 +186,23 @@ void JetsonUpdateDialog::showPart(const Part &part, const QJsonObject &o, const 
   else setText(part.state, same ? tr("newest") : tr("needs the update"), same ? GREEN : YELLOW);
 }
 
+// untouched, the settings close and the screen goes off: not while an update is shown, nor for a while with its result.
+// Once the car is not parked any more they close as ever
+void JetsonUpdateDialog::keepOpen(bool updating) {
+  if (!mayDisturb()) {
+    if (kept_open) device()->resetInteractiveTimeout();
+    kept_open = false;
+  } else if (updating || was_updating) {
+    device()->resetInteractiveTimeout(KEEP_OPEN_S);
+    kept_open = true;
+  }
+  was_updating = updating;
+}
+
 void JetsonUpdateDialog::show(const QJsonObject &o) {
   const QString link = o["link"].toString(), error = o["error"].toString();
   if (link != "ok") {
+    if (!mayDisturb()) keepOpen(false);  // else as long as it was: its services start again within an update
     for (auto *b : {reboot_btn, rest_btn, update_btn}) b->setEnabled(false);
     if (was_ok && link != "none") {  // while it starts, its services are not there yet
       setText(headline, tr("Waiting for the Jetson"), YELLOW);
@@ -213,6 +228,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   const QJsonObject parts = o["parts"].toObject();
   const QString state = o["state"].toString();
   const bool updating = state == "running";
+  keepOpen(updating);
   showPart(jetlink, o["jetlink"].toObject(), parts["jetlink"].toString(), updating);
   showPart(services, o["services"].toObject(), parts["services"].toString(), updating);
   showRest(o["rest"].toObject());

@@ -29,6 +29,7 @@ private:
   void ask(const QString &what, const QString &question, const QString &yes);
   void showRest(const QJsonObject &rest);
   void chooseRest();
+  void keepOpen(bool updating);
 
   QProcess *proc;
   Part services, jetlink, rest;
@@ -37,4 +38,5 @@ private:
   int rest_minutes = -1;  // as set on the Jetson, -1: it does not know it yet
   QElapsedTimer error_shown;
   bool was_ok = false;  // the Jetson has answered since this opened
+  bool was_updating = false, kept_open = false;
 };
