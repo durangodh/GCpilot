@@ -38,6 +38,7 @@ FIRST_RETRY_DELAY = 1.0  # until the first connection, for a server that starts 
 FIRST_RETRY_SECONDS = 120.0
 STABLE_SECONDS = 60.0
 CONNECT_TIMEOUT = 3.0
+STATE_PAUSE = 60.0  # after a connection that broke at the first question for the sensors; four times as long after each more
 SHA256 = re.compile(r'[0-9a-f]{64}')
 LOCAL_ONLY_OUTPUTS = {'hidden_state', 'pad'}
 AUTO_ADDRESS = 'auto'
@@ -196,7 +197,8 @@ class RemoteModel:
     self.sent: tuple | None = None
     self.frame_id = 0
     self.state_asked_at = 0.0
-    self.state_ok = True  # until a frame that asked for the sensors failed before any came: then never again
+    self.state_breaks = 0  # connections that broke at the first question for the sensors: a server could be unable to take it
+    self.state_from = 0.0  # not asked before
     self.asked = False
     self.loads: deque[float] = deque(maxlen=LOAD_SAMPLES)
     self.reset_counters()
@@ -234,13 +236,13 @@ class RemoteModel:
       self.wake.clear()
 
   def show_state(self, shown: dict | None) -> dict | None:
-    """The server's newest sensor values to the screen's file, written by this thread, never by the frame's."""
+    """The model's name and the server's newest sensor values to the screen's file, written by this thread, never by the frame's."""
     link = self.link
     state = link[0].last_state if link is not None else None
     if link is None:
       self.loads.clear()
-    if state is not None and state is not shown:
-      values = {k: state[k] for k in ('temp_c', 'power_w', 'gpu_load_pct') if isinstance(state.get(k), (int, float))}
+    if link is not None and (state is None or state is not shown):
+      values = {k: state[k] for k in ('temp_c', 'power_w', 'gpu_load_pct') if isinstance(state.get(k), (int, float))} if state is not None else {}
       if 'gpu_load_pct' in values:
         self.loads.append(values['gpu_load_pct'])
         values['gpu_load_pct'] = sum(self.loads) / len(self.loads)
@@ -329,7 +331,8 @@ class RemoteModel:
     self.frame_id += 1
     self.sent = None
     now = time.monotonic()
-    self.asked = self.state_ok and now - self.state_asked_at >= STATE_PERIOD
+    # not while it proves itself: what breaks then is not the question's doing
+    self.asked = self.active and now >= self.state_from and now - self.state_asked_at >= STATE_PERIOD
     if self.asked:
       self.state_asked_at = now
     try:
@@ -396,8 +399,10 @@ class RemoteModel:
 
   def drop(self, reason: str) -> None:
     client = self.link[0]
-    self.state_ok = self.state_ok and not (self.asked and client.last_state is None)
     was_active, now = self.active, time.monotonic()
+    if self.asked and client.last_state is None:
+      self.state_breaks += 1
+      self.state_from = now + STATE_PAUSE * 4 ** (self.state_breaks - 1)
     stable = was_active and now - self.active_since > STABLE_SECONDS
     self.failures = 1 if stable else self.failures + 1
     self.retry_at = now + min(RETRY_DELAY * 2 ** (self.failures - 1), RETRY_DELAY_MAX)

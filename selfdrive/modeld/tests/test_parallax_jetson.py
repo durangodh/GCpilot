@@ -119,10 +119,12 @@ def test_nothing_is_sent_while_the_phone_drives():
 
 def test_the_installer_has_every_file():
   text = (ROOT / 's20/jetson/install_parallax.sh').read_text()
-  files = re.search(r'FILES="(.*?)"', text, re.S).group(1).split()
+  files = re.search(r'^FILES="(.*?)"', text, re.S | re.M).group(1).split()
   folder = ROOT / 'selfdrive/modeld/parallax'
   left_out = {'drive.py', 'jetson.py'}
   assert set(files) == {str(p.relative_to(folder)) for p in folder.rglob('*.*') if p.suffix in ('.py', '.npz', '.json')} - left_out
+  light = re.search(r'^LIGHT_FILES="(.*?)"', text, re.M).group(1).split()
+  assert set(light) == {p.name for p in (ROOT / 's20/jetson/light').glob('*.*') if p.suffix != '.rs'}
 
 
 @pytest.mark.parametrize('name', ['network.py', 'wire.py'])
