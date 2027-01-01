@@ -6,9 +6,10 @@ import numpy as np
 import pytest
 
 from cereal import car, log
+from openpilot.common.params import ParamKeyFlag, Params
 from openpilot.selfdrive.controls.lib.parallax_auto import ACTIVE, CROSSING, CURVE, GREEN, NO_FORECAST, NONE, OFF, READY, RED, SECTION, \
   STOPPED_LEAD, Plan
-from openpilot.selfdrive.controls.lib.parallax_pilot import LaneAssist, ParallaxPilot, ParallaxSteering, TRIM_MAX
+from openpilot.selfdrive.controls.lib.parallax_pilot import LaneAssist, ParallaxPilot, ParallaxSteering, TRIM_MAX, read_switch
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.modeld.parallax import AUTO, RECORD, SPEED, STEER
 from openpilot.selfdrive.modeld.parallax import OFF as MODE_OFF
@@ -86,6 +87,18 @@ def test_the_plan_is_given_back(change, state):
     else:
       setattr(sm['carState'], k, v)
   assert sm.step() == state and sm.out == (0., False) and not sm.pilot.steer
+
+
+@pytest.mark.parametrize('mode', [SPEED, STEER, AUTO])
+def test_the_choice_is_kept_and_the_button_is_for_one_drive(mode):
+  params = Params()
+  params.put('ParallaxMode', mode)
+  params.remove('ParallaxOn')
+  assert read_switch(params) == (mode, True)
+  params.put_bool('ParallaxOn', False)
+  assert read_switch(params) == (mode, False)
+  params.clear_all(ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)  # the next start
+  assert read_switch(params) == (mode, True)
 
 
 def test_an_error_leaves_the_plan():

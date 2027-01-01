@@ -1,5 +1,5 @@
 """What the small network beside the big model (selfdrive/modeld/parallax) may do to the plan, by the driver's choice (ParallaxMode) and
-only after the button on the driving screen (ParallaxOn, off again at every start):
+not after the button on the driving screen turned it off for the drive (ParallaxOn):
 
 - it may brake more than the plan and ask for the stop, never drive faster than the plan
 - it may steer (modes "Steer" and "Auto"; controlsd.py, ParallaxSteering here): the steering limits after it stay as they are
@@ -26,6 +26,12 @@ A_MIN, A_MAX = -3.5, 2.  # its own limits
 TRIM_MAX, TRIM_RATE = .35, .5  # m/s^2, m/s^3: the most it adds to the braking for a curve or a standing car
 
 LANE_X = np.asarray(ModelConstants.X_IDXS)
+
+
+def read_switch(params):
+  """-> ParallaxMode, whether it is on"""
+  pressed = params.get("ParallaxOn")  # not set since the start: on
+  return params.get("ParallaxMode", return_default=True), pressed is None or bool(pressed)
 
 
 class LaneAssist:

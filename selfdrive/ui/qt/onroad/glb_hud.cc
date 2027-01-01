@@ -406,7 +406,8 @@ void GlbHudRenderer::readParams() {
   external_model = !params.get("JetlinkAddress").empty();
   external_model_status = params.get("JetlinkStatus");
   parallax_mode = paramInt(params, "ParallaxMode", 0);
-  parallax_on = params.getBool("ParallaxOn");
+  const std::string pressed = params.get("ParallaxOn");  // not set since the start: on (parallax_pilot.py read_switch)
+  parallax_on = pressed != "0";
 
   // the server's sensors, once a second from modeld (selfdrive/modeld/remote_model.py STATE_FILE)
   external_fresh = false;
@@ -1265,7 +1266,7 @@ QRect GlbHudRenderer::personalityButtonRect() { return personality_button_rect; 
 QRect GlbHudRenderer::parallaxButtonRect() { return parallax_button_rect; }
 
 // GC pilot: a tap lets the small network beside the big model drive with it, or stops it at once (ParallaxOn, read by plannerd
-// four times a second; off again at every start)
+// four times a second; not set again at every start)
 void GlbHudRenderer::toggleParallax() {
   parallax_shown_on = !parallax_shown_on;
   parallax_tapped_at = millis_since_boot();

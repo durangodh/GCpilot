@@ -26,7 +26,7 @@ from openpilot.selfdrive.controls.ntune import ntune_scc_get
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.longitudinal_stopping_lead import StoppingLeadFilter
 from openpilot.selfdrive.controls.lib.parallax_auto import GREEN, RED, YELLOW, Plan
-from openpilot.selfdrive.controls.lib.parallax_pilot import ParallaxPilot
+from openpilot.selfdrive.controls.lib.parallax_pilot import ParallaxPilot, read_switch
 from openpilot.selfdrive.controls.lib.tunnel import Tunnel
 import cereal.messaging as messaging
 from openpilot.selfdrive.gc.gc_functions import GcPlanner, TrafficState
@@ -159,7 +159,7 @@ def main():
                         tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo),
                         longitudinal_planner.nav_a_min)
       if model_frame % PARALLAX_READ_FRAMES == 0:
-        parallax_mode, parallax_on = params.get("ParallaxMode", return_default=True), params.get_bool("ParallaxOn")
+        parallax_mode, parallax_on = read_switch(params)
       # after the plan, which does not go on from it
       accel, should_stop = parallax.update(sm, time.monotonic(), parallax_mode, parallax_on, planner_np.autospeed,
                                            parallax_plan(longitudinal_planner, planner_np, sm, gc))

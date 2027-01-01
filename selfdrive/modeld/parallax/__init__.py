@@ -11,5 +11,5 @@ WIDTH = 22040  # its output row: 18452 as comma's, 4 of nothing, 128 x 24 early 
 EARLY_AT, SUMMARY_AT = 18456, 18456 + 128 * 24
 VISUAL = slice(2066, 18450)  # the hidden state, which the server sends only when asked for it (Flag.WANT_HIDDEN)
 
-# ParallaxMode; from SPEED on it drives after the button on the driving screen (selfdrive/controls/lib/parallax_pilot.py)
+# ParallaxMode; from SPEED on it drives, until the button on the driving screen turns it off for the drive (selfdrive/controls/lib/parallax_pilot.py)
 OFF, RECORD, SPEED, STEER, AUTO = range(5)
