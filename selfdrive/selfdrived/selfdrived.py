@@ -165,10 +165,10 @@ class SelfdriveD:
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
-    self.ignored_processes = {'micd', }  # GC pilot: a microphone that does not open does not stop the driving
+    self.ignored_processes = set()
     nvme_expected = os.path.exists('/dev/nvme0n1') or (not os.path.isfile("/persist/comma/living-in-the-moment"))
     if HARDWARE.get_device_type() == 'tici' and nvme_expected:
-      self.ignored_processes.add('loggerd')
+      self.ignored_processes = {'loggerd', }
 
     # Determine startup event
     self.startup_event = EventName.startup #if build_metadata.openpilot.comma_remote and build_metadata.tested_channel else EventName.startupMaster
@@ -232,8 +232,6 @@ class SelfdriveD:
         self.events.add(EventName.s20SignalStop)
       elif signal == 2:
         self.events.add(EventName.s20SignalGo)
-      elif signal == 3:
-        self.events.add(EventName.s20SignalReady)
 
     noo = self.sm['s20Noo']
     noo_fresh = self.sm.recv_frame['s20Noo'] > 0 and (self.sm.frame - self.sm.recv_frame['s20Noo']) * DT_CTRL < 0.5

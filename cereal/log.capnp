@@ -157,7 +157,6 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     audioLaneChange @118;  # the reference's ATC voice cues (selfdrived update_atc_events)
     audioTurn @119;
     externalModelLost @120;
-    s20SignalReady @122;  # the light lets the car go and the driver is to press the gas (SignalStart 1)
     s20TurnOffRoute @121;  # the driving model's path in an auto turn is not the nav app's route (s20/navi/route_check.py)
 
     soundsUnavailableDEPRECATED @47;
@@ -1339,7 +1338,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   # GC pilot: traffic light stop / go (s20/controls/signal_stop.py)
   xState @42 :UInt8;        # the reference planner's XState: 0 lead, 1 cruise, 2 e2eCruise, 3 e2eStop, 4 e2ePrepare, 5 e2eStopped, 6 e2eStopPrepare
   trafficState @43 :UInt8;  # the model's plan: 0 off, 1 red, 2 green
-  signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s), 3 a green: the driver's gas starts
+  signalStopGo @44 :UInt8;  # 0 none, 1 stopping / stopped for a light, 2 going at a green (2 s)
   navSignal @45 :UInt8;     # the nav app's signal for ego's way (straight, or left turning left): 0 none, 1 red, 2 yellow, 3 green
   autoGap @46 :UInt8;       # GC pilot: the distance button's gap 1..4 (s20/controls/cruise_gap.py)
   personalityStep @47 :UInt8;  # GC pilot: the driving personality 1..4 (cruise_gap.py GAP_NAMES)
@@ -1355,17 +1354,6 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   tFollow @56 :Float32;
   desiredDistance @57 :Float32;
   myDrivingMode @58 :UInt8;           # 1 eco, 2 safe, 3 normal, 4 high
-  # GC pilot: the small network beside the big model (selfdrive/controls/lib/parallax_pilot.py)
-  parallaxState @59 :UInt8;           # parallax_auto.py NONE ..: 0 not used, 1 off, 2 ready, 3 .. 7 drives, 8 no forecast
-  parallaxLower @60 :Bool;            # it holds the plan down now
-  parallaxSteer @61 :Bool;            # its curvature is to be steered (controlsd)
-  parallaxLaneCurvature @62 :Float32; # 1/m, + right: added to it toward the lane's middle
-  parallaxJetson @63 :Bool;           # the Jetson works it out, else the phone
-  # GC pilot: the traffic light that the road camera sees (selfdrive/controls/lib/signal_light.py)
-  cameraSignal @64 :UInt8;            # 0 none, 1 red, 2 green, 3 both; for the screen, kept for 2 s
-  cameraSignalHeld @65 :Bool;         # it is not seen in the newest picture
-  cameraSignalState @66 :UInt8;       # 0 off, 1 no Jetson there, 2 resting, 3 watching
-  cameraSignalAction @67 :UInt8;      # 0 none, 1 holds the start, 2 slows down, 3 its green lets the car go
 
 
   solverExecutionTime @35 :Float32;
@@ -2820,8 +2808,8 @@ struct Event {
     # DON'T change which struct it points to
     gcMan @107 :Custom.GcMan;
     s20Noo @108 :Custom.S20Noo;
-    s20Parallax @109 :Custom.S20Parallax;
-    s20SignalLight @110 :Custom.S20SignalLight;
+    customReserved2 @109 :Custom.CustomReserved2;
+    customReserved3 @110 :Custom.CustomReserved3;
     customReserved4 @111 :Custom.CustomReserved4;
     customReserved5 @112 :Custom.CustomReserved5;
     customReserved6 @113 :Custom.CustomReserved6;

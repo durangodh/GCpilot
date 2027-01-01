@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 MINUTES = (0, 4, 9, 14, 19, 29)  # a minute before the relay: 5, 10, 15, 20, 30
-PORTS = (5599, 5601)  # the big model and Parallax
+PORTS = (5599,)  # the big model
 EVERY_S = 2.0
 QUIET_MS = 5000   # a phone that drives sends 20 pictures a second
 LINK_S = 20.0     # a cable that is up for so long is the car's start, not the phone's power going off

@@ -19,9 +19,6 @@ from openpilot.system.hardware import NPILOT
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, get_accel_from_plan_rom, should_stop, smooth_value, \
   get_curvature_from_plan
-from openpilot.selfdrive.modeld.parallax import OFF as PARALLAX_OFF, WIDTH as PARALLAX_WIDTH
-from openpilot.selfdrive.modeld.parallax.drive import WAIT as PARALLAX_WAIT, ParallaxThread
-from openpilot.selfdrive.modeld.parallax.network import Frame as ParallaxFrame
 from openpilot.selfdrive.modeld.runners.driving_model import DrivingModel
 from openpilot.selfdrive.modeld.remote_model import RemoteModel
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_pose_msg, PublishState
@@ -159,7 +156,6 @@ def main(demo=False):
   prev_action = log.ModelDataV2.Action()
   ref_params = RefParams()
   v_ego_stopping = get_stopping_speed(ref_params)
-  parallax, parallax_mode = ParallaxThread(), ref_params.get_int("ParallaxMode")
 
   # lane changes and turns by the blinker, the HUD / Bluetooth remote's lane button and the auto turn control, whose lamp
   # goes out on s20Noo for the ESP32 blinker
@@ -229,7 +225,6 @@ def main(demo=False):
     param_frame += 1
     if param_frame % 100 == 0:
       v_ego_stopping = get_stopping_speed(ref_params)
-      parallax_mode = ref_params.get_int("ParallaxMode")
     lat_delay = sm["liveDelay"].lateralDelay + LAT_SMOOTH_SECONDS
     calib_updated = sm.updated["liveCalibration"] and sm.seen['roadCameraState'] and sm.seen['deviceState']
     if calib_updated:
@@ -356,18 +351,6 @@ def main(demo=False):
       noo_send = messaging.new_message('s20Noo')
       fill_blinker_bridge(noo_send.s20Noo, DH)
       pm.send('s20Noo', noo_send)
-
-      # after everything above is out: it does not make the driving model late
-      if parallax_mode != PARALLAX_OFF:
-        cs, row = sm['carState'], model_output['raw_pred'] if model.remote_active else None
-        strips = wide = None
-        if row is not None and row.size == PARALLAX_WIDTH and use_extra_client and live_calib_seen:
-          strips, wide = parallax.side.read(buf_extra, dc.ecam.intrinsics, device_from_calib_euler)
-        parallax.push(parallax_mode, ParallaxFrame(row, meta_main.frame_id, meta_main.timestamp_eof, cs.vEgo, sm['controlsState'].curvature,
-                                                   cs.leftBlinker, cs.rightBlinker, cs.leftBlindspot, cs.rightBlindspot, strips, wide),
-                      live_calib_seen and all(sm.valid[k] and sm.alive[k] for k in ('carState', 'controlsState')),
-                      model.remote.server if row is not None else None)
-        parallax.wait(mt1 + PARALLAX_WAIT)
     last_vipc_frame_id = meta_main.frame_id
 
 

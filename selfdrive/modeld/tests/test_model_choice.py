@@ -10,7 +10,7 @@ import pytest
 from jetlink import protocol as P
 from jetlink.transport.tcp import TcpTransport
 from openpilot.selfdrive.modeld import remote_model
-from openpilot.selfdrive.modeld.parallax import PARALLAX_BYTES, PARALLAX_SHA
+from openpilot.selfdrive.modeld.remote_model import SPRINGBOK_BYTES, SPRINGBOK_SHA
 
 IMPALA, OTHER = 'a' * 64, 'b' * 64
 SHAPES = {'new_img': ((2, 6, 128, 256), 'uint8'), 'desire': ((8,), 'float'), 'traffic_convention': ((1, 2), 'float'), 'action_t': ((1, 2), 'float')}
@@ -27,7 +27,7 @@ class Server:
   """its choice as Jetlink's PickStore for one phone: the later of the two"""
   def __init__(self, ready=(IMPALA, OTHER), files=(), pick=IMPALA, pick_at=1000.0):
     self.ready, self.files, self.pick, self.pick_at = list(ready), dict(files), pick, pick_at
-    self.names = {IMPALA: 'Impala Model v1.3 (December 17, 2026)', PARALLAX_SHA: 'Springbok Parallax'}
+    self.names = {IMPALA: 'Impala Model v1.3 (December 17, 2026)', SPRINGBOK_SHA: 'Springbok Parallax'}
     self.asked = []
     self.nbytes = None
     self.sock = TcpTransport.listen('127.0.0.1', 0)
@@ -121,20 +121,20 @@ def test_a_server_that_knows_no_choices(connect):
 
 
 def test_one_not_ready_is_prepared_first(connect):
-  params, server = FakeParams(JetlinkPick=pick(PARALLAX_SHA)), Server(files={PARALLAX_SHA: PARALLAX_BYTES})
+  params, server = FakeParams(JetlinkPick=pick(SPRINGBOK_SHA)), Server(files={SPRINGBOK_SHA: SPRINGBOK_BYTES})
   link, said = connect(server, params)
   assert said[-1] == 'ready' and 'preparing' in said and link.model_name == 'Springbok Parallax'
-  assert link.link[0].want_hidden  # its features are asked for
+  assert not link.link[0].want_hidden  # its camera features stay there
 
 
 def test_its_size_is_sent_whoever_chose_it(connect):
-  server = Server(files={PARALLAX_SHA: PARALLAX_BYTES}, pick=PARALLAX_SHA, pick_at=3000.0)  # kept by the server without its size
-  assert connect(server, FakeParams(JetlinkPick=pick(PARALLAX_SHA)))[0].link[1].sha256 == PARALLAX_SHA
+  server = Server(files={SPRINGBOK_SHA: SPRINGBOK_BYTES}, pick=SPRINGBOK_SHA, pick_at=3000.0)  # kept by the server without its size
+  assert connect(server, FakeParams(JetlinkPick=pick(SPRINGBOK_SHA)))[0].link[1].sha256 == SPRINGBOK_SHA
 
 
 def test_a_name_and_not_a_digest(connect):
-  server = Server(ready=[PARALLAX_SHA, IMPALA], pick=PARALLAX_SHA)
-  server.names = {PARALLAX_SHA: PARALLAX_SHA[:16], IMPALA: IMPALA[:16]}  # made ready there by hand
+  server = Server(ready=[SPRINGBOK_SHA, IMPALA], pick=SPRINGBOK_SHA)
+  server.names = {SPRINGBOK_SHA: SPRINGBOK_SHA[:16], IMPALA: IMPALA[:16]}  # made ready there by hand
   params = FakeParams(JetlinkModels=json.dumps({'names': {IMPALA: 'Impala Model v1.3'}}))
   link, _ = connect(server, params)
   assert link.model_name == 'Springbok Parallax'
@@ -145,9 +145,9 @@ def test_a_name_and_not_a_digest(connect):
 
 def test_names_on_a_phone_that_never_had_them(connect):
   impala = '1c0b59d6b9e5a499cf491bdd7020303f30bd2b022a5fba68ca57d42f4cb2627d'
-  params, server = FakeParams(), Server(ready=[impala, PARALLAX_SHA, OTHER], pick=PARALLAX_SHA)
+  params, server = FakeParams(), Server(ready=[impala, SPRINGBOK_SHA, OTHER], pick=SPRINGBOK_SHA)
   connect(server, params)
-  assert json.loads(params['JetlinkModels'])['names'] == {impala: 'Impala Model v1.3 (December 17, 2026)', PARALLAX_SHA: 'Springbok Parallax'}
+  assert json.loads(params['JetlinkModels'])['names'] == {impala: 'Impala Model v1.3 (December 17, 2026)', SPRINGBOK_SHA: 'Springbok Parallax'}
 
 
 def test_a_digest_that_was_kept_as_the_name(connect):
@@ -163,11 +163,11 @@ def test_a_digest_that_was_kept_as_the_name(connect):
 
 def test_the_size_is_that_of_the_file():
   data = (Path(__file__).parents[3] / 's20/jetson/parallax_model.patch').read_bytes()
-  assert json.loads(zlib.decompress(data).split(b'\n', 1)[0])['result_size'] == PARALLAX_BYTES
+  assert json.loads(zlib.decompress(data).split(b'\n', 1)[0])['result_size'] == SPRINGBOK_BYTES
 
 
 def test_one_the_server_has_not(connect):
-  params, server = FakeParams(JetlinkPick=pick(PARALLAX_SHA)), Server()
+  params, server = FakeParams(JetlinkPick=pick(SPRINGBOK_SHA)), Server()
   link, said = connect(server, params, lambda link, said: 'no model on the server' in said)
   assert link.link is None
 

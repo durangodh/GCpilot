@@ -64,8 +64,8 @@
         <translation>젯슨 관리</translation>
     </message>
     <message>
-        <source>Parallax</source>
-        <translation>패럴랙스</translation>
+        <source>Jetson helpers</source>
+        <translation>젯슨 도우미</translation>
     </message>
     <message>
         <source>Jetlink (big model)</source>
@@ -92,8 +92,8 @@
         <translation>다시 켜기</translation>
     </message>
     <message>
-        <source>Update Parallax and Jetlink on the Jetson? Keep the car parked and the Jetson powered until it is done.</source>
-        <translation>젯슨의 패럴랙스와 Jetlink를 업데이트할까요? 끝날 때까지 차를 세워 두고 젯슨 전원을 끄지 마세요.</translation>
+        <source>Update the Jetson? Keep the car parked and the Jetson powered until it is done.</source>
+        <translation>젯슨을 업데이트할까요? 끝날 때까지 차를 세워 두고 젯슨 전원을 끄지 마세요.</translation>
     </message>
     <message>
         <source>Update</source>
@@ -148,8 +148,8 @@
         <translation>아직 설치 안 됨</translation>
     </message>
     <message>
-        <source>Run the Parallax install command on the Jetson once. After that it is updated from here.</source>
-        <translation>젯슨에서 패럴랙스 설치 명령을 한 번 실행하세요. 그다음부터는 여기서 업데이트해요.</translation>
+        <source>Run the install command on the Jetson once. After that it is updated from here.</source>
+        <translation>젯슨에서 설치 명령을 한 번 실행하세요. 그다음부터는 여기서 업데이트해요.</translation>
     </message>
     <message>
         <source>The Jetson is not connected</source>
@@ -223,32 +223,8 @@
         <translation>열기</translation>
     </message>
     <message>
-        <source>Updates Parallax and Jetlink on the Jetson and shows how it goes on, and sets what the Jetson does when the car is off. An update needs the internet on the Jetson. Ubuntu and JetPack are not updated.</source>
-        <translation>젯슨의 패럴랙스와 Jetlink를 업데이트하고, 시동을 끈 뒤 젯슨이 안전하게 마무리하도록 정해요. 업데이트하려면 젯슨이 인터넷에 연결돼 있어야 해요. 우분투와 JetPack은 업데이트하지 않아요.</translation>
-    </message>
-    <message>
-        <source>Parallax</source>
-        <translation>패럴랙스</translation>
-    </message>
-    <message>
-        <source>A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. Speed, Steering and Auto are kept and on at every start; the button on the driving screen turns it off for that drive. Record: only recorded. Speed: it slows down and stops more, never faster than the plan. Steering: speed and steering, all the time. Auto: both only at red lights, turns, forks and right after a red light, and a little more braking in the city for curves and standing cars. It listens to the microphone too; the sound is not kept. It can brake or turn wrongly and miss people and red lights: watch the road and keep your hands on the wheel. Default Off</source>
-        <translation>젯슨의 빅모델 옆에서 함께 보는 작은 모델이에요. 위에서 Springbok Parallax를 골랐을 때만 동작해요. 속도, 핸들, 자동은 고른 대로 기억해서 시동을 걸면 바로 켜져요. 주행 화면의 패럴랙스 버튼을 누르면 그 주행 동안만 꺼져요. 기록: 기록만 해요. 속도: 더 줄이고 멈춰요. 더 빨리 가지는 않아요. 핸들: 속도와 핸들을 계속 맡아요. 자동: 빨간불, 회전, 갈림길, 빨간불 뒤 출발에서만 맡고, 시내 커브와 멈춘 앞차에서는 조금 더 줄여요. 마이크로 주변 소리도 듣지만 저장하지 않아요. 잘못 줄이거나 잘못 돌 수 있고, 사람과 빨간불을 놓칠 수 있어요. 앞을 꼭 보고 핸들을 잡으세요. 기본값 끔</translation>
-    </message>
-    <message>
-        <source>Record</source>
-        <translation>기록</translation>
-    </message>
-    <message>
-        <source>Speed</source>
-        <translation>속도</translation>
-    </message>
-    <message>
-        <source>Steering</source>
-        <translation>핸들</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
+        <source>Updates Jetlink and its helpers on the Jetson, and sets what the Jetson does when the car is off. An update needs the internet on the Jetson. Ubuntu and JetPack are not updated.</source>
+        <translation>젯슨의 Jetlink와 도우미를 업데이트하고, 시동을 끈 뒤 젯슨이 안전하게 마무리하도록 정해요. 업데이트하려면 젯슨이 인터넷에 연결돼 있어야 해요. 우분투와 JetPack은 업데이트하지 않아요.</translation>
     </message>
     <message>
         <source>Big model</source>
@@ -2148,30 +2124,6 @@ location set</source>
 <context>
     <name>QObject</name>
     <message>
-        <source>Camera</source>
-        <translation>카메라</translation>
-    </message>
-    <message>
-        <source>Green, ready to go</source>
-        <translation>초록불 확인</translation>
-    </message>
-    <message>
-        <source>Slowing down for red</source>
-        <translation>빨간불 · 미리 줄이는 중</translation>
-    </message>
-    <message>
-        <source>Waiting for green</source>
-        <translation>초록불 기다리는 중</translation>
-    </message>
-    <message>
-        <source>No Jetson · gas at green</source>
-        <translation>젯슨 끊김 · 초록불이면 페달을 밟으세요</translation>
-    </message>
-    <message>
-        <source>Camera light: no Jetson</source>
-        <translation>카메라 신호 · 젯슨 연결 안 됨</translation>
-    </message>
-    <message>
         <source>Reboot</source>
         <translation type="vanished">재부팅</translation>
     </message>
@@ -3657,46 +3609,6 @@ This may take up to a minute.</source>
 </context>
 <context>
     <name>CruisePanel</name>
-    <message>
-        <source>+ slow</source>
-        <translation>+ 미리 감속</translation>
-    </message>
-    <message>
-        <source>Hold</source>
-        <translation>출발 막기</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>표시</translation>
-    </message>
-    <message>
-        <source>The road camera looks at the lights itself (found on the Jetson, by cable). Show: shown and recorded only. Hold: standing at a red, no start until that same light is green. + slow: a little slower early for a red light too; it does not stop the car. The gas pedal lets it go. It can miss or misread lights: try Show first and watch the light yourself. Default Off</source>
-        <translation>도로 카메라로 신호등 색을 직접 봐요(케이블로 연결된 젯슨이 계산). 표시: 보여주고 기록만 해요. 출발 막기: 빨간불에 서 있으면 그 신호등이 초록불이 될 때까지 출발하지 않아요. + 미리 감속: 빨간불이 보이면 살살 줄이기도 해요. 차를 세우지는 않아요. 가속 페달을 밟으면 풀려요. 놓치거나 잘못 볼 수 있으니 표시로 먼저 확인하고, 신호등은 꼭 직접 보세요. 기본값 끔</translation>
-    </message>
-    <message>
-        <source>Lights by camera</source>
-        <translation>카메라 신호등</translation>
-    </message>
-    <message>
-        <source>Traffic light</source>
-        <translation>신호등</translation>
-    </message>
-    <message>
-        <source>Start at a light</source>
-        <translation>신호 출발</translation>
-    </message>
-    <message>
-        <source>Notice only</source>
-        <translation>알림만</translation>
-    </message>
-    <message>
-        <source>Standing first in line at a light, no car ahead. Auto: starts once the driving model wants to go for a second without a break, and never while the nav app says red for your way. Notice only: a sound at the green, the gas pedal starts. The model looks at the whole picture and can take a pedestrian light for its own: watch the light yourself. Default Auto</source>
-        <translation>신호에서 맨 앞에 섰을 때(앞차 없음)예요. 자동: 주행 모델이 1초 넘게 계속 가려고 할 때 출발하고, 내비가 내 방향을 빨간불이라고 하면 출발하지 않아요. 알림만: 초록불이면 소리로 알려주고, 가속 페달을 밟아야 출발해요. 주행 모델은 화면 전체를 보고 판단해서 횡단보도 신호등을 내 신호로 착각할 수 있어요. 신호등은 꼭 직접 보세요. 기본값 자동</translation>
-    </message>
-    <message>
-        <source>Auto</source>
-        <translation>자동</translation>
-    </message>
     <message>
         <source>Auto resume</source>
         <translation>자동 재개</translation>

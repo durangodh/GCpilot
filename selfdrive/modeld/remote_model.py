@@ -22,7 +22,6 @@ from jetlink.protocol import NotFinite
 from jetlink.transport.priority import background_thread
 from jetlink.transport.tcp import DEFAULT_PORT, TcpTransport
 from openpilot.common.swaglog import cloudlog
-from openpilot.selfdrive.modeld.parallax import PARALLAX_BYTES, PARALLAX_NAME, PARALLAX_SHA
 
 FRAME_DEADLINE = 0.046  # from the start of the frame; a later answer is not waited for
 SEND_TIMEOUT = 0.02
@@ -39,6 +38,10 @@ FIRST_RETRY_SECONDS = 120.0
 STABLE_SECONDS = 60.0
 CONNECT_TIMEOUT = 3.0
 STATE_PAUSE = 60.0  # after a connection that broke at the first question for the sensors; four times as long after each more
+# the Springbok model that s20/jetson/parallax_model.py makes on the Jetson, its size (without which the server does not make it ready) and
+# its name there
+SPRINGBOK_SHA, SPRINGBOK_BYTES = '74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9', 766236295
+SPRINGBOK_NAME = 'Springbok Parallax'
 SHA256 = re.compile(r'[0-9a-f]{64}')
 LOCAL_ONLY_OUTPUTS = {'hidden_state', 'pad'}
 AUTO_ADDRESS = 'auto'
@@ -107,8 +110,8 @@ class ModelChoice:
     if not (isinstance(sha256, str) and SHA256.fullmatch(sha256) and isinstance(at, (int, float))):
       return None
     made = {'sha256': sha256, 'name': real_name(sha256, value.get('name')) or known_names().get(sha256) or '', 'at': at, 'age_s': max(0.0, time.time() - at)}
-    if sha256 == PARALLAX_SHA:
-      made['nbytes'] = PARALLAX_BYTES  # the only one offered here before the server has made it ready
+    if sha256 == SPRINGBOK_SHA:
+      made['nbytes'] = SPRINGBOK_BYTES  # the only one offered here before the server has made it ready
     return made
 
   def settle(self, hello: dict) -> tuple[str | None, int, str]:
@@ -120,14 +123,14 @@ class ModelChoice:
     pick = theirs if theirs.get('sha256') else mine or {}
     sha256 = pick.get('sha256') or hello.get('loaded')
     name = ''
-    if sha256 == PARALLAX_SHA:
-      name = PARALLAX_NAME
+    if sha256 == SPRINGBOK_SHA:
+      name = SPRINGBOK_NAME
     elif sha256:
       before = self.read('JetlinkModels').get('names')
       name = real_name(sha256, pick.get('name')) or real_name(sha256, before.get(sha256) if isinstance(before, dict) else '') or \
         known_names().get(sha256) or ''
     self.remember(hello, sha256, name)
-    return sha256, pick.get('nbytes') or (PARALLAX_BYTES if sha256 == PARALLAX_SHA else 0), name
+    return sha256, pick.get('nbytes') or (SPRINGBOK_BYTES if sha256 == SPRINGBOK_SHA else 0), name
 
   def remember(self, hello, sha256, name) -> None:
     old = self.read('JetlinkModels')
@@ -286,7 +289,6 @@ class RemoteModel:
       # one the server has not made ready yet takes it some minutes; the phone's own model drives
       spec = client.ensure_engine(sha256, nbytes, progress=lambda stage, *_: self.preparing(stage))
       check_spec(spec, self.input_shapes, self.output_slices)
-      client.want_hidden = spec.sha256 == PARALLAX_SHA  # it reads the features that stay on the server else (selfdrive/modeld/parallax)
       self.model_name = short_name(name)
       self.server = host if transport is TcpTransport else None
     except BaseException:

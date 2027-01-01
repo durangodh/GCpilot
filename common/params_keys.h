@@ -292,10 +292,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"CurveCenter", {PERSISTENT, BOOL, "1"}},  // a light push to the lane's middle in curves (curve_center.py)
     {"Autospeed", {PERSISTENT, BOOL, "1"}},  // the driving model sets the speed too; off: the car ahead and the set speed only
-    {"SignalStart", {PERSISTENT, INT, "0"}},  // the start from a stop for a light: 0 by itself, 1 a notice only, the gas starts (selfdrive/controls/lib/signal_start.py)
-    {"SignalCamera", {PERSISTENT, INT, "0"}},  // traffic lights by the road camera, found on the Jetson: 0 off, 1 shown only, 2 holds the start at a red, 3 slows down for one too (selfdrive/modeld/signal_light)
-    {"ParallaxMode", {PERSISTENT, INT, "0"}},  // selfdrive/modeld/parallax with its model on the Jetson: 0 off, 1 recorded only, 2 slows down and stops, 3 steers too, 4 by itself where it helps
-    {"ParallaxOn", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BOOL, "0"}},  // the button on the driving screen (2 .. 4), not set at every start, which is on
     {"LeadCatchup", {PERSISTENT, BOOL, "1"}},  // follow a radar lead that pulls away while the model holds its speed
     {"TunnelGapPercent", {PERSISTENT, INT, "20"}},  // % more following distance in a tunnel, 0 none
     {"CurveExtraBrake", {PERSISTENT, INT, "50"}},  // 0.01 m/s^2 more braking for a sharp curve (nTune, Curve), the phone ROM's 0.5

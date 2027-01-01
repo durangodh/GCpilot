@@ -31,7 +31,7 @@ private:
   void chooseRest();
 
   QProcess *proc;
-  Part parallax, jetlink, rest;
+  Part services, jetlink, rest;
   QLabel *headline, *log, *hint;
   QPushButton *reboot_btn, *rest_btn, *update_btn;
   int rest_minutes = -1;  // as set on the Jetson, -1: it does not know it yet

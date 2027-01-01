@@ -45,9 +45,6 @@ public:
   // the driving personality button in the left panel's bottom right: a tap steps SPORT -> NORMAL -> ECO
   static QRect personalityButtonRect();
   static void cyclePersonality();
-  // the Parallax button under the Jetson box: a tap turns it on / off
-  static QRect parallaxButtonRect();
-  static void toggleParallax();
   // the border's colour (opaque): grey disengaged, the speed's neon cyan engaged / overriding, orange for a prompt, red for a
   // critical alert; the steering wheel's circle wears it too
   static QColor statusColor(const UIState &s);
@@ -58,7 +55,6 @@ private:
   QRect surface;
 
   void readParams();
-  void drawParallax(QPainter &p);
   void drawLaneLines(QPainter &p, const GlbModelData &model);
   void drawLead(QPainter &p, const GlbModelData &model);
   void drawTireTrack(QPainter &p, const GlbModelData &model);
@@ -89,8 +85,6 @@ private:
   int show_path_status_color = 1;
   bool external_model = false;        // JetlinkAddress is set
   std::string external_model_status;  // JetlinkStatus
-  int parallax_mode = 0;              // ParallaxMode
-  bool parallax_on = false;           // ParallaxOn
   bool external_fresh = false;        // the server's sensors below came in the last 3 s
   double external_temp = -1, external_power = -1;  // C, W; -1: not sent
   float vehicle_gps_acc = -1.f;       // m, of the vehicle GPS the HUD phone's nav app uses; -1: it does not come

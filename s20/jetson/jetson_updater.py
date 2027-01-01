@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Runs on the Jetson as root (install_parallax.sh sets it up): updates Parallax and Jetlink when the phone asks (Settings > Jetlink >
-Jetson update, system/npilot/jetson_update.py).
+"""Runs on the Jetson as root (install_parallax.sh sets it up): updates Jetlink and these services when the phone asks (Settings > Jetlink >
+Jetson, system/npilot/jetson_update.py).
 
 One line of JSON comes, one goes back: {"do": "status" | "update" | "reboot" | "rest", "minutes": of rest}
 (jetson_rest.py). Nothing else of what comes is used: an update takes this project's g_jetson branch and the Jetlink release that its
@@ -32,10 +32,6 @@ PORT = 5602
 BRANCH = 'g_jetson'
 RAW = 'https://raw.githubusercontent.com/durangodh/GCpilot/'
 NEWEST = f'https://api.github.com/repos/durangodh/GCpilot/commits/{BRANCH}'
-PARALLAX = Path('/opt/npilot-parallax')
-NETWORK = PARALLAX / 'openpilot/selfdrive/modeld/parallax'
-LIGHT = Path('/opt/npilot-light')
-LIGHT_FILES = ('server.py', 'tracker.py', 'wire.py', 'libsignal_tracker.so')
 HERE = Path(__file__).resolve().parent
 JETLINK = Path('/usr/local/bin/jetlink')
 JETLINK_CONF = Path('/etc/jetlink/install.conf')
@@ -66,21 +62,10 @@ def digest(path, changed):
   return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
-def parallax_files():
+def service_files():
   """name -> digest, the phone compares them with its own"""
-  files = {str(p.relative_to(NETWORK)): p for p in NETWORK.rglob('*') if p.suffix in ('.py', '.json', '.npz')}
-  files['parallax_server.py'] = PARALLAX / 'parallax_server.py'
-  files.update({name: HERE / name for name in ('jetson_updater.py', 'jetson_rest.py')})
-  files.update({f'light/{name}': LIGHT / name for name in LIGHT_FILES})
-  return {name: digest(path, path.stat().st_mtime_ns) for name, path in files.items() if path.is_file()}
-
-
-def parallax_version():
-  try:
-    found = re.search(r"^PARALLAX_VERSION = '(.+)'", (NETWORK / '__init__.py').read_text(), re.M)
-  except OSError:
-    return ''
-  return found.group(1) if found else ''
+  files = [HERE / name for name in ('jetson_updater.py', 'jetson_rest.py')]
+  return {path.name: digest(path, path.stat().st_mtime_ns) for path in files if path.is_file()}
 
 
 # the update
@@ -115,7 +100,7 @@ def source():
   return RAW + (commit if re.fullmatch(r'[0-9a-f]{40}', commit) else BRANCH)
 
 
-def update_parallax(at):
+def update_services(at):
   script = fetch(f'{at}/s20/jetson/install_parallax.sh')
   subprocess.run(['bash', '-s'], input=script, env={**os.environ, 'PARALLAX_FROM': at}, check=True)
 
@@ -131,7 +116,7 @@ def update_jetlink(at):
 
 
 def run_update():
-  parts = {'parallax': update_parallax, 'jetlink': update_jetlink}
+  parts = {'services': update_services, 'jetlink': update_jetlink}
   done = dict.fromkeys(parts, 'waiting')
   note(parts=done)
   part = next(iter(parts))
@@ -181,7 +166,7 @@ def status():
     now = 'failed'  # it was ended from outside
   return {'state': now, 'seconds': int(seconds), 'parts': state.get('parts', {}), 'lines': last_lines(),
           'rest': guard.status() if guard else None,
-          'parallax': {'version': parallax_version(), 'files': parallax_files()}, 'jetlink': {'version': jetlink_version()}}
+          'services': {'files': service_files()}, 'jetlink': {'version': jetlink_version()}}
 
 
 def start_update():

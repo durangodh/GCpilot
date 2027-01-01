@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import math
-import time
 from numbers import Number
 
 from cereal import car, log
@@ -20,7 +19,6 @@ from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, S
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurvature
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
-from openpilot.selfdrive.controls.lib.parallax_pilot import ParallaxSteering
 from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 
@@ -28,7 +26,6 @@ State = log.SelfdriveState.OpenpilotState
 LaneChangeState = log.LaneChangeState
 LaneChangeDirection = log.LaneChangeDirection
 
-PARALLAX_MAX_AGE = 0.15  # s
 ACTUATOR_FIELDS = tuple(car.CarControl.Actuators.schema.fields.keys())
 
 
@@ -44,7 +41,7 @@ class Controls:
     self.sm = messaging.SubMaster(['liveDelay', 'liveParameters', 'liveTorqueParameters', 'modelV2', 'selfdriveState',
                                    'liveCalibration', 'livePose', 'longitudinalPlan', 'carState', 'carOutput',
                                    'driverMonitoringState', 'onroadEvents', 'driverAssistance',
-                                   'radarState', 's20Parallax'
+                                   'radarState'
                                    ], poll='selfdriveState')
     self.pm = messaging.PubMaster(['carControl', 'controlsState'])
 
@@ -53,8 +50,6 @@ class Controls:
     self.desired_curvature = 0.0
     self.curve_center = CurveCenter(DT_CTRL)
     self.curve_center_on = self.params.get_bool("CurveCenter")
-
-    self.parallax_steering = ParallaxSteering()
 
     self.pose_calibrator = PoseCalibrator()
     self.calibrated_pose: Pose | None = None
@@ -78,14 +73,6 @@ class Controls:
     if self.sm.updated["livePose"]:
       device_pose = Pose.from_live_pose(self.sm['livePose'])
       self.calibrated_pose = self.pose_calibrator.build_calibrated_pose(device_pose)
-
-  def parallax_wanted(self, CC, CS):
-    """plannerd lets the small network steer, and its forecast is this frame's or the last one's"""
-    p, now = self.sm['s20Parallax'], time.monotonic()
-    return (self.sm['longitudinalPlan'].parallaxSteer and CC.longActive and not (CS.gasPressed or CS.brakePressed) and self.sm['modelV2'].big and
-            all(self.sm.valid[k] and self.sm.alive[k] and now - self.sm.logMonoTime[k] * 1e-9 < PARALLAX_MAX_AGE
-                for k in ('s20Parallax', 'longitudinalPlan', 'modelV2')) and
-            abs(self.sm['modelV2'].frameId - p.frameId) <= 2 and math.isfinite(p.curvature))
 
   def state_control(self):
     CS = self.sm['carState']
@@ -149,20 +136,14 @@ class Controls:
 
     # Steering PID loop and lateral MPC
     new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
-    parallax_curvature = self.sm['s20Parallax'].curvature + long_plan.parallaxLaneCurvature
-    parallax = self.parallax_steering.select(time.monotonic(), CS, model_v2.meta, self.parallax_wanted(CC, CS), model_v2.action.desiredCurvature,
-                                             parallax_curvature, CC.latActive)
     if self.sm.frame % int(1. / DT_CTRL) == 0:
       self.curve_center_on = self.params.get_bool("CurveCenter")
     center_curvature = self.curve_center.update(model_v2, self.sm.updated['modelV2'], CS.vEgo,
-                                                self.curve_center_on and CC.latActive and not parallax and not CS.steeringPressed
+                                                self.curve_center_on and CC.latActive and not CS.steeringPressed
                                                 and not (CS.leftBlinker or CS.rightBlinker)
                                                 and model_v2.meta.laneChangeState == LaneChangeState.off
                                                 and self.sm.alive['modelV2'])
-    if parallax:
-      # the small network beside the big model steers (parallax_pilot.py); the limits below stay
-      new_desired_curvature = self.parallax_steering.target(CS, model_v2.meta, parallax_curvature, self.desired_curvature, DT_CTRL)
-    elif CC.latActive:
+    if CC.latActive:
       new_desired_curvature += center_curvature
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
 

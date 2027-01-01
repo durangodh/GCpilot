@@ -180,7 +180,8 @@ mat4 AnnotatedCameraWidget::calcFrameMatrix() {
     const Eigen::Matrix3f view_from_calib = s->scene.view_from_calib;
     const Eigen::Vector3f view_shift = VIEW_FROM_DEVICE * s->scene.npilot_road_shift;
     const Eigen::Matrix3f K = intrinsic_matrix;
-    view_to_screen = [=](const Eigen::Vector3f &v, bool, QPointF *out) {
+    model.setProjection([=](const Eigen::Vector3f &p, bool shifted, QPointF *out) {
+      const Eigen::Vector3f v = view_from_calib * p + (shifted ? view_shift : Eigen::Vector3f::Zero());
       if (v.z() <= 0) return false;  // behind the camera
       Eigen::Vector2f px;
       if (npilot_wide) {
@@ -192,9 +193,6 @@ mat4 AnnotatedCameraWidget::calcFrameMatrix() {
       const Eigen::Vector3f sc = video_transform * Eigen::Vector3f(px.x(), px.y(), 1.f);
       *out = QPointF(sc.x(), sc.y());
       return true;
-    };
-    model.setProjection([=, to_screen = view_to_screen](const Eigen::Vector3f &p, bool shifted, QPointF *out) {
-      return to_screen(view_from_calib * p + (shifted ? view_shift : Eigen::Vector3f::Zero()), false, out);
     });
   } else {
     model.setTransform(video_transform * calib_transform);
@@ -273,32 +271,6 @@ void AnnotatedCameraWidget::drawBlindSpots(QPainter &p) {
   }
 }
 
-// GC pilot: a frame around each traffic light that the road camera sees (SignalCamera, selfdrive/modeld/signal_light)
-void AnnotatedCameraWidget::drawSignalLights(QPainter &p) {
-  // the picture that the lights are found in: s20/jetson/light/wire.py
-  constexpr float W = 1344, H = 760, F = 1141.5;
-  constexpr double MAX_AGE_S = 0.35;
-  const SubMaster &sm = *(uiState()->sm);
-  const auto seen = sm["s20SignalLight"].getS20SignalLight();
-  if (!view_to_screen || sm.rcv_frame("s20SignalLight") == 0 || sm["longitudinalPlan"].getLongitudinalPlan().getCameraSignalState() == 0 ||
-      (nanos_since_boot() - sm.rcv_time("s20SignalLight")) * 1e-9 + seen.getResultAge() > MAX_AGE_S) return;
-  p.save();
-  p.setRenderHint(QPainter::Antialiasing);
-  p.setBrush(Qt::NoBrush);
-  for (const auto light : seen.getLights()) {
-    if (light.getAge() > 0 || light.getObservations() < 3 || light.getShown() == 0 || light.getCarLamp()) continue;
-    QPointF a, b;
-    if (!view_to_screen({(light.getX1() - W / 2) / F, (light.getY1() - H / 2) / F, 1}, false, &a) ||
-        !view_to_screen({(light.getX2() - W / 2) / F, (light.getY2() - H / 2) / F, 1}, false, &b)) continue;
-    const QRectF box = QRectF(a, b).normalized().adjusted(-12, -12, 12, 12);
-    p.setPen(QPen(QColor(0, 0, 0, 130), 9));
-    p.drawRoundedRect(box, 12, 12);
-    p.setPen(QPen(light.getShown() == 1 ? QColor(255, 70, 60) : QColor(50, 225, 110), 5));
-    p.drawRoundedRect(box, 12, 12);
-  }
-  p.restore();
-}
-
 void AnnotatedCameraWidget::paintEvent(QPaintEvent *event) {
   UIState *s = uiState();
   SubMaster &sm = *(s->sm);
@@ -341,7 +313,6 @@ void AnnotatedCameraWidget::paintEvent(QPaintEvent *event) {
     dmon.draw(p, rect());
     drawStatusGlow(p);
     drawBlindSpots(p);
-    drawSignalLights(p);
     if (glb_onroad) {
       glb_hud.draw(p, rect(), model.glbData());
     } else {

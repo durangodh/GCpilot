@@ -238,11 +238,6 @@ void OnroadWindow::mousePressEvent(QMouseEvent *e) {
       e->accept();
       return;
     }
-    if (GlbHudRenderer::parallaxButtonRect().contains(pt)) {
-      GlbHudRenderer::toggleParallax();
-      e->accept();
-      return;
-    }
     if (GlbHudRenderer::personalityButtonRect().contains(pt)) {
       GlbHudRenderer::cyclePersonality();
       e->accept();
@@ -253,10 +248,10 @@ void OnroadWindow::mousePressEvent(QMouseEvent *e) {
 }
 
 // GC pilot: Qt sends the second tap of a double tap here and QWidget's default passes it to mousePressEvent, which
-// would stop the recording it just started: a double tap on the car or on the Parallax button is one tap
+// would stop the recording it just started: a double tap on the car is one tap
 void OnroadWindow::mouseDoubleClickEvent(QMouseEvent *e) {
   const QPoint dpt = nvg->mapFrom(this, e->pos());
-  if (glb_onroad && ((recorder && GlbHudRenderer::recordButtonRect().contains(dpt)) || GlbHudRenderer::parallaxButtonRect().contains(dpt))) {
+  if (glb_onroad && recorder && GlbHudRenderer::recordButtonRect().contains(dpt)) {
     e->accept();
     return;
   }

@@ -1,3 +1,0 @@
-Import('env')
-
-env.SharedLibrary('signal_cut', 'cut.c')

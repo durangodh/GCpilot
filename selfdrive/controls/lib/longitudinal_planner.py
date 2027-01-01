@@ -140,10 +140,6 @@ class LongitudinalPlanner:
     self.signal_stop_go = 0
     self.go_left = 0.0
     self.nav_signal = 0
-    self.nav_signal_distance = -1.0
-    self.signal_held = self.signal_red = False
-    self.signal_light = None  # plannerd's SignalLight, for the message
-    self.parallax = None  # plannerd's ParallaxPilot, for the message
     self.s20_navi = None
     self.signal_display = None
     self.atc = None  # the reference's auto turn control from the nav app's guide (s20/navi/atc.py)
@@ -470,13 +466,13 @@ class LongitudinalPlanner:
     self.v_turn_speed = float(self.lane_vturn.update(turn, time.monotonic(),
                                                      model_time=sm.logMonoTime['modelV2'] if turn_ok else None))
 
-    self.nav_signal, self.nav_signal_distance = 0, -1.0
+    self.nav_signal = 0
     suspended = False
     left = bool(cs.leftBlinker)
     if self.signal_display is not None:
       try:
         self.signal_display.update_nav(cs)
-        self.nav_signal, self.nav_signal_distance = self.signal_display.nav_signal, self.signal_display.nav_distance
+        self.nav_signal = self.signal_display.nav_signal
         left = self.signal_display.left_turn or left
         suspended = self.signal_display.motorway
       except Exception:
@@ -528,18 +524,6 @@ class LongitudinalPlanner:
     elif (gc.xState in (XState.e2eStop, XState.e2eStopped) and gc.trafficState == TrafficState.red
           and not sm['radarState'].leadOne.status):
       self.signal_stop_go = 1
-
-  def hold_signal_alert(self, hold, ready, CS, red=False):
-    """the car may not start yet at this light (signal_start.py): no "go" before it does, and with the driver's start a notice of its own.
-    red: the camera sees it"""
-    if hold:
-      self.go_left = 0.0
-      self.signal_red = self.signal_red or self.signal_stop_go == 1 or red  # shown on while the model makes up its mind
-      self.signal_stop_go = 3 if ready else int(self.signal_red)
-    elif self.signal_held and CS.standstill and not CS.gasPressed and self.signal_stop_go != 1:
-      self.go_left, self.signal_stop_go = GO_SHOWN_S, 2
-    self.signal_held = hold
-    self.signal_red = self.signal_red and hold
 
   def publish(
     self,
@@ -599,19 +583,8 @@ class LongitudinalPlanner:
     longitudinalPlan.curveSpeedKph = self.curve_kph
     # the screen's traffic light: the model's light only where the planner acts on a light (the "신호감지 정지 /
     # 출발" alerts: stopping for a red with no lead, the green start)
-    longitudinalPlan.trafficState = {1: TrafficState.red.value, 2: TrafficState.green.value, 3: TrafficState.green.value}.get(self.signal_stop_go, 0)
+    longitudinalPlan.trafficState = {1: TrafficState.red.value, 2: TrafficState.green.value}.get(self.signal_stop_go, 0)
     longitudinalPlan.navSignal = self.nav_signal
     longitudinalPlan.signalStopGo = self.signal_stop_go
-    if self.signal_light is not None:
-      longitudinalPlan.cameraSignal = self.signal_light.color
-      longitudinalPlan.cameraSignalHeld = self.signal_light.held
-      longitudinalPlan.cameraSignalState = self.signal_light.state
-      longitudinalPlan.cameraSignalAction = self.signal_light.action
-    if self.parallax is not None:
-      longitudinalPlan.parallaxState = self.parallax.state
-      longitudinalPlan.parallaxLower = bool(self.parallax.lower)
-      longitudinalPlan.parallaxSteer = bool(self.parallax.steer)
-      longitudinalPlan.parallaxJetson = bool(self.parallax.jetson)
-      longitudinalPlan.parallaxLaneCurvature = float(self.parallax.lane_curvature)
 
     pm.send('longitudinalPlan', plan_send)

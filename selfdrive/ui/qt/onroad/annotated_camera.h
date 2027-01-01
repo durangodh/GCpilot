@@ -57,8 +57,6 @@ private:
   bool glb_onroad = true;
   void drawBlindSpots(QPainter &p);
   void drawStatusGlow(QPainter &p);
-  void drawSignalLights(QPainter &p);
-  ModelRenderer::Projection view_to_screen;  // a direction of the main camera's view (x right, y down, z forward); nPilotOS only
   float blind_spot[2] = {};  // left, right: how much of the glow there is
 
   QPoint startPos;

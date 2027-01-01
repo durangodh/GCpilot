@@ -1043,8 +1043,8 @@ void CommunityPanel::restartOnChange(ParamControl *toggle, const QString &param)
   });
 }
 
-// the model of s20/jetson/parallax_model.py, which selfdrive/modeld/parallax needs (PARALLAX_SHA)
-static const QString PARALLAX_MODEL = "74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9";
+// the model of s20/jetson/parallax_model.py (selfdrive/modeld/remote_model.py SPRINGBOK_SHA)
+static const QString SPRINGBOK_MODEL = "74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9";
 
 static QJsonObject readJson(Params &params, const std::string &key) {
   return QJsonDocument::fromJson(QByteArray::fromStdString(params.get(key))).object();
@@ -1063,11 +1063,9 @@ JetlinkPanel::JetlinkPanel(QWidget *parent) : ListWidget(parent) {
   addItem(model);
 
   update = new ButtonControl(tr("Jetson"), tr("OPEN"),
-                             tr("Updates Parallax and Jetlink on the Jetson and shows how it goes on, and sets what the Jetson does when the car is off. An update needs the internet on the Jetson. Ubuntu and JetPack are not updated."), this);
+                             tr("Updates Jetlink and its helpers on the Jetson, and sets what the Jetson does when the car is off. An update needs the internet on the Jetson. Ubuntu and JetPack are not updated."), this);
   connect(update, &ButtonControl::clicked, [=]() { JetsonUpdateDialog(this).exec(); });
   addItem(update);
-
-  addItem(new HudChoice("ParallaxMode", tr("Parallax"), tr("A small network that watches with the big model on the Jetson, when Springbok Parallax is chosen above. Speed, Steering and Auto are kept and on at every start; the button on the driving screen turns it off for that drive. Record: only recorded. Speed: it slows down and stops more, never faster than the plan. Steering: speed and steering, all the time. Auto: both only at red lights, turns, forks and right after a red light, and a little more braking in the city for curves and standing cars. It listens to the microphone too; the sound is not kept. It can brake or turn wrongly and miss people and red lights: watch the road and keep your hands on the wheel. Default Off"), {tr("Off"), tr("Record"), tr("Speed"), tr("Steering"), tr("Auto")}, {0, 1, 2, 3, 4}));
 
   hub = new JetlinkHub(this);
   addItem(hub);
@@ -1101,7 +1099,7 @@ void JetlinkPanel::refresh() {
 
 QString JetlinkPanel::modelName(const QString &sha256, const QJsonObject &models) const {
   if (sha256.isEmpty()) return tr("As on the device");
-  if (sha256 == PARALLAX_MODEL) return "Springbok Parallax";
+  if (sha256 == SPRINGBOK_MODEL) return "Springbok Parallax";
   const QString name = models["names"].toObject()[sha256].toString();
   return name.isEmpty() ? tr("Model") + " " + sha256.left(8) : name.section(" (", 0, 0);
 }
@@ -1117,10 +1115,10 @@ void JetlinkPanel::selectModel() {
   for (const auto &id : models["ready"].toArray()) ids << id.toString();
   const QString now = pick.contains("sha256") ? pick["sha256"].toString() : models["now"].toString();
   if (!now.isEmpty() && !ids.contains(now)) ids << now;
-  const bool parallax_ready = ids.contains(PARALLAX_MODEL);
-  if (!parallax_ready) ids << PARALLAX_MODEL;
+  const bool springbok_ready = ids.contains(SPRINGBOK_MODEL);
+  if (!springbok_ready) ids << SPRINGBOK_MODEL;
   for (const QString &id : ids) {
-    options << modelName(id, models) + (id == PARALLAX_MODEL && !parallax_ready ? " " + tr("(not ready yet)") : "");
+    options << modelName(id, models) + (id == SPRINGBOK_MODEL && !springbok_ready ? " " + tr("(not ready yet)") : "");
   }
   const QString selection = MultiOptionDialog::getSelection(tr("Big model"), options, options.value(ids.indexOf(now)), this);
   const int index = options.indexOf(selection);

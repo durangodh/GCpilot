@@ -18,7 +18,7 @@ static void setText(QLabel *label, const QString &text, const QString &color) {
   label->setStyleSheet("color: " + color + ";");
 }
 
-// parked: the big model and Parallax stop for a while
+// parked: the big model stops for a while
 static bool mayDisturb() {
   if (!uiState()->scene.started) return true;
   auto cs = (*uiState()->sm)["carState"].getCarState();
@@ -51,8 +51,8 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
   grid->setVerticalSpacing(14);
   grid->setColumnStretch(1, 1);
   grid->setHorizontalSpacing(60);
-  parallax = addPart(grid, 0, tr("Parallax"));
-  jetlink = addPart(grid, 1, tr("Jetlink (big model)"));
+  jetlink = addPart(grid, 0, tr("Jetlink (big model)"));
+  services = addPart(grid, 1, tr("Jetson helpers"));
   rest = addPart(grid, 2, tr("When the car is off"));
   layout->addLayout(grid);
 
@@ -81,7 +81,7 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
     ask("reboot", tr("Restart the Jetson? The phone's own model drives until it is back, about a minute."), tr("Restart"));
   });
   connect(update_btn, &QPushButton::clicked, [=]() {
-    ask("update", tr("Update Parallax and Jetlink on the Jetson? Keep the car parked and the Jetson powered until it is done."), tr("Update"));
+    ask("update", tr("Update the Jetson? Keep the car parked and the Jetson powered until it is done."), tr("Update"));
   });
   connect(rest_btn, &QPushButton::clicked, this, &JetsonUpdateDialog::chooseRest);
   for (auto *b : {reboot_btn, rest_btn, update_btn}) b->setEnabled(false);
@@ -176,7 +176,7 @@ void JetsonUpdateDialog::readLines() {
 void JetsonUpdateDialog::showPart(const Part &part, const QJsonObject &o, const QString &state, bool updating) {
   const QString have = o["version"].toString(), wanted = o["wanted"].toString();
   const bool same = o["same"].toBool();
-  setText(part.version, have.isEmpty() ? (same ? wanted : tr("older")) : same || have == wanted ? have : have + "  →  " + wanted, MUTED);
+  setText(part.version, have.isEmpty() && wanted.isEmpty() ? "" : have.isEmpty() ? tr("older") : same || have == wanted ? have : have + "  →  " + wanted, MUTED);
   if (updating && state == "waiting") setText(part.state, tr("waiting"), MUTED);
   else if (updating && state == "running") setText(part.state, tr("updating"), YELLOW);
   else if (state == "failed") setText(part.state, tr("failed"), RED);
@@ -193,7 +193,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
       setText(headline, tr("Waiting for the Jetson"), YELLOW);
     } else if (link == "old") {
       setText(headline, tr("Not installed yet"), YELLOW);
-      setText(hint, tr("Run the Parallax install command on the Jetson once. After that it is updated from here."), MUTED);
+      setText(hint, tr("Run the install command on the Jetson once. After that it is updated from here."), MUTED);
     } else {
       setText(headline, tr("The Jetson is not connected"), RED);
       setText(hint, tr("Look at its power and its network."), MUTED);
@@ -204,7 +204,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
     setText(hint, error == "in use" ? tr("Another phone is driving with this Jetson.") : tr("The Jetson could not do it. Try again."), RED);
     error_shown.start();
   }
-  if (!o.contains("parallax")) return;
+  if (!o.contains("services")) return;
   if (error.isEmpty() && o["asked"].toString() == "reboot") {  // it goes down now
     setText(headline, tr("Waiting for the Jetson"), YELLOW);
     was_ok = true;
@@ -213,8 +213,8 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   const QJsonObject parts = o["parts"].toObject();
   const QString state = o["state"].toString();
   const bool updating = state == "running";
-  showPart(parallax, o["parallax"].toObject(), parts["parallax"].toString(), updating);
   showPart(jetlink, o["jetlink"].toObject(), parts["jetlink"].toString(), updating);
+  showPart(services, o["services"].toObject(), parts["services"].toString(), updating);
   showRest(o["rest"].toObject());
 
   const int s = o["seconds"].toInt();
@@ -229,7 +229,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   log->setText(lines.join("\n"));
 
   if (error.isEmpty() && o["asked"].toString() == "status" && (!error_shown.isValid() || error_shown.hasExpired(ERROR_MS))) {
-    const bool newest = o["parallax"].toObject()["same"].toBool() && o["jetlink"].toObject()["same"].toBool();
+    const bool newest = o["services"].toObject()["same"].toBool() && o["jetlink"].toObject()["same"].toBool();
     if (updating) setText(hint, tr("Do not turn the Jetson off. It goes on when this screen is closed."), YELLOW);
     else if (state == "failed") setText(hint, tr("Check that the Jetson has the internet and try again. If it fails again, take a picture of this screen."), MUTED);
     else if (state == "done" && !newest) setText(hint, tr("The Jetson is newer than this phone: update the phone too (Settings > Software)."), YELLOW);

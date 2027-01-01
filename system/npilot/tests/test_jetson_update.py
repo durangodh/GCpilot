@@ -1,4 +1,4 @@
-"""Settings > Jetlink > Jetson update: the phone's side (system/npilot/jetson_update.py) with the Jetson's service (s20/jetson/jetson_updater.py)"""
+"""Settings > Jetlink > Jetson: the phone's side (system/npilot/jetson_update.py) with the Jetson's service (s20/jetson/jetson_updater.py)"""
 import json
 import re
 import shutil
@@ -10,24 +10,22 @@ from types import SimpleNamespace
 
 import pytest
 
-from openpilot.selfdrive.modeld.parallax import PARALLAX_VERSION
-from openpilot.selfdrive.modeld.parallax.heads.v4 import V4Head
+from openpilot.selfdrive.modeld.remote_model import SPRINGBOK_SHA
 from openpilot.system.npilot import jetson_update
-from openpilot.system.npilot.jetson_update import JETSON, NETWORK, Watch, ask
+from openpilot.system.npilot.jetson_update import JETSON, SERVICES, Watch, ask
 from s20.jetson import jetson_updater as jetson
 
 
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-  """a Jetson with this phone's Parallax and Jetlink v0.11.2. Commands are kept in ran; update() does what its unit would"""
-  parallax = tmp_path / 'parallax'
-  shutil.copytree(NETWORK, parallax / 'openpilot/selfdrive/modeld/parallax', ignore=shutil.ignore_patterns('__pycache__'))
-  shutil.copy(JETSON / 'parallax_server.py', parallax)
-  shutil.copytree(JETSON / 'light', tmp_path / 'light', ignore=shutil.ignore_patterns('__pycache__', '*.rs'))
+  """a Jetson with this phone's services and Jetlink v0.11.2. Commands are kept in ran; update() does what its unit would"""
+  here = tmp_path / 'services'
+  here.mkdir()
+  for name in SERVICES:
+    shutil.copy(JETSON / name, here)
   conf = tmp_path / 'install.conf'
   conf.write_text('JETLINK_REF=latest\nJETLINK_VERSION=v0.11.2\n')
-  for name, value in {'PARALLAX': parallax, 'NETWORK': parallax / 'openpilot/selfdrive/modeld/parallax', 'JETLINK_CONF': conf,
-                      'LIGHT': tmp_path / 'light', 'RUN': tmp_path / 'run'}.items():
+  for name, value in {'HERE': here, 'JETLINK_CONF': conf, 'RUN': tmp_path / 'run'}.items():
     monkeypatch.setattr(jetson, name, value)
   box = SimpleNamespace(ran=[], phones='', unit=0, conf=conf, wanted='v0.11.2', fail=None)
 
@@ -54,38 +52,34 @@ def box(tmp_path, monkeypatch):
   return box
 
 
-def test_the_version_that_is_shown():
-  assert V4Head().name == PARALLAX_VERSION
-  assert jetson.RELEASE.fullmatch((JETSON / 'jetlink_version').read_text().strip())
-
-
 def test_the_same_or_another_version(box):
   seen = box.phone.look()
-  assert seen['link'] == 'ok' and seen['state'] == 'none' and seen['parallax'] == {'version': PARALLAX_VERSION, 'wanted': PARALLAX_VERSION, 'same': True}
+  assert seen['link'] == 'ok' and seen['state'] == 'none' and seen['services'] == {'same': True}
   assert seen['jetlink'] == {'version': 'v0.11.2', 'wanted': 'v0.11.2', 'same': True}
-  (jetson.NETWORK / 'wire.py').write_text('older')
+  (jetson.HERE / 'jetson_rest.py').write_text('older')
   box.conf.write_text('JETLINK_VERSION=v0.9.10\n')
   seen = box.phone.look()
-  assert not seen['parallax']['same'] and not seen['jetlink']['same']
+  assert not seen['services']['same'] and not seen['jetlink']['same']
+  (jetson.HERE / 'jetson_rest.py').unlink()
+  assert not box.phone.look()['services']['same']
 
 
-def test_an_older_service_is_told(box, tmp_path, monkeypatch):
-  """the same Parallax, but not what does the rest"""
-  for name in ('jetson_updater.py', 'jetson_rest.py'):
-    shutil.copy(JETSON / name, tmp_path)
-  monkeypatch.setattr(jetson, 'HERE', tmp_path)
-  assert box.phone.look()['parallax']['same']
-  (tmp_path / 'jetson_rest.py').write_text('older')
-  assert not box.phone.look()['parallax']['same']
-  (tmp_path / 'jetson_rest.py').unlink()
-  assert not box.phone.look()['parallax']['same']
+def test_a_jetson_from_before(box, monkeypatch):
+  """it still has the small network and tells of its files: the update is offered, and followed while that Jetson's own updater does it"""
+  now = jetson.status
 
-
-def test_traffic_lights_that_were_not_installed_are_told(box, tmp_path):
-  (tmp_path / 'light/libsignal_tracker.so').write_bytes(b'older')
-  assert not box.phone.look()['parallax']['same']
-  shutil.rmtree(tmp_path / 'light')
-  assert not box.phone.look()['parallax']['same']
+  def status():
+    told = now()
+    return {**told, 'parts': {'parallax': 'running', 'jetlink': 'waiting'},
+            'parallax': {'version': 'V4.4.7', 'files': {**told.pop('services')['files'], 'wire.py': '0123456789abcdef'}}}
+  monkeypatch.setattr(jetson, 'status', status)
+  seen = box.phone.look()
+  assert seen['services'] == {'same': False} and 'parallax' not in seen and seen['jetlink']['same']
+  assert seen['parts'] == {'services': 'running', 'jetlink': 'waiting'}
+  assert box.phone.look('update')['link'] == 'ok' and any(c[0] == 'systemd-run' for c in box.ran)
+  monkeypatch.setattr(jetson, 'status', lambda: {**status(), 'state': 'done', 'parts': {'parallax': 'done', 'jetlink': 'done'}})
+  seen = box.phone.look()
+  assert seen['state'] == 'none' and seen['parts'] == {} and not seen['services']['same']  # done, but by an earlier update
 
 
 def test_an_update_from_the_phone(box):
@@ -101,7 +95,7 @@ def test_an_update_from_the_phone(box):
   assert jetson.run_update() == 0
   assert box.ran[-2:] == [['bash', '-s'], [str(jetson.JETLINK), 'update', '--ref', 'v0.11.2']]
   seen = box.phone.look()
-  assert seen['state'] == 'done' and seen['parts'] == {'parallax': 'done', 'jetlink': 'done'}
+  assert seen['state'] == 'done' and seen['parts'] == {'services': 'done', 'jetlink': 'done'}
 
 
 def test_a_newer_jetlink_is_left(box):
@@ -116,7 +110,7 @@ def test_a_failure_is_shown_and_ends_it(box):
   jetson.start_update()
   assert jetson.run_update() == 1
   seen = box.phone.look()
-  assert seen['state'] == 'failed' and seen['parts'] == {'parallax': 'failed', 'jetlink': 'waiting'}
+  assert seen['state'] == 'failed' and seen['parts'] == {'services': 'failed', 'jetlink': 'waiting'}
   box.fail = None
   assert box.phone.look('update')['state'] == 'running'  # again
 
@@ -172,4 +166,6 @@ def test_no_jetson(monkeypatch):
 def test_the_installer_sets_the_service_up():
   text = (JETSON / 'install_parallax.sh').read_text()
   assert 'jetson_updater.py; do' in text and f'wait_port {jetson.PORT} ' in text and re.search(r'NPILOT_USER=\$USER', text)
-  assert json.dumps(jetson.BRANCH).strip('"') in text
+  assert json.dumps(jetson.BRANCH).strip('"') in text and f'SPRINGBOK={SPRINGBOK_SHA} ' in text
+  assert jetson.RELEASE.fullmatch((JETSON / 'jetlink_version').read_text().strip())
+  assert all(name in text.split('for file in ')[1] and name in text.split('for file in ')[2] for name in SERVICES)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The phone's side of Settings > Jetlink > Jetson update: asks the service on the Jetson (s20/jetson/jetson_updater.py).
+"""The phone's side of Settings > Jetlink > Jetson: asks the service on the Jetson (s20/jetson/jetson_updater.py).
 
 It runs while that screen is open: one line of JSON a second to the screen; "update", "reboot" and "rest 4" (jetson_rest.py) come
 from it. The update itself runs on the Jetson and goes on without it."""
@@ -14,14 +14,12 @@ from pathlib import Path
 
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
-from openpilot.selfdrive.modeld.parallax import PARALLAX_VERSION
 from openpilot.selfdrive.modeld.remote_model import AUTO_ADDRESS, parse_address, prefer_wired, wired_route
 
 PORT = 5602
 JETSON = Path(BASEDIR) / 's20/jetson'
-NETWORK = Path(BASEDIR) / 'selfdrive/modeld/parallax'
-SERVICES = {'parallax_server.py', 'jetson_updater.py', 'jetson_rest.py',
-            'light/server.py', 'light/tracker.py', 'light/wire.py', 'light/libsignal_tracker.so'}  # of JETSON; one that the Jetson does not tell of is older
+SERVICES = ('jetson_updater.py', 'jetson_rest.py')  # of JETSON, what the Jetson is to have
+OLD_NAME = 'parallax'  # what a Jetson that is not updated yet calls its services: another network's files are among them
 EVERY_S = 1.0
 CONNECT_S, ANSWER_S = 2.0, 8.0
 
@@ -51,13 +49,8 @@ def ask(host, what, port=PORT, **more):
 
 
 def same_files(theirs):
-  """the Jetson's Parallax and services are the phone's"""
-  def own(name):
-    try:
-      return hashlib.sha256((JETSON if name in SERVICES else NETWORK).joinpath(name).read_bytes()).hexdigest()[:16]
-    except OSError:
-      return None
-  return SERVICES <= theirs.keys() and all(own(name) == digest for name, digest in theirs.items())
+  """the Jetson's services are the phone's, and nothing else is there"""
+  return theirs == {name: hashlib.sha256((JETSON / name).read_bytes()).hexdigest()[:16] for name in SERVICES}
 
 
 def release(text):
@@ -84,12 +77,17 @@ class Watch:
       return {'link': 'old'}
     except (OSError, ValueError, subprocess.SubprocessError):
       return {'link': 'off'}
-    if 'parallax' not in told:
+    if OLD_NAME in told and told['state'] == 'done':
+      told.update(state='none', parts={})  # an update from before this one: it is not newer than the phone
+    for names in (told, told.get('parts', {})):
+      if OLD_NAME in names:
+        names['services'] = names.pop(OLD_NAME)
+    if 'services' not in told:
       return {'link': 'ok', 'error': told.get('error', 'failed')}
-    files = told['parallax'].pop('files')
+    files = told['services']['files']
     if files != self.same.get('files'):
       self.same = {'files': files, 'same': same_files(files)}
-    told['parallax'].update(wanted=PARALLAX_VERSION, same=self.same['same'])
+    told['services'] = {'same': self.same['same']}
     have = told['jetlink']['version']
     told['jetlink'].update(wanted=self.wanted, same=bool(release(have)) and release(have) >= release(self.wanted))
     return {'link': 'ok', **told}

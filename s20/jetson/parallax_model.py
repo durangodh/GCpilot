@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run on the Jetson: makes the Springbok model that Parallax reads (selfdrive/modeld/parallax) and gives it to Jetlink.
+"""Run on the Jetson: makes the Springbok model and gives it to Jetlink (chosen on the phone: selfdrive/modeld/remote_model.py).
 
 It downloads comma's own ONNX file, adds the outputs with the camera features (parallax_model.patch, 95 KB, made with comma's
 exporter: selfdrive/modeld/parallax/vision/export.py of commaai/openpilot b03bf96210), checks the result and runs
@@ -85,7 +85,7 @@ def main():
     if digest(source) != patch['source']:
       source.unlink()
       sys.exit('받은 모델이 맞지 않아요. 다시 실행해 주세요.')
-    print('패럴랙스용으로 바꾸는 중')
+    print('모델을 바꾸는 중')
     apply(patch, new, source, result)
     if digest(result) != patch['result']:
       result.unlink()
