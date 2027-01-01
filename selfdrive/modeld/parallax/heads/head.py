@@ -41,14 +41,29 @@ _COLUMN = (np.arange(5) + .5) / 5 * SIDE_FOV - SIDE_FOV / 2
 # bearing (rad, + = right) and row of each token; the encoder mirrors the left strip, so its columns run outward on both sides
 SIDE_BEARING = np.radians(np.repeat(np.concatenate([-(SIDE_YAW + _COLUMN), SIDE_YAW + _COLUMN]).reshape(2, 1, 5), 5, 1).reshape(-1))
 SIDE_ROW = np.tile(np.repeat(np.arange(5), 5), 2) / 2. - 1.
+# the look cells of a wide picture (vision/side.py), 5 rows x 19 columns, 16 px each, 58 deg left to 58 deg right
+WIDE_CELLS = 5 * 19
+WIDE_BEARING = np.tile(((np.arange(19) + .5) * 16 - 152) / (40 / np.tan(np.radians(SIDE_FOV / 2))), 5).astype(np.float32)
+WIDE_ROW = np.repeat(np.arange(5), 19) / 2. - 1.
 
 
-def side_geometry(delta, bearing=SIDE_BEARING, row=SIDE_ROW):
-  """delta [8 slots, 4] (old forward, old right, old yaw, age) -> [8, cells, 8], the main cells' motion columns without depth."""
+def distance_driven(horizons, speeds, heading):
+  """x (m) at horizons: the speeds [0 s and horizons] along the headings (deg, 0 at 0 s), straight lines between the points of both.
+
+  The same sum as the training's (path_speed.follow): 8 steps between two points."""
+  u = (np.arange(8) + .5) / 8
+  h = np.radians(np.concatenate(([0.], heading)))
+  between = lambda y: y[:-1, None] * (1. - u) + y[1:, None] * u   # noqa: E731
+  return np.cumsum((between(speeds) * np.cos(between(h))).mean(axis=1) * np.diff(horizons, prepend=0.))
+
+
+def side_geometry(delta, bearing=SIDE_BEARING, row=SIDE_ROW, out=None):
+  """delta [8 slots, 4] (old forward, old right, old yaw, age) -> [8, cells, 8], the main cells' motion columns without depth; written into
+  out when it is given."""
   dx, dy, yaw, age = (delta[:, k:k + 1] for k in range(4))
   b = bearing[None] + yaw
   # each column is written into the float32 result (one rounding, as a stack and astype), without a float64 copy of all columns
-  out = np.empty((len(delta), len(bearing), 8), np.float32)
+  out = np.empty((len(delta), len(bearing), 8), np.float32) if out is None else out
   out[..., 0] = dx / 40.
   out[..., 1] = dy / 15.
   out[..., 2] = row
@@ -298,8 +313,14 @@ class Head:
     horizons = p["plan_horizons"]
     n = len(horizons) * len(PLAN_CHANNELS)
     out = (self.plan[:n] * p["plan_std"][:n] + p["plan_mean"][:n]).reshape(len(horizons), len(PLAN_CHANNELS))
-    out[:, 0] += speed * horizons
-    out[:, 2] += speed
+    if "plan_own_speed" in p:
+      # The plan holds the real speeds, and the speed now in the first x (the other x are not trained). The measured speed only moves them.
+      out = out.astype(np.float64)
+      out[:, 2] += speed - out[0, 0]
+      out[:, 0] = distance_driven(horizons.astype(np.float64), np.concatenate(([speed], out[:, 2])), out[:, 4])
+    else:
+      out[:, 0] += speed * horizons
+      out[:, 2] += speed
     if not np.isfinite(out).all():
       raise ValueError("Nonfinite Parallax plan")
     return np.column_stack((horizons, out)).astype(np.float32)

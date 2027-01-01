@@ -360,11 +360,11 @@ def main(demo=False):
       # after everything above is out: it does not make the driving model late
       if parallax_mode != PARALLAX_OFF:
         cs, row = sm['carState'], model_output['raw_pred'] if model.remote_active else None
-        strips = None
+        strips = wide = None
         if row is not None and row.size == PARALLAX_WIDTH and use_extra_client and live_calib_seen:
-          strips = parallax.side.read(buf_extra, dc.ecam.intrinsics, device_from_calib_euler)
+          strips, wide = parallax.side.read(buf_extra, dc.ecam.intrinsics, device_from_calib_euler)
         parallax.push(parallax_mode, ParallaxFrame(row, meta_main.frame_id, meta_main.timestamp_eof, cs.vEgo, sm['controlsState'].curvature,
-                                                   cs.leftBlinker, cs.rightBlinker, cs.leftBlindspot, cs.rightBlindspot, strips),
+                                                   cs.leftBlinker, cs.rightBlinker, cs.leftBlindspot, cs.rightBlindspot, strips, wide),
                       live_calib_seen and all(sm.valid[k] and sm.alive[k] for k in ('carState', 'controlsState')),
                       model.remote.server if row is not None else None)
         parallax.wait(mt1 + PARALLAX_WAIT)

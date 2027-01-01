@@ -15,12 +15,12 @@ def row():
   return rng.normal(0., .5, WIDTH).astype(np.float32)
 
 
-def frame(output, frame_id, strips=None):
-  return Frame(output, frame_id, 10 ** 9 + frame_id * 50_000_000, 10., 0., strips=strips)
+def frame(output, frame_id, views=(None, None)):
+  return Frame(output, frame_id, 10 ** 9 + frame_id * 50_000_000, 10., 0., strips=views[0], wide=views[1])
 
 
-def drive(px, frames, first=10, strips=None, audio=None):
-  return [px.update(frame(row(), first + i, strips), audio) for i in range(frames)]
+def drive(px, frames, first=10, views=(None, None), audio=None):
+  return [px.update(frame(row(), first + i, views), audio) for i in range(frames)]
 
 
 def test_a_forecast_after_its_first_frames():
@@ -70,8 +70,10 @@ def same_drive(**kw):
 def test_the_sides_and_the_sound_count():
   plain = same_drive()
   assert same_drive() == plain
-  strips = rng.integers(0, 255, (2, 80, 80), np.uint8)
-  assert same_drive(strips=strips) != plain
+  strips, wide = (rng.integers(0, 255, shape, np.uint8) for shape in ((2, 80, 80), (80, 304)))
+  sides = same_drive(views=(strips, wide))
+  assert sides != plain
+  assert same_drive(views=(strips, 255 - wide)) != sides
   sound = rng.normal(-5., 2., (16, 128)).astype(np.float32), np.ones(16, bool)
   assert same_drive(audio=sound) != plain
   assert same_drive(audio=(sound[0], np.zeros(16, bool))) == plain  # nothing heard
@@ -83,12 +85,13 @@ def test_the_side_views():
     data = np.full(1984 * 1440 * 3 // 2, 128, np.uint8)
   luma = Buf.data[:1984 * 1440].reshape(1440, 1984)
   luma[:, :960], luma[:, 960:] = 60, 200
-  strips = SideView().read(Buf, np.array([[716., 0., 956.], [0., 716., 749.], [0., 0., 1.]]), np.zeros(3))
+  strips, wide = SideView().read(Buf, np.array([[716., 0., 956.], [0., 716., 749.], [0., 0., 1.]]), np.zeros(3))
   assert strips.shape == (2, 80, 80) and strips.dtype == np.uint8
   assert strips[0, 40, -1] < 70 < 190 < strips[1, 40, 0]
+  assert wide.shape == (80, 304) and wide.dtype == np.uint8 and wide[40, 140] < 70 < 190 < wide[40, 164]
   assert strips[0, 40, 0] == strips[1, 40, -1] == 0  # past the picture's edge
 
 
 def test_a_side_view_that_fails_is_left_out():
   side = SideView()
-  assert side.read(None, np.eye(3), np.zeros(3)) is None and side.retry_at > 0
+  assert side.read(None, np.eye(3), np.zeros(3)) == (None, None) and side.retry_at > 0

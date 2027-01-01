@@ -22,8 +22,8 @@ from ..heads import v4 as v4_module
 CTX_KEYS = ("center", "scale", "diffmean", "diffstd", "grid_mean", "grid_std", "mean", "std", "proj", "mass_mean", "mass_std")
 
 
-def v4_statistics(parameters=None):
-  w = v4_module.weights() if parameters is None else parameters
+def v4_statistics():
+  w = v4_module.weights()
   return {k: np.asarray(w["ctx."+k], dtype=np.float64) for k in CTX_KEYS}
 
 
@@ -43,11 +43,11 @@ class V4Context(runtime.Context):
   # the V4 head reads no output of the current frame's Big run, so modeld can run it during the Big wait (begin / finish)
   EARLY = True
 
-  def __init__(self, max_bridge=0, *, parameters=None):
-    w = v4_module.weights() if parameters is None else parameters
-    self.v4 = v4_statistics(w)
+  def __init__(self, max_bridge=0):
+    self.v4 = v4_statistics()
     # the grid normalisation in float32 (the head reads it as float32): 3x faster than in float64, a difference of at most 1 ulp
     self.grid_norm = (self.v4["grid_mean"].astype(np.float32), self.v4["grid_std"].astype(np.float32))
+    w = v4_module.weights()
     self.past_count = int(w["ctx.past_count"][0]) if "ctx.past_count" in w else 0
     self.past_stride = int(w["ctx.past_stride"][0]) if "ctx.past_stride" in w else 1
     self.past_table = v4_module.PastTable(w) if self.past_count else None
@@ -81,6 +81,7 @@ class V4Context(runtime.Context):
     self.lamp_count = 0
     self.lamp_state = [[-np.inf, -np.inf, None, 0.] for _ in range(4)]   # left lamp, right lamp, left blind spot, right blind spot
     self.lamp_t = self.lamp_m = 0.
+    self.lamp_rises = True   # no reverse yet in this drive: the metres only rise and are searched by halving
 
   def _advance_post(self, i, frame_id, timestamp_ns, item, grid, summary, stage, real):
     if self.past_count and real:
@@ -96,7 +97,8 @@ class V4Context(runtime.Context):
     if self.lamp_hist:
       # the car state of this frame (begin / step, and each skipped frame with the last inputs): one ring row per frame ID
       self.lamp_t += 1. / RATE
-      self.lamp_m += max(0., float(v)) / RATE
+      self.lamp_m += float(v) / RATE   # reverse takes the metres back
+      self.lamp_rises &= v >= 0
       signals = (left, right, *self.blindspot)
       for signal, on in enumerate(signals):
         st = self.lamp_state[signal]
@@ -133,7 +135,13 @@ class V4Context(runtime.Context):
     # the row indices are the same for both signal pairs: find them once
     # the lamps at frames 4k back (k = 0..31), then 160 and 400 frames back (index = the first held frame at or after each)
     j_frames = np.clip(np.searchsorted(rows[:, 0], rows[now, 0] - LAMP_FRAMES_BACK), 0, now)
-    j_metres = np.clip(np.searchsorted(rows[:, 2], rows[now, 2] - LAMP_METRES_BACK), 0, now)   # 15, 40 and 80 m back (held rows only, as training)
+    # 15, 40 and 80 m back (held rows only, as training): the first row after the car was last that far behind this place
+    m = rows[:, 2]
+    if self.lamp_rises:
+      j_metres = np.clip(np.searchsorted(m, m[now] - LAMP_METRES_BACK), 0, now)
+    else:
+      behind = m[::-1, None] < m[now] - LAMP_METRES_BACK
+      j_metres = np.where(behind.any(0), len(m) - behind.argmax(0), 0)
     out = self._signal_columns(0, rows, j_frames, j_metres)
     return np.concatenate((out, self._signal_columns(1, rows, j_frames, j_metres))) if self.lamp_width == 160 else out
 
@@ -148,7 +156,7 @@ class V4Context(runtime.Context):
     for side in range(2):
       last_t, last_m, _, dur = self.lamp_state[2 * signal + side]
       out[74 + 3 * side] = np.log1p(min(t[now] - last_t, LAMP_CAP_S))
-      out[75 + 3 * side] = np.log1p(min(m[now] - last_m, LAMP_CAP_M))
+      out[75 + 3 * side] = np.log1p(min(max(0., m[now] - last_m), LAMP_CAP_M))
       out[76 + 3 * side] = np.log1p(dur)
     return out
 
@@ -177,6 +185,8 @@ class V4Context(runtime.Context):
     cells = runtime.cells_from_slots([self.frames[int(j)] for j in idx], delta)
     # side view: the tokens of each slot's frame (None where that frame has none) and the slot poses, for weights with a side view
     self.side_inputs = ([self.slot_tokens(self.tick_frame.get(int(j), -1)) for j in idx], np.asarray(delta, np.float64))
+    self.side_answer = self.answer_of(self.tick_frame.get(int(idx[0]), -1))   # for weights with a net of their own for the newest slot
+    self.cabin_inputs = [self.last_of(self.cabin_answers, self.tick_frame.get(int(j), -1)) for j in idx] if self.cabin_answers else None
     # occupancy mass columns: from the shared normalisation back to the mass, then V4's normalisation
     mean, std = self.mass_shared
     mass = cells[..., 24:28] * std + mean

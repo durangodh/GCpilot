@@ -1,8 +1,9 @@
 """Parallax beside modeld: its forecast for each frame that the big model answered (selfdrive/controls/lib/parallax_pilot.py uses it).
 The Jetson works it out (jetson.py); while it does not answer, the phone does (network.py).
 
-It reads the big model's camera features, the car's speed, curvature, blinkers and blind spots, two views to the sides cut from the wide
-camera, and the microphone's last 1.6 s (only its loudness by pitch goes to the Jetson, no sound is kept). Without the wide camera or the microphone it runs with them masked.
+It reads the big model's camera features, the car's speed, curvature, blinkers and blind spots, views cut from the wide camera, and the
+microphone's last 1.6 s (only its loudness by pitch goes to the Jetson, no sound is kept). Without the wide camera or the microphone it
+runs with them masked.
 ParallaxThread works beside modeld, so it cannot make the driving model late. Any error turns it off for a while."""
 import os
 import queue
@@ -25,25 +26,25 @@ SWITCH_INTERVAL = 0.0005  # s, modeld gets Python back from the thread so soon
 
 
 class SideView:
-  """the two views to the sides from the wide camera's picture; in modeld's thread, as the picture is used again soon"""
+  """the views to the sides from the wide camera's picture, and all of it in one; in modeld's thread, as the picture is used again soon"""
   def __init__(self):
     self.strips = None
     self.retry_at = 0.0
 
   def read(self, buf, intrinsics, rpy):
     if time.monotonic() < self.retry_at:
-      return None
+      return None, None
     try:
       from openpilot.selfdrive.modeld.parallax.vision.side import SideStrips
       if self.strips is None or not np.array_equal(self.strips.intrinsics, intrinsics):
         self.strips = SideStrips(intrinsics)
       self.strips.calibrate(rpy)
       luma = np.frombuffer(buf.data, np.uint8, count=buf.stride * buf.height).reshape(buf.height, buf.stride)[:, :buf.width]
-      return self.strips.extract(luma)
+      return self.strips.extract(luma, wide=True)
     except Exception:
       cloudlog.exception("parallax side view")
       self.retry_at = time.monotonic() + RETRY_S
-      return None
+      return None, None
 
 
 class ParallaxThread:
@@ -108,5 +109,7 @@ class ParallaxThread:
         p.accel, p.curvature, p.shouldStop = forecast.accel, forecast.curvature, forecast.should_stop
       p.executionTime = time.perf_counter() - started
       pm.send('s20Parallax', msg)
+      if not on_jetson:
+        self.drive.ahead()
       if self.frames.empty():
         self.idle.set()

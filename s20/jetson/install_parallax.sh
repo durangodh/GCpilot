@@ -10,7 +10,8 @@ UNIT=/etc/systemd/system/npilot-parallax.service
 PX=selfdrive/modeld/parallax
 FILES="__init__.py audio.py mapinput.py navinput.py network.py wire.py
   context/__init__.py context/bank.py context/indexes.py context/runtime.py context/stats.npz context/v4.py
-  heads/__init__.py heads/edge.py heads/geometry.py heads/head.py heads/v4.py heads/parallax_v2.npz heads/parallax_v4.json heads/parallax_v4.npz"
+  heads/__init__.py heads/edge.py heads/geometry.py heads/head.py heads/v4.py heads/parallax_v2.npz heads/parallax_v4.json heads/parallax_v4.npz
+  vision/__init__.py vision/side.py vision/cabin.py vision/sidenet.py"
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\n!! %s\n' "$*" >&2; exit 1; }
 
@@ -37,7 +38,7 @@ main() {
   say "2/4 내려받기"
   local new file
   new=$(mktemp -d)
-  mkdir -p "$new/openpilot/$PX/context" "$new/openpilot/$PX/heads"
+  mkdir -p "$new/openpilot/$PX/context" "$new/openpilot/$PX/heads" "$new/openpilot/$PX/vision"
   for file in $FILES; do
     curl -fsSL --retry 3 -o "$new/openpilot/$PX/$file" "$FROM/$PX/$file"
   done

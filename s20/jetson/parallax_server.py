@@ -6,6 +6,17 @@ import sys
 import threading
 import time
 import traceback
+from types import ModuleType
+
+try:
+  import openpilot.common.transformations.orientation  # noqa: F401
+except ImportError:
+  # comma's files name these of openpilot for cutting the camera's pictures, which the phone does
+  for name in ('openpilot.common', 'openpilot.common.transformations', 'openpilot.common.transformations.camera',
+               'openpilot.common.transformations.orientation'):
+    sys.modules[name] = ModuleType(name)
+  sys.modules['openpilot.common.transformations.camera'].view_frame_from_device_frame = None
+  sys.modules['openpilot.common.transformations.orientation'].rot_from_euler = None
 
 from openpilot.selfdrive.modeld.parallax.network import ParallaxDrive
 from openpilot.selfdrive.modeld.parallax.wire import HELLO, PORT, pack_answer, read, read_request
@@ -24,14 +35,14 @@ def serve(sock, address):
       sock.setsockopt(socket.IPPROTO_TCP, option, value)
     sock.settimeout(5.)
     hello = read(sock, len(HELLO))
+    drive = ParallaxDrive(failed)
+    drive.load()  # before the phone sends frames, whose answers would be late
     sock.sendall(HELLO)
     if hello != HELLO:
       print('a phone with another version:', address[0], flush=True)
       return
     sock.settimeout(None)
     print('phone connected:', address[0], flush=True)
-    drive = ParallaxDrive(failed)
-    drive.load()
     row, frames, busy, slowest = None, 0, 0., 0.
     while True:
       frame, audio = read_request(sock, row)
@@ -40,6 +51,7 @@ def serve(sock, address):
       forecast = drive.update(frame, audio)
       took = time.perf_counter() - started
       sock.sendall(pack_answer(frame.frame_id, forecast, took))
+      drive.ahead()
       frames, busy, slowest = frames + 1, busy + took, max(slowest, took)
       if frames == 1200:
         print(f'{busy / frames * 1e3:.1f} ms a frame, {slowest * 1e3:.1f} ms at most', flush=True)

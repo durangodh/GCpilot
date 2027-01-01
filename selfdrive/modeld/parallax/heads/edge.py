@@ -8,6 +8,21 @@ SIZE = 80
 LAYERS = ((5, 2, 2), (3, 2, 1), (3, 2, 1), (3, 2, 1))  # kernel, stride, padding of body.0 / 2 / 4 / 6
 
 
+def scale(pictures, raw=False):
+  """uint8 [..., SIZE, SIZE] -> float32, the same shape. raw: (brightness - 64) / 64, one rule for every picture; else each
+  picture by its own mean and spread. The weights say which one they were trained with (side_new.raw)"""
+  x = pictures.astype(np.float32)
+  if raw:
+    x -= 64.
+    x /= 64.
+    return x
+  x = x.reshape(-1, SIZE * SIZE)
+  x -= x.mean(axis=-1, keepdims=True)
+  var = np.array([row @ row for row in x], np.float32)[:, None] / (SIZE * SIZE - 1)  # torch.std is the unbiased one
+  x /= np.sqrt(var) + 4.
+  return x.reshape(pictures.shape)
+
+
 def _silu(x, half):
   """SiLU in place. half is scratch of the same shape. tanh has a NEON loop in NumPy, exp does not."""
   np.multiply(x, .5, out=half)
@@ -20,21 +35,24 @@ def _silu(x, half):
 
 class Conv:
   """Channel-last conv for one input size. Each patch is one row of a matrix, so a layer is one matmul.
-  The buffers are kept between calls: no allocation per frame, and no use from two threads at once."""
+  The buffers are kept between calls: no allocation per frame, and no use from two threads at once. size: of a side strip (square, two of
+  them at once), or (height, width) of one picture."""
   def __init__(self, weight, bias, stride, pad, size):
     cout, cin, k, _ = weight.shape  # PyTorch layout
-    self.out_size = out = (size + 2 * pad - k) // stride + 1
+    n, h, w = (2, size, size) if isinstance(size, int) else (1, *size)
+    oh, ow = ((s + 2 * pad - k) // stride + 1 for s in (h, w))
+    self.out_size = oh if isinstance(size, int) else (oh, ow)
     self.weight = np.ascontiguousarray(weight.transpose(2, 3, 1, 0).reshape(k * k * cin, cout))
     self.bias = bias
     # the border stays 0, each call writes only the inside
-    self.padded = np.zeros((2, size + 2 * pad, size + 2 * pad, cin), np.float32)
-    self.inside = self.padded[:, pad:pad + size, pad:pad + size]
+    self.padded = np.zeros((n, h + 2 * pad, w + 2 * pad, cin), np.float32)
+    self.inside = self.padded[:, pad:pad + h, pad:pad + w]
     sn, sh, sw, sc = self.padded.strides
     # the k pixels of one patch line are contiguous in memory: copy them as one run
-    self.lines = np.lib.stride_tricks.as_strided(self.padded, (2, out, out, k, k * cin), (sn, stride * sh, stride * sw, sh, sc), writeable=False)
-    self.patches = np.empty((2 * out * out, k * k * cin), np.float32)
+    self.lines = np.lib.stride_tricks.as_strided(self.padded, (n, oh, ow, k, k * cin), (sn, stride * sh, stride * sw, sh, sc), writeable=False)
+    self.patches = np.empty((n * oh * ow, k * k * cin), np.float32)
     self.patches_view = self.patches.reshape(self.lines.shape)
-    self.out = np.empty((2 * out * out, cout), np.float32)
+    self.out = np.empty((n * oh * ow, cout), np.float32)
     self.scratch = np.empty_like(self.out)
 
   def __call__(self):
@@ -47,7 +65,8 @@ class Conv:
 
 class Encoder:
   """Weights: the '<prefix>.*' entries of a training state dict (float32), prefix 'side_enc' (arm C) or 'edge_enc'."""
-  def __init__(self, p, prefix="side_enc"):
+  def __init__(self, p, prefix="side_enc", raw=False):
+    self.raw = raw
     self.convs, size = [], SIZE
     for i, (_, stride, pad) in enumerate(LAYERS):
       self.convs.append(Conv(p[f"{prefix}.body.{2 * i}.weight"], p[f"{prefix}.body.{2 * i}.bias"], stride, pad, size))
@@ -56,11 +75,7 @@ class Encoder:
 
   def tokens(self, strips):
     """strips [2 times (now, 0.5 s before), 2 sides (left, right), 80, 80] uint8 -> new array [50, C]."""
-    x = strips.reshape(4, SIZE * SIZE).astype(np.float32)
-    x -= x.mean(axis=-1, keepdims=True)
-    var = np.array([row @ row for row in x], np.float32)[:, None] / (SIZE * SIZE - 1)  # torch.std is the unbiased one
-    x /= np.sqrt(var) + 4.
-    x = x.reshape(2, 2, SIZE, SIZE)
+    x = scale(strips, self.raw)
     first = self.convs[0].inside  # [2 sides, 80, 80, 2 times]
     for t in range(2):
       first[0, :, :, t] = x[t, 0, :, ::-1]  # left is mirrored

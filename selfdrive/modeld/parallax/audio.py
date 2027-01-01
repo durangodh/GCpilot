@@ -93,9 +93,8 @@ class AudioBuffer:
     self.times = []    # (logMonoTime, samples) of the messages in the buffer, oldest first
     self.total = 0     # samples received so far
     # frame log-mels already computed: a frame ending at sample `end` is kept by its end; reused while the hop grid holds
-    self.frame_end = 0
-    self.frame_mel = np.empty((STEPS * PER, NMEL))
-    self.cached = 0
+    self.frame_end = np.zeros(0, np.int64)
+    self.frame_mel = np.zeros((0, NMEL))
 
   def step(self, audio_msgs, alert_msgs, t_read, log=None):
     """modeld's call each frame: add the drained messages and return (mel, step_ok), or None after any error.
@@ -129,25 +128,21 @@ class AudioBuffer:
       self.times.pop(0)
 
   def _frames(self):
-    """Cache consecutive hops, including during warm-up, so the first full window is cheap."""
-    count = min(STEPS * PER, max(0, 1 + (len(self.pcm) - WIN) // HOP))
-    hops, rem = divmod(self.total - self.frame_end, HOP)
-    if not count or (not hops and not rem):
-      return self.frame_mel
-    # A partial hop moves every window. Recompute on the new grid instead of
-    # reusing frames with the wrong end time.
-    keep = 0 if rem else min(self.cached, max(0, count - hops))
-    new = count - keep
-    if keep and keep != self.cached:
-      self.frame_mel[:keep] = self.frame_mel[self.cached-keep:self.cached]
-    # Convert only the tail used by the new windows. At 20 Hz this normally
-    # reads 1040 int16 samples, even when the PCM buffer has reached 32000.
-    tail = self.pcm[-(WIN + (new - 1) * HOP):]
-    windows = tail[FRAME_IDX[:new]].astype(np.float32)
-    windows *= 1. / 32768.
-    self.frame_mel[keep:count] = frame_logmel(windows)
-    self.cached, self.frame_end = count, self.total
-    return self.frame_mel
+    """[160, 64] log-mels of the frames ending at total, total - 160, ...; only frames not computed before are new."""
+    ends = self.total-HOP*np.arange(STEPS*PER)[::-1]
+    known = np.minimum(np.searchsorted(self.frame_end, ends), max(len(self.frame_end)-1, 0))
+    have = np.zeros(len(ends), bool)
+    if len(self.frame_end):
+      have = self.frame_end[known] == ends
+    out = np.empty((len(ends), NMEL))
+    out[have] = self.frame_mel[known[have]]
+    new = np.flatnonzero(~have)
+    if len(new):
+      x = self.pcm.astype(np.float32)/32768.
+      start = ends[new]-WIN-(self.total-len(x))
+      out[new] = frame_logmel(x[start[:, None]+np.arange(WIN)[None]])
+    self.frame_end, self.frame_mel = ends, out
+    return out
 
   def add_alert(self, t_ns, alert_sound):
     self.alerts.update(t_ns, int(alert_sound))
@@ -163,7 +158,6 @@ class AudioBuffer:
       k -= 1
       got += self.times[k][1]
     if got < NEED:
-      self._frames()
       return mel, ok
     ts = np.array([t for t, _ in self.times[k:]], dtype=np.int64)
     if len(ts) > 1 and np.diff(ts).max() > GAP_NS:
@@ -180,11 +174,13 @@ class AudioBuffer:
 
 def read(params, prefix, ask, mel, ok):
   """The head's audio term (numpy, ensemble axis first like heads/head.py). ask [n, 1, 16] -> [n, 1, H]; all masked -> 0."""
-  p = {k[len(prefix):]: v for k, v in params.items() if k.startswith(prefix)}
+  p = {k: params[prefix+k] for k in ('mu', 'sd', 'embed.weight', 'embed.bias', 'conv.weight', 'conv.bias', 'position', 'key.weight', 'key.bias',
+                                     'value.weight', 'value.bias', 'out.weight')}
   z = (mel[None]-p['mu'][:, None])/p['sd'][:, None]                                  # [n, 16, 128]
   z = _silu(z @ p['embed.weight'].transpose(0, 2, 1)+p['embed.bias'][:, None])       # [n, 16, 32]
   w, b = p['conv.weight'], p['conv.bias']                                              # [n, 32, 32, 3]
-  zp = np.pad(z, ((0, 0), (1, 1), (0, 0)))
+  zp = np.zeros((len(z), STEPS+2, z.shape[-1]), z.dtype)
+  zp[:, 1:-1] = z
   conv = sum(zp[:, j:j+STEPS] @ w[..., j].transpose(0, 2, 1) for j in range(3))+b[:, None]
   z = z+_silu(conv)+p['position'][:, 0]
   key = z @ p['key.weight'].transpose(0, 2, 1)+p['key.bias'][:, None]               # [n, 16, 16]

@@ -19,8 +19,9 @@ rng = np.random.default_rng(5)
 
 
 def frame(frame_id, row=True):
+  views = [rng.integers(0, 255, shape, np.uint8) if frame_id % 7 else None for shape in ((2, 80, 80), (80, 304))]
   return Frame(rng.normal(0., .5, WIDTH).astype(np.float32) if row is True else row, frame_id, 10 ** 9 + frame_id * 50_000_000, 10., .001,
-               left_blinker=frame_id % 40 < 9, right_blindspot=True, strips=rng.integers(0, 255, (2, 80, 80), np.uint8) if frame_id % 7 else None)
+               left_blinker=frame_id % 40 < 9, right_blindspot=True, strips=views[0], wide=views[1])
 
 
 def listen(serve):
@@ -120,7 +121,7 @@ def test_the_installer_has_every_file():
   text = (ROOT / 's20/jetson/install_parallax.sh').read_text()
   files = re.search(r'FILES="(.*?)"', text, re.S).group(1).split()
   folder = ROOT / 'selfdrive/modeld/parallax'
-  left_out = {'drive.py', 'jetson.py', 'vision/__init__.py', 'vision/side.py'}
+  left_out = {'drive.py', 'jetson.py'}
   assert set(files) == {str(p.relative_to(folder)) for p in folder.rglob('*.*') if p.suffix in ('.py', '.npz', '.json')} - left_out
 
 

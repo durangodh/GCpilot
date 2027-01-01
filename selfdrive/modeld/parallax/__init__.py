@@ -1,5 +1,6 @@
-"""Parallax V4.4.6: a small network beside comma's big Springbok model (commaai/openpilot b03bf96210, openpilot/selfdrive/modeld/parallax,
-MIT license). heads/, context/, vision/, audio.py, mapinput.py and navinput.py are comma's files, unchanged; drive.py runs them on the phone.
+"""Parallax V4.4.8a: a small network beside comma's big Springbok model (commaai/openpilot 7c87f66, openpilot/selfdrive/modeld/parallax,
+MIT license). heads/, context/, vision/, audio.py, mapinput.py and navinput.py are comma's files, unchanged (vision/sidenet.py: a part of it).
+network.py runs them, drive.py is the phone's side.
 
 It reads the big model's camera features, which the model's ONNX file must give out: s20/jetson/parallax_model.py makes that file on
 the server from comma's own."""
