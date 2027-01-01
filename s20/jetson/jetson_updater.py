@@ -205,6 +205,8 @@ def answer(request, peer):
     phones = driving_phones()
     if phones and peer not in phones:
       return {**status(), 'error': 'in use'}
+    if guard and guard.rest.rested_at is not None and do != 'reboot':
+      return {**status(), 'error': 'failed'}  # nothing can be written until it restarts
     if do == 'rest':
       guard.set(request['minutes'])
     elif do == 'update':

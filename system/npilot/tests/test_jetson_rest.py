@@ -42,14 +42,26 @@ def test_the_car_starts_again_after_it(back):
   drive(rest, 60, phone=True, links=WIRED)
   drive(rest, 250, start=60)
   assert rest.rested_at is not None
-  assert rest.step(312., back.get('phone', False), back.get('links', set()), False) == 'restart'
+  (at, what), = drive(rest, 30, start=312, **back)[:1]
+  assert what == 'restart' and at <= 334
 
 
 def test_no_relay_cuts_it():
+  """or one that is set to much longer: it stays safe until then"""
   rest = Rest(4)
   drive(rest, 60, phone=True)
   drive(rest, 250, start=60)
-  assert drive(rest, 170, start=310) == [] and drive(rest, 20, start=480)[0][1] == 'restart'
+  assert drive(rest, 3500, start=310) == [] and drive(rest, 120, start=3810)[0][1] == 'restart'
+
+
+@pytest.mark.parametrize('at', [100, 320])
+def test_the_phone_loses_its_power_with_a_flicker(at):
+  """the door is opened: the hub's power blinks, and ends some seconds later. That is no start"""
+  rest = Rest(4)
+  told = drive(rest, 60, phone=True, links=WIRED)
+  told += drive(rest, at - 60, start=60, links=WIRED) + drive(rest, 4, start=at) + drive(rest, 10, start=at + 4, links=WIRED)
+  told += drive(rest, 400, start=at + 14)
+  assert [what for _, what in told] == ['rest'] and told[0][0] <= 304
 
 
 def test_a_jetson_without_a_phone_stays_on():
@@ -140,6 +152,26 @@ def test_it_restarts_when_the_phone_is_back(guard):
   guard.phone = True
   guard.on(2)
   assert guard.done[-1] == 'restart'
+
+
+def test_disks_that_stay_writable_are_told(guard, monkeypatch):
+  monkeypatch.setattr(jetson_rest, 'make_read_only', lambda: False)
+  guard.guard.set(4)
+  guard.on(60)
+  guard.phone = False
+  guard.on(250)
+  guard.boot()
+  assert guard.guard.status()['closed'] is False
+
+
+def test_the_wired_networks(tmp_path, monkeypatch):
+  for name, inside, carrier in (('enP8p1s0', 'device', '1'), ('eth1', 'device', '0'), ('wlP1p1s0', 'device phy80211', '1'), ('docker0', '', '1')):
+    (tmp_path / name).mkdir()
+    for folder in inside.split():
+      (tmp_path / name / folder).mkdir()
+    (tmp_path / name / 'carrier').write_text(carrier + '\n')
+  monkeypatch.setattr(jetson_rest, 'NET', tmp_path)
+  assert jetson_rest.wired_links() == {'enP8p1s0'}
 
 
 def test_a_broken_setting_is_off(guard):

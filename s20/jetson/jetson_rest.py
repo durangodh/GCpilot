@@ -17,7 +17,8 @@ MINUTES = (0, 4, 9, 14, 19, 29)  # a minute before the relay: 5, 10, 15, 20, 30
 PORTS = (5599, 5601)  # the big model and Parallax
 EVERY_S = 2.0
 QUIET_MS = 5000   # a phone that drives sends 20 pictures a second
-UNCUT_S = 180.0   # the power should be gone by then
+LINK_S = 20.0     # a cable that is up for so long is the car's start, not the phone's power going off
+UNCUT_S = 3600.0  # the power should be gone long ago: nothing waits for a phone here
 READ_ONLY_S = 15.0
 NET = Path('/sys/class/net')
 SYSRQ = Path('/proc/sysrq-trigger')
@@ -31,14 +32,20 @@ class Rest:
     self.armed = False
     self.gone_at = self.rested_at = None
     self.links = None
+    self.came_up = {}  # the links that came up -> when
 
   def set(self, minutes):
     self.minutes, self.gone_at = minutes, None
 
   def step(self, now, phone, links, updating):
     """phone: one uses the big model. links: the wired networks that are up; one that comes up is the car's start, before the phone is ready"""
-    started = self.links is not None and bool(links - self.links)
+    for link in links - (links if self.links is None else self.links):
+      self.came_up[link] = now
+    self.came_up = {link: at for link, at in self.came_up.items() if link in links}
     self.links = links
+    started = any(now - at >= LINK_S for at in self.came_up.values())
+    if started:
+      self.came_up = {}
     if self.rested_at is not None:
       return 'restart' if phone or started or now - self.rested_at > UNCUT_S else None
     if not self.minutes:
@@ -57,7 +64,7 @@ class Rest:
 def wired_links():
   up = set()
   for device in NET.iterdir():
-    if (device / 'device').exists() and not (device / 'wireless').exists():
+    if (device / 'device').exists() and not any((device / name).exists() for name in ('wireless', 'phy80211')):
       try:
         if (device / 'carrier').read_text().strip() == '1':
           up.add(device.name)
@@ -166,7 +173,7 @@ class RestGuard:
 
   def look(self):
     if not self.rest.minutes and self.rest.rested_at is None:
-      self.rest.step(time.monotonic(), False, set(), False)
+      self.rest.armed, self.rest.links = False, None
       return
     what = self.rest.step(time.monotonic(), phone_there(), wired_links(), self.updating())
     if self.rest.armed and not self.open and self.rest.rested_at is None:
@@ -176,6 +183,7 @@ class RestGuard:
       self.keep(True)
       if not make_read_only():
         print('still writable:', writable_disks(), flush=True)
+        self.keep(False)
     elif what == 'restart':
       restart()
 
