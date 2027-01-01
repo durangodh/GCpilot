@@ -1361,6 +1361,11 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   parallaxSteer @61 :Bool;            # its curvature is to be steered (controlsd)
   parallaxLaneCurvature @62 :Float32; # 1/m, + right: added to it toward the lane's middle
   parallaxJetson @63 :Bool;           # the Jetson works it out, else the phone
+  # GC pilot: the traffic light that the road camera sees (selfdrive/controls/lib/signal_light.py)
+  cameraSignal @64 :UInt8;            # 0 none, 1 red, 2 green, 3 both; for the screen, kept for 2 s
+  cameraSignalHeld @65 :Bool;         # it is not seen in the newest picture
+  cameraSignalState @66 :UInt8;       # 0 off, 1 no Jetson there, 2 resting, 3 watching
+  cameraSignalAction @67 :UInt8;      # 0 none, 1 holds the start, 2 slows down, 3 its green lets the car go
 
 
   solverExecutionTime @35 :Float32;
@@ -2816,7 +2821,7 @@ struct Event {
     gcMan @107 :Custom.GcMan;
     s20Noo @108 :Custom.S20Noo;
     s20Parallax @109 :Custom.S20Parallax;
-    customReserved3 @110 :Custom.CustomReserved3;
+    s20SignalLight @110 :Custom.S20SignalLight;
     customReserved4 @111 :Custom.CustomReserved4;
     customReserved5 @112 :Custom.CustomReserved5;
     customReserved6 @113 :Custom.CustomReserved6;

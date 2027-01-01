@@ -143,7 +143,7 @@ UIState::UIState(QObject *parent) : QObject(parent) {
     "pandaStates", "carParams", "driverMonitoringState", "carState", "driverStateV2",
     "wideRoadCameraState", "managerState", "selfdriveState", "longitudinalPlan",
     "gpsLocationExternal", "carControl", "liveParameters", "liveTorqueParameters", "naviData",
-    "liveDelay", "s20Noo", "gcMan"
+    "liveDelay", "s20Noo", "gcMan", "s20SignalLight"
   });
   prime_state = new PrimeState(this);
   language = QString::fromStdString(Params().get("LanguageSetting"));

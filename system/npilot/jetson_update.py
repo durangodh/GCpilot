@@ -20,7 +20,8 @@ from openpilot.selfdrive.modeld.remote_model import AUTO_ADDRESS, parse_address,
 PORT = 5602
 JETSON = Path(BASEDIR) / 's20/jetson'
 NETWORK = Path(BASEDIR) / 'selfdrive/modeld/parallax'
-SERVICES = {'parallax_server.py', 'jetson_updater.py', 'jetson_rest.py'}  # of JETSON; one that the Jetson does not tell of is older
+SERVICES = {'parallax_server.py', 'jetson_updater.py', 'jetson_rest.py',
+            'light/server.py', 'light/tracker.py', 'light/wire.py', 'light/libsignal_tracker.so'}  # of JETSON; one that the Jetson does not tell of is older
 EVERY_S = 1.0
 CONNECT_S, ANSWER_S = 2.0, 8.0
 

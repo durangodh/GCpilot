@@ -34,6 +34,8 @@ RAW = 'https://raw.githubusercontent.com/durangodh/GCpilot/'
 NEWEST = f'https://api.github.com/repos/durangodh/GCpilot/commits/{BRANCH}'
 PARALLAX = Path('/opt/npilot-parallax')
 NETWORK = PARALLAX / 'openpilot/selfdrive/modeld/parallax'
+LIGHT = Path('/opt/npilot-light')
+LIGHT_FILES = ('server.py', 'tracker.py', 'wire.py', 'libsignal_tracker.so')
 HERE = Path(__file__).resolve().parent
 JETLINK = Path('/usr/local/bin/jetlink')
 JETLINK_CONF = Path('/etc/jetlink/install.conf')
@@ -69,6 +71,7 @@ def parallax_files():
   files = {str(p.relative_to(NETWORK)): p for p in NETWORK.rglob('*') if p.suffix in ('.py', '.json', '.npz')}
   files['parallax_server.py'] = PARALLAX / 'parallax_server.py'
   files.update({name: HERE / name for name in ('jetson_updater.py', 'jetson_rest.py')})
+  files.update({f'light/{name}': LIGHT / name for name in LIGHT_FILES})
   return {name: digest(path, path.stat().st_mtime_ns) for name, path in files.items() if path.is_file()}
 
 

@@ -2148,6 +2148,26 @@ location set</source>
 <context>
     <name>QObject</name>
     <message>
+        <source>Camera</source>
+        <translation>카메라</translation>
+    </message>
+    <message>
+        <source>Green, ready to go</source>
+        <translation>초록불 확인</translation>
+    </message>
+    <message>
+        <source>Slowing down for red</source>
+        <translation>빨간불 · 미리 줄이는 중</translation>
+    </message>
+    <message>
+        <source>Waiting for green</source>
+        <translation>초록불 기다리는 중</translation>
+    </message>
+    <message>
+        <source>Camera light: no Jetson</source>
+        <translation>카메라 신호 · 젯슨 연결 안 됨</translation>
+    </message>
+    <message>
         <source>Reboot</source>
         <translation type="vanished">재부팅</translation>
     </message>
@@ -3633,6 +3653,26 @@ This may take up to a minute.</source>
 </context>
 <context>
     <name>CruisePanel</name>
+    <message>
+        <source>+ slow</source>
+        <translation>+ 미리 감속</translation>
+    </message>
+    <message>
+        <source>Hold</source>
+        <translation>출발 막기</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>표시</translation>
+    </message>
+    <message>
+        <source>The road camera looks at the lights itself (found on the Jetson, by cable). Show: shown and recorded only. Hold: standing at a red, no start until that same light is green. + slow: a little slower early for a red light too; it does not stop the car. The gas pedal lets it go. It can miss or misread lights: try Show first and watch the light yourself. Default Off</source>
+        <translation>도로 카메라로 신호등 색을 직접 봐요(케이블로 연결된 젯슨이 계산). 표시: 보여주고 기록만 해요. 출발 막기: 빨간불에 서 있으면 그 신호등이 초록불이 될 때까지 출발하지 않아요. + 미리 감속: 빨간불이 보이면 살살 줄이기도 해요. 차를 세우지는 않아요. 가속 페달을 밟으면 풀려요. 놓치거나 잘못 볼 수 있으니 표시로 먼저 확인하고, 신호등은 꼭 직접 보세요. 기본값 끔</translation>
+    </message>
+    <message>
+        <source>Lights by camera</source>
+        <translation>카메라 신호등</translation>
+    </message>
     <message>
         <source>Traffic light</source>
         <translation>신호등</translation>

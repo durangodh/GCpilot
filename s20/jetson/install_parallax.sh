@@ -7,6 +7,12 @@ set -euo pipefail
 FROM=${PARALLAX_FROM:-https://raw.githubusercontent.com/durangodh/GCpilot/g_jetson}
 TO=/opt/npilot-parallax
 UNIT=/etc/systemd/system/npilot-parallax.service
+LIGHT=/opt/npilot-light
+LIGHT_UNIT=/etc/systemd/system/npilot-light.service
+LIGHT_FILES="server.py tracker.py wire.py libsignal_tracker.so"
+# OpenCV 4.11.0.86, PyPI 의 것 그대로. 시스템에는 설치하지 않고 이 서비스만 쓴다
+CV=https://files.pythonhosted.org/packages/45/be/1438ce43ebe65317344a87e4b150865c5585f4c0db880a34cdae5ac46881/opencv_python_headless-4.11.0.86-cp37-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl
+CV_SHA=6efabcaa9df731f29e5ea9051776715b1bdd1845d7c9530065c7951d2a2899eb
 UPDATER=/opt/npilot-update
 UPDATER_UNIT=/etc/systemd/system/npilot-update.service
 PX=selfdrive/modeld/parallax
@@ -26,6 +32,59 @@ wait_port() {  # $1: 포트, $2: 초
   return 1
 }
 
+# 카메라 신호등 (폰의 설정 > 크루즈 > 카메라 신호등). $1: 내려받은 곳. 안 되어도 나머지는 그대로 둔다
+install_light() {
+  local new=$1 file
+  if [ "$(cat "$LIGHT/cv/sha" 2>/dev/null)" = "$CV_SHA" ]; then
+    sudo cp -r "$LIGHT/cv" "$new/cv" || return 1
+  else
+    curl -fsSL --retry 3 -o "$new/cv.whl" "$CV" || return 1
+    echo "$CV_SHA  $new/cv.whl" | sha256sum -c --quiet - || return 1
+    python3 -m zipfile -e "$new/cv.whl" "$new/cv" || return 1
+    rm -f "$new/cv.whl"
+    echo "$CV_SHA" >"$new/cv/sha" || return 1
+  fi
+  sudo chmod -R a+rX "$new"
+  sudo rm -rf "$LIGHT.new" "$LIGHT.old"
+  sudo cp -r "$new" "$LIGHT.new" || return 1
+  sudo systemctl stop npilot-light.service 2>/dev/null || true
+  if [ -d "$LIGHT" ]; then sudo mv "$LIGHT" "$LIGHT.old" || return 1; fi
+  sudo mv "$LIGHT.new" "$LIGHT" || return 1
+  # 다른 것에 모두 양보한다
+  sudo tee "$LIGHT_UNIT" >/dev/null <<EOF || return 1
+[Unit]
+Description=Traffic lights in the phone's road picture
+After=network.target jetlink-server.service
+StartLimitIntervalSec=0
+
+[Service]
+User=$USER
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -u $LIGHT/server.py
+Restart=always
+RestartSec=5
+Nice=10
+CPUWeight=30
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now npilot-light.service || true
+  if ! wait_port 5603 20; then
+    sudo journalctl -u npilot-light -n 15 --no-pager || true
+    sudo systemctl stop npilot-light.service || true
+    sudo rm -rf "$LIGHT"  # 폰에는 "업데이트 필요" 로 남는다
+    if [ -d "$LIGHT.old" ]; then
+      sudo mv "$LIGHT.old" "$LIGHT"
+      sudo systemctl start npilot-light.service || true
+    fi
+    return 1
+  fi
+  sudo rm -rf "$LIGHT.old"
+}
+
 main() {
   if [ "$(id -u)" = 0 ]; then
     # 폰이 시킨 업데이트: root 로 돈다. 모델 일은 처음 설치한 사용자로 한다
@@ -37,16 +96,16 @@ main() {
     as_user() { runuser -u "$USER" -- "$@"; }
   fi
   if [ "${1:-}" = --remove ]; then
-    sudo systemctl disable --now npilot-parallax.service npilot-update.service 2>/dev/null || true
-    sudo rm -f "$UNIT" "$UPDATER_UNIT"
-    sudo rm -rf "$TO" "$UPDATER"
+    sudo systemctl disable --now npilot-parallax.service npilot-light.service npilot-update.service 2>/dev/null || true
+    sudo rm -f "$UNIT" "$LIGHT_UNIT" "$UPDATER_UNIT"
+    sudo rm -rf "$TO" "$LIGHT" "$UPDATER"
     sudo systemctl daemon-reload
     say "지웠습니다. 빅모델은 그대로입니다. 패럴랙스는 S20 이 계산합니다."
     return
   fi
   [ "$(uname -m)" = aarch64 ] && [ -f /etc/nv_tegra_release ] || die "젯슨에서 실행하세요."
 
-  say "1/4 필요한 것 확인"
+  say "1/5 필요한 것 확인"
   if ! python3 -c 'import numpy' 2>/dev/null; then
     sudo apt-get update -qq
     # --no-upgrade, --no-remove: 이미 있는 것은 바꾸거나 지우지 않는다
@@ -54,9 +113,10 @@ main() {
       die "설치하지 못했습니다. 빅모델은 그대로입니다. 이 화면을 찍어 보내 주세요."
   fi
 
-  say "2/4 내려받기"
-  local new file
+  say "2/5 내려받기"
+  local new light file
   new=$(mktemp -d)
+  light=$(mktemp -d)
   mkdir -p "$new/openpilot/$PX/context" "$new/openpilot/$PX/heads" "$new/openpilot/$PX/vision"
   for file in $FILES; do
     curl -fsSL --retry 3 -o "$new/openpilot/$PX/$file" "$FROM/$PX/$file"
@@ -64,9 +124,12 @@ main() {
   for file in parallax_server.py parallax_model.py parallax_model.patch jetson_updater.py jetson_rest.py; do
     curl -fsSL --retry 3 -o "$new/$file" "$FROM/s20/jetson/$file"
   done
+  for file in $LIGHT_FILES; do
+    curl -fsSL --retry 3 -o "$light/$file" "$FROM/s20/jetson/light/$file"
+  done
 
   chmod -R a+rX "$new"
-  say "3/4 패럴랙스용 모델"
+  say "3/5 패럴랙스용 모델"
   local jetlink sha
   jetlink=$(command -v jetlink || echo "$HOME/.local/bin/jetlink")
   sha=$(sed -n "s/^PARALLAX_SHA = '\([0-9a-f]*\)'.*/\1/p" "$new/openpilot/$PX/__init__.py")
@@ -76,7 +139,7 @@ main() {
     as_user python3 "$new/parallax_model.py" || die "모델을 만들지 못했습니다. 이 화면을 찍어 보내 주세요."
   fi
 
-  say "4/4 켤 때마다 돌게 하기"
+  say "4/5 켤 때마다 돌게 하기"
   sudo rm -rf "$TO.new" "$TO.old"
   sudo cp -r "$new" "$TO.new"
   sudo systemctl stop npilot-parallax.service 2>/dev/null || true
@@ -141,6 +204,10 @@ EOF
   sudo systemctl enable npilot-update.service
   sudo systemctl restart npilot-update.service
   wait_port 5602 20 || die "폰에서 업데이트하는 기능이 켜지지 않았습니다. 패럴랙스는 됩니다. 이 화면을 찍어 보내 주세요."
+
+  say "5/5 카메라 신호등"
+  install_light "$light" || say "카메라 신호등은 설치하지 못했습니다. 패럴랙스와 빅모델은 됩니다. 이 화면을 찍어 보내 주세요."
+  sudo rm -rf "$light"
   say "다 됐습니다. S20 의 설정 > Jetlink > 빅모델 선택에서 Springbok Parallax 를 고르세요."
 }
 main "$@"

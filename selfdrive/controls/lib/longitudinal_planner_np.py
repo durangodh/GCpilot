@@ -181,8 +181,9 @@ class LongitudinalPlannerNp:
     self.start_handover = bool(allowed and not waiting and (self.early_start or self.start_handover))
     self.early_start = bool(allowed and waiting and (self.early_start or sm['carState'].standstill))
 
-  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0, hold=False):
-    """hold: the car stands at a light and may not start yet (signal_start.py)"""
+  def update(self, sm, v_cap_kph=V_CRUISE_MAX, lead_follow=False, green=False, atc_slowdown=False, tunnel=False, nav_a_min=0.0, hold=False, a_signal=None):
+    """hold: the car stands at a light and may not start yet (signal_start.py). a_signal: the most accel while it slows down
+    for a red light that the camera sees (signal_light.py)"""
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, v_cap_kph, V_CRUISE_MAX)
     v_cruise = v_cruise_kph * CV.KPH_TO_MS
@@ -307,6 +308,8 @@ class LongitudinalPlannerNp:
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
     if self.autospeed:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
+      if a_signal is not None:
+        candidates.append((a_signal, LongitudinalPlanSource.e2e, False))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     if output_a_target > 0. and not reset_state:

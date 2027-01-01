@@ -32,6 +32,7 @@ a.out
 *.os
 *.os-*
 *.so
+!s20/jetson/light/libsignal_tracker.so
 *.a
 *.clb
 *.class

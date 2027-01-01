@@ -23,10 +23,11 @@ def box(tmp_path, monkeypatch):
   parallax = tmp_path / 'parallax'
   shutil.copytree(NETWORK, parallax / 'openpilot/selfdrive/modeld/parallax', ignore=shutil.ignore_patterns('__pycache__'))
   shutil.copy(JETSON / 'parallax_server.py', parallax)
+  shutil.copytree(JETSON / 'light', tmp_path / 'light', ignore=shutil.ignore_patterns('__pycache__', '*.rs'))
   conf = tmp_path / 'install.conf'
   conf.write_text('JETLINK_REF=latest\nJETLINK_VERSION=v0.11.2\n')
   for name, value in {'PARALLAX': parallax, 'NETWORK': parallax / 'openpilot/selfdrive/modeld/parallax', 'JETLINK_CONF': conf,
-                      'RUN': tmp_path / 'run'}.items():
+                      'LIGHT': tmp_path / 'light', 'RUN': tmp_path / 'run'}.items():
     monkeypatch.setattr(jetson, name, value)
   box = SimpleNamespace(ran=[], phones='', unit=0, conf=conf, wanted='v0.11.2', fail=None)
 
@@ -77,6 +78,13 @@ def test_an_older_service_is_told(box, tmp_path, monkeypatch):
   (tmp_path / 'jetson_rest.py').write_text('older')
   assert not box.phone.look()['parallax']['same']
   (tmp_path / 'jetson_rest.py').unlink()
+  assert not box.phone.look()['parallax']['same']
+
+
+def test_traffic_lights_that_were_not_installed_are_told(box, tmp_path):
+  (tmp_path / 'light/libsignal_tracker.so').write_bytes(b'older')
+  assert not box.phone.look()['parallax']['same']
+  shutil.rmtree(tmp_path / 'light')
   assert not box.phone.look()['parallax']['same']
 
 

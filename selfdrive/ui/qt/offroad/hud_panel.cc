@@ -210,6 +210,7 @@ CruisePanel::CruisePanel(QWidget *parent) : ListWidget(parent) {
 
   addHeader(tr("Traffic light"));
   addItem(new HudChoice("SignalStart", tr("Start at a light"), tr("Standing first in line at a light, no car ahead. Auto: starts once the driving model wants to go for a second without a break, and never while the nav app says red for your way. Notice only: a sound at the green, the gas pedal starts. The model looks at the whole picture and can take a pedestrian light for its own: watch the light yourself. Default Auto"), {tr("Auto"), tr("Notice only")}, {0, 1}));
+  addItem(new HudChoice("SignalCamera", tr("Lights by camera"), tr("The road camera looks at the lights itself (found on the Jetson, by cable). Show: shown and recorded only. Hold: standing at a red, no start until that same light is green. + slow: a little slower early for a red light too; it does not stop the car. The gas pedal lets it go. It can miss or misread lights: try Show first and watch the light yourself. Default Off"), {tr("Off"), tr("Show"), tr("Hold"), tr("+ slow")}, {0, 1, 2, 3}));
 
   addHeader(tr("Road speed limit"));
   addItem(new HudStepper("AutoSpeedUptoRoadSpeedLimit", tr("Speed up to the road limit"), tr("Following a lead car within 60 m that goes faster than the set speed - 5 km/h, the set speed goes up to the nav app's road limit x this %. The brake pauses it until the gas is pressed or the car stops. 0: off (default)"), 10, " %", 0, 200));

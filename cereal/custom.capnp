@@ -97,7 +97,39 @@ struct S20Parallax @0xf35cc4560bbf6ec2 {
   jetson @8 :Bool;           # worked out on the Jetson, else on the phone
 }
 
-struct CustomReserved3 @0xda96579883444c35 {
+# GC pilot: the traffic lights in the road camera's picture, found on the Jetson (selfdrive/modeld/signal_light), signal_lightd -> plannerd, the screen
+struct S20SignalLight @0xda96579883444c35 {
+  state @0 :UInt8;           # 0 no Jetson there, 1 resting (in P), 2 watching
+  session @1 :UInt64;        # another one: the lights' numbers start again and nothing seen before counts
+  frameId @2 :UInt32;
+  timestampEof @3 :UInt64;   # the picture's, by the messages' clock
+  lights @4 :List(Light);
+  inputAge @5 :Float32;      # s, the picture's when it was taken up
+  resultAge @6 :Float32;     # s, and when the answer was there
+  cpuTime @7 :Float32;       # s, the Jetson's
+  stopped @8 :Bool;          # the car stands in D
+  waiting @9 :Bool;          # at a red light: looks more often
+
+  struct Light {
+    id @0 :UInt32;
+    x1 @1 :Int16;            # px in the recognition's picture, 1344x760 (s20/jetson/light/wire.py)
+    y1 @2 :Int16;
+    x2 @3 :Int16;
+    y2 @4 :Int16;
+    state @5 :UInt8;         # 0 unknown, 1 red, 2 green: seen for some pictures in a row; a green only where it was red
+    shown @6 :UInt8;         # for the screen: a dim green too
+    raw @7 :UInt8;           # this picture alone
+    dimGreen @8 :Bool;
+    age @9 :Float32;         # s, since it was seen last
+    observations @10 :UInt32;
+    seenRed @11 :Bool;
+    source @12 :Text;        # how it was found
+    quality @13 :Float32;
+    redScore @14 :Float32;
+    greenScore @15 :Float32;
+    coreDiameter @16 :UInt8; # px, a lamp at night
+    matchScore @17 :Float32;
+  }
 }
 
 struct CustomReserved4 @0x80ae746ee2596b11 {

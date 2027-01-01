@@ -60,6 +60,9 @@ def qcomgps(started: bool, params: Params, CP: car.CarParams) -> bool:
 def parallax(params: Params) -> bool:
   return params.get("ParallaxMode", return_default=True) > 0 and bool(params.get("JetlinkAddress"))
 
+def signal_camera(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and params.get("SignalCamera", return_default=True) > 0 and bool(params.get("JetlinkAddress"))
+
 def microphone(started: bool, params: Params, CP: car.CarParams) -> bool:
   # without CABIN_NOISE_VOLUME only audio recording (loggerd, feedbackd) and Parallax (selfdrive/modeld/parallax, nothing kept) need micd
   return iscar(started, params, CP) and (CABIN_NOISE_VOLUME or parallax(params) or params.get_bool("RecordAudio") or params.get_bool("RecordAudioFeedback"))
@@ -108,6 +111,7 @@ procs = [
   PythonProcess("timed", "system.timed", always_run, enabled=not PC),
 
   PythonProcess("modeld", "selfdrive.modeld.modeld", only_onroad),
+  PythonProcess("signal_lightd", "selfdrive.modeld.signal_light.observer", signal_camera),
   PythonProcess("dmonitoringmodeld", "selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),
 
   PythonProcess("sensord", "system.sensord.sensord", only_onroad, enabled=not PC),

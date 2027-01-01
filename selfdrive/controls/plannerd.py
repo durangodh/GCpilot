@@ -29,8 +29,10 @@ from openpilot.selfdrive.controls.lib.parallax_auto import GREEN, RED, YELLOW, P
 from openpilot.selfdrive.controls.lib.parallax_pilot import ParallaxPilot, read_switch
 from openpilot.selfdrive.controls.lib.tunnel import Tunnel
 import cereal.messaging as messaging
-from openpilot.selfdrive.controls.lib.signal_start import SignalStart, read_signal_start
+from openpilot.selfdrive.controls.lib.signal_light import SignalLight
+from openpilot.selfdrive.controls.lib.signal_start import GREEN as START_GREEN, NAV_NEAR_M, RED as START_RED, SignalStart, read_signal_start
 from openpilot.selfdrive.gc.gc_functions import GcPlanner, TrafficState
+from openpilot.selfdrive.modeld.signal_light import read_mode as read_signal_camera
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 PARALLAX_READ_FRAMES = 5  # how often its setting and button are read
 
@@ -117,12 +119,14 @@ def main():
   longitudinal_planner.parallax = parallax = ParallaxPilot()
   parallax_mode, parallax_on = 0, False
   signal_start, signal_start_mode = SignalStart(), read_signal_start(params)
+  longitudinal_planner.signal_light = signal_light = SignalLight()
+  signal_camera_mode = read_signal_camera(params)
   stopping_lead_filter = StoppingLeadFilter()
   tunnel = Tunnel(DT_MDL)
 
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance', 'gcMan'])
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'liveParameters', 'radarState', 'modelV2', 'selfdriveState',
-                            'livePose', 'roadCameraState', 'gpsLocationExternal', 's20Parallax'],
+                            'livePose', 'roadCameraState', 'gpsLocationExternal', 's20Parallax', 's20SignalLight', 'liveCalibration'],
                            poll='modelV2', ignore_avg_freq=['radarState'])
   gc = GcPlanner()
   model_frame = 0
@@ -157,15 +161,19 @@ def main():
       # lead at the reference's green (its start conditions; not with a blinker on)
       green = (gc.trafficState == TrafficState.green and not gc.gc_stay_stop
                and not (sm['carState'].leftBlinker or sm['carState'].rightBlinker))
+      red = signal_light.update(sm, gc, signal_camera_mode, planner_np.autospeed, planner_np.output_a_target, planner_np.output_should_stop,
+                                longitudinal_planner.nav_signal == START_GREEN and 0. < longitudinal_planner.nav_signal_distance <= NAV_NEAR_M)
       hold = signal_start.update(signal_start_mode, sm['carState'], sm['carControl'].longActive and planner_np.autospeed, sm['radarState'].leadOne,
-                                 not sm['modelV2'].action.shouldStop or green, longitudinal_planner.nav_signal, longitudinal_planner.nav_signal_distance)
-      longitudinal_planner.hold_signal_alert(hold, signal_start.ready, sm['carState'])
+                                 not sm['modelV2'].action.shouldStop or green, longitudinal_planner.nav_signal, longitudinal_planner.nav_signal_distance,
+                                 START_RED if red else START_GREEN if signal_light.green else 0) or red
+      longitudinal_planner.hold_signal_alert(hold, signal_start.ready, sm['carState'], red)
       planner_np.update(sm, v_cruise_kph, gc.lead_in_stop_range, green, longitudinal_planner.atc_slowdown,
                         tunnel.update(sm['roadCameraState'].measuredGreyFraction, get_gps_age(sm), sm['carState'].vEgo),
-                        longitudinal_planner.nav_a_min, hold)
+                        longitudinal_planner.nav_a_min, hold, signal_light.a_max)
       if model_frame % PARALLAX_READ_FRAMES == 0:
         parallax_mode, parallax_on = read_switch(params)
         signal_start_mode = read_signal_start(params)
+        signal_camera_mode = read_signal_camera(params)
       # after the plan, which does not go on from it
       accel, should_stop = parallax.update(sm, time.monotonic(), parallax_mode, parallax_on, planner_np.autospeed,
                                            parallax_plan(longitudinal_planner, planner_np, sm, gc, hold))
