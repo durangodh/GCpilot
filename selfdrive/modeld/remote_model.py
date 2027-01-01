@@ -12,6 +12,8 @@ import subprocess
 import threading
 import time
 from collections import deque
+from functools import cache
+from pathlib import Path
 
 import numpy as np
 
@@ -69,6 +71,16 @@ def short_name(name) -> str:
   return ' '.join(name.split())[:24].strip()
 
 
+@cache
+def known_names() -> dict:
+  """digest -> name of the models in Jetlink's public index (github.com/zoompilot/jetlink-model-index, 2027-01-01): the server lists
+  the ones it has made ready by their digest only"""
+  try:
+    return json.loads(Path(__file__).with_name('jetlink_names.json').read_text())
+  except (OSError, ValueError):
+    return {}
+
+
 class ModelChoice:
   """The model chosen on the phone (JetlinkPick, settings > Jetlink) and the ones the server has (JetlinkModels, for that list).
   The server settles between it and its own page's choice: the later one drives, and one made there since ends the phone's."""
@@ -106,7 +118,7 @@ class ModelChoice:
       name = PARALLAX_NAME
     elif sha256 and sha256.startswith(name):
       # chosen there without a name, it is called by its digest: the one it had before
-      name = (self.read('JetlinkModels').get('names') or {}).get(sha256) or ''
+      name = (self.read('JetlinkModels').get('names') or {}).get(sha256) or known_names().get(sha256) or ''
     self.remember(hello, sha256, name)
     return sha256, pick.get('nbytes') or (PARALLAX_BYTES if sha256 == PARALLAX_SHA else 0), name
 
@@ -116,6 +128,7 @@ class ModelChoice:
     if sha256 and name:
       names[sha256] = name
     ready = [s for s in hello.get('cached_models') or [] if isinstance(s, str) and SHA256.fullmatch(s)]
+    names = {**{s: known_names()[s] for s in ready if s in known_names()}, **names}
     new = {'ready': ready, 'names': {k: names[k] for k in names if k in ready or k == sha256}, 'now': sha256}
     if new != old:
       self.params.put('JetlinkModels', json.dumps(new))

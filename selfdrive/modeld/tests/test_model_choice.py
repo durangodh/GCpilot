@@ -143,6 +143,13 @@ def test_a_name_and_not_a_digest(connect):
   assert connect(server, params)[0].model_name == 'Impala v1.3'
 
 
+def test_names_on_a_phone_that_never_had_them(connect):
+  impala = '1c0b59d6b9e5a499cf491bdd7020303f30bd2b022a5fba68ca57d42f4cb2627d'
+  params, server = FakeParams(), Server(ready=[impala, PARALLAX_SHA, OTHER], pick=PARALLAX_SHA)
+  connect(server, params)
+  assert json.loads(params['JetlinkModels'])['names'] == {impala: 'Impala Model v1.3 (December 17, 2026)', PARALLAX_SHA: 'Springbok Parallax'}
+
+
 def test_the_size_is_that_of_the_file():
   data = (Path(__file__).parents[3] / 's20/jetson/parallax_model.patch').read_bytes()
   assert json.loads(zlib.decompress(data).split(b'\n', 1)[0])['result_size'] == PARALLAX_BYTES
