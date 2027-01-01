@@ -271,9 +271,10 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent) {
 
   if (isNpilot()) {
     focusBtn = new ButtonControl(tr("Main camera focus"), tr("FIND"),
-                                 tr("When the main camera is blurred far away: takes pictures with several focus values and finds the sharpest one. Point the phone at a building or trees more than 30 m away, by day, and keep it still for about a minute. Nothing changes until you accept the result. The car must be off."));
+                                 tr("When the main camera is blurred far away: takes pictures with several focus values and finds the sharpest one. Point the phone at a building or trees more than 30 m away, by day, and keep it still for about a minute. Nothing changes until you accept the result. With the car on: in P and disengaged."));
     connect(focusBtn, &ButtonControl::clicked, this, &DevicePanel::findFocus);
     addItem(focusBtn);
+    params.remove("IsTakingSnapshot");  // left by a screen that went away while it was finding
   }
 
   // npilot: lagd의 조향 지연 학습(LiveDelay). 캘리브레이션 설명에만 있던 것을 한 줄로
@@ -392,11 +393,12 @@ void DevicePanel::showFocus() {
 
 void DevicePanel::findFocus() {
   if (focus_proc != nullptr) return;
-  if (uiState()->scene.started) {
-    ConfirmationDialog::alert(tr("Turn the car off first."), this);
+  if (uiState()->engaged()) {
+    ConfirmationDialog::alert(tr("Stop, shift to P and disengage first."), this);
     return;
   }
-  if (!ConfirmationDialog::confirm(tr("Point the phone at a building or trees more than 30 m away and keep it still for about a minute."), tr("Start"), this)) return;
+  if (!ConfirmationDialog::confirm(tr("Point the phone at a building or trees more than 30 m away and keep it still for about a minute. Do not drive off meanwhile: openpilot is off until it is done."), tr("Start"), this)) return;
+  finding_focus = true;
   focusBtn->setEnabled(false);
   focusBtn->setValue("0%");
   focus_proc = new QProcess(this);
@@ -410,7 +412,7 @@ void DevicePanel::findFocus() {
   };
   connect(focus_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), ended);
   connect(focus_proc, &QProcess::errorOccurred, [=](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) ended(); });
-  focus_proc->start("python3", FOCUS_SCRIPT);
+  focus_proc->start("python3", FOCUS_SCRIPT + QStringList{"--hold"});
 }
 
 // "progress 40", then the result in JSON
@@ -424,6 +426,7 @@ void DevicePanel::focusLine(const QString &line) {
   if (result.isEmpty()) return;
   focus_proc->deleteLater();
   focus_proc = nullptr;
+  finding_focus = false;
   focusBtn->setEnabled(true);
   focusBtn->setValue("");
   const double best = o["best"].toDouble();
@@ -436,9 +439,10 @@ void DevicePanel::focusLine(const QString &line) {
     ConfirmationDialog::alert(result == "good" ? tr("The focus is already at its sharpest. If far things are still blurred, it is the lens or the glass.") :
                               result == "same" ? tr("No value made a difference. There was too little to see, the phone's ROM does not take the value, or the lens is broken.") :
                               result == "unsteady" ? tr("The phone moved or the light changed. Try again.") :
-                              result == "onroad" ? tr("Stopped: the car was turned on. Nothing was changed.") :
+                              result == "not parked" ? tr("Stop, shift to P and disengage first.") :
                               tr("The camera could not be read. Nothing was changed."), this);
   }
+  params.putBool("IsTakingSnapshot", false);  // the driving processes may start again, with the new focus
   showFocus();
 }
 
@@ -545,6 +549,7 @@ bool SettingsWindow::keepForAndroidSettings() {
 }
 
 bool SettingsWindow::keepForUpdate() {
+  if (DevicePanel::finding_focus) return true;
   if (!uiState()->scene.started || uiState()->engaged() || !software_panel->isVisible()) return false;
   // also between the updater's steps, while it is idle: a new version found ("New", the UPDATE button's "starting..."
   // until the updater takes it) and downloaded ("Ready", the INSTALL button). Else the 10 s timeout with the car on

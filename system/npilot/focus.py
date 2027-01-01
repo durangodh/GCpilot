@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Finds the sharpest fixed focus of the phone's main camera (Settings > Device > Main camera focus), parked and looking far away.
 
+A phone without a battery needs the ignition: with the car on, in park and disengaged, the driving processes are put down meanwhile
+(IsTakingSnapshot, as system/camerad/snapshot.py) and start again after.
+
 The ROM's camera bridge turns the autofocus off and sets one distance each time it opens the camera: persist.npilot.camera.focus in
 diopters, 0 (far) .. 10, 0.5 without it. Here the camera is opened once for each value and its picture measured. The property holds a
-value under test only while the camera opens, so a start of the car in between finds the driver's own value.
+value under test only while the camera opens, so a camera that is opened by anything else finds the driver's own value.
 
   python3 -m openpilot.system.npilot.focus            finds it: "progress 40" lines, then one line of JSON. Changes nothing
+  python3 -m openpilot.system.npilot.focus --hold     the same, and IsTakingSnapshot is left to the caller to take away (the settings screen)
   python3 -m openpilot.system.npilot.focus --get      the value now
   python3 -m openpilot.system.npilot.focus --set 0.25
 """
@@ -19,6 +23,8 @@ import time
 
 import numpy as np
 
+import cereal.messaging as messaging
+from cereal import car
 from openpilot.common.params import Params
 from openpilot.system.npilot import camerad
 from openpilot.system.npilot.camera40 import rom_supports_camera40
@@ -31,6 +37,7 @@ SETTLE_FRAMES = 20   # the exposure and the lens
 FRAMES = 16
 OPEN_S = 15.0
 FRAME_S = 5.0
+DOWN_S = 20.0        # the driving processes
 ROWS, COLUMNS = (0.15, 0.6), (0.15, 0.85)  # of the picture: not the bonnet, not the corners
 NO_EFFECT = 1.15     # the sharpest against the dullest: less says nothing
 BETTER = 1.05        # than the value now, to be worth a change
@@ -39,6 +46,32 @@ STEADY = 0.2         # of the sharpest: how far the value now may come out other
 
 class Stopped(Exception):
   pass
+
+
+def parked():
+  """the car is on: in park, standing and not engaged"""
+  sm = messaging.SubMaster(['carState', 'selfdriveState'])
+  end = time.monotonic() + 3.
+  while time.monotonic() < end and not all(sm.seen.values()):
+    sm.update(100)
+  cs, state = sm['carState'], sm['selfdriveState']
+  return all(sm.seen.values()) and cs.canValid and cs.gearShifter == car.CarState.GearShifter.park and abs(cs.vEgo) < 0.1 and \
+    not (state.enabled or state.active)
+
+
+def take_camera(params):
+  """nothing else has the camera after it, until IsTakingSnapshot is taken away"""
+  if params.get_bool('IsOnroad') and not parked():
+    raise Stopped('not parked')
+  params.put_bool('IsTakingSnapshot', True)  # no start from here on
+  if params.get_bool('IsOnroad'):
+    params.put_bool('OnroadCycleRequested', True)
+    end = time.monotonic() + DOWN_S
+    while params.get_bool('IsOnroad'):
+      if time.monotonic() > end:
+        raise ConnectionError('the driving processes do not stop')
+      time.sleep(0.2)
+    time.sleep(2.)  # the last of them let the camera go
 
 
 def read_property():
@@ -136,7 +169,7 @@ def judge(found, now, again):
   return result
 
 
-def find(progress, onroad):
+def find(progress):
   own = read_property()
   now = focus_of(own)
   values = sorted({*VALUES, now})
@@ -144,8 +177,6 @@ def find(progress, onroad):
 
   def step(value):
     nonlocal done
-    if onroad():
-      raise Stopped('onroad')
     progress(100 * done // steps)
     done += 1
     return measure(value, own)
@@ -173,11 +204,16 @@ def main():
   signal.signal(signal.SIGTERM, stop)  # so that the property is put back
   params = Params()
   try:
-    result = find(lambda percent: print('progress', percent, flush=True), lambda: params.get_bool('IsOnroad'))
+    print('progress 0', flush=True)
+    take_camera(params)
+    result = find(lambda percent: print('progress', percent, flush=True))
   except Stopped as e:
     result = {'result': str(e)}
   except (OSError, subprocess.SubprocessError) as e:
     result = {'result': 'failed', 'error': str(e)}
+  finally:
+    if '--hold' not in sys.argv:
+      params.put_bool('IsTakingSnapshot', False)
   print(json.dumps(result), flush=True)
 
 

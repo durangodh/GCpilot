@@ -55,6 +55,7 @@ class DevicePanel : public ListWidget {
   Q_OBJECT
 public:
   explicit DevicePanel(SettingsWindow *parent);
+  inline static bool finding_focus = false;  // the settings stay open meanwhile
 
 signals:
   void reviewTrainingGuide();

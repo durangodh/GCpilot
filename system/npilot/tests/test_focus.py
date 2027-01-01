@@ -3,10 +3,12 @@ import contextlib
 import os
 import socket
 import threading
+import time
 
 import numpy as np
 import pytest
 
+from cereal import car, log
 from openpilot.system.npilot import camera40, camerad, focus
 
 W, H, STRIDE, BUFFERS = 320, 240, 384, 45
@@ -63,7 +65,7 @@ class Phone:
 
 @pytest.fixture
 def find(monkeypatch):
-  def f(phone, onroad=lambda: False):
+  def f(phone):
     monkeypatch.setattr(focus, 'read_property', lambda: phone.property)
     monkeypatch.setattr(focus, 'write_property', phone.write)
     monkeypatch.setattr(focus, 'rom_supports_camera40', lambda: False)
@@ -71,7 +73,7 @@ def find(monkeypatch):
     monkeypatch.setattr(camerad, 'dmabuf_read', lambda fd: contextlib.nullcontext())
     monkeypatch.setattr(focus.time, 'sleep', lambda s: None)
     said = []
-    return focus.find(said.append, onroad), said
+    return focus.find(said.append), said
   return f
 
 
@@ -102,11 +104,56 @@ def test_the_property_holds_a_test_value_only_while_the_camera_opens(find):
   assert phone.written[1::2] == ['0.75'] * (len(phone.written) // 2) and phone.property == '0.75'
 
 
-def test_stops_when_the_car_is_turned_on(find):
-  phone, asked = Phone(own='1'), []
+class Params(dict):
+  def get_bool(self, key):
+    if key == 'IsOnroad' and self.get('OnroadCycleRequested') and self['IsTakingSnapshot']:
+      self['IsOnroad'] = self.stuck
+    return self.get(key, False)
+  put_bool = dict.__setitem__
+  stuck = False
+
+
+def test_with_the_car_on_the_driving_goes_down_first(monkeypatch):
+  monkeypatch.setattr(focus.time, 'sleep', lambda s: None)
+  monkeypatch.setattr(focus, 'parked', lambda: True)
+  params = Params(IsOnroad=True)
+  focus.take_camera(params)
+  assert params == {'IsOnroad': False, 'IsTakingSnapshot': True, 'OnroadCycleRequested': True}
+  params = Params()
+  focus.take_camera(params)  # the car is off
+  assert params == {'IsTakingSnapshot': True}
+
+
+def test_not_while_driving(monkeypatch):
+  monkeypatch.setattr(focus, 'parked', lambda: False)
+  params = Params(IsOnroad=True)
   with pytest.raises(focus.Stopped):
-    find(phone, lambda: asked.append(1) or len(asked) > 3)
-  assert phone.property == '1' and len(phone.opened) == 3
+    focus.take_camera(params)
+  assert params == {'IsOnroad': True}
+
+
+def test_processes_that_do_not_stop(monkeypatch):
+  monkeypatch.setattr(focus, 'DOWN_S', 0.1)
+  monkeypatch.setattr(focus, 'parked', lambda: True)
+  params = Params(IsOnroad=True)
+  params.stuck = True
+  with pytest.raises(ConnectionError):
+    focus.take_camera(params)
+
+
+@pytest.mark.parametrize('change, ok', [({}, True), ({'gearShifter': 'drive'}, False), ({'vEgo': 1.}, False), ({'enabled': True}, False), (None, False)])
+def test_parked(monkeypatch, change, ok):
+  cs, state = car.CarState.new_message(canValid=True, gearShifter='park'), log.SelfdriveState.new_message()
+  for k, v in (change or {}).items():
+    setattr(state if k == 'enabled' else cs, k, v)
+
+  class SM(dict):
+    seen = {'carState': change is not None}
+
+    def update(self, timeout):
+      time.sleep(.5)
+  monkeypatch.setattr(focus.messaging, 'SubMaster', lambda services: SM(carState=cs, selfdriveState=state))
+  assert focus.parked() == ok
 
 
 def test_a_camera_that_does_not_open(find, monkeypatch):

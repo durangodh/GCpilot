@@ -741,20 +741,20 @@
         <translation>찾기</translation>
     </message>
     <message>
-        <source>When the main camera is blurred far away: takes pictures with several focus values and finds the sharpest one. Point the phone at a building or trees more than 30 m away, by day, and keep it still for about a minute. Nothing changes until you accept the result. The car must be off.</source>
-        <translation>일반 카메라로 본 먼 곳이 흐릴 때 써요. 초점을 바꿔 가며 찍어 보고 가장 또렷한 값을 찾아요. 낮에 30m 넘게 떨어진 건물이나 나무를 향하게 하고, 1분쯤 움직이지 마세요. 결과를 보고 &apos;사용&apos;을 눌러야 바뀌어요. 시동을 끈 상태에서만 돼요.</translation>
+        <source>When the main camera is blurred far away: takes pictures with several focus values and finds the sharpest one. Point the phone at a building or trees more than 30 m away, by day, and keep it still for about a minute. Nothing changes until you accept the result. With the car on: in P and disengaged.</source>
+        <translation>일반 카메라로 본 먼 곳이 흐릴 때 써요. 초점을 바꿔 가며 찍어 보고 가장 또렷한 값을 찾아요. 낮에 30m 넘게 떨어진 건물이나 나무를 향하게 하고, 1분쯤 움직이지 마세요. 결과를 보고 &apos;사용&apos;을 눌러야 바뀌어요. 시동을 켠 채로 할 때는 P단에 두고 인게이지를 해제하세요.</translation>
     </message>
     <message>
         <source>0.00 (far)</source>
         <translation>0.00(먼 곳)</translation>
     </message>
     <message>
-        <source>Turn the car off first.</source>
-        <translation>먼저 시동을 꺼 주세요.</translation>
+        <source>Stop, shift to P and disengage first.</source>
+        <translation>차를 세우고 P단에 둔 뒤 인게이지를 해제하세요.</translation>
     </message>
     <message>
-        <source>Point the phone at a building or trees more than 30 m away and keep it still for about a minute.</source>
-        <translation>폰을 30m 넘게 떨어진 건물이나 나무 쪽으로 향하게 하고, 1분쯤 움직이지 마세요.</translation>
+        <source>Point the phone at a building or trees more than 30 m away and keep it still for about a minute. Do not drive off meanwhile: openpilot is off until it is done.</source>
+        <translation>폰을 30m 넘게 떨어진 건물이나 나무 쪽으로 향하게 하고, 1분쯤 움직이지 마세요. 그동안 openpilot이 꺼져 있으니 출발하지 마세요.</translation>
     </message>
     <message>
         <source>Start</source>
@@ -779,10 +779,6 @@
     <message>
         <source>The phone moved or the light changed. Try again.</source>
         <translation>폰이 움직였거나 밝기가 바뀌었어요. 다시 해 주세요.</translation>
-    </message>
-    <message>
-        <source>Stopped: the car was turned on. Nothing was changed.</source>
-        <translation>시동이 걸려서 멈췄어요. 바뀐 것은 없어요.</translation>
     </message>
     <message>
         <source>The camera could not be read. Nothing was changed.</source>
