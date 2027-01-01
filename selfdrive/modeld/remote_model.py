@@ -81,6 +81,11 @@ def known_names() -> dict:
     return {}
 
 
+def real_name(sha256, name) -> str:
+  """'' for one that only says the digest: the server's, or "Model 1c0b59d6" that was chosen in the settings before its name was known"""
+  return name if isinstance(name, str) and sha256[:8] not in name else ''
+
+
 class ModelChoice:
   """The model chosen on the phone (JetlinkPick, settings > Jetlink) and the ones the server has (JetlinkModels, for that list).
   The server settles between it and its own page's choice: the later one drives, and one made there since ends the phone's."""
@@ -100,7 +105,7 @@ class ModelChoice:
     sha256, at = value.get('sha256'), value.get('at')
     if not (isinstance(sha256, str) and SHA256.fullmatch(sha256) and isinstance(at, (int, float))):
       return None
-    made = {'sha256': sha256, 'name': str(value.get('name') or ''), 'at': at, 'age_s': max(0.0, time.time() - at)}
+    made = {'sha256': sha256, 'name': real_name(sha256, value.get('name')) or known_names().get(sha256) or '', 'at': at, 'age_s': max(0.0, time.time() - at)}
     if sha256 == PARALLAX_SHA:
       made['nbytes'] = PARALLAX_BYTES  # the only one offered here before the server has made it ready
     return made
@@ -113,18 +118,19 @@ class ModelChoice:
       mine = None
     pick = theirs if theirs.get('sha256') else mine or {}
     sha256 = pick.get('sha256') or hello.get('loaded')
-    name = pick.get('name') or ''
+    name = ''
     if sha256 == PARALLAX_SHA:
       name = PARALLAX_NAME
-    elif sha256 and sha256.startswith(name):
-      # chosen there without a name, it is called by its digest: the one it had before
-      name = (self.read('JetlinkModels').get('names') or {}).get(sha256) or known_names().get(sha256) or ''
+    elif sha256:
+      before = self.read('JetlinkModels').get('names')
+      name = real_name(sha256, pick.get('name')) or real_name(sha256, before.get(sha256) if isinstance(before, dict) else '') or \
+        known_names().get(sha256) or ''
     self.remember(hello, sha256, name)
     return sha256, pick.get('nbytes') or (PARALLAX_BYTES if sha256 == PARALLAX_SHA else 0), name
 
   def remember(self, hello, sha256, name) -> None:
     old = self.read('JetlinkModels')
-    names = {k: v for k, v in (old.get('names') or {}).items() if isinstance(v, str)} if isinstance(old.get('names'), dict) else {}
+    names = {k: v for k, v in (old.get('names') or {}).items() if real_name(k, v)} if isinstance(old.get('names'), dict) else {}
     if sha256 and name:
       names[sha256] = name
     ready = [s for s in hello.get('cached_models') or [] if isinstance(s, str) and SHA256.fullmatch(s)]
