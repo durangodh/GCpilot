@@ -733,6 +733,62 @@
 <context>
     <name>DevicePanel</name>
     <message>
+        <source>Main camera focus</source>
+        <translation>일반 카메라 초점</translation>
+    </message>
+    <message>
+        <source>FIND</source>
+        <translation>찾기</translation>
+    </message>
+    <message>
+        <source>When the main camera is blurred far away: takes pictures with several focus values and finds the sharpest one. Point the phone at a building or trees more than 30 m away, by day, and keep it still for about a minute. Nothing changes until you accept the result. The car must be off.</source>
+        <translation>일반 카메라로 본 먼 곳이 흐릴 때 써요. 초점을 바꿔 가며 찍어 보고 가장 또렷한 값을 찾아요. 낮에 30m 넘게 떨어진 건물이나 나무를 향하게 하고, 1분쯤 움직이지 마세요. 결과를 보고 &apos;사용&apos;을 눌러야 바뀌어요. 시동을 끈 상태에서만 돼요.</translation>
+    </message>
+    <message>
+        <source>0.00 (far)</source>
+        <translation>0.00(먼 곳)</translation>
+    </message>
+    <message>
+        <source>Turn the car off first.</source>
+        <translation>먼저 시동을 꺼 주세요.</translation>
+    </message>
+    <message>
+        <source>Point the phone at a building or trees more than 30 m away and keep it still for about a minute.</source>
+        <translation>폰을 30m 넘게 떨어진 건물이나 나무 쪽으로 향하게 하고, 1분쯤 움직이지 마세요.</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>시작</translation>
+    </message>
+    <message>
+        <source>Now %1, sharpest %2: %3 times as sharp. Use it?</source>
+        <translation>지금 초점은 %1, 가장 또렷한 초점은 %2예요. 지금보다 %3배 또렷해요. 이걸로 쓸까요?</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <translation>사용</translation>
+    </message>
+    <message>
+        <source>The focus is already at its sharpest. If far things are still blurred, it is the lens or the glass.</source>
+        <translation>지금 초점이 이미 가장 또렷해요. 그래도 먼 곳이 흐리면 렌즈나 유리 문제예요.</translation>
+    </message>
+    <message>
+        <source>No value made a difference. There was too little to see, the phone&apos;s ROM does not take the value, or the lens is broken.</source>
+        <translation>초점을 바꿔도 차이가 없어요. 볼 것이 너무 적었거나, 이 폰의 롬이 초점 값을 안 받거나, 렌즈가 고장 난 거예요.</translation>
+    </message>
+    <message>
+        <source>The phone moved or the light changed. Try again.</source>
+        <translation>폰이 움직였거나 밝기가 바뀌었어요. 다시 해 주세요.</translation>
+    </message>
+    <message>
+        <source>Stopped: the car was turned on. Nothing was changed.</source>
+        <translation>시동이 걸려서 멈췄어요. 바뀐 것은 없어요.</translation>
+    </message>
+    <message>
+        <source>The camera could not be read. Nothing was changed.</source>
+        <translation>카메라를 읽지 못했어요. 바뀐 것은 없어요.</translation>
+    </message>
+    <message>
         <source>Dongle ID</source>
         <translatorcomment>동글ID</translatorcomment>
         <translation>Dongle ID</translation>

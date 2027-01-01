@@ -74,6 +74,11 @@ private:
   ButtonControl *pair_device;
   ButtonControl *resetCalibBtn;
   LabelControl *steerLag;
+  ButtonControl *focusBtn = nullptr;  // nPilotOS: the main camera's fixed focus (system/npilot/focus.py)
+  QProcess *focus_proc = nullptr;
+  void findFocus();
+  void focusLine(const QString &line);
+  void showFocus();
 
 protected:
   void showEvent(QShowEvent *event) override;

@@ -269,6 +269,13 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent) {
   connect(mountBtn, &ButtonControl::clicked, [=]() { emit showMountView(); });
   addItem(mountBtn);
 
+  if (isNpilot()) {
+    focusBtn = new ButtonControl(tr("Main camera focus"), tr("FIND"),
+                                 tr("When the main camera is blurred far away: takes pictures with several focus values and finds the sharpest one. Point the phone at a building or trees more than 30 m away, by day, and keep it still for about a minute. Nothing changes until you accept the result. The car must be off."));
+    connect(focusBtn, &ButtonControl::clicked, this, &DevicePanel::findFocus);
+    addItem(focusBtn);
+  }
+
   // npilot: lagd의 조향 지연 학습(LiveDelay). 캘리브레이션 설명에만 있던 것을 한 줄로
   steerLag = new LabelControl(tr("Steering lag learning"), "");
   addItem(steerLag);
@@ -364,8 +371,80 @@ DevicePanel::DevicePanel(SettingsWindow *parent) : ListWidget(parent) {
   addItem(power_layout);
 }
 
+static QString focusText(double value) {
+  return value < 0.01 ? DevicePanel::tr("0.00 (far)") : QString::number(value, 'f', 2);
+}
+
+static const QStringList FOCUS_SCRIPT = {"-m", "openpilot.system.npilot.focus"};
+
+void DevicePanel::showFocus() {
+  if (focusBtn == nullptr || focus_proc != nullptr) return;
+  auto proc = new QProcess(this);
+  connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), [=](int code, QProcess::ExitStatus) {
+    bool ok;
+    const double value = QString(proc->readAllStandardOutput()).trimmed().toDouble(&ok);
+    if (code == 0 && ok && focus_proc == nullptr) focusBtn->setValue(focusText(value));
+    proc->deleteLater();
+  });
+  proc->setWorkingDirectory("../..");
+  proc->start("python3", FOCUS_SCRIPT + QStringList{"--get"});
+}
+
+void DevicePanel::findFocus() {
+  if (focus_proc != nullptr) return;
+  if (uiState()->scene.started) {
+    ConfirmationDialog::alert(tr("Turn the car off first."), this);
+    return;
+  }
+  if (!ConfirmationDialog::confirm(tr("Point the phone at a building or trees more than 30 m away and keep it still for about a minute."), tr("Start"), this)) return;
+  focusBtn->setEnabled(false);
+  focusBtn->setValue("0%");
+  focus_proc = new QProcess(this);
+  focus_proc->setWorkingDirectory("../..");
+  connect(focus_proc, &QProcess::readyReadStandardOutput, [=]() {
+    while (focus_proc != nullptr && focus_proc->canReadLine()) focusLine(QString::fromUtf8(focus_proc->readLine()).trimmed());
+  });
+  const auto ended = [=]() {
+    if (focus_proc == nullptr) return;
+    focusLine("{\"result\": \"failed\"}");  // no result line came
+  };
+  connect(focus_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), ended);
+  connect(focus_proc, &QProcess::errorOccurred, [=](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) ended(); });
+  focus_proc->start("python3", FOCUS_SCRIPT);
+}
+
+// "progress 40", then the result in JSON
+void DevicePanel::focusLine(const QString &line) {
+  if (line.startsWith("progress ")) {
+    focusBtn->setValue(line.mid(9) + "%");
+    return;
+  }
+  const QJsonObject o = QJsonDocument::fromJson(line.toUtf8()).object();
+  const QString result = o["result"].toString();
+  if (result.isEmpty()) return;
+  focus_proc->deleteLater();
+  focus_proc = nullptr;
+  focusBtn->setEnabled(true);
+  focusBtn->setValue("");
+  const double best = o["best"].toDouble();
+  if (result == "better") {
+    if (ConfirmationDialog::confirm(tr("Now %1, sharpest %2: %3 times as sharp. Use it?")
+                                      .arg(focusText(o["now"].toDouble()), focusText(best), QString::number(o["gain"].toDouble(), 'f', 1)), tr("Use"), this)) {
+      QProcess::execute("sh", {"-c", "cd ../.. && exec python3 -m openpilot.system.npilot.focus --set " + QString::number(best)});
+    }
+  } else {
+    ConfirmationDialog::alert(result == "good" ? tr("The focus is already at its sharpest. If far things are still blurred, it is the lens or the glass.") :
+                              result == "same" ? tr("No value made a difference. There was too little to see, the phone's ROM does not take the value, or the lens is broken.") :
+                              result == "unsteady" ? tr("The phone moved or the light changed. Try again.") :
+                              result == "onroad" ? tr("Stopped: the car was turned on. Nothing was changed.") :
+                              tr("The camera could not be read. Nothing was changed."), this);
+  }
+  showFocus();
+}
+
 void DevicePanel::showEvent(QShowEvent *event) {
   ListWidget::showEvent(event);
+  showFocus();
   // npilot: 값은 지연 시간, 설명은 학습 진행
   std::string bytes = params.get("LiveDelay");
   QString value = "--", desc;
