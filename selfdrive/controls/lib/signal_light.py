@@ -7,7 +7,8 @@ turn the nav app's green alone, the arrow is lit beside the red lamp). The green
 of signal_start.py, once the driving model wants to go too.
 With 3 it also slows down early for a red one (signal_prepare.py).
 
-It is not known which lane a light is for: only ones ahead, in the middle of the picture, are looked at."""
+It is not known which lane a light is for: only ones ahead, in the middle of the picture, are looked at, and none as low as the lamps of cars
+(selfdrive/modeld/signal_light/geometry.py)."""
 import math
 import time
 from dataclasses import dataclass
@@ -46,6 +47,7 @@ class Light:
   green_score: float = 1.
   core_diameter: int = 0
   match_score: float = 0.
+  car_lamp: bool = False  # too low for a traffic light
 
 
 @dataclass(frozen=True)
@@ -59,7 +61,7 @@ class Seen:
 def read_seen(msg):
   return Seen(msg.session, msg.frameId, msg.timestampEof / 1e9, tuple(
     Light(t.id, (t.x1, t.y1, t.x2, t.y2), t.state, t.raw, t.shown if t.dimGreen else t.raw, t.age, t.observations, t.seenRed, t.source, t.quality,
-          t.redScore, t.greenScore, t.coreDiameter, t.matchScore) for t in msg.lights))
+          t.redScore, t.greenScore, t.coreDiameter, t.matchScore, t.carLamp) for t in msg.lights))
 
 
 def ahead(box):
@@ -186,7 +188,8 @@ class StartGuard:
     gap = seen.seconds - self.seen[2]
     self.seen = (seen.session, seen.frame, seen.seconds)
     # a light counts from its third picture on, by what this one shows
-    lights = [Light(t.id, t.box, raw=t.raw if t.observations >= 3 and t.age == 0 else UNKNOWN, seen_red=t.seen_red) for t in seen.lights if ahead(t.box)]
+    lights = [Light(t.id, t.box, raw=t.raw if t.observations >= 3 and t.age == 0 else UNKNOWN, seen_red=t.seen_red)
+              for t in seen.lights if ahead(t.box) and not t.car_lamp]
     reds = [t for t in lights if t.raw == RED]
     group = self.turned_green(lights, reds, seen.seconds, gap)
     found = [t for t in lights if self.main and same_light(self.main.box, self.main.id, t)]
@@ -276,7 +279,7 @@ class SignalLight:
     elif sm.logMonoTime['s20SignalLight'] != self.read_at:
       self.read_at = sm.logMonoTime['s20SignalLight']
       self.seen = read_seen(msg)
-      colors = {t.shown for t in self.seen.lights if t.age == 0 and t.observations >= 3 and ahead(t.box)} - {UNKNOWN}
+      colors = {t.shown for t in self.seen.lights if t.age == 0 and t.observations >= 3 and ahead(t.box) and not t.car_lamp} - {UNKNOWN}
       self.held = not colors
       if colors:
         self.shown, self.shown_at = sum(colors), self.seen.seconds

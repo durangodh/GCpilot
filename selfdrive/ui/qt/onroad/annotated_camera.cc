@@ -286,7 +286,7 @@ void AnnotatedCameraWidget::drawSignalLights(QPainter &p) {
   p.setRenderHint(QPainter::Antialiasing);
   p.setBrush(Qt::NoBrush);
   for (const auto light : seen.getLights()) {
-    if (light.getAge() > 0 || light.getObservations() < 3 || light.getShown() == 0) continue;
+    if (light.getAge() > 0 || light.getObservations() < 3 || light.getShown() == 0 || light.getCarLamp()) continue;
     QPointF a, b;
     if (!view_to_screen({(light.getX1() - W / 2) / F, (light.getY1() - H / 2) / F, 1}, false, &a) ||
         !view_to_screen({(light.getX2() - W / 2) / F, (light.getY2() - H / 2) / F, 1}, false, &b)) continue;

@@ -10,9 +10,9 @@ from itertools import combinations
 
 import numpy as np
 
-from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.selfdrive.modeld.signal_light import GREEN, RED
-from s20.jetson.light.wire import FOCAL, HEIGHT, WIDTH
+from openpilot.selfdrive.modeld.signal_light.geometry import lamp, ray
+from s20.jetson.light.wire import FOCAL, WIDTH
 
 LANE_MARGIN = 3.5        # m beside the car's lane
 V_MIN, V_MAX = 5 / 3.6, 82 / 3.6
@@ -59,21 +59,10 @@ def corridor(distances, model, margin=LANE_MARGIN, inset=False, edges=True):
   return left, right, z, known, True
 
 
-def ray(u, v, rpy):
-  """the direction of a pixel, 1 m ahead; None: not ahead"""
-  r = rot_from_euler(rpy).T @ np.array([1., (u - WIDTH / 2) / FOCAL, (v - HEIGHT / 2) / FOCAL])
-  return r / r[0] if r[0] > 0 else None
-
-
-def red_ray(box, rpy):
-  """of the red lamp, the left end"""
-  return ray(box[0] + .125 * (box[2] - box[0]), (box[1] + box[3]) / 2, rpy)
-
-
 def housing_range(box, rpy, model):
   """where a light this big can be over the road -> m, m; or None"""
   w, h = box[2] - box[0], box[3] - box[1]
-  if not (16 <= w <= 160 and 4 <= h <= 50 and 2.6 <= w / h <= 6.8) or (r := red_ray(box, rpy)) is None:
+  if not (16 <= w <= 160 and 4 <= h <= 50 and 2.6 <= w / h <= 6.8) or (r := ray(*lamp(box, RED), rpy)) is None:
     return None
   ds = np.linspace(FOCAL * .7 / w, FOCAL * 2.5 / w, 65)  # 0.7 to 2.5 m wide
   if (road := corridor(ds, model)) is None:
@@ -88,7 +77,7 @@ def housing_range(box, rpy, model):
 
 def night_range(box, rpy, model):
   """where a lamp in this direction can be over the road, not how far it is -> m, m; or None"""
-  if (r := red_ray(box, rpy)) is None:
+  if (r := ray(*lamp(box, RED), rpy)) is None:
     return None
   ds = np.arange(25., 191.)
   if (road := corridor(ds, model, inset=True)) is None:

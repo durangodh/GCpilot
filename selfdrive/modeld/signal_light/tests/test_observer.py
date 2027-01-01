@@ -19,6 +19,7 @@ from openpilot.selfdrive.modeld.signal_light import GREEN, NO_LINK, OFF, RED, RE
 from openpilot.selfdrive.modeld.signal_light import observer as observer_py
 from openpilot.selfdrive.modeld.signal_light.cadence import ParkRest, RedWait, next_delay, stopped_in_drive
 from openpilot.selfdrive.modeld.signal_light.cut import LIBRARY, Cutter, spans
+from openpilot.selfdrive.modeld.signal_light.geometry import Place
 from s20.jetson.light import wire
 
 CUT_C = Path(observer_py.__file__).with_name('cut.c')
@@ -129,10 +130,12 @@ def test_the_setting():
 
 def test_a_dim_green_is_shown_and_not_acted_on():
   msg = messaging.new_message('s20SignalLight').s20SignalLight.init('lights', 1)[0]
-  observer_py.fill_light(msg, track('green', confirmation='dim_green', base_state='unknown', evidence=dict(raw='unknown', quality=.1, source='x')))
+  observer_py.fill_light(msg, track('green', confirmation='dim_green', base_state='unknown', evidence=dict(raw='unknown', quality=.1, source='x')), Place())
   assert (msg.state, msg.raw, msg.shown, msg.dimGreen) == (UNKNOWN, UNKNOWN, GREEN, True)
-  observer_py.fill_light(msg, track())
-  assert (msg.state, msg.raw, msg.shown, msg.dimGreen, msg.x2) == (RED, RED, RED, False, 690)
+  observer_py.fill_light(msg, track(), Place())
+  assert (msg.state, msg.raw, msg.shown, msg.dimGreen, msg.x2, msg.carLamp) == (RED, RED, RED, False, 690, False)
+  observer_py.fill_light(msg, track(box=[650, 400, 690, 412]), Place([0., 0., 0.]))
+  assert msg.carLamp
 
 
 class Link:

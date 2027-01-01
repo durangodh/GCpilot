@@ -133,6 +133,20 @@ def test_another_light_here_that_turned_green_ends_the_hold():
   assert not stop.go(.3, (1, OWN, UNKNOWN), (2, BESIDE, GREEN)) and not stop.lets_go
 
 
+def test_the_lamps_of_cars_do_not_count(stop):
+  """neither hold the car at a green nor start to hold it"""
+  def lights(own):
+    return tuple(Light(i, box, raw=c, seen_red=True, car_lamp=i > 1) for i, box, c in ((1, OWN, own), (2, (640, 370, 660, 380), RED), (3, BESIDE, RED)))
+  for _ in range(18):
+    stop.now += DT
+    stop.frame += 1
+    stop.guard.update(stop.now, Seen(1, stop.frame, stop.now - .1, lights(GREEN)), True, True, False, 0.)
+  assert not stop.guard.hold and stop.lets_go
+  other = StartGuard()
+  for i in range(40):
+    assert not other.update(50 + i * DT, Seen(1, i, 50 + i * DT - .1, lights(UNKNOWN)), True, True, False, 0.)
+
+
 def test_two_greens_and_a_small_red_far_below():
   """the pedestrians' light turns red with the own one green"""
   stop = Stop()

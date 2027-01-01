@@ -129,6 +129,7 @@ struct S20SignalLight @0xda96579883444c35 {
     greenScore @15 :Float32;
     coreDiameter @16 :UInt8; # px, a lamp at night
     matchScore @17 :Float32;
+    carLamp @18 :Bool;       # too low for a traffic light: a car's lamp (geometry.py)
   }
 }
 

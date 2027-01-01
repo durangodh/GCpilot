@@ -16,8 +16,9 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.selfdrive.modeld.remote_model import AUTO_ADDRESS, parse_address, prefer_wired, wired_route
 from openpilot.selfdrive.modeld.signal_light import COLORS, GREEN, NO_LINK, RESTING, WATCHING
-from openpilot.selfdrive.modeld.signal_light.cadence import ParkRest, RedWait, next_delay, stopped_in_drive
+from openpilot.selfdrive.modeld.signal_light.cadence import ParkRest, RedWait, fresh, next_delay, stopped_in_drive
 from openpilot.selfdrive.modeld.signal_light.cut import Cutter
+from openpilot.selfdrive.modeld.signal_light.geometry import Place
 from s20.jetson.light.wire import HELLO, NEW, PORT, REQUEST, STOPPED, read, read_answer
 
 INPUT_AGE_S = .15   # an older picture is not worth sending
@@ -94,7 +95,7 @@ class Jetson:
     return cpu, result
 
 
-def fill_light(msg, track):
+def fill_light(msg, track, place):
   """state is what may be acted on; shown also has a dim green, which is for the screen only"""
   evidence = track['evidence']
   msg.id = track['id']
@@ -103,6 +104,7 @@ def fill_light(msg, track):
   msg.state = COLORS.get(track['base_state'] if 'confirmation' in track else track['state'], 0)
   msg.raw = COLORS.get(evidence['raw'], 0)
   msg.dimGreen = track.get('confirmation') == 'dim_green' and msg.shown == GREEN
+  msg.carLamp = place.is_car_lamp(track['box'], msg.raw or msg.shown)
   msg.age = track['age']
   msg.observations = track['observations']
   msg.seenRed = track['seen_red']
@@ -119,7 +121,7 @@ class Observer:
     self.params = params
     self.jetson = jetson or Jetson(params)
     self.focal = focal
-    self.sm = messaging.SubMaster(['carState', 'selfdriveState'])
+    self.sm = messaging.SubMaster(['carState', 'selfdriveState', 'liveCalibration', 'radarState'])
     self.pm = messaging.PubMaster(['s20SignalLight'])
     self.client = VisionIpcClient('camerad', VisionStreamType.VISION_STREAM_ROAD, True)
     self.cutter = None
@@ -141,9 +143,9 @@ class Observer:
     light = msg.s20SignalLight
     light.state, light.session, light.frameId, light.timestampEof = state, self.session, frame_id, int(seconds * 1e9)
     if result is not None:
-      tracks = result['tracks'][:TRACKS]
+      tracks, place = result['tracks'][:TRACKS], Place.read(self.sm, fresh)
       for out, track in zip(light.init('lights', len(tracks)), tracks, strict=True):
-        fill_light(out, track)
+        fill_light(out, track, place)
     for name, value in more.items():
       setattr(light, name, value)
     self.pm.send('s20SignalLight', msg)
