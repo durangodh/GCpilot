@@ -43,7 +43,7 @@ def remote(monkeypatch, tmp_path):
   monkeypatch.setattr(remote_model, 'STATE_FILE', str(tmp_path / 'state.json'))
   monkeypatch.setattr(RemoteModel, 'link_loop', lambda self: None)
   m = RemoteModel('127.0.0.1:1', {}, {})
-  m.model_name = 'Springbok Parallax'
+  m.model_name = 'Springbok'
 
   def drive(seconds, client=None):
     """-> what the screen has"""
@@ -64,8 +64,8 @@ def remote(monkeypatch, tmp_path):
 
 def test_the_name_comes_first_and_the_sensors_with_the_driving(remote):
   client = Client()
-  assert remote.drive(PROVING_FRAMES / 40, client) == {'name': 'Springbok Parallax'} and client.asked == 0
-  assert remote.drive(2.) == {'name': 'Springbok Parallax', 'temp_c': 61., 'power_w': 12., 'gpu_load_pct': 40.}
+  assert remote.drive(PROVING_FRAMES / 40, client) == {'name': 'Springbok'} and client.asked == 0
+  assert remote.drive(2.) == {'name': 'Springbok', 'temp_c': 61., 'power_w': 12., 'gpu_load_pct': 40.}
   assert remote.active
 
 
@@ -82,7 +82,7 @@ def test_a_server_that_cannot_be_asked_drives_on(remote):
   remote.drive(2., cannot)
   assert remote.link is None and cannot.asked == 1
   cannot = Client(lambda client, want_state: want_state)
-  assert remote.drive(STATE_PAUSE - 10, cannot) == {'name': 'Springbok Parallax'} and remote.active and cannot.asked == 0
+  assert remote.drive(STATE_PAUSE - 10, cannot) == {'name': 'Springbok'} and remote.active and cannot.asked == 0
   remote.drive(20.)
   assert remote.link is None and cannot.asked == 1
   cannot = Client(lambda client, want_state: want_state)

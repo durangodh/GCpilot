@@ -106,6 +106,6 @@ EOF
   sudo systemctl enable npilot-update.service
   sudo systemctl restart npilot-update.service
   wait_port 5602 20 || die "폰에서 업데이트하는 기능이 켜지지 않았습니다. 빅모델은 됩니다. 이 화면을 찍어 보내 주세요."
-  say "다 됐습니다. 폰의 설정 > Jetlink > 빅모델 선택에서 Springbok Parallax 를 고르세요."
+  say "다 됐습니다. 폰의 설정 > Jetlink > 빅모델 선택에서 Springbok 을 고르세요."
 }
 main "$@"

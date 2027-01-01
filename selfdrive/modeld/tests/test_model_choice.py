@@ -27,7 +27,7 @@ class Server:
   """its choice as Jetlink's PickStore for one phone: the later of the two"""
   def __init__(self, ready=(IMPALA, OTHER), files=(), pick=IMPALA, pick_at=1000.0):
     self.ready, self.files, self.pick, self.pick_at = list(ready), dict(files), pick, pick_at
-    self.names = {IMPALA: 'Impala Model v1.3 (December 17, 2026)', SPRINGBOK_SHA: 'Springbok Parallax'}
+    self.names = {IMPALA: 'Impala Model v1.3 (December 17, 2026)', SPRINGBOK_SHA: 'Springbok'}
     self.asked = []
     self.nbytes = None
     self.sock = TcpTransport.listen('127.0.0.1', 0)
@@ -123,7 +123,7 @@ def test_a_server_that_knows_no_choices(connect):
 def test_one_not_ready_is_prepared_first(connect):
   params, server = FakeParams(JetlinkPick=pick(SPRINGBOK_SHA)), Server(files={SPRINGBOK_SHA: SPRINGBOK_BYTES})
   link, said = connect(server, params)
-  assert said[-1] == 'ready' and 'preparing' in said and link.model_name == 'Springbok Parallax'
+  assert said[-1] == 'ready' and 'preparing' in said and link.model_name == 'Springbok'
   assert not link.link[0].want_hidden  # its camera features stay there
 
 
@@ -137,7 +137,7 @@ def test_a_name_and_not_a_digest(connect):
   server.names = {SPRINGBOK_SHA: SPRINGBOK_SHA[:16], IMPALA: IMPALA[:16]}  # made ready there by hand
   params = FakeParams(JetlinkModels=json.dumps({'names': {IMPALA: 'Impala Model v1.3'}}))
   link, _ = connect(server, params)
-  assert link.model_name == 'Springbok Parallax'
+  assert link.model_name == 'Springbok'
   link.link[0].close()
   server.pick = IMPALA
   assert connect(server, params)[0].model_name == 'Impala v1.3'
@@ -147,7 +147,7 @@ def test_names_on_a_phone_that_never_had_them(connect):
   impala = '1c0b59d6b9e5a499cf491bdd7020303f30bd2b022a5fba68ca57d42f4cb2627d'
   params, server = FakeParams(), Server(ready=[impala, SPRINGBOK_SHA, OTHER], pick=SPRINGBOK_SHA)
   connect(server, params)
-  assert json.loads(params['JetlinkModels'])['names'] == {impala: 'Impala Model v1.3 (December 17, 2026)', SPRINGBOK_SHA: 'Springbok Parallax'}
+  assert json.loads(params['JetlinkModels'])['names'] == {impala: 'Impala Model v1.3 (December 17, 2026)', SPRINGBOK_SHA: 'Springbok'}
 
 
 def test_a_digest_that_was_kept_as_the_name(connect):

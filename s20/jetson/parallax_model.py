@@ -5,7 +5,7 @@ It downloads comma's own ONNX file, adds the outputs with the camera features (p
 exporter: selfdrive/modeld/parallax/vision/export.py of commaai/openpilot b03bf96210), checks the result and runs
 `jetlink models import`. Nothing of Jetlink and none of its other models is changed. Needs Python 3 only, 2 GB of free disk.
 
-  python3 parallax_model.py            then choose "Springbok Parallax" on the phone (settings > Jetlink) or on Jetlink's page
+  python3 parallax_model.py            then choose "Springbok" on the phone (settings > Jetlink) or on Jetlink's page
 """
 import hashlib
 import json
@@ -20,7 +20,7 @@ from pathlib import Path
 REPO = 'https://huggingface.co/commaai/openpilot_driving_models/resolve/main'
 MODEL = f'{REPO}/96459b27-133d-440c-9c50-3eb0f95bcb58/32768/big_driving_supercombo.onnx'
 PATCH = 'https://raw.githubusercontent.com/durangodh/GCpilot/g_jetson/s20/jetson/parallax_model.patch'
-NAME = 'Springbok Parallax'
+NAME = 'Springbok'
 BLOCK = 4 << 20
 
 

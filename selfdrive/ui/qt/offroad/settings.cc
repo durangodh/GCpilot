@@ -1099,7 +1099,7 @@ void JetlinkPanel::refresh() {
 
 QString JetlinkPanel::modelName(const QString &sha256, const QJsonObject &models) const {
   if (sha256.isEmpty()) return tr("As on the device");
-  if (sha256 == SPRINGBOK_MODEL) return "Springbok Parallax";
+  if (sha256 == SPRINGBOK_MODEL) return "Springbok";
   const QString name = models["names"].toObject()[sha256].toString();
   return name.isEmpty() ? tr("Model") + " " + sha256.left(8) : name.section(" (", 0, 0);
 }

@@ -39,9 +39,9 @@ STABLE_SECONDS = 60.0
 CONNECT_TIMEOUT = 3.0
 STATE_PAUSE = 60.0  # after a connection that broke at the first question for the sensors; four times as long after each more
 # the Springbok model that s20/jetson/parallax_model.py makes on the Jetson, its size (without which the server does not make it ready) and
-# its name there
+# its name on the screen
 SPRINGBOK_SHA, SPRINGBOK_BYTES = '74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9', 766236295
-SPRINGBOK_NAME = 'Springbok Parallax'
+SPRINGBOK_NAME = 'Springbok'
 SHA256 = re.compile(r'[0-9a-f]{64}')
 LOCAL_ONLY_OUTPUTS = {'hidden_state', 'pad'}
 AUTO_ADDRESS = 'auto'
