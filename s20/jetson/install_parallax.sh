@@ -137,10 +137,14 @@ main() {
   local jetlink sha
   jetlink=$(command -v jetlink || echo "$HOME/.local/bin/jetlink")
   sha=$(sed -n "s/^PARALLAX_SHA = '\([0-9a-f]*\)'.*/\1/p" "$new/openpilot/$PX/__init__.py")
-  if as_user "$jetlink" models inventory --json 2>/dev/null | grep "$sha" >/dev/null; then
+  # jetlink 은 관리자 권한을 스스로 묻는다. 폰이 시킨 업데이트에서는 물어볼 사람이 없으니 이미 가진 root 로 부른다
+  local made="$HOME/parallax_model"
+  if "$jetlink" models inventory --json 2>/dev/null | grep "$sha" >/dev/null; then
     echo "이미 있습니다."
+    sudo rm -f "$made/springbok.onnx" "$made/springbok_parallax.onnx"  # 만들다 만 것
   else
-    as_user python3 "$new/parallax_model.py" || die "모델을 만들지 못했습니다. 이 화면을 찍어 보내 주세요."
+    as_user mkdir -p "$made"
+    python3 "$new/parallax_model.py" "$made" || die "모델을 만들지 못했습니다. 이 화면을 찍어 보내 주세요."
   fi
 
   say "4/5 켤 때마다 돌게 하기"
