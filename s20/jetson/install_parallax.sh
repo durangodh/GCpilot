@@ -13,6 +13,7 @@ LIGHT_FILES="server.py tracker.py wire.py libsignal_tracker.so"
 # OpenCV 4.11.0.86, PyPI 의 것 그대로. 시스템에는 설치하지 않고 이 서비스만 쓴다
 CV=https://files.pythonhosted.org/packages/45/be/1438ce43ebe65317344a87e4b150865c5585f4c0db880a34cdae5ac46881/opencv_python_headless-4.11.0.86-cp37-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl
 CV_SHA=6efabcaa9df731f29e5ea9051776715b1bdd1845d7c9530065c7951d2a2899eb
+BLAS=/etc/alternatives/libblas.so.3-aarch64-linux-gnu
 UPDATER=/opt/npilot-update
 UPDATER_UNIT=/etc/systemd/system/npilot-update.service
 PX=selfdrive/modeld/parallax
@@ -106,11 +107,14 @@ main() {
   [ "$(uname -m)" = aarch64 ] && [ -f /etc/nv_tegra_release ] || die "젯슨에서 실행하세요."
 
   say "1/5 필요한 것 확인"
-  if ! python3 -c 'import numpy' 2>/dev/null; then
-    sudo apt-get update -qq
+  # numpy 만 있고 OpenBLAS 가 없으면 계산이 몇 배 느려 폰을 기다리게 한다
+  if ! python3 -c 'import numpy' 2>/dev/null || ! readlink -f "$BLAS" | grep openblas >/dev/null; then
+    sudo apt-get update -qq || true
     # --no-upgrade, --no-remove: 이미 있는 것은 바꾸거나 지우지 않는다
-    sudo apt-get install -y --no-install-recommends --no-upgrade --no-remove python3-numpy libopenblas0-pthread ||
-      die "설치하지 못했습니다. 빅모델은 그대로입니다. 이 화면을 찍어 보내 주세요."
+    sudo apt-get install -y --no-install-recommends --no-upgrade --no-remove python3-numpy libopenblas0-pthread || {
+      python3 -c 'import numpy' 2>/dev/null || die "설치하지 못했습니다. 빅모델은 그대로입니다. 이 화면을 찍어 보내 주세요."
+      say "빠른 계산(OpenBLAS)을 설치하지 못했습니다. 패럴랙스는 폰이 계산할 수 있습니다. 인터넷을 확인하고 다시 해 주세요."
+    }
   fi
 
   say "2/5 내려받기"
