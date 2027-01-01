@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from openpilot.selfdrive.controls.lib.signal_light import Light, Seen, StartGuard
+from openpilot.selfdrive.controls.lib.signal_light import Light, Seen, SignalLight, StartGuard
 from openpilot.selfdrive.controls.lib.signal_prepare import OFF_ACCEL, TARGET_ACCEL, PrepareAccel, SignalPrepare, lead_near
 from openpilot.selfdrive.controls.lib.signal_start import GREEN as START_GREEN, RED as START_RED, SignalStart
 from openpilot.selfdrive.modeld.signal_light import GREEN, RED, UNKNOWN
@@ -21,15 +21,15 @@ class Stop:
   def __init__(self):
     self.guard, self.now, self.frame, self.session = StartGuard(), 100., 0, 1
 
-  def go(self, seconds, *lights, v_ego=0., gas=False, active=True, ok=True, seen=True, nav=False):
+  def go(self, seconds, *lights, v_ego=0., gas=False, active=True, ok=True, seen=True, nav=False, left=False, gone=False):
     """lights: (id, box, colour) -> held in the end"""
     for _ in range(round(seconds / DT)):
       self.now += DT
       if seen:
         self.frame += 1
         self.picture = Seen(self.session, self.frame, self.now - .1, tuple(Light(i, box, raw=c, seen_red=True) for i, box, c in lights))
-      self.guard.update(self.now, self.picture, active, ok, gas, v_ego)
-      self.guard.weaker_green(self.now, nav)
+      self.guard.update(self.now, None if gone else self.picture, active, ok, gas, v_ego)
+      self.guard.weaker_green(self.now, nav, left)
     return self.guard.hold
 
   @property
@@ -101,6 +101,28 @@ def test_the_nav_apps_green_ends_the_hold_with_no_red_in_sight(stop):
   assert stop.go(.9, nav=True)
   assert not stop.go(.2, nav=True)
   assert not stop.lets_go
+
+
+def test_the_jetson_gone_at_a_red(stop):
+  assert stop.go(20., gone=True)
+  assert not stop.go(1.1, gone=True, nav=True)
+
+
+def test_a_left_arrow_beside_the_red_lamp(stop):
+  """only where the nav app says so for a left turn"""
+  assert stop.go(3., (1, OWN, RED), left=True)
+  assert stop.go(3., (1, OWN, RED), nav=True)
+  assert not stop.go(1.1, (1, OWN, RED), nav=True, left=True)
+  assert stop.go(.1, (1, OWN, RED), left=True)
+
+
+def test_the_plan_goes_on_without_it(monkeypatch):
+  light = SignalLight()
+  light.guard.hold = light.hold = True
+  monkeypatch.setattr(light, 'look', lambda sm, now: 1 / 0)
+  for _ in range(3):
+    assert light.update({}, None, 2, True, 0., False, False) is False
+  assert not light.hold and not light.guard.hold and light.a_max is None and light.action == 0
 
 
 def test_another_light_here_that_turned_green_ends_the_hold():

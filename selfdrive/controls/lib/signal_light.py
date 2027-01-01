@@ -2,8 +2,9 @@
 
 Standing at a light that was red, the car is held until that same light is green for a while; a green one that appears beside it, a
 pedestrian one, does not let it go. Nothing seen is no green. The gas lets it go at once, and so does leaving the stop, and the nav app's
-green for the car's way or another light here that turned green, while no red is seen (the lamp of the own one can be missed). The green
-does not start the car: it only takes the place of the wait of signal_start.py, once the driving model wants to go too.
+green for the car's way or another light here that turned green, while no red is seen (the lamp of the own one can be missed; for a left
+turn the nav app's green alone, the arrow is lit beside the red lamp). The green does not start the car: it only takes the place of the wait
+of signal_start.py, once the driving model wants to go too.
 With 3 it also slows down early for a red one (signal_prepare.py).
 
 It is not known which lane a light is for: only ones ahead, in the middle of the picture, are looked at."""
@@ -173,9 +174,7 @@ class StartGuard:
 
   def observe(self, now, seen):
     """-> RED, GREEN, UNKNOWN: confirmed by this picture; None: no new one"""
-    if seen is None:
-      return UNKNOWN
-    if not 0 <= now - seen.seconds <= self.MAX_AGE:
+    if seen is None or not 0 <= now - seen.seconds <= self.MAX_AGE:
       self.drop_votes()
       return UNKNOWN
     if seen.session != self.seen[0]:
@@ -235,10 +234,10 @@ class StartGuard:
       self.hold, self.released = False, True
     return self.hold
 
-  def weaker_green(self, now, nav):
+  def weaker_green(self, now, nav, left=False):
     """ends the hold only, the driving model has to want to go for a while after that: the nav app's green for the car's way, for NAV_S, or
-    another light here that was red and is green; with no red in sight"""
-    if not nav or any(a.color == RED for a in self.anchors):
+    another light here that was red and is green; with no red in sight. left: the car turns left, whose arrow is lit beside the red lamp"""
+    if not nav or not left and any(a.color == RED for a in self.anchors):
       self.nav_since = None
     elif self.nav_since is None:
       self.nav_since = now
@@ -254,12 +253,10 @@ class SignalLight:
   """plannerd's: reads what was seen and says what it means"""
   def __init__(self, dt=DT_MDL):
     self.dt = dt
-    self.mode = OFF
+    self.failed = False       # told once
     self.guard = StartGuard()
     self.prepare = SignalPrepare()
-    self.accel = PrepareAccel()
-    self.seen, self.read_at = None, 0
-    self.clear()
+    self.reset(OFF)
 
   def clear(self):
     self.hold = self.green = False
@@ -300,16 +297,30 @@ class SignalLight:
       return None
     return rpy if abs(math.degrees((rot_from_euler(rpy).T @ turn)[2])) <= 1.5 else None
 
-  def update(self, sm, gc, mode, by_model, previous_accel, stopping, nav_green=False):
+  def update(self, *args):
+    """the plan goes on without this if it fails"""
+    try:
+      return self.look_and_decide(*args)
+    except Exception:
+      if not self.failed:
+        cloudlog.exception("signal light")
+      self.failed = True
+      self.reset(self.mode)
+      return False
+
+  def reset(self, mode):
+    self.mode = mode
+    self.seen, self.read_at = None, 0
+    self.guard.reset()
+    self.prepare.reset()
+    self.accel = PrepareAccel()
+    self.clear()
+
+  def look_and_decide(self, sm, gc, mode, by_model, previous_accel, stopping, nav_green=False):
     """by_model: the car stops and starts by the driving model. previous_accel, stopping: the plan before.
     nav_green: the nav app's light for the car's way, close ahead -> hold"""
     if mode != self.mode:
-      self.mode = mode
-      self.seen, self.read_at = None, 0
-      self.guard.reset()
-      self.prepare.reset()
-      self.accel = PrepareAccel()
-      self.clear()
+      self.reset(mode)
     if mode == OFF:
       return False
     now = time.monotonic()
@@ -325,7 +336,7 @@ class SignalLight:
                 for s in ('carState', 'modelV2', 'radarState', 'selfdriveState', 'carControl')) and CS.canValid
     was = self.guard.hold
     self.guard.update(now, self.seen, active, fresh, CS.gasPressed and sm['selfdriveState'].enabled, CS.vEgo)
-    self.guard.weaker_green(now, nav_green)
+    self.guard.weaker_green(now, nav_green, CS.leftBlinker)
     hold = self.guard.hold
     if hold != was:
       cloudlog.event('signalLightHold', hold=hold, v_ego=float(CS.vEgo), frame=self.guard.seen[1])

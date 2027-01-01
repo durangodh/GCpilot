@@ -186,8 +186,7 @@ class Observer:
       self.start_over()
     input_age = started - seconds
     if not 0. <= input_age <= INPUT_AGE_S:
-      self.start_over()
-      self.tell(NO_LINK)
+      self.tell(WATCHING)  # only when it goes on; the recognition itself forgets what it has not seen for a while
       return
     size = (frame.width, frame.height)
     if self.cutter is None or self.cutter.size != size:

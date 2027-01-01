@@ -12,7 +12,8 @@ static void drawCameraSignal(QPainter &p, const cereal::LongitudinalPlan::Reader
   if (state != NO_JETSON && state != WATCHING) return;
   const int color = state == WATCHING ? plan.getCameraSignal() : 0;  // 1 red, 2 green, 3 both
   const int action = plan.getCameraSignalAction();
-  const QString text = state == NO_JETSON ? QObject::tr("Camera light: no Jetson") :
+  const QString text = state == NO_JETSON && action == HOLDS ? QObject::tr("No Jetson · gas at green") :
+                       state == NO_JETSON ? QObject::tr("Camera light: no Jetson") :
                        action == HOLDS ? QObject::tr("Waiting for green") :
                        action == SLOWS ? QObject::tr("Slowing down for red") :
                        action == LETS_GO ? QObject::tr("Green, ready to go") : QObject::tr("Camera");

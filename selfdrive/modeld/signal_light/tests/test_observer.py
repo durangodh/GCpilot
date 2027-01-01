@@ -206,7 +206,16 @@ def test_an_old_picture_is_not_sent(start):
   observer.client.age = .3
   for _ in range(3):
     observer.step()
-  assert not link.asked and {s.state for s in observer.sent} == {NO_LINK}
+  assert not link.asked and not any(s.lights for s in observer.sent)
+  observer.client.age = .05
+  observer.step()
+  observer.step()
+  session = observer.session
+  observer.client.age = .3
+  observer.step()
+  observer.client.age = .05
+  observer.step()  # one late picture is not the end of what was seen
+  assert observer.session == session and [a[0] & wire.NEW for a in link.asked] == [wire.NEW, 0, 0]
 
 
 def test_a_silent_jetson_is_left(start, monkeypatch):

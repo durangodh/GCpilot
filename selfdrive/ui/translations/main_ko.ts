@@ -2164,6 +2164,10 @@ location set</source>
         <translation>초록불 기다리는 중</translation>
     </message>
     <message>
+        <source>No Jetson · gas at green</source>
+        <translation>젯슨 끊김 · 초록불이면 페달을 밟으세요</translation>
+    </message>
+    <message>
         <source>Camera light: no Jetson</source>
         <translation>카메라 신호 · 젯슨 연결 안 됨</translation>
     </message>
