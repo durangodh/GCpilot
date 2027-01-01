@@ -68,6 +68,18 @@ def test_the_same_or_another_version(box):
   assert not seen['parallax']['same'] and not seen['jetlink']['same']
 
 
+def test_an_older_service_is_told(box, tmp_path, monkeypatch):
+  """the same Parallax, but not what does the rest"""
+  for name in ('jetson_updater.py', 'jetson_rest.py'):
+    shutil.copy(JETSON / name, tmp_path)
+  monkeypatch.setattr(jetson, 'HERE', tmp_path)
+  assert box.phone.look()['parallax']['same']
+  (tmp_path / 'jetson_rest.py').write_text('older')
+  assert not box.phone.look()['parallax']['same']
+  (tmp_path / 'jetson_rest.py').unlink()
+  assert not box.phone.look()['parallax']['same']
+
+
 def test_an_update_from_the_phone(box):
   box.conf.write_text('JETLINK_VERSION=v0.9.10\n')
   assert box.phone.look('update')['state'] == 'running'

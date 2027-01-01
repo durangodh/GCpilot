@@ -34,6 +34,7 @@ RAW = 'https://raw.githubusercontent.com/durangodh/GCpilot/'
 NEWEST = f'https://api.github.com/repos/durangodh/GCpilot/commits/{BRANCH}'
 PARALLAX = Path('/opt/npilot-parallax')
 NETWORK = PARALLAX / 'openpilot/selfdrive/modeld/parallax'
+HERE = Path(__file__).resolve().parent
 JETLINK = Path('/usr/local/bin/jetlink')
 JETLINK_CONF = Path('/etc/jetlink/install.conf')
 JETLINK_PORT = 5599
@@ -67,6 +68,7 @@ def parallax_files():
   """name -> digest, the phone compares them with its own"""
   files = {str(p.relative_to(NETWORK)): p for p in NETWORK.rglob('*') if p.suffix in ('.py', '.json', '.npz')}
   files['parallax_server.py'] = PARALLAX / 'parallax_server.py'
+  files.update({name: HERE / name for name in ('jetson_updater.py', 'jetson_rest.py')})
   return {name: digest(path, path.stat().st_mtime_ns) for name, path in files.items() if path.is_file()}
 
 

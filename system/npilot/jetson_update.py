@@ -20,6 +20,7 @@ from openpilot.selfdrive.modeld.remote_model import AUTO_ADDRESS, parse_address,
 PORT = 5602
 JETSON = Path(BASEDIR) / 's20/jetson'
 NETWORK = Path(BASEDIR) / 'selfdrive/modeld/parallax'
+SERVICES = {'parallax_server.py', 'jetson_updater.py', 'jetson_rest.py'}  # of JETSON; one that the Jetson does not tell of is older
 EVERY_S = 1.0
 CONNECT_S, ANSWER_S = 2.0, 8.0
 
@@ -49,13 +50,13 @@ def ask(host, what, port=PORT, **more):
 
 
 def same_files(theirs):
-  """the Jetson's Parallax is the phone's"""
+  """the Jetson's Parallax and services are the phone's"""
   def own(name):
     try:
-      return hashlib.sha256((JETSON if name == 'parallax_server.py' else NETWORK).joinpath(name).read_bytes()).hexdigest()[:16]
+      return hashlib.sha256((JETSON if name in SERVICES else NETWORK).joinpath(name).read_bytes()).hexdigest()[:16]
     except OSError:
       return None
-  return bool(theirs) and all(own(name) == digest for name, digest in theirs.items())
+  return SERVICES <= theirs.keys() and all(own(name) == digest for name, digest in theirs.items())
 
 
 def release(text):

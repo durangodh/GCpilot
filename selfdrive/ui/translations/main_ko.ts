@@ -4,6 +4,14 @@
 <context>
     <name>JetsonUpdateDialog</name>
     <message>
+        <source>It starts again when the phone drives or the Jetson is restarted here.</source>
+        <translation>폰이 주행을 시작하거나 여기서 젯슨을 다시 켜면 돌아와요</translation>
+    </message>
+    <message>
+        <source>waits for the cut</source>
+        <translation>마무리하고 대기 중</translation>
+    </message>
+    <message>
         <source>When the car is off</source>
         <translation>시동 끈 뒤 보호</translation>
     </message>

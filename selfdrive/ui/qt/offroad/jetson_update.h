@@ -3,6 +3,7 @@
 // Settings > Jetlink > Jetson: its versions, its update as it goes on, and what it does when the car is off
 // (system/npilot/jetson_update.py).
 
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QLabel>
 #include <QProcess>
@@ -34,5 +35,6 @@ private:
   QLabel *headline, *log, *hint;
   QPushButton *reboot_btn, *rest_btn, *update_btn;
   int rest_minutes = -1;  // as set on the Jetson, -1: it does not know it yet
+  QElapsedTimer error_shown;
   bool was_ok = false;  // the Jetson has answered since this opened
 };

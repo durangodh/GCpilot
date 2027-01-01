@@ -4,11 +4,14 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "selfdrive/ui/ui.h"
 
 static const QString GREEN = "#5fd38a", YELLOW = "#f4c21b", RED = "#ff6b5e", MUTED = "#9aa4b0";
+
+static const int ERROR_MS = 8000;  // it stays so long, a status comes every second
 
 static void setText(QLabel *label, const QString &text, const QString &color) {
   label->setText(text);
@@ -87,7 +90,13 @@ JetsonUpdateDialog::JetsonUpdateDialog(QWidget *parent) : DialogBase(parent) {
   proc = new QProcess(this);
   proc->setWorkingDirectory("../..");
   connect(proc, &QProcess::readyReadStandardOutput, this, &JetsonUpdateDialog::readLines);
-  proc->start("python3", {"-m", "openpilot.system.npilot.jetson_update"});
+  const auto start = [=]() { proc->start("python3", {"-m", "openpilot.system.npilot.jetson_update"}); };
+  connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [=]() {  // it does not end by itself
+    for (auto *b : {reboot_btn, rest_btn, update_btn}) b->setEnabled(false);
+    setText(headline, tr("Looking for the Jetson"), MUTED);
+    QTimer::singleShot(2000, this, start);
+  });
+  start();
 }
 
 JetsonUpdateDialog::~JetsonUpdateDialog() {
@@ -146,6 +155,9 @@ void JetsonUpdateDialog::showRest(const QJsonObject &o) {
   } else if (rest_minutes == 0) {
     setText(rest.version, tr("for the off-delay relay"), MUTED);
     setText(rest.state, tr("off"), MUTED);
+  } else if (o["resting"].toBool()) {
+    setText(rest.version, tr("It starts again when the phone drives or the Jetson is restarted here."), MUTED);
+    setText(rest.state, tr("waits for the cut"), YELLOW);
   } else {
     setText(rest.version, tr("ready for the cut after %1 minutes, relay %2 minutes").arg(rest_minutes).arg(rest_minutes + 1), MUTED);
     if (o["closed"].isNull()) setText(rest.state, tr("on"), GREEN);
@@ -190,6 +202,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   }
   if (!error.isEmpty()) {
     setText(hint, error == "in use" ? tr("Another phone is driving with this Jetson.") : tr("The Jetson could not do it. Try again."), RED);
+    error_shown.start();
   }
   if (!o.contains("parallax")) return;
   if (error.isEmpty() && o["asked"].toString() == "reboot") {  // it goes down now
@@ -215,7 +228,7 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
   for (const auto &line : o["lines"].toArray()) lines << line.toString();
   log->setText(lines.join("\n"));
 
-  if (error.isEmpty() && o["asked"].toString() == "status") {
+  if (error.isEmpty() && o["asked"].toString() == "status" && (!error_shown.isValid() || error_shown.hasExpired(ERROR_MS))) {
     const bool newest = o["parallax"].toObject()["same"].toBool() && o["jetlink"].toObject()["same"].toBool();
     if (updating) setText(hint, tr("Do not turn the Jetson off. It goes on when this screen is closed."), YELLOW);
     else if (state == "failed") setText(hint, tr("Check that the Jetson has the internet and try again. If it fails again, take a picture of this screen."), MUTED);
@@ -223,7 +236,8 @@ void JetsonUpdateDialog::show(const QJsonObject &o) {
     else setText(hint, newest ? tr("Everything is up to date.") : tr("The Jetson needs the internet for the update."), MUTED);
   }
   was_ok = true;
+  const bool resting = o["rest"].toObject()["resting"].toBool();
   reboot_btn->setEnabled(!updating);
-  update_btn->setEnabled(!updating);
-  rest_btn->setEnabled(!updating && rest_minutes >= 0);
+  update_btn->setEnabled(!updating && !resting);
+  rest_btn->setEnabled(!updating && !resting && rest_minutes >= 0);
 }
