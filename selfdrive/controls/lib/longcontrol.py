@@ -38,7 +38,7 @@ STOPPING_ACCEL = -0.5      # m/s^2
 STOPPING_DECEL_RATE = 0.8  # m/s^2/s while trying to stop
 # standing with no lead (a red light) the model's stop wobbles: one frame of go let the brake off and pushed off at the
 # start accel, then braked again. The go has to last this long before the brake is let off
-GO_HOLD_S = 1.0
+GO_HOLD_S = 0.75
 
 LongCtrlState = car.CarControl.Actuators.LongControlState
 
