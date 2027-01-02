@@ -476,7 +476,7 @@ def software(params=None) -> dict:
   elif ready:
     step, label, message = "install", "설치 (재부팅)", "새 버전을 받았습니다: " + param_str(params, "UpdaterNewDescription")
   elif fetch:
-    step, label, message = "download", "받기", "새 버전이 있습니다."
+    step, label, message = "download", "업데이트 (재부팅)", "새 버전이 있습니다."
   else:
     step, label = "check", "업데이트 확인"
     message = "업데이트 확인 실패" if failed else ("마지막 확인 " + param_str(params, "LastUpdateTime")[:16].replace("T", " ")
@@ -493,8 +493,8 @@ def signal_updater(sig: str) -> None:
 
 
 def update(state: "State", params=None) -> tuple[int, str]:
-  """설정 > 소프트웨어's button: check, then download a new version, then install it by rebooting; as on the S20 only
-  engaged stops it (moving too: the S20's INSTALL reboots while driving when not engaged)"""
+  """설정 > 소프트웨어's button: check, then download a new version and reboot into it (updated.py); only engaged stops it
+  (moving too: as on the S20 it reboots while driving when not engaged)"""
   params = params or get_params()
   s = software(params)
   if state.get()["engaged"]:
@@ -504,7 +504,7 @@ def update(state: "State", params=None) -> tuple[int, str]:
     return 200, "재부팅하며 새 버전을 설치합니다."
   if s["step"] == "download":
     signal_updater("SIGUSR2")
-    return 200, "새 버전을 받는 중입니다..."
+    return 200, "새 버전을 받는 중입니다. 다 받으면 재부팅하며 설치합니다."
   if s["step"] == "check":
     signal_updater("SIGUSR1")
     return 200, "업데이트 확인 중..."
