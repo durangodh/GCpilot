@@ -1,6 +1,7 @@
 """the big model chosen on the phone (selfdrive/modeld/remote_model.py ModelChoice), against a server over a real socket"""
 import json
 import zlib
+import socket
 import threading
 import time
 from pathlib import Path
@@ -176,3 +177,11 @@ def test_one_the_server_has_not(connect):
 def test_a_broken_choice_is_none(connect, bad):
   params, server = FakeParams(JetlinkPick=bad, JetlinkModels='{"names": 3}'), Server()
   assert connect(server, params)[0].link[1].sha256 == IMPALA
+
+
+def test_a_server_that_is_gone_while_it_loads_is_noticed(connect):
+  """its power cut: no word comes, and a model may take minutes to load"""
+  link, _ = connect(Server(), FakeParams())
+  sock = link.link[0].t.sock
+  idle, every, count = (sock.getsockopt(socket.IPPROTO_TCP, o) for o in (socket.TCP_KEEPIDLE, socket.TCP_KEEPINTVL, socket.TCP_KEEPCNT))
+  assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) and idle + every * count <= 8

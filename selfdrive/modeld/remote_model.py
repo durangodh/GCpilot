@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -37,6 +38,8 @@ FIRST_RETRY_DELAY = 1.0  # until the first connection, for a server that starts 
 FIRST_RETRY_SECONDS = 120.0
 STABLE_SECONDS = 60.0
 CONNECT_TIMEOUT = 3.0
+# loading a model can take minutes without a word from the server, so the kernel tells when it is gone
+KEEPALIVE = {socket.TCP_KEEPIDLE: 3, socket.TCP_KEEPINTVL: 1, socket.TCP_KEEPCNT: 4}
 STATE_PAUSE = 60.0  # after a connection that broke at the first question for the sensors; four times as long after each more
 # the Springbok model that s20/jetson/parallax_model.py makes on the Jetson, its size (without which the server does not make it ready) and
 # its name on the screen
@@ -278,6 +281,8 @@ class RemoteModel:
   def open(self, host: str, port: int, transport=TcpTransport) -> tuple:
     client = JetlinkClient(transport.connect(host, port, timeout=CONNECT_TIMEOUT), name='modeld')
     try:
+      for option, value in KEEPALIVE.items():
+        client.t.sock.setsockopt(socket.IPPROTO_TCP, option, value)
       hello = client.hello(pick=self.choice.pick() if self.choice is not None else None)
       # the model chosen last, on the server or here, or without a choice the one it has loaded
       pick = hello.get('pick') or {}
